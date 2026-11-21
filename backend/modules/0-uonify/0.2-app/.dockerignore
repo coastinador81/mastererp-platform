@@ -1,0 +1,14 @@
+# Contexto de la imagen del backend (Dockerfile de esta carpeta). La CI lo copia a la raíz del contexto que
+# monta desde git; es la segunda red: solo entra lo que copia el Dockerfile, nunca cachés de Python ni
+# restos de macOS (con «**/», a cualquier profundidad: el .dockerignore del árbol local los dejaba pasar).
+*
+!app/
+!tests/
+!tools/
+!migrations/
+!requirements.lock
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.DS_Store
+**/._*
