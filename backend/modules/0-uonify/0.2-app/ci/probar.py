@@ -239,8 +239,9 @@ def imagen_falsa(tmp, modulo, **cambios):
     manifiesto_bytes = json.dumps(manifiesto).encode()
     identificador = 'sha256:' + sha(manifiesto_bytes)
     inspeccion = [{'Id': identificador, 'Descriptor': {'mediaType': manifiesto['mediaType'], 'digest': identificador}}]
-    metadatos = {'containerimage.digest': cambios.get('meta_id', identificador),
-                 'containerimage.config.digest': 'sha256:' + sha(config_bytes)}
+    metadatos = {'containerimage.digest': cambios.get('meta_id', identificador)}
+    if cambios.get('meta_config', 'igual') != 'sin':  # 'sin': como buildx con el almacén containerd
+        metadatos['containerimage.config.digest'] = cambios.get('meta_config', 'sha256:' + sha(config_bytes))
     rutas = [escribir(tmp / n, json.dumps(d).encode() if not isinstance(d, bytes) else d) for n, d in
              (('inspeccion.json', inspeccion), ('meta.json', metadatos), ('manifiesto.json', manifiesto_bytes),
               ('config.json', cambios.get('config_bytes', config_bytes)))]
@@ -253,13 +254,16 @@ def probar_imagen(tmp):
     modulo = importlib.util.module_from_spec(especificacion)
     especificacion.loader.exec_module(modulo)
     caso('imagen: la del ancla', 0, '"errores": []', imagen_falsa(tmp, modulo))
+    caso('imagen: buildx sin la config (almacén containerd)', 0, 'omitida por buildx',
+         imagen_falsa(tmp, modulo, meta_config='sin'))
     malas = {'Env de más': {'config': {'Env': list(modulo.ENV) + ['X=1']}}, 'otro Cmd': {'config': {'Cmd': ['sh']}},
              'Entrypoint': {'config': {'Entrypoint': ['sh', '-c']}}, 'etiquetas': {'config': {'Labels': {'a': 'b'}}},
              'healthcheck': {'config': {'Healthcheck': {'Test': ['NONE']}}}, 'otro usuario': {'config': {'User': 'root'}},
              'amd64': {'raiz': {'architecture': 'amd64'}}, '11 capas': {'capas': 11},
              'otra base': {'raiz': {'rootfs': {'type': 'layers', 'diff_ids': ['sha256:' + 'f' * 64] * 12}}},
              'índice': {'tipo': 'application/vnd.oci.image.index.v1+json'}, 'Id que no es el manifiesto': {'id': 'sha256:' + 'e' * 64},
-             'buildx da otro digest': {'meta_id': 'sha256:' + 'e' * 64}, 'config cambiada': {'config_bytes': b'{}'}}
+             'buildx da otro digest': {'meta_id': 'sha256:' + 'e' * 64}, 'config cambiada': {'config_bytes': b'{}'},
+             'buildx da otra config': {'meta_config': 'sha256:' + 'e' * 64}}
     for nombre, cambio in malas.items():
         caso(f'imagen: {nombre}', 1, '::error::Imagen', imagen_falsa(tmp, modulo, **cambio))
     estado = ''.join(f'Package: {p}\nStatus: install ok installed\nVersion: 1.0\nArchitecture: arm64\n\n'

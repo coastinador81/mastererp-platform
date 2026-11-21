@@ -6,7 +6,8 @@ imagen (condición 2.a de REA).
 
   python3 -I imagen.py config <Id> <docker image inspect> <--metadata-file de buildx> <manifiesto> <config>
       Exige: Id = Digest = containerimage.digest = sha256 de los bytes del manifiesto; un manifiesto
-      (no un índice, sin attestations); la config es la del descriptor, distinta del Id; arm64/linux;
+      (no un índice, sin attestations); la config es la del descriptor, distinta del Id, y la de buildx
+      si la da (con el almacén containerd no la da: prefer-image-digest); arm64/linux;
       12 capas con las 4 de la base del ancla delante; y la config de arranque del ancla (condición
       2.b): estas 8 Env en este orden, Cmd python -m app.run, sin Entrypoint, User uonify,
       WorkingDir /app, y sin etiquetas, puertos, volúmenes, healthcheck, OnBuild, StopSignal ni Shell.
@@ -92,7 +93,11 @@ def config(identificador, ruta_inspeccion, ruta_metadatos, ruta_manifiesto, ruta
     exige(descriptor.get('mediaType') == tipo, 'el Descriptor no apunta al manifiesto')
     config_digest = (manifiesto.get('config') or {}).get('digest')
     exige(sha(config_bytes) == config_digest, 'el sha256 de la config no es el de su descriptor')
-    exige(metadatos.get('containerimage.config.digest') == config_digest, 'config de buildx ≠ manifiesto')
+    # Con el almacén containerd, buildx pide prefer-image-digest y quita esta clave de su respuesta
+    # (docker/buildx v0.39.0: build/opt.go:543-548 y build/build.go:1025-1031; moby/moby#45458). Si falta, la
+    # config queda atada por los bytes del manifiesto (sha256 = Id) y por su propio sha256; si viene, es la misma.
+    config_buildx = metadatos.get('containerimage.config.digest')
+    exige(config_buildx in (None, config_digest), f'config de buildx {config_buildx} ≠ la del manifiesto {config_digest}')
     exige(config_digest != identificador, 'la config coincide con el Id: el Id no es el del manifiesto')
     capas = manifiesto.get('layers') or []
     exige(len(capas) == CAPAS and all(c.get('mediaType') in CAPA_TIPOS for c in capas),
@@ -111,7 +116,8 @@ def config(identificador, ruta_inspeccion, ruta_metadatos, ruta_manifiesto, ruta
         exige(not arranque.get(clave), f'{clave} no está vacío: {arranque.get(clave)!r}')
     resultado = {
         'id': identificador, 'manifiesto': {'mediaType': tipo, 'bytes': len(manifiesto_bytes)},
-        'config': {'digest': config_digest, 'bytes': len(config_bytes)},
+        'config': {'digest': config_digest, 'bytes': len(config_bytes),
+                   'buildx': config_buildx or 'omitida por buildx (prefer-image-digest del almacén containerd)'},
         'plataforma': f'{cfg.get("os")}/{cfg.get("architecture")}', 'capas': len(capas),
         'diff_ids': diff_ids, 'tamano_comprimido': sum(c.get('size', 0) for c in capas),
         'arranque': {clave: arranque.get(clave) for clave in ('Env', 'Cmd', 'Entrypoint', 'User', 'WorkingDir',

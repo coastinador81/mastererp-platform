@@ -86,7 +86,7 @@ filas() { printf '%s\n' "$(sql "SELECT checksum || '  ' || name FROM schema_migr
 # Huella del catálogo fuera de los esquemas del sistema (no vale pg_dump: su clave \restrict es aleatoria).
 CATALOGO=$(cat <<'SQL'
 SELECT md5(string_agg(x, E'\n' ORDER BY x COLLATE "C")) FROM (
-  SELECT 'rel ' || c.oid::regclass::text || ' ' || c.relkind || ' ' || coalesce(c.relacl::text, '')
+  SELECT 'rel ' || c.oid::regclass::text || ' ' || c.relkind::text || ' ' || coalesce(c.relacl::text, '')
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
    WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_toast%'
   UNION ALL
