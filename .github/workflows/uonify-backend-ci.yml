@@ -243,11 +243,13 @@ jobs:
       IMAGEN_PG: docker.io/library/postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
       # BuildKit (decisión de F1.5a; el diseño pedía fijarlo por digest): el v0.20.2 que lleva dentro el dockerd de
       # Docker 28.0.4 del runner (driver docker), con el que la sonda F1.0 probó Id = Digest = sha256 del manifiesto.
-      # Si cambian, el job para. DOCKERD_SHA256_ESPERADO, vacío hasta que REA revise el del primer run (motor.txt):
-      # desde entonces, otro binario también para. Aceptar otro valor: PR revisado por REA y ciberseguridad.
+      # Si cambian, el job para. DOCKERD_SHA256_ESPERADO es el dockerd de los runs 44956956835 y 44957774437
+      # (runner ubuntu24-arm64 20261116.188.1), aprobado por REA el 21-11-2026: otro binario también para. La
+      # imagen del runner rota cada 1-2 semanas, así que esta puerta se vuelve a sellar a propósito: aceptar otro
+      # valor es un PR revisado por REA y ciberseguridad.
       DOCKER_ESPERADO: 28.0.4
       BUILDKIT_ESPERADO: v0.20.2
-      DOCKERD_SHA256_ESPERADO: ''
+      DOCKERD_SHA256_ESPERADO: 524473882841c0f62e6d19ff0abf9e7ad11829d0c466fbe042cae01b78c31146
     steps:
       - name: Guarda · solo en un runner alojado por GitHub (más abajo hay sudo)
         timeout-minutes: 1
