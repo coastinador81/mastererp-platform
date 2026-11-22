@@ -23,7 +23,8 @@ export function getLotStatusTags(lot, settings = MOCK_INVENTORY_ALERT_SETTINGS) 
 
 export function calculateAvailableInventory(lots, reserved = 0, settings = MOCK_INVENTORY_ALERT_SETTINGS) {
  const usablePhysical = lots.reduce((total,lot)=>total+(isLotUnavailable(lot,settings.today)?0:Math.max(0,Number(lot.quantity)||0)),0);
- const usableReserved = Math.min(usablePhysical,Math.max(0,Number(reserved)||0));
+ const reservationsOnUnavailableLots=lots.reduce((total,lot)=>total+(isLotUnavailable(lot,settings.today)?Math.max(0,Number(lot.reserved)||0):0),0);
+ const usableReserved = Math.min(usablePhysical,Math.max(0,(Number(reserved)||0)-reservationsOnUnavailableLots));
  return {usablePhysical,usableReserved,available:usablePhysical-usableReserved};
 }
 
