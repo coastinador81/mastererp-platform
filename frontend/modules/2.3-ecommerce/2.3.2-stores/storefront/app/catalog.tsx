@@ -25,6 +25,11 @@ export default function CatalogPage() {
     setCategory(params.category || '');
   }
   const [query, setQuery] = useState(params.q || '');
+  const [requestedQuery, setRequestedQuery] = useState(params.q);
+  if (params.q !== requestedQuery) {
+    setRequestedQuery(params.q);
+    setQuery(params.q || '');
+  }
   const [sort, setSort] = useState<Sort>('relevance');
   const [brand, setBrand] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
