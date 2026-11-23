@@ -86,8 +86,10 @@ class EcommerceApiTest(unittest.TestCase):
                 _validate_store_branding({"branding": branding})
 
     def test_customer_profile_normalizes_optional_birth_date_before_sql(self):
-        self.assertEqual(_validate_customer_profile({"name": " Andrea ", "phone": "+584121234567",
-                                                     "birthDate": "", "photoUrl": ""})["birthDate"], None)
+        profile = _validate_customer_profile({"name": " Andrea ", "phone": "+584121234567",
+                                              "birthDate": "", "photoUrl": ""})
+        self.assertEqual(profile["birthDate"], None)
+        self.assertEqual(profile["photoUrl"], None)
         with self.assertRaises(HttpError):
             _validate_customer_profile({"name": "Andrea", "phone": "+584121234567",
                                         "birthDate": "2026-99-99", "photoUrl": ""})

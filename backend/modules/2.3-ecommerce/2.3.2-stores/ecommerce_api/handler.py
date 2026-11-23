@@ -97,7 +97,11 @@ def _validate_company_profile(profile):
 def _validate_customer_profile(payload):
     if not isinstance(payload, dict) or not all(isinstance(payload.get(field), str) for field in ("name", "phone", "birthDate")):
         raise HttpError(400, "Profile fields are required", code="invalid_request")
+    photo_url = payload.get("photoUrl")
+    if photo_url is not None and not isinstance(photo_url, str):
+        raise HttpError(400, "La foto del perfil no es válida.", code="invalid_profile_photo")
     name, phone, birth_date = payload["name"].strip(), payload["phone"].replace(" ", "") , payload["birthDate"].strip()
+    photo_url = photo_url.strip() if photo_url else None
     if not 1 <= len(name) <= 200:
         raise HttpError(400, "El nombre es obligatorio.", code="invalid_profile_name")
     if not re.fullmatch(r"\+58(412|414|416|424|426)[0-9]{7}", phone):
@@ -111,7 +115,9 @@ def _validate_customer_profile(payload):
         oldest_minor = today.replace(year=today.year - 13)
         if parsed > oldest_minor:
             raise HttpError(400, "Debes tener al menos 13 años para usar la tienda.", code="invalid_profile_birth_date")
-    return {**payload, "name": name, "phone": phone, "birthDate": birth_date or None}
+    if photo_url and not re.fullmatch(r"https://[^\s]+", photo_url):
+        raise HttpError(400, "La foto del perfil no es válida.", code="invalid_profile_photo")
+    return {**payload, "name": name, "phone": phone, "birthDate": birth_date or None, "photoUrl": photo_url}
 
 
 def _header(event, name):
