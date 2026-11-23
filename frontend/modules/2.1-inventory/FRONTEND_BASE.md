@@ -1,6 +1,6 @@
 # Base frontend de Inventario DEV
 
-Propietario: 2.1 Inventario, aplicación independiente. Entrada objetivo: https://inventario-dev.uonify.com. El resto de pantallas conserva su base visual y datos mock. Recepciones pendientes reutiliza la sesión Cognito compartida y consulta en solo lectura las órdenes de compra autorizadas de Finanzas; no sustituye el componente funcional existente 2.1.1-inventory/src/Inventory.jsx ni su contrato.
+Propietario: 2.1 Inventario, aplicación independiente. Entrada objetivo: https://inventario-dev.uonify.com. Existencias reales consulta catálogo y stock por nodo; los usuarios con permiso pueden preparar y guardar aumentos de stock mediante el contrato de Inventario. El resto de pantallas conserva su base visual y datos mock. Recepciones pendientes reutiliza la sesión Cognito compartida y consulta en solo lectura las órdenes autorizadas de Finanzas; no sustituye el componente funcional existente 2.1.1-inventory/src/Inventory.jsx ni su contrato.
 
 ## Menú y navegación
 
@@ -27,7 +27,7 @@ Desde esta carpeta: `npm ci`, `npm run dev -- --port 5182 --strictPort`, `npm ru
 
 Pipeline preparado: `.github/workflows/publish-inventory-dev.yml`, rama dev, OIDC con rol exclusivo. Variables no secretas INVENTORY_DEV_BUCKET e INVENTORY_DEV_DISTRIBUTION_ID provienen de outputs del stack mastererp-dev-inventory-frontend. Artefacto dist; assets inmutables y entrada no-cache, invalidación CloudFront. No incluye APIs ni callback Cognito. El rol no tiene acceso a otros buckets/distribuciones. Publicar el workflow requiere commit/push explícitos; el bootstrap inicial puede publicar el mismo artefacto con AWS CLI, documentado en Infrastructure.
 
-Ver `docs/UX_UI_STANDARD.md` y `docs/FRONTEND_ARCHITECTURE.md` desde la raíz. La mayoría de pantallas conserva datos mock; Recepciones pendientes usa Cognito y autorización de lectura para consultar Finanzas. La vista no ejecuta operaciones de inventario.
+Ver `docs/UX_UI_STANDARD.md` y `docs/FRONTEND_ARCHITECTURE.md` desde la raíz. La mayoría de pantallas conserva datos mock; Recepciones pendientes usa Cognito y autorización de lectura para consultar Finanzas. La vista de Existencias usa Cognito, tenant, empresa, nodo y permisos de Inventario para registrar aumentos con motivo e idempotencia; Conteos y ajustes aún conserva datos mock.
 
 ## Verificación de esta entrega
 
