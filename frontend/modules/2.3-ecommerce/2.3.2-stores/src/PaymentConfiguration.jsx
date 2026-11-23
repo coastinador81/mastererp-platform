@@ -6,6 +6,18 @@ import './payment-configuration.css';
 
 const call=(runtime,path,options={})=>runtime.request(runtime.api+path,{...options,headers:{'X-Tenant-Id':runtime.tenant,'Content-Type':'application/json',...(options.headers||{})}});
 const value=(form,name)=>String(form.get(name)||'').trim();
+const logoTypes=['image/jpeg','image/png','image/webp'];
+async function uploadLogo(runtime,storeId,file){
+  if(!logoTypes.includes(file.type)||file.size<1||file.size>2*1024*1024)throw new Error('INVALID_LOGO');
+  const ticket=await call(runtime,`/v1/companies/${runtime.company}/stores/${storeId}/logo/upload-request`,{method:'POST',body:JSON.stringify({filename:file.name,content_type:file.type,size:file.size})});
+  if(!ticket?.url||!ticket.upload?.url||!ticket.upload?.fields)throw new Error('INVALID_UPLOAD');
+  const payload=new FormData();
+  Object.entries(ticket.upload.fields).forEach(([key,item])=>payload.append(key,String(item)));
+  payload.append('file',file);
+  const response=await fetch(ticket.upload.url,{method:'POST',body:payload});
+  if(!response.ok)throw new Error('UPLOAD_FAILED');
+  return ticket.url;
+}
 
 export default function PaymentConfiguration({runtime}) {
   return <PaymentSession key={`${runtime.api}:${runtime.tenant}:${runtime.company}:${runtime.permissions.join(',')}`} runtime={runtime}/>;
@@ -45,8 +57,16 @@ function PaymentSession({runtime}) {
     if(customMethods.some(item=>item.name.length<2||item.name.length>60||!item.instructions||item.instructions.length>500))return setError('Cada método agregado necesita un nombre (2 a 60 caracteres) e instrucciones para el comprador (hasta 500).');
     const configuration={...(selected.configuration||{}),payments:{...(selected.configuration?.payments||{}),efectivo:cash,'al-recibir':cash,'pago-movil':mobile,transferencia:transfer,'punto-venta-entrega':posDelivery,'punto-venta-retiro':posPickup},paymentDetails:{...(selected.configuration?.paymentDetails||{}),customMethods,mobilePayment:mobile?{document:value(form,'mobileDocument'),phone:value(form,'mobilePhone'),bankCode:value(form,'mobileBankCode'),bankName:value(form,'mobileBankName'),accountHolder:value(form,'mobileHolder')}:null,bankTransfer:transfer?{document:value(form,'transferDocument'),bankCode:value(form,'transferBankCode'),bankName:value(form,'transferBankName'),accountNumber:value(form,'transferAccount'),accountHolder:value(form,'transferHolder')}:null}};
     lock.current=true;setSaving(true);setError('');setMessage('');
-    try{const saved=await call(runtime,`/v1/companies/${runtime.company}/stores/${selected.id}`,{method:'PATCH',body:JSON.stringify({version:selected.version,name:storeName,changes:{configuration},company_profile:companyProfile})});if(!saved?.id||!saved.version)throw new Error('Invalid store response');if(alive.current){setStores(rows=>rows.map(store=>store.id===saved.id?saved:store));setSelected(saved);setDirty(false);setMessage('Configuración y datos fiscales guardados.');}await runtime.refresh?.(true);}
-    catch{if(alive.current)setError('No se pudo guardar. Revisa los datos y tus permisos. Si la tienda cambió, actualiza antes de reintentar.');}
+    try{
+      const logoFile=form.get('companyLogoFile');
+      if(logoFile instanceof File&&logoFile.size)companyProfile.logo_url=await uploadLogo(runtime,selected.id,logoFile);
+      const branding={...(selected.branding||{}),primaryColor:value(form,'storePrimaryColor'),secondaryColor:value(form,'storeSecondaryColor'),logoUrl:companyProfile.logo_url};
+      const saved=await call(runtime,`/v1/companies/${runtime.company}/stores/${selected.id}`,{method:'PATCH',body:JSON.stringify({version:selected.version,name:storeName,changes:{configuration,branding},company_profile:companyProfile})});
+      if(!saved?.id||!saved.version)throw new Error('Invalid store response');
+      if(alive.current){setStores(rows=>rows.map(store=>store.id===saved.id?saved:store));setSelected(saved);setDirty(false);setMessage('Configuración e identidad visual guardadas.');}
+      await runtime.refresh?.(true);
+    }
+    catch(reason){if(alive.current)setError(reason?.message==='INVALID_LOGO'?'El logo debe ser JPG, PNG o WEBP y pesar como máximo 2 MB.':'No se pudo guardar. Revisa los datos y tus permisos. Si la tienda cambió, actualiza antes de reintentar.');}
     finally{lock.current=false;if(alive.current)setSaving(false);}
   }
   return <section className="canonical-module payment-config-module"><div className="page-heading"><div><nav className="supplier-breadcrumb"><span>E-commerce</span><span>/</span><span className="current">Operaciones</span></nav><h1>Configuración de tienda</h1><p className="supplier-subtitle">Administra la identidad visible y los métodos de pago de cada tienda.</p></div><button className="ops-button secondary" disabled={loading||saving} onClick={()=>{if(discard())void load();}}>{loading?'Actualizando…':'Actualizar'}</button></div>
@@ -68,13 +88,13 @@ function PaymentForm({store,writable,saving,onSubmit,onChange,onReset}){
   const add=()=>{const id=`m-${Date.now().toString(36)}`;setCustom(rows=>[...rows,{id,name:'',instructions:'',enabled:true}]);setAdded(id);onChange();};
   const reset=event=>{onReset(event);if(!event.defaultPrevented){setActive(initialFlags(config.payments||{}));setCustom(initialCustom(config));}};
   return <form onSubmit={onSubmit} onChange={onChange} onReset={reset}><header className="node-form-heading"><div><small>CONFIGURACIÓN DE TIENDA</small><h2>{store.name}</h2><p>{store.domain}</p></div><StatusBadge status={store.status}>{storeStatus(store.status)}</StatusBadge></header>
-    <fieldset disabled={!writable||saving}><legend>Identidad visible</legend><div className="payment-fields"><label className="payment-field-wide">Nombre de la tienda<input name="storeName" defaultValue={store.name} minLength={2} maxLength={120} required/><small>Se muestra en la cabecera del Storefront.</small></label></div></fieldset>
+    <fieldset disabled={!writable||saving}><legend>Identidad visible</legend><div className="payment-fields"><label className="payment-field-wide">Nombre de la tienda<input name="storeName" defaultValue={store.name} minLength={2} maxLength={120} required/><small>Se muestra en la cabecera del Storefront.</small></label><Field name="storePrimaryColor" label="Color principal" defaultValue={store.branding?.primaryColor||company.primary_color||'#0758b3'} type="color"/><Field name="storeSecondaryColor" label="Color secundario" defaultValue={store.branding?.secondaryColor||'#ffcf5a'} type="color"/></div></fieldset>
     <fieldset disabled={!writable||saving}><legend>Datos fiscales y documentos</legend><p className="payment-fieldset-help">Información legal de la empresa activa. Se utiliza en facturas y comprobantes, sin duplicarse por tienda.</p><div className="payment-fields">
       <Field name="legalName" label="Razón social *" defaultValue={company.legal_name} required maxLength={250}/><Field name="tradeName" label="Nombre comercial" defaultValue={company.trade_name} maxLength={250}/>
       <Field name="taxIdentifier" label="RIF" defaultValue={company.tax_identifier} maxLength={100}/><Field name="companyPhone" label="Teléfono" defaultValue={company.phone} maxLength={40}/>
       <label className="payment-field-wide">Dirección fiscal<textarea name="fiscalAddress" defaultValue={company.address||''} maxLength={500} rows={3}/></label>
       <Field name="companyEmail" label="Correo" defaultValue={company.email} type="email" maxLength={254}/><Field name="companyColor" label="Color corporativo" defaultValue={company.primary_color||'#0758b3'} type="color"/>
-      <label className="payment-field-wide">Logo de la empresa<input name="companyLogo" type="url" defaultValue={company.logo_url||''} maxLength={1000} placeholder="https://…"/><small>Usa una imagen HTTPS accesible públicamente para incluirla en el PDF.</small></label>
+      <LogoField initialUrl={company.logo_url||store.branding?.logoUrl||''}/>
     </div></fieldset>
     <fieldset disabled={!writable||saving}><legend>Métodos de pago</legend>
       <Accordion title="Pago al recibir" detail="Efectivo durante la entrega." active={active.cash}><PaymentToggle name="cash" title="Activar pago al recibir" detail="El comprador paga en efectivo cuando recibe su pedido." checked={active.cash} onChange={toggle('cash')}/></Accordion>
@@ -89,3 +109,9 @@ function PaymentForm({store,writable,saving,onSubmit,onChange,onReset}){
 function Accordion({title,detail,active,defaultOpen=false,children}){return <details className="payment-accordion" open={defaultOpen}><summary><span className="payment-accordion-title"><strong>{title}</strong><small>{detail}</small></span><StatusBadge status={active?'ACTIVE':'INACTIVE'}>{active?'Activo':'Inactivo'}</StatusBadge><span className="payment-accordion-chevron" aria-hidden="true">›</span></summary><div className="payment-accordion-body">{children}</div></details>;}
 function PaymentToggle({name,title,detail,checked,onChange}){return <label className="ops-switch-row"><span><strong>{title}</strong><small>{detail}</small></span><span className="ops-switch"><input type="checkbox" role="switch" name={name} checked={checked} onChange={onChange}/><i aria-hidden="true"/></span></label>;}
 function Field({name,label,defaultValue,...props}){return <label>{label}<input name={name} defaultValue={defaultValue||''} {...props}/></label>;}
+function LogoField({initialUrl}){
+  const [preview,setPreview]=useState(initialUrl);
+  useEffect(()=>()=>{if(preview.startsWith('blob:'))URL.revokeObjectURL(preview);},[preview]);
+  const choose=event=>{const file=event.target.files?.[0];if(!file)return;setPreview(current=>{if(current.startsWith('blob:'))URL.revokeObjectURL(current);return URL.createObjectURL(file);});};
+  return <label className="payment-field-wide payment-logo-field">Logo de la empresa<span className="payment-logo-control">{preview?<img src={preview} alt="Vista previa del logo de la empresa"/>:<span className="payment-logo-empty">Sin logo</span>}<span><input name="companyLogoFile" type="file" accept="image/jpeg,image/png,image/webp" onChange={choose}/><small>JPG, PNG o WEBP. Máximo 2 MB. Al guardar se almacenará su URL pública.</small></span></span><input name="companyLogo" type="hidden" value={initialUrl}/></label>;
+}

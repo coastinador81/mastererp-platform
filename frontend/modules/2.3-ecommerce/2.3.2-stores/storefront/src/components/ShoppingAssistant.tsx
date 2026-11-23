@@ -5,10 +5,12 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { assistantConfigured, sendAssistantMessage } from '../api';
 import { colors, spacing } from '../theme';
 import { useStore } from '../store/StoreProvider';
+import { useBrand } from '../brand';
 
 export function ShoppingAssistant() {
   const router = useRouter();
   const { catalog, selectedNode } = useStore();
+  const brand = useBrand();
   const [query, setQuery] = useState('');
   const [conversationId, setConversationId] = useState<string>();
   const [reply, setReply] = useState('');
@@ -32,15 +34,15 @@ export function ShoppingAssistant() {
       setError('El asistente no está disponible en este momento. Puedes buscar directamente en el catálogo.');
     } finally { setSending(false); }
   };
-  return <View style={styles.root} accessibilityLabel="Asistente de compra">
-    <View style={styles.heading}><View style={styles.icon}><Ionicons name="sparkles" size={20} color="#8ee2b4" /></View><View style={styles.headingCopy}><Text style={styles.eyebrow}>ASISTENTE CON IA</Text><Text style={styles.title}>¿Qué necesitas resolver hoy?</Text></View></View>
+  return <View style={[styles.root,{backgroundColor:brand.primaryInk,shadowColor:brand.primaryDark}]} accessibilityLabel="Asistente de compra">
+    <View style={styles.heading}><View style={styles.icon}><Ionicons name="sparkles" size={20} color={brand.secondary} /></View><View style={styles.headingCopy}><Text style={[styles.eyebrow,{color:brand.secondary}]}>ASISTENTE CON IA</Text><Text style={styles.title}>¿Qué necesitas resolver hoy?</Text></View></View>
     <Text style={styles.description}>Cuéntame qué quieres cocinar, tu presupuesto o para cuántas personas compras.</Text>
     <View style={styles.composer}>
       <TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => void send()} editable={!sending} placeholder="Ej. “Cena saludable para 4”" placeholderTextColor="#7a847e" style={styles.input} returnKeyType="send" />
-      <Pressable disabled={!query.trim() || sending} style={[styles.send, (!query.trim() || sending) && styles.sendDisabled]} onPress={() => void send()} accessibilityLabel={assistantConfigured ? 'Enviar al asistente' : 'Buscar en el catálogo'}><Ionicons name={sending ? 'hourglass-outline' : 'send'} size={17} color={colors.surface} /></Pressable>
+      <Pressable disabled={!query.trim() || sending} style={[styles.send,{backgroundColor:brand.primary},(!query.trim() || sending) && styles.sendDisabled]} onPress={() => void send()} accessibilityLabel={assistantConfigured ? 'Enviar al asistente' : 'Buscar en el catálogo'}><Ionicons name={sending ? 'hourglass-outline' : 'send'} size={17} color={colors.surface} /></Pressable>
     </View>
-    {reply ? <View style={styles.reply}><Ionicons name="sparkles" size={15} color="#8ee2b4" /><Text style={styles.replyText}>{reply}</Text></View> : null}
-    {error ? <View style={styles.reply}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => search(query)}><Text style={styles.searchLink}>Buscar</Text></Pressable></View> : null}
+    {reply ? <View style={styles.reply}><Ionicons name="sparkles" size={15} color={brand.secondary} /><Text style={styles.replyText}>{reply}</Text></View> : null}
+    {error ? <View style={styles.reply}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => search(query)}><Text style={[styles.searchLink,{color:brand.secondary}]}>Buscar</Text></Pressable></View> : null}
     {!assistantConfigured ? <Text style={styles.pending}>La búsqueda inteligente se habilitará cuando el servicio esté configurado.</Text> : null}
     <View style={styles.suggestions}>{catalog?.categories.slice(0, 2).map(category => <Pressable key={category.slug} style={styles.suggestion} onPress={() => void send(category.name)}><Ionicons name="basket-outline" size={15} color="#d9e6df" /><Text style={styles.suggestionText}>{category.name}</Text></Pressable>)}</View>
   </View>;

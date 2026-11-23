@@ -5,6 +5,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { startLogin } from '../auth';
 import { useStore } from '../store/StoreProvider';
 import { colors } from '../theme';
+import { useBrand } from '../brand';
 
 const links = [
   ['Inicio', 'home-outline', '/'],
@@ -16,6 +17,7 @@ const links = [
 export function HeaderMenu() {
   const router = useRouter();
   const { authenticated } = useStore();
+  const brand = useBrand();
   const [open, setOpen] = useState(false);
   const navigate = (path: string) => {
     setOpen(false);
@@ -38,7 +40,7 @@ export function HeaderMenu() {
           </View>
           <View style={styles.grid}>{links.map(([label, icon, path]) =>
             <Pressable key={path} style={styles.link} onPress={() => navigate(path)}>
-              <Ionicons name={icon} size={21} color={colors.primaryDark} />
+              <Ionicons name={icon} size={21} color={brand.primaryDark} />
               <Text style={styles.linkText}>{label}</Text>
             </Pressable>)}</View>
           <Pressable style={styles.account} onPress={() => {
@@ -46,7 +48,7 @@ export function HeaderMenu() {
             if (authenticated) router.push('/account');
             else void startLogin();
           }}>
-            <View style={styles.accountIcon}><Ionicons name="person-outline" size={21} color={colors.primaryDark} /></View>
+            <View style={[styles.accountIcon, { backgroundColor: brand.primarySoft }]}><Ionicons name="person-outline" size={21} color={brand.primaryDark} /></View>
             <View style={styles.accountCopy}><Text style={styles.accountTitle}>{authenticated ? 'Ver mi cuenta' : 'Iniciar sesión'}</Text><Text style={styles.accountText}>{authenticated ? 'Datos, pedidos y preferencias' : 'Guarda direcciones y consulta pedidos'}</Text></View>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
           </Pressable>

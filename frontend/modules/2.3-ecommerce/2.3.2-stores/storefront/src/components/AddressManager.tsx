@@ -5,6 +5,7 @@ import { loadAddresses, saveAddress, updateAddress } from '../api';
 import { colors, radii, spacing } from '../theme';
 import type { CustomerAddress } from '../types';
 import { DeliveryMapPicker } from './DeliveryMapPicker';
+import { useBrand } from '../brand';
 
 type Draft = Omit<CustomerAddress, 'id' | 'version'>;
 const EMPTY: Draft = { label: 'Casa', address: '', zone: '', unit: '', reference: '', latitude: 0, longitude: 0, default: false };
@@ -20,6 +21,7 @@ const saveError = (reason: unknown) => {
 };
 
 export function AddressManager({ onBack }: { onBack: () => void }) {
+  const brand=useBrand();
   const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [editing, setEditing] = useState<CustomerAddress | null>(null);
@@ -90,13 +92,13 @@ export function AddressManager({ onBack }: { onBack: () => void }) {
       <Text style={styles.sectionTitle}>¿Qué nombre le damos a esta dirección?</Text>
       <View style={styles.chips}>{[...PRESETS, 'Otro'].map(option => {
         const active = option === 'Otro' ? custom : draft.label === option;
-        return <Pressable key={option} style={[styles.chip, active && styles.chipActive]} onPress={() => set('label', option === 'Otro' ? (custom ? draft.label : '') : option)} accessibilityRole="button" accessibilityState={{ selected: active }}>
+        return <Pressable key={option} style={[styles.chip,active&&{backgroundColor:brand.primary}]} onPress={() => set('label', option === 'Otro' ? (custom ? draft.label : '') : option)} accessibilityRole="button" accessibilityState={{ selected: active }}>
           <Text style={[styles.chipText, active && styles.chipTextActive]}>{option}</Text>{option === 'Otro' && active ? <Ionicons name="pencil" size={13} color={colors.surface} /> : null}
         </Pressable>;
       })}</View>
       {custom ? <Field label="Otro" value={draft.label} onChangeText={value => set('label', value.slice(0, 60))} placeholder="Ej: Casa de Luis" /> : null}
-      {message ? <Text style={styles.message} accessibilityLiveRegion="polite">{message}</Text> : null}
-      <Pressable style={[styles.primary, saving && styles.disabled]} onPress={() => void save()} disabled={saving}><Text style={styles.primaryText}>{saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Guardar dirección'}</Text></Pressable>
+      {message ? <Text style={[styles.message,{color:brand.primaryDark}]} accessibilityLiveRegion="polite">{message}</Text> : null}
+      <Pressable style={[styles.primary,{backgroundColor:brand.primary},saving&&styles.disabled]} onPress={() => void save()} disabled={saving}><Text style={styles.primaryText}>{saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Guardar dirección'}</Text></Pressable>
     </View>;
   }
 
@@ -127,8 +129,8 @@ export function AddressManager({ onBack }: { onBack: () => void }) {
       {main ? <><Text style={styles.sectionTitle}>Dirección de entrega</Text>{row(main)}</> : null}
       {others.length ? <><Text style={[styles.sectionTitle, styles.spaced]}>Otras direcciones</Text>{others.map(row)}</> : null}
     </>}
-    {message ? <Text style={styles.message} accessibilityLiveRegion="polite">{message}</Text> : null}
-    <Pressable style={styles.primary} onPress={() => open(null)}><Text style={styles.primaryText}>Agregar dirección</Text></Pressable>
+    {message ? <Text style={[styles.message,{color:brand.primaryDark}]} accessibilityLiveRegion="polite">{message}</Text> : null}
+    <Pressable style={[styles.primary,{backgroundColor:brand.primary}]} onPress={() => open(null)}><Text style={styles.primaryText}>Agregar dirección</Text></Pressable>
   </View>;
 }
 

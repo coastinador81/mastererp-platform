@@ -1,4 +1,5 @@
 import authConfig from '../auth-config.json';
+import { Alert, Platform } from 'react-native';
 import {
   ApiError,
   completeLogin,
@@ -49,9 +50,16 @@ export function sessionEmail() {
     return typeof claims.email === 'string' ? claims.email : '';
   } catch { return ''; }
 }
-export const startLogin = (provider?: 'Google') => login(effectiveAuthConfig, provider ? { identityProvider: provider } : {});
-export const startRegistration = () => login(effectiveAuthConfig, { screen: 'signup' });
-export const signOut = () => logout(effectiveAuthConfig);
+const nativeAuthPending = () => {
+  Alert.alert('Acceso desde la app', 'El acceso seguro de la app todavía requiere configurar el retorno de Cognito. Mientras tanto, inicia sesión desde tienda-dev.uonify.com.');
+};
+export const startLogin = (provider?: 'Google') => Platform.OS === 'web'
+  ? login(effectiveAuthConfig, provider ? { identityProvider: provider } : {})
+  : Promise.resolve(nativeAuthPending());
+export const startRegistration = () => Platform.OS === 'web'
+  ? login(effectiveAuthConfig, { screen: 'signup' })
+  : Promise.resolve(nativeAuthPending());
+export const signOut = () => Platform.OS === 'web' ? logout(effectiveAuthConfig) : undefined;
 
 export async function completeLoginIfNeeded() {
   if (typeof window === 'undefined') return false;

@@ -5,6 +5,7 @@ import {useState} from 'react';
 import { colors, contentWidth, radii, spacing } from '../theme';
 import { useStore } from '../store/StoreProvider';
 import { HeaderMenu } from './HeaderMenu';
+import { useBrand } from '../brand';
 
 export function StoreHeader() {
   const router = useRouter();
@@ -12,6 +13,7 @@ export function StoreHeader() {
   const compact = Platform.OS === 'web' || width < 700;
   const pathname = usePathname();
   const { catalog, cart, selectedNode, selectNode, loading } = useStore();
+  const brand = useBrand();
   const [nodesOpen,setNodesOpen]=useState(false);
   const count = cart.reduce((total, line) => total + line.quantity, 0);
   const storeName = catalog?.store.name || '';
@@ -35,17 +37,17 @@ export function StoreHeader() {
       <View style={styles.header}>
         {compact ? <HeaderMenu /> : null}
         <Pressable style={styles.brand} onPress={() => router.push('/')} accessibilityLabel="Ir al inicio">
-          <View style={[styles.mark, storeName && {backgroundColor:catalog?.store.branding?.primaryColor||colors.primary}, logoUrl && styles.logoMark, !storeName && styles.markLoading]}>{logoUrl ? <Image source={{uri:logoUrl}} style={styles.logo} resizeMode="contain" /> : storeName ? <Text style={styles.markText}>{storeName.slice(0,1).toUpperCase()}</Text> : null}</View>
+          <View style={[styles.mark, storeName && {backgroundColor:brand.primary}, logoUrl && styles.logoMark, !storeName && styles.markLoading]}>{logoUrl ? <Image source={{uri:logoUrl}} style={styles.logo} resizeMode="contain" /> : storeName ? <Text style={styles.markText}>{storeName.slice(0,1).toUpperCase()}</Text> : null}</View>
           <View style={styles.brandCopy}>{storeName ? <Text style={styles.name} numberOfLines={1}>{storeName}</Text> : <View style={styles.nameLoading} />}{compact || !storeName ? null : <Text style={styles.tag}>Tu tienda, a tu manera</Text>}</View>
         </Pressable>
         {compact ? null : <View style={styles.nav}>
-          <Link href="/" asChild><Pressable><Text style={[styles.link, pathname === '/' && styles.active]}>Inicio</Text></Pressable></Link>
-          <Link href="/catalog" asChild><Pressable><Text style={[styles.link, pathname === '/catalog' && styles.active]}>Catálogo</Text></Pressable></Link>
+          <Link href="/" asChild><Pressable><Text style={[styles.link, pathname === '/' && styles.active, pathname === '/' && { color: brand.primary }]}>Inicio</Text></Pressable></Link>
+          <Link href="/catalog" asChild><Pressable><Text style={[styles.link, pathname === '/catalog' && styles.active, pathname === '/catalog' && { color: brand.primary }]}>Catálogo</Text></Pressable></Link>
         </View>}
         <View style={[styles.actions, compact && styles.actionsCompact]}>
-          <Pressable style={styles.cart} onPress={() => router.push('/cart')} accessibilityLabel={`Carrito con ${count} productos`}>
+          <Pressable style={[styles.cart, { backgroundColor: brand.primary }]} onPress={() => router.push('/cart')} accessibilityLabel={`Carrito con ${count} productos`}>
             <Ionicons name="bag-handle-outline" size={21} color={colors.surface} />
-            {count > 0 ? <View style={styles.badge}><Text style={styles.badgeText}>{count}</Text></View> : null}
+            {count > 0 ? <View style={[styles.badge, { backgroundColor: brand.secondary }]}><Text style={styles.badgeText}>{count}</Text></View> : null}
           </Pressable>
         </View>
       </View>
@@ -58,12 +60,12 @@ export function StoreHeader() {
           accessibilityRole="button"
           accessibilityState={{ expanded: nodesOpen, disabled: loading || (catalog?.store.nodes?.length || 0) < 2 }}
         >
-          <Ionicons name="location-outline" size={16} color={colors.primaryDark} />
+          <Ionicons name="location-outline" size={16} color={brand.primaryDark} />
           <Text style={styles.deliveryLabel}>Comprar en</Text>
           <Text style={styles.deliveryNode} numberOfLines={1}>{selectedNodeName}</Text>
-          {(catalog?.store.nodes?.length || 0) > 1 ? <Text style={styles.changeNode}>Cambiar</Text> : null}
+          {(catalog?.store.nodes?.length || 0) > 1 ? <Text style={[styles.changeNode,{color:brand.primaryDark}]}>Cambiar</Text> : null}
         </Pressable>
-        {nodesOpen ? <View style={styles.nodeMenu}><View style={styles.nodeMenuHeading}><Text style={styles.nodeMenuLabel}>Selecciona dónde comprar</Text><Text style={styles.nodeMenuCurrent}>{selectedNodeName}</Text></View>{catalog?.store.nodes.map(item => <Pressable key={item.id} style={[styles.nodeOption, item.id === selectedNode && styles.nodeSelected]} onPress={() => switchNode(item.id)}><Text style={[styles.nodeOptionText, item.id === selectedNode && styles.nodeSelectedText]}>{item.name}</Text>{item.id === selectedNode ? <Ionicons name="checkmark" size={16} color={colors.primaryDark} /> : null}</Pressable>)}</View> : null}
+        {nodesOpen ? <View style={styles.nodeMenu}><View style={styles.nodeMenuHeading}><Text style={styles.nodeMenuLabel}>Selecciona dónde comprar</Text><Text style={styles.nodeMenuCurrent}>{selectedNodeName}</Text></View>{catalog?.store.nodes.map(item => <Pressable key={item.id} style={[styles.nodeOption,item.id===selectedNode&&{backgroundColor:brand.primarySoft}]} onPress={() => switchNode(item.id)}><Text style={[styles.nodeOptionText,item.id===selectedNode&&{color:brand.primaryDark}]}>{item.name}</Text>{item.id === selectedNode ? <Ionicons name="checkmark" size={16} color={brand.primaryDark} /> : null}</Pressable>)}</View> : null}
       </View>
     </View>
   );

@@ -11,11 +11,13 @@ import { useLayoutWidth } from '@/useLayoutWidth';
 import { loadProfile } from '@/api';
 import { colors, radii, spacing } from '@/theme';
 import type { Category, Product } from '@/types';
+import { useBrand } from '@/brand';
 
 const greeting = (hour = new Date().getHours()) => hour < 12 ? 'Buenos días' : hour < 19 ? 'Buenas tardes' : 'Buenas noches';
 
 export default function HomePage() {
   const router = useRouter();
+  const brand = useBrand();
   const width = useLayoutWidth();
   const { catalog, loading, error, authenticated, refreshCatalog } = useStore();
   const [profileName, setFirstName] = useState('');
@@ -34,26 +36,27 @@ export default function HomePage() {
   const showcase = offers.length ? offers.slice(0, 4) : catalog?.products.slice(0, 4) || [];
   const search = () => router.push({ pathname: '/catalog', params: query.trim() ? { q: query.trim() } : undefined });
   if (loading) return <Screen><AppLoading title="Cargando productos…" detail="Consultando precios y disponibilidad." /></Screen>;
-  if (!catalog) return <Screen><View style={styles.loadError}><Ionicons name="cloud-offline-outline" size={34} color={colors.danger} /><Text style={styles.error}>{error || 'No se pudo abrir la tienda.'}</Text><Pressable style={styles.retry} onPress={() => void refreshCatalog()}><Text style={styles.retryText}>Reintentar</Text></Pressable></View></Screen>;
+  if (!catalog) return <Screen><View style={styles.loadError}><Ionicons name="cloud-offline-outline" size={34} color={colors.danger} /><Text style={styles.error}>{error || 'No se pudo abrir la tienda.'}</Text><Pressable style={[styles.retry,{backgroundColor:brand.primary}]} onPress={() => void refreshCatalog()}><Text style={styles.retryText}>Reintentar</Text></Pressable></View></Screen>;
   return <Screen>
     <ImageBackground source={{ uri: '/storefront/hero-market.jpg' }} style={styles.hero} imageStyle={styles.heroImage}>
-      <View style={styles.heroOverlay} />
-      <View style={styles.heroCopy}><Text style={styles.eyebrow}>{firstName ? `${greeting()}, ${firstName}` : greeting()}</Text><Text style={styles.title}>Lo fresco llega a tu mesa.</Text><Text style={styles.subtitle}>Compra fácil. Recibe productos de tu tienda y nodo seleccionados.</Text><Pressable style={styles.heroAction} onPress={() => router.push('/catalog')}><Text style={styles.heroActionText}>Explorar productos</Text><Ionicons name="arrow-forward" size={16} color={colors.surface} /></Pressable></View>
+      <View style={[styles.heroOverlay,{backgroundColor:`${brand.primaryInk}d9`}]} />
+      <View style={styles.heroCopy}><Text style={[styles.eyebrow,{color:brand.secondary}]}>{firstName ? `${greeting()}, ${firstName}` : greeting()}</Text><Text style={styles.title}>Lo fresco llega a tu mesa.</Text><Text style={styles.subtitle}>Compra fácil. Recibe productos de tu tienda y nodo seleccionados.</Text><Pressable style={[styles.heroAction,{backgroundColor:brand.primary}]} onPress={() => router.push('/catalog')}><Text style={styles.heroActionText}>Explorar productos</Text><Ionicons name="arrow-forward" size={16} color={colors.surface} /></Pressable></View>
     </ImageBackground>
-    <View style={styles.search}><Ionicons name="search-outline" size={20} color={colors.primaryDark} /><TextInput value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" placeholder="Busca productos, categorías u ofertas" placeholderTextColor={colors.muted} style={styles.searchInput} /><Pressable style={styles.searchButton} onPress={search} accessibilityLabel="Buscar"><Ionicons name="arrow-forward" size={17} color={colors.surface} /></Pressable></View>
-    <View style={styles.heading}><Text style={styles.sectionTitle}>Explora por categoría</Text><Pressable onPress={() => router.push('/catalog')}><Text style={styles.seeAll}>Ver todas</Text></Pressable></View>
+    <View style={styles.search}><Ionicons name="search-outline" size={20} color={brand.primaryDark} /><TextInput value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" placeholder="Busca productos, categorías u ofertas" placeholderTextColor={colors.muted} style={styles.searchInput} /><Pressable style={[styles.searchButton,{backgroundColor:brand.primary}]} onPress={search} accessibilityLabel="Buscar"><Ionicons name="arrow-forward" size={17} color={colors.surface} /></Pressable></View>
+    <View style={styles.heading}><Text style={styles.sectionTitle}>Explora por categoría</Text><Pressable onPress={() => router.push('/catalog')}><Text style={[styles.seeAll,{color:brand.primaryDark}]}>Ver todas</Text></Pressable></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categories}>{catalog.categories.map(category => <CategoryTile key={category.slug} category={category} products={catalog.products} onPress={() => router.push({ pathname: '/catalog', params: { category: category.slug } })} />)}</ScrollView>
     <ShoppingAssistant />
-    <View style={styles.heading}><View><Text style={styles.sectionTitle}>{offers.length ? 'Ofertas de la semana' : 'Descubre productos'}</Text><Text style={styles.sectionHint}>{offers.length ? 'Precios especiales disponibles ahora.' : 'Disponibles en el nodo seleccionado.'}</Text></View><Pressable onPress={() => router.push(offers.length ? '/offers' : '/catalog')}><Text style={styles.seeAll}>Ver todos</Text></Pressable></View>
+    <View style={styles.heading}><View><Text style={styles.sectionTitle}>{offers.length ? 'Ofertas de la semana' : 'Descubre productos'}</Text><Text style={styles.sectionHint}>{offers.length ? 'Precios especiales disponibles ahora.' : 'Disponibles en el nodo seleccionado.'}</Text></View><Pressable onPress={() => router.push(offers.length ? '/offers' : '/catalog')}><Text style={[styles.seeAll,{color:brand.primaryDark}]}>Ver todos</Text></Pressable></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={cardWidth + 12} decelerationRate="fast" contentContainerStyle={styles.products}>{showcase.map(product => <ProductCard key={product.id} product={product} width={cardWidth} featured />)}</ScrollView>
   </Screen>;
 }
 
 function CategoryTile({ category, products, onPress }: { category: Category; products: Product[]; onPress: () => void }) {
+  const brand = useBrand();
   const imageUrl = category.image_url || products.find(product => product.category_ref === category.slug && product.image_url)?.image_url;
   return <Pressable style={styles.category} onPress={onPress}>
-    {imageUrl ? <ImageBackground source={{ uri: imageUrl }} style={styles.categoryImage} imageStyle={styles.categoryRadius}><View style={styles.categoryShade} /></ImageBackground> : <View style={styles.categoryFallback}><Ionicons name="basket-outline" size={28} color={colors.primaryDark} /></View>}
-    <View style={styles.categoryFooter}><Text style={styles.categoryName} numberOfLines={1}>{category.name}</Text><Ionicons name="arrow-forward" size={14} color={colors.primaryDark} /></View>
+    {imageUrl ? <ImageBackground source={{ uri: imageUrl }} style={styles.categoryImage} imageStyle={styles.categoryRadius}><View style={styles.categoryShade} /></ImageBackground> : <View style={[styles.categoryFallback,{backgroundColor:brand.primarySoft}]}><Ionicons name="basket-outline" size={28} color={brand.primaryDark} /></View>}
+    <View style={styles.categoryFooter}><Text style={styles.categoryName} numberOfLines={1}>{category.name}</Text><Ionicons name="arrow-forward" size={14} color={brand.primaryDark} /></View>
   </Pressable>;
 }
 

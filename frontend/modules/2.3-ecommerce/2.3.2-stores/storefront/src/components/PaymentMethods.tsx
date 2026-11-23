@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors } from '../theme';
 import type { PaymentMethod, StoreConfiguration } from '../types';
+import { useBrand } from '../brand';
 
 type Props = {
   configuration?: StoreConfiguration;
@@ -40,15 +41,16 @@ function configured(method: PaymentMethod, configuration?: StoreConfiguration) {
 }
 
 export function PaymentMethods({ configuration, method, onMethod }: Props) {
+  const brand=useBrand();
   const options = [...BUILT_IN, ...customMethods(configuration).map((item): Option => ({ id: `custom:${item.id}`, title: item.name.trim(), hint: 'Paga y luego indica la referencia.', icon: 'wallet-outline' }))];
   return <View style={styles.wrap}>
     {options.map(option => {
       const enabled = configured(option.id, configuration);
       const selected = method === option.id;
-      return <Pressable key={option.id} disabled={!enabled} onPress={() => onMethod(option.id)} style={[styles.option, selected && styles.selected, !enabled && styles.disabled]}>
-        <View style={[styles.icon, selected && styles.iconSelected]}><Ionicons name={option.icon} size={22} color={selected ? colors.primaryDark : colors.muted} /></View>
+      return <Pressable key={option.id} disabled={!enabled} onPress={() => onMethod(option.id)} style={[styles.option,selected&&{borderColor:brand.primary,backgroundColor:brand.primarySoft},!enabled&&styles.disabled]}>
+        <View style={[styles.icon,selected&&{backgroundColor:brand.primarySoft}]}><Ionicons name={option.icon} size={22} color={selected ? brand.primaryDark : colors.muted} /></View>
         <View style={styles.copy}><Text style={styles.title}>{option.title}</Text><Text style={styles.hint}>{enabled ? option.hint : 'No configurado por esta tienda.'}</Text></View>
-        <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={22} color={selected ? colors.primary : colors.muted} />
+        <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={22} color={selected ? brand.primary : colors.muted} />
       </Pressable>;
     })}
   </View>;

@@ -9,12 +9,14 @@
     "build:local": "node scripts/build-dev.mjs --local",
     "preview:local": "node scripts/preview-local.mjs",
     "dev": "expo start --web",
+    "dev:configured": "node scripts/start-dev.mjs",
     "lint": "expo lint",
     "test": "node --test src/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
+    "@react-native-community/datetimepicker": "9.2.1",
     "expo": "~58.0.19",
     "expo-constants": "~58.0.13",
     "expo-linking": "~58.0.14",

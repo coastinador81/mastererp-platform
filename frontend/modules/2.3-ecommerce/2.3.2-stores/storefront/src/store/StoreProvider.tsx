@@ -85,10 +85,10 @@ export function StoreProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     if (!authenticated) return;
-    const timer = window.setInterval(() => {
+    const timer = setInterval(() => {
       if (!isAuthenticated()) setAuthenticated(false);
     }, 15000);
-    return () => window.clearInterval(timer);
+    return () => clearInterval(timer);
   }, [authenticated]);
 
   useEffect(() => { if (!loading && typeof sessionStorage !== 'undefined') sessionStorage.setItem(cartKey(), JSON.stringify(cart)); }, [cart, loading]);

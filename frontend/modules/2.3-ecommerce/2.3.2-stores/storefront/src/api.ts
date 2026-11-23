@@ -9,6 +9,8 @@ export type AssistantReply = {
   product_ids?: string[];
 };
 
+let checkoutKey = '';
+
 const portalUrl = (path: string) => `${storefrontConfig.api}${path}?domain=${encodeURIComponent(storefrontConfig.domain)}`;
 const portalOptions = (options: RequestInit = {}) => ({ ...options, headers: { 'X-Tenant-Id': storefrontConfig.tenant, ...options.headers } });
 
@@ -51,15 +53,16 @@ export const loadAddresses = async () => (await authorizedIdentityFetch(portalUr
 export const saveAddress = (address: Omit<CustomerAddress, 'id' | 'version'>) => authorizedIdentityFetch(portalUrl('/v1/storefront/me/addresses'), portalOptions({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(address) }));
 export const updateAddress = (address: CustomerAddress) => authorizedIdentityFetch(portalUrl(`/v1/storefront/me/addresses/${encodeURIComponent(address.id)}`), portalOptions({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(address) }));
 export const loadPaymentMethods = async () => (await authorizedIdentityFetch(portalUrl('/v1/storefront/me/payment-methods'), portalOptions()) as { items: CustomerPaymentMethod[] }).items;
-export const loadOrders = async () => (await authorizedIdentityFetch(portalUrl('/v1/storefront/orders'), portalOptions()) as { items: CustomerOrder[] }).items;
+export const loadOrders = async () => (await authorizedIdentityFetch(`${portalUrl('/v1/storefront/orders')}&limit=100`, portalOptions()) as { items: CustomerOrder[] }).items;
 export const loadOrder = (id: string) => authorizedIdentityFetch(portalUrl(`/v1/storefront/orders/${encodeURIComponent(id)}`), portalOptions()) as Promise<CustomerOrder>;
 export async function submitCheckout(lines: CartLine[], address: CustomerAddress, paymentMethod: PaymentMethod, paymentReference?: string, payer?: PayerDetails, nodeId?: string) {
   assertStorefrontContext();
   const storageKey = `mastererp.storefront.checkout-key:${storefrontConfig.tenant}:${storefrontConfig.domain}`;
-  let key = sessionStorage.getItem(storageKey);
+  let key = typeof sessionStorage === 'undefined' ? checkoutKey : sessionStorage.getItem(storageKey) || '';
   if (!key) {
     key = `storefront-${crypto.randomUUID()}`;
-    sessionStorage.setItem(storageKey, key);
+    checkoutKey = key;
+    if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(storageKey, key);
   }
   const detail = {
     items: lines.map(({ product, quantity, variant }) => ({ product_id: product.id, quantity, variant_key: variant?.key })),
@@ -73,12 +76,13 @@ export async function submitCheckout(lines: CartLine[], address: CustomerAddress
     payment_method_id: paymentMethod.startsWith('custom:') ? paymentMethod.slice(7) : undefined,
     payment_reference: paymentReference || undefined,
   };
-  window.dispatchEvent(new CustomEvent('mastererp:checkout', { detail }));
+  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') window.dispatchEvent(new CustomEvent('mastererp:checkout', { detail }));
   const result = await authorizedIdentityFetch(`${storefrontConfig.api}/v1/storefront/checkout`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, 'X-Tenant-Id': storefrontConfig.tenant },
     body: JSON.stringify({ domain: storefrontConfig.domain, ...detail, payer: paymentMethod === 'mobile' || paymentMethod === 'transfer' ? payer : undefined }),
   });
-  sessionStorage.removeItem(storageKey);
+  checkoutKey = '';
+  if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(storageKey);
   return result as { number: string };
 }

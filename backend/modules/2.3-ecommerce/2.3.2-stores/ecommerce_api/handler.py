@@ -4,7 +4,7 @@ import os
 import re
 import secrets
 from decimal import Decimal, InvalidOperation
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -12,6 +12,7 @@ from tenant_security.auth import resolve_auth
 from tenant_security.http import HttpError, api_response, parse_body
 
 from .repository import EcommerceRepository
+from .media import StoreMedia
 
 
 def _validate_payment_configuration(changes):
@@ -42,6 +43,22 @@ def _validate_payment_configuration(changes):
             or not re.fullmatch(r"\d{4}", str(transfer.get("bankCode", "")))
             or not re.fullmatch(r"\d{10,30}", str(transfer.get("accountNumber", "")))):
         raise HttpError(400, "Invalid bank transfer recipient", code="invalid_request")
+
+
+def _validate_store_branding(changes):
+    if not isinstance(changes, dict) or "branding" not in changes:
+        return
+    branding = changes["branding"]
+    allowed = {"primaryColor", "secondaryColor", "logoUrl"}
+    if not isinstance(branding, dict) or set(branding) - allowed:
+        raise HttpError(400, "Invalid store branding", code="invalid_request")
+    for key in ("primaryColor", "secondaryColor"):
+        value = branding.get(key)
+        if not isinstance(value, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
+            raise HttpError(400, "Invalid store color", code="invalid_request")
+    logo = branding.get("logoUrl", "")
+    if not isinstance(logo, str) or len(logo) > 1000 or (logo and not re.fullmatch(r"https://[^\s]+", logo)):
+        raise HttpError(400, "Invalid store logo URL", code="invalid_request")
 
 
 def _validate_custom_methods(methods):
@@ -77,6 +94,26 @@ def _validate_company_profile(profile):
         raise HttpError(400, "Invalid company color", code="invalid_request")
 
 
+def _validate_customer_profile(payload):
+    if not isinstance(payload, dict) or not all(isinstance(payload.get(field), str) for field in ("name", "phone", "birthDate")):
+        raise HttpError(400, "Profile fields are required", code="invalid_request")
+    name, phone, birth_date = payload["name"].strip(), payload["phone"].replace(" ", "") , payload["birthDate"].strip()
+    if not 1 <= len(name) <= 200:
+        raise HttpError(400, "El nombre es obligatorio.", code="invalid_profile_name")
+    if not re.fullmatch(r"\+58(412|414|416|424|426)[0-9]{7}", phone):
+        raise HttpError(400, "Indica un teléfono venezolano válido, por ejemplo +584121234567.", code="invalid_profile_phone")
+    if birth_date:
+        try:
+            parsed = date.fromisoformat(birth_date)
+        except ValueError:
+            raise HttpError(400, "Selecciona una fecha de nacimiento válida.", code="invalid_profile_birth_date") from None
+        today = datetime.now(timezone.utc).date()
+        oldest_minor = today.replace(year=today.year - 13)
+        if parsed > oldest_minor:
+            raise HttpError(400, "Debes tener al menos 13 años para usar la tienda.", code="invalid_profile_birth_date")
+    return {**payload, "name": name, "phone": phone, "birthDate": birth_date or None}
+
+
 def _header(event, name):
     return {k.lower(): v for k, v in (event.get("headers") or {}).items()}.get(name.lower())
 
@@ -98,9 +135,10 @@ def _verified_profile(claims):
     return claims
 
 
-def _request(event, repository, public=False):
+def _request(event, repository, public=False, media=None):
     request = event.get("requestContext", {}).get("http", {})
     method = request.get("method", "GET").upper()
+    path = request.get("path", "")
     params = event.get("pathParameters") or {}
     company_id, store_id = params.get("company_id"), params.get("store_id")
     if public:
@@ -121,6 +159,12 @@ def _request(event, repository, public=False):
         query = event.get("queryStringParameters") or {}
         return 200, {"items": repository.list(company_id, int(query.get("limit", 50)))}
     payload = parse_body(event)
+    if method == "POST" and store_id and path.endswith("/logo/upload-request"):
+        repository.get(company_id, store_id)
+        try:
+            return 201, media.logo_upload_request(company_id, store_id, payload)
+        except (KeyError, ValueError):
+            raise HttpError(400, "Logo must be JPG, PNG or WEBP and no larger than 2 MB", code="invalid_logo") from None
     customer_id = params.get("customer_id")
     if method == "POST" and store_id and customer_id:
         UUID(customer_id)
@@ -140,6 +184,7 @@ def _request(event, repository, public=False):
         if "version" not in payload or "changes" not in payload:
             raise HttpError(400, "version and changes are required", code="invalid_request")
         _validate_payment_configuration(payload["changes"])
+        _validate_store_branding(payload["changes"])
         _validate_company_profile(payload.get("company_profile"))
         return 200, repository.configure(company_id, store_id, payload)
     raise HttpError(404, "Route not found", code="not_found")
@@ -241,10 +286,7 @@ def _customer_portal(event, repository, claims, path):
             return 200, repository.customer_read(profile, domain, "profile")
         if method != "PATCH":
             raise HttpError(404, "Route not found", code="not_found")
-        payload = parse_body(event)
-        if not all(isinstance(payload.get(field), str) for field in ("name", "phone", "birthDate")):
-            raise HttpError(400, "Profile fields are required", code="invalid_request")
-        return 200, repository.update_profile(profile, domain, payload)
+        return 200, repository.update_profile(profile, domain, _validate_customer_profile(parse_body(event)))
     if path == "/v1/storefront/me/addresses":
         if method == "GET":
             return 200, {"items": repository.customer_read(profile, domain, "addresses")}
@@ -334,7 +376,8 @@ def lambda_handler(event: dict[str, Any], context: Any):
             elif portal:
                 status, body = _customer_portal(event, repository, claims, path)
             else:
-                status, body = _request(event, repository, public=public)
+                media = StoreMedia(tenant) if method == "POST" and path.endswith("/logo/upload-request") else None
+                status, body = _request(event, repository, public=public, media=media)
         return api_response(status, body)
     except HttpError as error:
         return api_response(error.status, {"error": {"code": error.code, "message": error.message}, "correlation_id": correlation_id})

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 from unittest.mock import patch
 
-from ecommerce_api.handler import HttpError, _checkout, _claim, _customer_portal, _declared_exchange_rate, _request, _validate_company_profile, _validate_payment_configuration, _verified_profile, lambda_handler
+from ecommerce_api.handler import HttpError, _checkout, _claim, _customer_portal, _declared_exchange_rate, _request, _validate_company_profile, _validate_customer_profile, _validate_payment_configuration, _validate_store_branding, _verified_profile, lambda_handler
 from ecommerce_api.repository import EcommerceRepository
 
 
@@ -73,6 +73,40 @@ class EcommerceApiTest(unittest.TestCase):
             _validate_company_profile({**valid, "secret": "no"})
         with self.assertRaises(HttpError):
             _validate_company_profile({**valid, "logo_url": "http://example.com/logo.png"})
+
+    def test_store_branding_requires_canonical_colors_and_https_logo(self):
+        self.assertIsNone(_validate_store_branding({"branding": {
+            "primaryColor": "#0758b3", "secondaryColor": "#ffcf5a",
+            "logoUrl": "https://tienda.example/logo.webp"}}))
+        for branding in (
+                {"primaryColor": "green", "secondaryColor": "#ffcf5a", "logoUrl": ""},
+                {"primaryColor": "#0758b3", "secondaryColor": "#ffcf5a", "logoUrl": "http://logo"},
+                {"primaryColor": "#0758b3", "secondaryColor": "#ffcf5a", "extra": True}):
+            with self.assertRaises(HttpError):
+                _validate_store_branding({"branding": branding})
+
+    def test_customer_profile_normalizes_optional_birth_date_before_sql(self):
+        self.assertEqual(_validate_customer_profile({"name": " Andrea ", "phone": "+584121234567",
+                                                     "birthDate": "", "photoUrl": ""})["birthDate"], None)
+        with self.assertRaises(HttpError):
+            _validate_customer_profile({"name": "Andrea", "phone": "+584121234567",
+                                        "birthDate": "2026-99-99", "photoUrl": ""})
+        with self.assertRaises(HttpError):
+            _validate_customer_profile({"name": "Andrea", "phone": "0412", "birthDate": "", "photoUrl": ""})
+
+    def test_logo_upload_is_scoped_to_existing_company_store(self):
+        repository, media = Mock(), Mock()
+        media.logo_upload_request.return_value = {"url": "https://shop.example/logo.webp", "upload": {}}
+        company_id = "00000000-0000-0000-0000-000000000001"
+        store_id = "00000000-0000-0000-0000-000000000002"
+        event = {"requestContext": {"http": {"method": "POST", "path":
+                 f"/v1/companies/{company_id}/stores/{store_id}/logo/upload-request"}},
+                 "pathParameters": {"company_id": company_id, "store_id": store_id},
+                 "body": '{"filename":"logo.webp","content_type":"image/webp","size":1024}'}
+        self.assertEqual(_request(event, repository, media=media)[0], 201)
+        repository.get.assert_called_once_with(company_id, store_id)
+        media.logo_upload_request.assert_called_once_with(company_id, store_id, {
+            "filename": "logo.webp", "content_type": "image/webp", "size": 1024})
 
     @patch("ecommerce_api.handler.secrets.token_urlsafe", return_value="x" * 43)
     def test_admin_invitation_returns_raw_token_once(self, _token):

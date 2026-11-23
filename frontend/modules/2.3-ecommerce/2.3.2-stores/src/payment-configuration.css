@@ -33,6 +33,11 @@
 .payment-accordion-body { display: grid; gap: 14px; padding: 0 16px 16px; border-top: 1px solid var(--finance-border,#e8edf3); }
 .payment-accordion-body .ops-switch-row:last-of-type { border-bottom: 0; }
 .payment-field-wide { grid-column: 1 / -1; }
+.payment-logo-control { display: grid; grid-template-columns: 112px minmax(0,1fr); align-items: center; gap: 16px; }
+.payment-logo-control img,.payment-logo-empty { width: 112px; height: 72px; box-sizing: border-box; border: 1px solid var(--finance-border,#e8edf3); border-radius: 10px; background: var(--uon-theme-raised,#f7faff); object-fit: contain; }
+.payment-logo-empty { display: grid; place-items: center; color: var(--finance-muted,#667085); font-size: 13px; }
+.payment-logo-control>span:last-child { display: grid; gap: 6px; }
+.payment-logo-control input[type="file"] { height: auto; padding: 9px; }
 .payment-fields textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--finance-border,#e8edf3); border-radius: 8px; font: inherit; resize: vertical; }
 .ecommerce-app .payment-config-detail :is(.payment-add,.payment-remove) { justify-self: start; width: auto; margin: 0; }
 .payment-limit { margin: 0; color: var(--finance-muted,#667085); }
@@ -42,4 +47,4 @@
 .payment-config-module :is(button,input):focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
 .payment-config-module :is(button,input):disabled { cursor: not-allowed; }
 @media(max-width:900px) { .ecommerce-app .payment-config-module .operation-master-detail { grid-template-columns: minmax(0,1fr); } }
-@media(max-width:600px) { .payment-fields { grid-template-columns: minmax(0,1fr); } }
+@media(max-width:600px) { .payment-fields { grid-template-columns: minmax(0,1fr); } .payment-logo-control { grid-template-columns: minmax(0,1fr); } }

@@ -6,6 +6,7 @@ import { formatVes } from '../exchange-rate.mjs';
 import { colors, radii, spacing } from '../theme';
 import type { PayerDetails, PaymentMethod, PaymentRecipient, StoreConfiguration } from '../types';
 import { bankNameForCode, formatPagoMovilClipboard, formatTransferClipboard, parseVenezuelanDocument, VENEZUELAN_BANKS } from '../venezuelan-banks.mjs';
+import { useBrand } from '../brand';
 
 type Props={configuration?:StoreConfiguration;method:PaymentMethod;phase:'instructions'|'report';reference:string;payer:PayerDetails;total:number;onReference:(value:string)=>void;onPayer:(value:PayerDetails)=>void};
 const recipientFor=(method:PaymentMethod,configuration?:StoreConfiguration):PaymentRecipient|null|undefined=>method==='mobile'?configuration?.paymentDetails?.mobilePayment:configuration?.paymentDetails?.bankTransfer;
@@ -18,6 +19,7 @@ async function copyText(value:string){
 }
 
 export function PaymentDetailsStep({configuration,method,phase,reference,payer,total,onReference,onPayer}:Props){
+  const brand=useBrand();
   const recipient=recipientFor(method,configuration),amountVes=amount(total,configuration),[copied,setCopied]=useState(''),clean=cleanPayer(method,payer),invalid=payerError(method,clean);
   const all=useMemo(()=>recipient&&amountVes!=null?(method==='mobile'?formatPagoMovilClipboard({bankCode:recipient.bankCode,phone:recipient.phone||'',document:recipient.document,amount:amountVes}):formatTransferClipboard({accountNumber:recipient.accountNumber||'',document:recipient.document,amount:amountVes})):null,[amountVes,method,recipient]);
   useEffect(()=>{if(!copied)return;const timer=setTimeout(()=>setCopied(''),1800);return()=>clearTimeout(timer);},[copied]);
@@ -50,14 +52,14 @@ export function PaymentDetailsStep({configuration,method,phase,reference,payer,t
       {amountVes!=null?<CopyRow label="Monto" value={formatVes(amountVes)} copyValue={amountVes.toFixed(2)} onCopy={copy}/>:<Text style={styles.rateWarning}>La tienda debe publicar una tasa de cambio vigente antes de copiar el monto.</Text>}
       <View style={styles.copyAllWrap}><Pressable disabled={!all} style={[styles.copyAll,!all&&styles.disabled]} onPress={()=>all&&void copy('Todos los datos',all)}><Ionicons name="copy-outline" size={20} color={colors.surface}/><Text style={styles.copyAllText}>Copiar todos</Text></Pressable></View>
     </View>
-    {copied?<Text style={styles.copied} accessibilityLiveRegion="polite">{copied}</Text>:null}
+    {copied?<Text style={[styles.copied,{color:brand.primaryDark}]} accessibilityLiveRegion="polite">{copied}</Text>:null}
   </View>;
 }
 
-function CopyRow({label,value,copyValue=value,onCopy}:{label:string;value:string;copyValue?:string;onCopy:(label:string,value:string)=>Promise<void>}){return <View style={styles.row}><View style={styles.flex}><Text style={styles.label}>{label}</Text><Text selectable style={styles.value}>{value}</Text></View><Pressable style={styles.copyButton} accessibilityLabel={`Copiar ${label}`} onPress={()=>void onCopy(label,copyValue)}><Ionicons name="copy-outline" size={20} color={colors.primaryDark}/></Pressable></View>;}
+function CopyRow({label,value,copyValue=value,onCopy}:{label:string;value:string;copyValue?:string;onCopy:(label:string,value:string)=>Promise<void>}){const brand=useBrand();return <View style={styles.row}><View style={styles.flex}><Text style={styles.label}>{label}</Text><Text selectable style={styles.value}>{value}</Text></View><Pressable style={styles.copyButton} accessibilityLabel={`Copiar ${label}`} onPress={()=>void onCopy(label,copyValue)}><Ionicons name="copy-outline" size={20} color={brand.primaryDark}/></Pressable></View>;}
 function LockedRow({label,value}:{label:string;value:string}){return <View style={styles.lockedRow}><View><Text style={styles.label}>{label}</Text><Text style={styles.value}>{value}</Text></View><Ionicons name="lock-closed-outline" size={17} color={colors.muted}/></View>;}
 
-function BankSelector({value,onChange}:{value:string;onChange:(value:string)=>void}){const[open,setOpen]=useState(false),selected=VENEZUELAN_BANKS.find(bank=>bank.code===value);return <View><Text style={styles.fieldLabel}>Banco desde el que pagas</Text><Pressable style={styles.selector} onPress={()=>setOpen(current=>!current)} accessibilityRole="button" accessibilityState={{expanded:open}}><Text style={selected?styles.selectorText:styles.placeholder}>{selected?`${selected.code} · ${selected.name}`:'Selecciona tu banco'}</Text><Ionicons name={open?'chevron-up':'chevron-down'} size={18} color={colors.muted}/></Pressable>{open?<ScrollView style={styles.bankList} nestedScrollEnabled keyboardShouldPersistTaps="handled">{VENEZUELAN_BANKS.map(bank=><Pressable key={bank.code} style={[styles.bankOption,bank.code===value&&styles.bankSelected]} onPress={()=>{onChange(bank.code);setOpen(false);}}><Text style={styles.bankText}>{bank.code} · {bank.name}</Text></Pressable>)}</ScrollView>:null}</View>;}
+function BankSelector({value,onChange}:{value:string;onChange:(value:string)=>void}){const[open,setOpen]=useState(false),selected=VENEZUELAN_BANKS.find(bank=>bank.code===value),brand=useBrand();return <View><Text style={styles.fieldLabel}>Banco desde el que pagas</Text><Pressable style={styles.selector} onPress={()=>setOpen(current=>!current)} accessibilityRole="button" accessibilityState={{expanded:open}}><Text style={selected?styles.selectorText:styles.placeholder}>{selected?`${selected.code} · ${selected.name}`:'Selecciona tu banco'}</Text><Ionicons name={open?'chevron-up':'chevron-down'} size={18} color={colors.muted}/></Pressable>{open?<ScrollView style={styles.bankList} nestedScrollEnabled keyboardShouldPersistTaps="handled">{VENEZUELAN_BANKS.map(bank=><Pressable key={bank.code} style={[styles.bankOption,bank.code===value&&{backgroundColor:brand.primarySoft}]} onPress={()=>{onChange(bank.code);setOpen(false);}}><Text style={styles.bankText}>{bank.code} · {bank.name}</Text></Pressable>)}</ScrollView>:null}</View>;}
 
 function Field({label,...props}:React.ComponentProps<typeof TextInput>&{label:string}){return <View><Text style={styles.fieldLabel}>{label}</Text><TextInput {...props} placeholderTextColor={colors.muted} style={styles.input}/></View>;}
 

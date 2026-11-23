@@ -42,6 +42,18 @@ El pedido conserva nombre y teléfono operativo en su snapshot de cliente.
 Ubicación canónica: `frontend/modules/2.3-ecommerce/2.3.2-stores/storefront/`.
 Hosting DEV: https://tienda-dev.uonify.com
 
+Para ejecutar la tienda local con el contexto DEV configurado:
+
+```bash
+npm run dev:configured
+```
+
+El script exporta Expo Web con `.env.dev`, configura la API como `/dev-api` y
+levanta el proxy local existente en `http://127.0.0.1:4173`. Esto evita enviar
+peticiones cross-origin desde localhost al API Gateway. Ejecutar `npx expo
+start --web` directamente no carga `.env.dev` y, aunque se cargue manualmente,
+el navegador rechazará el origen local por CORS.
+
 La exportación web usa `npm run build` y genera `dist/`. Android/iOS comparten
 los componentes React Native; el flujo Cognito universal y su almacenamiento
 seguro nativo forman parte de la siguiente entrega antes de distribuir binarios.
