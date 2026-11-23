@@ -14,7 +14,7 @@ const portalOptions = (options: RequestInit = {}) => ({ ...options, headers: { '
 
 export async function loadCatalog(nodeId?: string): Promise<StorefrontCatalog> {
   assertStorefrontContext();
-  const url = `${storefrontConfig.api}/v1/storefront/catalog?domain=${encodeURIComponent(storefrontConfig.domain)}${nodeId ? `&node_id=${encodeURIComponent(nodeId)}` : ''}`;
+  const url = `${storefrontConfig.api}/v1/storefront/catalog?domain=${encodeURIComponent(storefrontConfig.domain)}&limit=201${nodeId ? `&node_id=${encodeURIComponent(nodeId)}` : ''}`;
   const response = await fetchWithTimeout(fetch, url, { headers: { 'X-Tenant-Id': storefrontConfig.tenant } });
   const body = await response.json();
   if (!response.ok) throw new Error(body.error?.message || 'No se pudo abrir la tienda.');
