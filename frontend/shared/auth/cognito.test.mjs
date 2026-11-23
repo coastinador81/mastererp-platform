@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pkceChallenge, authorizationRequest, completeLogin, restoreSession, clearSession, loadSpaces} from './cognito.mjs';
+import {pkceChallenge, authorizationRequest, completeLogin, restoreSession, hasStoredSession, clearSession, loadSpaces} from './cognito.mjs';
 
 const config = {clientId:'test-client',loginBaseUrl:'https://identity.invalid',
   callbackUrl:'https://dev.uonify.com/auth/callback',logoutUrl:'https://dev.uonify.com/',
@@ -86,6 +86,7 @@ test('space discovery uses bearer token and server list; failures never become m
 test('reload restores tokens with Cognito refresh and logout removes persistence', async () => {
   const store=new Map([['mastererp.dev.refresh',JSON.stringify({refreshToken:'saved-refresh',clientId:config.clientId,callbackUrl:config.callbackUrl,createdAt:Date.now()})]]);
   globalThis.sessionStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+  assert.equal(hasStoredSession(config),true);
   globalThis.fetch=async(url,options)=>{
     assert.equal(new URL(url).pathname,'/oauth2/token');
     assert.equal(options.body.get('grant_type'),'refresh_token');
@@ -99,6 +100,7 @@ test('reload restores tokens with Cognito refresh and logout removes persistence
   };
   assert.equal((await loadSpaces(config))[0].id,'tenant');
   clearSession();
+  assert.equal(hasStoredSession(config),false);
   assert.equal(store.has('mastererp.dev.refresh'),false);
 });
 

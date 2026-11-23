@@ -3,6 +3,7 @@ import { Alert, Platform } from 'react-native';
 import {
   ApiError,
   completeLogin,
+  hasStoredSession,
   identityToken,
   login,
   logout,
@@ -99,7 +100,13 @@ export async function completeLoginIfNeeded() {
   if (window.location.pathname === '/auth/callback') {
     await completeLogin(effectiveAuthConfig);
   } else if (!isAuthenticated()) {
-    await restoreSession(effectiveAuthConfig);
+    const hadStoredSession = hasStoredSession(effectiveAuthConfig);
+    const restored = await restoreSession(effectiveAuthConfig);
+    if ((hadStoredSession && !restored) || (restored && !identityToken())) {
+      rememberAuthReturn();
+      await login(effectiveAuthConfig, { prompt: 'none' });
+      return false;
+    }
   }
   const authenticated = isAuthenticated();
   const pendingInvitation = sessionStorage.getItem(invitationKey());

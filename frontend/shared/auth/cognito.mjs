@@ -103,6 +103,13 @@ export async function restoreSession(config) {
   return refreshing;
 }
 
+export function hasStoredSession(config) {
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(refreshKey)||'null');
+    return typeof saved?.refreshToken==='string'&&saved.clientId===config.clientId&&saved.callbackUrl===config.callbackUrl;
+  } catch { return false; }
+}
+
 export function clearSession() {
   session = null;
   sessionStorage.removeItem(transactionKey);
