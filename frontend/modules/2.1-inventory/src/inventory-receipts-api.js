@@ -140,6 +140,28 @@ export async function loadPurchaseOrder(tenantId, companyId, orderId, signal) {
   return response.item;
 }
 
+function inventoryPath(companyId, suffix) {
+  return `${INVENTORY_API_URL}/v1/companies/${encodeURIComponent(companyId)}${suffix}`;
+}
+
+export async function loadInventoryNodes(tenantId, companyId, signal) {
+  const response = await authorizedFetch(`${inventoryPath(companyId, '/nodes')}?limit=100`, {
+    signal,
+    headers: { 'X-Tenant-Id': tenantId },
+  });
+  if (!Array.isArray(response.items)) throw new Error('La respuesta de nodos no tiene el formato esperado.');
+  return response.items;
+}
+
+export async function loadNodeInventory(tenantId, companyId, nodeId, signal) {
+  const response = await authorizedFetch(`${inventoryPath(companyId, `/nodes/${encodeURIComponent(nodeId)}/inventory`)}?limit=200`, {
+    signal,
+    headers: { 'X-Tenant-Id': tenantId },
+  });
+  if (!Array.isArray(response.items)) throw new Error('La respuesta de existencias no tiene el formato esperado.');
+  return response.items;
+}
+
 export function sessionErrorMessage(error) {
   if (error instanceof ApiError && error.status === 401) return 'La sesión venció. Inicia sesión nuevamente.';
   if (error instanceof ApiError && error.status === 403) return 'Tu usuario no tiene permiso de lectura de Compras para esta empresa.';
