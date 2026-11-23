@@ -25,6 +25,17 @@ const SECTIONS: { title: string; items: { label: string; detail: string; icon: I
   { title: 'Configuración', items: [{ label: 'Notificaciones', detail: 'Pedidos, ofertas y seguridad', icon: 'notifications-outline', route: '/notifications' }, { label: 'Seguridad', detail: 'Acceso y contraseña', icon: 'lock-closed-outline', route: '/security' }, { label: 'Privacidad', detail: 'Uso de tus datos', icon: 'information-circle-outline', route: '/privacy' }] },
 ];
 
+function profileSaveError(reason: unknown) {
+  const status = typeof reason === 'object' && reason && 'status' in reason ? Number(reason.status) : 0;
+  const code = reason instanceof Error ? reason.message : '';
+  if (status === 401) return 'Tu sesión expiró. Inicia sesión nuevamente.';
+  if (code === 'invalid_profile_name') return 'Escribe tu nombre completo.';
+  if (code === 'invalid_profile_phone') return 'Indica un teléfono válido, por ejemplo +584121234567.';
+  if (code === 'invalid_profile_birth_date') return 'Selecciona una fecha de nacimiento válida y confirma que tienes al menos 13 años.';
+  if (status === 400) return 'Revisa el nombre, el teléfono y la fecha de nacimiento e inténtalo nuevamente.';
+  return 'No pudimos guardar tu perfil. Inténtalo nuevamente en unos minutos.';
+}
+
 export function AccountExperience() {
   const router = useRouter(), { authenticated, sessionLoading } = useStore();
   const brand=useBrand();
@@ -57,7 +68,7 @@ export function ProfileExperience() {
     if(birthDate&&Number.isNaN(new Date(`${birthDate}T00:00:00`).getTime()))return setMessage('Selecciona una fecha de nacimiento válida.');
     setSaving(true);
     try{await saveProfile({name:name.trim(),phone:cleanPhone,birthDate,photoUrl:''});setMessageType('success');setMessage('Perfil actualizado correctamente.');}
-    catch(reason){const status=typeof reason==='object'&&reason&&'status'in reason?Number(reason.status):0;setMessage(status===401?'Tu sesión expiró. Inicia sesión nuevamente.':status===400?'Revisa los datos marcados e inténtalo nuevamente.':'No pudimos guardar tu perfil. Inténtalo nuevamente en unos minutos.');}
+    catch(reason){setMessage(profileSaveError(reason));}
     finally{setSaving(false);}
   };
   if(sessionLoading||authenticated&&loading)return <Screen><AppLoading title="Cargando tu perfil…" detail="Consultando tus datos." /></Screen>;

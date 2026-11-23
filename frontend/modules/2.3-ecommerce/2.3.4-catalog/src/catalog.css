@@ -44,8 +44,6 @@
 .catalog-ui .cat-table tbody tr:hover {background:var(--uon-theme-raised,#f7faff)}
 .catalog-ui .cat-table tbody tr:focus-within {background:var(--uon-theme-raised,#f1f6fc)}
 .catalog-ui .cat-table .cat-row-number {width:3.5rem;text-align:center;color:var(--uon-theme-muted,#667085);font-variant-numeric:tabular-nums}
-.catalog-ui .cat-table .cat-stock {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.catalog-ui .cat-inventory-warning {margin:0;padding:10px 20px;border-top:1px solid var(--uon-theme-border,#e8edf3);background:var(--uon-theme-raised,#fff8e8);color:#7a5412;font-size:13px}
 .catalog-ui .cat-row-actions {width:1%;white-space:nowrap;padding-inline:12px 16px}
 .catalog-ui .cat-action-group {display:inline-flex;align-items:stretch;border:1px solid var(--uon-theme-border,#dce4ef);border-radius:8px;background:var(--uon-theme-surface,#fff);overflow:hidden;box-shadow:0 1px 0 rgba(15,23,42,.04)}
 .catalog-ui .cat-action-btn {display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:36px;padding:0;border:0;border-inline-end:1px solid var(--uon-theme-border,#e8edf3);border-radius:0;background:transparent;color:#1766b1;box-shadow:none;cursor:pointer;text-decoration:none}

@@ -24,6 +24,12 @@ validado por API Gateway para el cliente Cognito exclusivo del Storefront. El
 enlace es `issuer + sub`; el correo es solo perfil y no otorga membresía del
 tenant.
 
+Una invitación puede reemplazar el cliente provisional `WEB-*` creado por el
+autorregistro únicamente si sigue vacío. El contrato rechaza la reclamación si
+ese cliente tiene pedidos, direcciones, métodos de pago, perfil modificado o
+referencias administrativas; la auditoría conserva el cliente anterior y el
+histórico reclamado.
+
 
 ## Contrato y estado de esta capa
 

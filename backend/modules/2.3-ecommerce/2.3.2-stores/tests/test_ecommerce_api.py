@@ -126,10 +126,10 @@ class EcommerceApiTest(unittest.TestCase):
     def test_claim_uses_verified_profile_and_invitation(self, verify):
         verify.return_value = {"iss": "issuer", "sub": "subject", "email": "a@example.invalid"}
         repository = Mock()
-        repository.claim_identity.return_value = {"customer_id": "customer"}
+        repository.claim_identity.return_value = {"customer_id": "customer", "previous_customer_id": "provisional", "relinked": True}
         event = {"body": '{"invitation_token":"0123456789abcdef0123456789abcdef"}'}
         self.assertEqual(_claim(event, repository, {"sub": "subject"}),
-                         (200, {"customer_id": "customer"}))
+                         (200, {"customer_id": "customer", "previous_customer_id": "provisional", "relinked": True}))
         repository.claim_identity.assert_called_once()
 
     def test_claim_rejects_missing_invitation_token(self):

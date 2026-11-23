@@ -26,6 +26,11 @@ Mis compras presenta los estados financieros canónicos como solo lectura:
 `PENDING_VERIFICATION`, `VALIDATED`, `REJECTED` y `PENDING_COLLECTION`, dejando
 la revisión y modificación exclusivamente en Finanzas.
 
+Si el primer acceso ya creó un cliente provisional `WEB-*`, una invitación
+administrativa puede reclamar el cliente histórico solo cuando el provisional
+permanece vacío. El backend rechaza cualquier caso que requiera fusionar o
+descartar pedidos, perfil, direcciones, pagos u otras referencias.
+
 El checkout separa la selección del medio de pago de los datos bancarios. Pago
 móvil y transferencia abren un paso adicional con los datos configurados por la
 tienda, copia individual, copia completa en formato bancario, referencia y banco
