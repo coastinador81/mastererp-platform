@@ -139,7 +139,7 @@ export async function loadSpaces(config) {
 
 
 export class ApiError extends Error {
-  constructor(status, code) { super(code); this.status = status; this.code = code; }
+  constructor(status, code, message = code) { super(message); this.status = status; this.code = code; }
 }
 
 export function sessionExpiresAt() { return session?.expiresAt || 0; }
@@ -159,7 +159,7 @@ export async function authorizedFetch(url, options = {}) {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401) clearSession();
-    throw new ApiError(response.status, body.error?.code || body.error || 'request_failed');
+    throw new ApiError(response.status, body.error?.code || body.error || 'request_failed', body.error?.message);
   }
   return body;
 }
@@ -174,7 +174,7 @@ export async function authorizedIdentityFetch(url, options = {}) {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401) clearSession();
-    throw new ApiError(response.status, body.error?.code || body.error || 'request_failed');
+    throw new ApiError(response.status, body.error?.code || body.error || 'request_failed', body.error?.message);
   }
   return body;
 }
