@@ -14,6 +14,11 @@ Los entrypoints funcionales conservan sus rutas y propietarios. Los `main.js`
 standalone históricos permanecen sin cambios; esta entrega moderniza el admin
 React de Ecommerce, no esos frontends independientes.
 
+El listado React de Productos muestra la columna Proveedor desde el proveedor
+preferido de la relación canónica producto-proveedor en Catálogo. El dato llega
+por `catalogo.productos_pagina`; Inventario lee la misma relación preferida,
+sin duplicar el maestro de proveedores ni asignar proveedores automáticamente.
+
 Inventario técnico: el shell está en `../src/EcommerceApp.jsx`, la sesión y
 el cliente autenticado en `frontend/app-shell/src/session.jsx`, los permisos
 de rutas en `../src/access.mjs` y los enlaces hash en `detailRoutes.mjs`.
