@@ -79,12 +79,15 @@ def _request(event: dict[str, Any], repository: OrdersRepository) -> tuple[int, 
             raise HttpError(400, "after and after_id must be provided together", code="invalid_request")
         if after_id:
             UUID(after_id)
+        node_id = query.get("node_id")
+        if node_id:
+            UUID(node_id)
         if query.get("sort", "newest") not in ("newest", "oldest"):
             raise HttpError(400, "sort must be newest or oldest", code="invalid_request")
         filters = {"status": query.get("status"), "query": query.get("q"),
                    "payment": query.get("payment"), "date_from": query.get("date_from"),
                    "date_to": query.get("date_to"), "ascending": query.get("sort") == "oldest",
-                   "after": after, "after_id": after_id}
+                   "after": after, "after_id": after_id, "node_id": node_id}
         return 200, repository.list(company_id, filters, limit)
     if method == "POST" and request.get("path", "").endswith("/bulk-transitions"):
         payload = parse_body(event)
