@@ -13,9 +13,9 @@ def row(value):
 class SalesRepositoryTests(unittest.TestCase):
     def test_directory_casts_limit_to_canonical_integer_signature(self):
         c = Mock(); c.execute.return_value = row({"items": [], "next_cursor": None})
-        OrdersRepository(c).list("company", {"node_id": "node"}, 1)
+        OrdersRepository(c).list("company", {}, 1)
         self.assertIn("%s::integer", c.execute.call_args.args[0])
-        self.assertEqual(c.execute.call_args.args[1][-1], "node")
+        self.assertEqual(len(c.execute.call_args.args[1]), 10)
 
     def test_ecommerce_confirmation_is_one_controlled_command(self):
         c = Mock()

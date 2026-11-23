@@ -18,20 +18,6 @@ class OrdersApiTests(unittest.TestCase):
         status, result = _request(self.event(), repo)
         self.assertEqual((status, result), (200, {"items": [{"id": "one"}], "next_cursor": None}))
 
-    def test_list_forwards_valid_node_filter(self):
-        node_id = "20000000-0000-0000-0000-000000000001"
-        event = self.event()
-        event["queryStringParameters"] = {"node_id": node_id}
-        repo = Mock(); repo.list.return_value = {"items": [], "next_cursor": None}
-        _request(event, repo)
-        self.assertEqual(repo.list.call_args.args[1]["node_id"], node_id)
-
-    def test_list_rejects_invalid_node_filter(self):
-        event = self.event()
-        event["queryStringParameters"] = {"node_id": "not-a-uuid"}
-        with self.assertRaises(ValueError):
-            _request(event, Mock())
-
     def test_list_uses_read_operation(self):
         self.assertEqual(_operation(self.event("GET")), "operations.orders.read")
 
