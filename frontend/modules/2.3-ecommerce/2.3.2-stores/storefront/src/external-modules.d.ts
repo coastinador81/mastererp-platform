@@ -27,6 +27,11 @@ declare module './storefront-context.mjs' {
   }): { domain: string; hostDomain: string; tenant: string };
 }
 
+declare module './auth-return.mjs' {
+  export function safeAuthReturnPath(value: unknown): string;
+  export function currentAuthReturnPath(location?: Pick<Location, 'pathname' | 'search' | 'hash'>): string;
+}
+
 type AuthConfig = {
   clientId: string;
   loginBaseUrl: string;

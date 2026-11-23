@@ -7,6 +7,7 @@ import ActionDialog from '../../../../shared/dialog/ActionDialog.jsx';
 import {catalogHref, catalogRequest, legacyCatalogRoutes, definitions, exportCsv, payloadFor} from './catalogModel.mjs';
 import {financeTaxConfigEvent, loadFinanceConfig, readFinanceConfig} from '../../../../shared/finance-tax-config.mjs';
 import {catalogFinancePricingConfig} from './productPricingFinance.mjs';
+import {loadCompanyProductStock} from './catalogInventory.mjs';
 import './catalog.css';
 
 function locationFor(route) {
@@ -38,6 +39,7 @@ function CatalogSession({runtime, route}) {
   const [items, setItems] = useState([]), [total, setTotal] = useState(0), [record, setRecord] = useState(null), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [categoryOptions, setCategoryOptions] = useState([]), [brandOptions, setBrandOptions] = useState([]), [supplierOptions, setSupplierOptions] = useState([]), [attributeOptions, setAttributeOptions] = useState([]), [allAttributeOptions, setAllAttributeOptions] = useState([]);
   const [confirmation, setConfirmation] = useState(null);
+  const [stockByProduct, setStockByProduct] = useState({}), [stockLoaded, setStockLoaded] = useState(false), [stockError, setStockError] = useState('');
   const [financePricingConfig, setFinancePricingConfig] = useState(() => readFinanceConfig(runtime.tenant));
   const [query, setQuery] = useState({search: '', status: '', offset: 0}), [revision, setRevision] = useState(0);
   const alive = useRef(true), lock = useRef(false), idempotency = useRef(null), runtimeRef = useRef(runtime);
@@ -71,6 +73,15 @@ function CatalogSession({runtime, route}) {
     }).catch(() => {if (active) {setError('No se pudo cargar la información. Verifica tu acceso o intenta actualizar.'); setItems([]); setTotal(0); setRecord(null);}}).finally(() => {if (active) setLoading(false);});
     return () => {active = false; controller.abort();};
   }, [definition, location, query, revision, route]);
+  useEffect(() => {
+    if (route !== 'products' || location.mode !== 'list') return;
+    const controller = new AbortController(); let active = true;
+    setStockByProduct({}); setStockLoaded(false); setStockError('');
+    loadCompanyProductStock(runtimeRef.current, controller.signal)
+      .then(stock => {if (active) {setStockByProduct(stock); setStockLoaded(true);}})
+      .catch(() => {if (active && !controller.signal.aborted) setStockError('No se pudo consultar el stock de Inventario. Los productos siguen disponibles, pero la columna Stock no está actualizada.');});
+    return () => {active = false; controller.abort();};
+  }, [location.mode, revision, route, runtime.api, runtime.company, runtime.tenant]);
   useEffect(() => {
     if (!['products', 'categories'].includes(route) || location.mode === 'list') return;
     const controller = new AbortController();
@@ -163,7 +174,7 @@ function CatalogSession({runtime, route}) {
   }
   return <section className="catalog-ui" aria-label={definition.title}>
     <Toast message={error} tone="error" onClose={() => setError('')}/><Toast message={!error && notice} tone="success" onClose={() => setNotice('')}/>
-    {location.mode === 'list' ? <CatalogListPage {...{definition, route, items, total, loading, busy, writable, refresh, publish, download, error, onPublishRow: item => publish([item]), onDeleteRow: item => setConfirmation({kind: 'delete', item})}} serverOffset={query.offset} searchRemote={(search, status, page = 1) => setQuery({search, status, offset: (page - 1) * 15})}/>
+    {location.mode === 'list' ? <CatalogListPage {...{definition, route, items, total, loading, busy, writable, refresh, publish, download, error, stockByProduct, stockLoaded, stockError, onPublishRow: item => publish([item]), onDeleteRow: item => setConfirmation({kind: 'delete', item})}} serverOffset={query.offset} searchRemote={(search, status, page = 1) => setQuery({search, status, offset: (page - 1) * 15})}/>
       : loading ? <LoadingState label="Cargando ficha…"/>
       : location.mode === 'invalid' || (location.mode === 'view' && !record) ? <a href={catalogHref(route)}>Volver a {definition.title.toLowerCase()}</a>
       : <CatalogEditorPage

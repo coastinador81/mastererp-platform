@@ -11,6 +11,7 @@ import {
 } from '../../../../../shared/auth/cognito.mjs';
 import { assertStorefrontContext, storefrontConfig, storefrontScope } from './config';
 import { fetchWithTimeout } from './request-timeout.mjs';
+import { currentAuthReturnPath, safeAuthReturnPath } from './auth-return.mjs';
 
 const localOrigin = typeof window !== 'undefined' && ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
   ? window.location.origin
@@ -21,6 +22,23 @@ const effectiveAuthConfig = localOrigin ? {
   logoutUrl: `${localOrigin}/`,
 } : authConfig;
 const invitationKey = () => `mastererp.storefront.invitation:${storefrontScope()}`;
+const returnKey = () => `mastererp.storefront.auth-return:${storefrontScope()}`;
+let consumedReturnPath = '';
+
+function rememberAuthReturn() {
+  if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') return;
+  consumedReturnPath = '';
+  sessionStorage.setItem(returnKey(), currentAuthReturnPath(window.location));
+}
+
+export function consumeAuthReturnPath() {
+  if (consumedReturnPath) return consumedReturnPath;
+  if (typeof sessionStorage === 'undefined') return '/';
+  const path = safeAuthReturnPath(sessionStorage.getItem(returnKey()));
+  sessionStorage.removeItem(returnKey());
+  consumedReturnPath = path;
+  return consumedReturnPath;
+}
 
 async function postStorefrontIdentity(path: string, body: Record<string, unknown>) {
   const token = identityToken();
@@ -54,10 +72,10 @@ const nativeAuthPending = () => {
   Alert.alert('Acceso desde la app', 'El acceso seguro de la app todavía requiere configurar el retorno de Cognito. Mientras tanto, inicia sesión desde tienda-dev.uonify.com.');
 };
 export const startLogin = (provider?: 'Google') => Platform.OS === 'web'
-  ? login(effectiveAuthConfig, provider ? { identityProvider: provider } : {})
+  ? (rememberAuthReturn(), login(effectiveAuthConfig, provider ? { identityProvider: provider } : {}))
   : Promise.resolve(nativeAuthPending());
 export const startRegistration = () => Platform.OS === 'web'
-  ? login(effectiveAuthConfig, { screen: 'signup' })
+  ? (rememberAuthReturn(), login(effectiveAuthConfig, { screen: 'signup' }))
   : Promise.resolve(nativeAuthPending());
 export const signOut = () => Platform.OS === 'web' ? logout(effectiveAuthConfig) : undefined;
 

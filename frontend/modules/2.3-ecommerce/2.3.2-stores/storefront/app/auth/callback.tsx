@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppLoading } from '@/components/AppLoading';
 import { Screen } from '@/components/Screen';
-import { startLogin } from '@/auth';
+import { consumeAuthReturnPath, startLogin } from '@/auth';
 import { useStore } from '@/store/StoreProvider';
 import { colors } from '@/theme';
 import { useBrand } from '@/brand';
@@ -12,7 +12,7 @@ export default function AuthCallbackPage() {
   const router = useRouter();
   const brand=useBrand();
   const { authenticated, sessionLoading, sessionError } = useStore();
-  useEffect(() => { if (!sessionLoading && authenticated) router.replace('/'); }, [authenticated, sessionLoading, router]);
+  useEffect(() => { if (!sessionLoading && authenticated) router.replace(consumeAuthReturnPath()); }, [authenticated, sessionLoading, router]);
   if (sessionLoading || authenticated) return <Screen><AppLoading title="Iniciando sesión…" detail="Estamos preparando tu cuenta." /></Screen>;
   return <Screen><View style={styles.wrap}><Text style={styles.title}>No pudimos iniciar sesión</Text><Text style={styles.text}>{sessionError || 'Intenta nuevamente para continuar.'}</Text><Pressable style={[styles.button,{backgroundColor:brand.primary}]} onPress={() => void startLogin()}><Text style={styles.buttonText}>Intentar de nuevo</Text></Pressable></View></Screen>;
 }
