@@ -43,9 +43,13 @@ globales, existencias, fechas ausentes ni borradores para entidades que solo
 admiten ACTIVE/INACTIVE (Proveedores también BLOCKED). Altas distintas de Productos
 se crean activas conforme al contrato; luego permiten editar el estado.
 
-Productos conserva únicamente la pestaña Precio; no muestra stock ni campos
-de inventario/impuesto simulados. Un enlace al módulo canónico de Inventario
-abre su aplicación en otra pestaña, sin enviar tokens ni contexto por URL.
+Productos muestra Stock total en la tabla, consultado en tiempo real desde los
+endpoints de Inventario para la empresa activa. Suma existencias físicas
+(`stock`) de sus nodos; no descuenta reservas. La columna indica carga/error y
+no convierte un fallo de acceso en cero. Inventario continúa siendo dueño de
+estos datos; no se persiste una copia en Catálogo. Un enlace al módulo canónico
+de Inventario abre su aplicación en otra pestaña, sin enviar tokens ni contexto
+por URL.
 
 Simulaciones marcadas, únicamente en memoria y descartadas al salir: etiquetas,
 previsualización de archivos y elección

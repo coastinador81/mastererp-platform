@@ -39,6 +39,9 @@ function CatalogSession({runtime, route}) {
   const [categoryOptions, setCategoryOptions] = useState([]), [brandOptions, setBrandOptions] = useState([]), [supplierOptions, setSupplierOptions] = useState([]), [attributeOptions, setAttributeOptions] = useState([]), [allAttributeOptions, setAllAttributeOptions] = useState([]);
   const [confirmation, setConfirmation] = useState(null);
   const [financePricingConfig, setFinancePricingConfig] = useState(() => readFinanceConfig(runtime.tenant));
+  const [stockByProduct, setStockByProduct] = useState({});
+  const [stockLoading, setStockLoading] = useState(false);
+  const [stockError, setStockError] = useState(false);
   const [query, setQuery] = useState({search: '', status: '', offset: 0}), [revision, setRevision] = useState(0);
   const alive = useRef(true), lock = useRef(false), idempotency = useRef(null), runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
@@ -71,6 +74,34 @@ function CatalogSession({runtime, route}) {
     }).catch(() => {if (active) {setError('No se pudo cargar la información. Verifica tu acceso o intenta actualizar.'); setItems([]); setTotal(0); setRecord(null);}}).finally(() => {if (active) setLoading(false);});
     return () => {active = false; controller.abort();};
   }, [definition, location, query, revision, route]);
+  useEffect(() => {
+    if (route !== 'products' || location.mode !== 'list' || !runtime.company || !items.length) {
+      setStockByProduct({}); setStockError(false); setStockLoading(false);
+      return undefined;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setStockLoading(true); setStockError(false); setStockByProduct({});
+    const inventoryRequest = (path) => catalogRequest(runtimeRef.current, path, {signal: controller.signal});
+    (async () => {
+      const company = encodeURIComponent(runtime.company);
+      const nodeResponse = await inventoryRequest(`/v1/companies/${company}/nodes?limit=100`);
+      if (!Array.isArray(nodeResponse.items)) throw new Error('invalid_inventory_nodes');
+      const nodeInventory = await Promise.all(nodeResponse.items.map(async node => {
+        const response = await inventoryRequest(`/v1/companies/${company}/nodes/${encodeURIComponent(node.id)}/inventory?limit=200`);
+        if (!Array.isArray(response.items)) throw new Error('invalid_inventory');
+        return response.items;
+      }));
+      const stock = {};
+      for (const rows of nodeInventory) for (const row of rows) {
+        stock[row.product_id] = (stock[row.product_id] || 0) + Number(row.stock || 0);
+      }
+      if (active) setStockByProduct(stock);
+    })().catch(error => {
+      if (active && error?.name !== 'AbortError') { setStockByProduct({}); setStockError(true); }
+    }).finally(() => { if (active) setStockLoading(false); });
+    return () => { active = false; controller.abort(); };
+  }, [route, location.mode, runtime.company, runtime.tenant, runtime.api, items]);
   useEffect(() => {
     if (!['products', 'categories'].includes(route) || location.mode === 'list') return;
     const controller = new AbortController();
@@ -163,7 +194,7 @@ function CatalogSession({runtime, route}) {
   }
   return <section className="catalog-ui" aria-label={definition.title}>
     <Toast message={error} tone="error" onClose={() => setError('')}/><Toast message={!error && notice} tone="success" onClose={() => setNotice('')}/>
-    {location.mode === 'list' ? <CatalogListPage {...{definition, route, items, total, loading, busy, writable, refresh, publish, download, error, onPublishRow: item => publish([item]), onDeleteRow: item => setConfirmation({kind: 'delete', item})}} serverOffset={query.offset} searchRemote={(search, status, page = 1) => setQuery({search, status, offset: (page - 1) * 15})}/>
+    {location.mode === 'list' ? <CatalogListPage {...{definition, route, items, total, loading, busy, writable, refresh, publish, download, error, stockByProduct, stockLoading, stockError, onPublishRow: item => publish([item]), onDeleteRow: item => setConfirmation({kind: 'delete', item})}} serverOffset={query.offset} searchRemote={(search, status, page = 1) => setQuery({search, status, offset: (page - 1) * 15})}/>
       : loading ? <LoadingState label="Cargando ficha…"/>
       : location.mode === 'invalid' || (location.mode === 'view' && !record) ? <a href={catalogHref(route)}>Volver a {definition.title.toLowerCase()}</a>
       : <CatalogEditorPage
