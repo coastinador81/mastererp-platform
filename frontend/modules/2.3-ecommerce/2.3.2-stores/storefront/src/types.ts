@@ -67,6 +67,7 @@ export type CustomerOrder = {
   status: string;
   currency: string;
   total: number;
+  delivery_fee?: number;
   created_at: string;
   updated_at?: string;
   delivery: Record<string, unknown>;
