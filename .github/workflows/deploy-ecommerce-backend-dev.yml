@@ -20,7 +20,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install test dependencies
-        run: pip install --no-compile --target /tmp/ecommerce-test-deps -r backend/modules/2.3-ecommerce/2.3.2-stores/lambdas/mastererp-dev-ecommerce/requirements-package.txt
+        run: pip install --no-compile --target /tmp/ecommerce-test-deps boto3 -r backend/modules/2.3-ecommerce/2.3.2-stores/lambdas/mastererp-dev-ecommerce/requirements-package.txt
       - name: Validate E-commerce contract
         env:
           PYTHONPATH: /tmp/ecommerce-test-deps:backend/shared/tenant-security:backend/modules/2.3-ecommerce/2.3.2-stores
