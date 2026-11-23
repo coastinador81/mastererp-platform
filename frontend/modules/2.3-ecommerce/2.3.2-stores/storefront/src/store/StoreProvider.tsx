@@ -35,6 +35,12 @@ function initialCart(): CartLine[] {
   try { return JSON.parse(sessionStorage.getItem(cartKey()) || '[]'); }
   catch { sessionStorage.removeItem(cartKey()); return []; }
 }
+const friendlyCatalogError = (reason: unknown, fallback = 'No se pudo abrir la tienda.') => {
+  const message = reason instanceof Error ? reason.message.trim() : '';
+  return !message ? fallback : /failed to fetch|network request failed|timeout|abort/i.test(message)
+    ? 'No pudimos conectarnos con la tienda. Revisa tu conexión e inténtalo nuevamente.'
+    : message;
+};
 
 export function StoreProvider({ children }: PropsWithChildren) {
   const initialCatalog = useMemo(() => cachedCatalog(), []);
@@ -57,7 +63,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
       if (typeof localStorage !== 'undefined') writeCatalogCache(localStorage, storefrontScope(), nextCatalog);
     }
     catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'No se pudo abrir la tienda.');
+      setError(friendlyCatalogError(reason));
     } finally { setLoading(false); }
   }, [selectedNode]);
 
@@ -70,7 +76,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
         setSelectedNode(nextCatalog.store.node_id);
         if (typeof localStorage !== 'undefined') writeCatalogCache(localStorage, storefrontScope(), nextCatalog);
       })
-      .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'No se pudo abrir la tienda.'); })
+      .catch(reason => { if (!cancelled) setError(friendlyCatalogError(reason)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     completeLoginIfNeeded()
       .then(session => { if (!cancelled) setAuthenticated(session); })
@@ -113,7 +119,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
         const next = await loadCatalogWithRate(id);
         setCatalog(next); setSelectedNode(next.store.node_id); setCart([]);
         if (typeof localStorage !== 'undefined') writeCatalogCache(localStorage, storefrontScope(), next);
-      } catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudo cambiar el nodo.'); }
+      } catch (reason) { setError(friendlyCatalogError(reason, 'No se pudo cambiar el nodo.')); }
       finally { setLoading(false); }
     },
     refreshCatalog,
