@@ -6,8 +6,6 @@ import secrets
 from decimal import Decimal, InvalidOperation
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
 from uuid import UUID, uuid4
 
 from tenant_security.auth import resolve_auth
@@ -289,25 +287,6 @@ def _payer(method, payer):
     return {"bankCode": payer["bankCode"], "document": payer["document"], "phone": phone, "holder": holder}
 
 
-def _address_suggestions(query):
-    value = str(query or '').strip()
-    if not 3 <= len(value) <= 160:
-        raise HttpError(400, 'Address query must contain between 3 and 160 characters', code='invalid_request')
-    params = urlencode({'format':'jsonv2','addressdetails':'1','limit':'5','accept-language':'es','q':value})
-    request = Request(f'https://nominatim.openstreetmap.org/search?{params}', headers={'Accept':'application/json','User-Agent':'MasterERP-Storefront/1.0'})
-    try:
-        with urlopen(request, timeout=4) as response:
-            data = json.loads(response.read().decode('utf-8'))
-    except Exception as error:
-        raise HttpError(502, 'Address suggestions are temporarily unavailable', code='geocoding_unavailable') from error
-    if not isinstance(data, list):
-        return {'items': []}
-    items=[]
-    for item in data[:5]:
-        if isinstance(item, dict) and item.get('display_name') and item.get('lat') and item.get('lon'):
-            items.append({'display_name':str(item['display_name'])[:500],'latitude':float(item['lat']),'longitude':float(item['lon'])})
-    return {'items':items}
-
 def _customer_portal(event, repository, claims, path):
     method = event.get("requestContext", {}).get("http", {}).get("method", "GET").upper()
     query = event.get("queryStringParameters") or {}
@@ -315,8 +294,6 @@ def _customer_portal(event, repository, claims, path):
     if not isinstance(domain, str) or not domain:
         raise HttpError(400, "Store domain is required", code="invalid_request")
     profile = _verified_profile(claims)
-    if path == "/v1/storefront/address-suggestions" and method == "GET":
-        return 200, _address_suggestions(query.get("q"))
     if path == "/v1/storefront/me":
         if method == "GET":
             return 200, repository.customer_read(profile, domain, "profile")
@@ -368,7 +345,9 @@ def lambda_handler(event: dict[str, Any], context: Any):
     claim = path == "/v1/storefront/identity/claim"
     registration = path == "/v1/storefront/identity/register"
     checkout = path == "/v1/storefront/checkout"
-    portal = path == "/v1/storefront/me" or path.startswith("/v1/storefront/me/") or path.startswith("/v1/storefront/orders")
+    portal = (path == "/v1/storefront/me"
+              or path.startswith("/v1/storefront/me/")
+              or path.startswith("/v1/storefront/orders"))
     try:
         tenant = _header(event, "x-tenant-id")
         claims = None if public else _claims(event)
