@@ -452,6 +452,15 @@ export default function Drivers({ runtime }) {
   useEffect(() => {
     if (runtime.company) void load();
   }, [runtime.company, load]);
+  useEffect(() => {
+    const syncDetail = () => {
+      const requested = detailFromHash("drivers");
+      setSelected(requested ? items.find((driver) => driver.id === requested) || null : null);
+    };
+    addEventListener("hashchange", syncDetail);
+    syncDetail();
+    return () => removeEventListener("hashchange", syncDetail);
+  }, [items]);
   const driverRoutes = useMemo(() => routes.filter((route) => route.driver_id === selected?.id).sort((a, b) => String(b.date).localeCompare(String(a.date))), [routes, selected]);
   const updateDriver = (driver) => {
     setSelected(driver);

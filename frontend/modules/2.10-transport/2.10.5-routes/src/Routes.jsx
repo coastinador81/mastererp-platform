@@ -232,6 +232,7 @@ function RouteCreator({ nodes, orders, saving, onCancel, onCreate }) {
 
 function RouteActions({ route, drivers, writable, canReadDrivers, saving, onAssign, onStart }) {
   const available = drivers.filter((driver) => driver.status === "ACTIVE" && driver.availability === "AVAILABLE" && (driver.node_ids || []).includes(route.node_id));
+  const assignedToNode = drivers.filter((driver) => (driver.node_ids || []).includes(route.node_id));
   const [driverId, setDriverId] = useState(available[0]?.id || "");
   useEffect(() => setDriverId(available[0]?.id || ""), [route.id, route.version]);
   if (!writable) return <p className="route-action-note">Acceso de solo lectura.</p>;
@@ -252,7 +253,7 @@ function RouteActions({ route, drivers, writable, canReadDrivers, saving, onAssi
             <button className="primary" disabled={saving || !driverId} onClick={() => onAssign(driverId)}>
               {saving ? "Asignando…" : "Asignar repartidor"}
             </button>
-            {!available.length ? <p>No hay repartidores activos y disponibles asignados a este nodo.</p> : null}
+            {!available.length ? <div className="route-action-note"><p>No hay repartidores elegibles para esta ruta.</p>{assignedToNode.length ? <p>{assignedToNode.length === 1 ? "El repartidor asignado al nodo debe estar activo y con disponibilidad «Disponible»." : `Los ${assignedToNode.length} repartidores asignados al nodo deben estar activos y con disponibilidad «Disponible».`}</p> : <p>Primero asigna al menos un repartidor a este nodo desde Repartidores.</p>}</div> : null}
           </>
         ) : (
           <p>Necesitas `transport.drivers.read` para seleccionar un repartidor.</p>
