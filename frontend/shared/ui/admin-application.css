@@ -399,7 +399,7 @@
 .finance-app .integrated-nav:not(:focus-within,.is-open) .workspace-card-body{justify-content:center;padding:6px;border-color:transparent;background:transparent}
 
 /* Contextual assistant: a reserved right column on wide screens, modal on smaller ones. */
-.finance-app .finance-assistant-toggle{width:42px;height:42px;min-height:42px;padding:4px;display:grid;place-items:center;flex:none;border-radius:50%}
+.finance-app .finance-assistant-toggle{width:42px;height:42px;min-height:42px;padding:5px;overflow:hidden;display:grid;place-items:center;flex:none;border-radius:999px}
 .finance-app .finance-assistant-toggle[aria-expanded=true]{color:var(--finance-primary);background:var(--finance-selected);border-color:var(--finance-accent)}
 .finance-app .finance-assistant-panel{position:sticky;top:80px;height:calc(100dvh - 80px);min-width:0;display:flex;flex-direction:column;background:var(--uon-theme-surface,#fff);border-left:1px solid var(--finance-border);align-self:start;z-index:22;color:var(--finance-text)}
 .finance-app .finance-assistant-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px;border-bottom:1px solid var(--finance-border);flex:none}

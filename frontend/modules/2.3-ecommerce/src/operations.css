@@ -43,7 +43,7 @@
 .ecommerce-app .integrated-nav:not(:hover,:focus-within,.is-open) .administration-nav-children{display:none}
 .ecommerce-app .finance-navigation>a{display:flex;align-items:center;gap:12px}
 .ecommerce-app .finance-navigation .finance-line-icon{flex:none}
-.ecommerce-app .finance-assistant-toggle img{display:block;width:32px;height:32px;object-fit:contain}
+.ecommerce-app .finance-assistant-toggle img{display:block;width:28px;height:24px;max-width:100%;object-fit:contain}
 .ecommerce-app .finance-assistant-symbol img{display:block;width:20px;height:20px;object-fit:contain}
 .ecommerce-app .finance-assistant-empty>img{display:block;width:28px;height:28px;object-fit:contain}
 .ecommerce-app .integrated-content :is(.commerce-directory,.operation-directory,.orders-module,.inventory-module){min-width:0;max-width:100%}

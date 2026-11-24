@@ -19,6 +19,8 @@ export default function ApplicationHeader({
   children,
 }) {
   const displayAssistant = showAssistant && currentApp !== 'uonify';
+  const company = workspace?.context?.companies?.find(item => item.id === workspace.company);
+  const space = workspace?.spaces?.find(item => item.id === workspace.tenant);
   return (
     <header className="integrated-header application-header">
       <button
@@ -37,6 +39,12 @@ export default function ApplicationHeader({
         {brandCaption ? <span>{brandCaption}</span> : null}
       </a>
       <div className="context-controls">
+        {company ? (
+          <div className="application-scope" title={`${space?.name || 'Espacio actual'} · ${company.name}`}>
+            <span>Empresa</span>
+            <strong>{company.name}</strong>
+          </div>
+        ) : null}
         {children}
         {['finance','ecommerce','transport'].includes(currentApp)&&<ApplicationThemeToggle/>}
         {displayAssistant && <ApplicationAssistantToggle />}
