@@ -4,13 +4,13 @@ class DeliveryMethodsRepository:
 
     def list(self, company_id, active, limit):
         return self.connection.execute(
-            "SELECT transporte.metodos_entrega_leer(%s,NULL,%s,%s) value",
+            "SELECT transporte.metodos_entrega_leer(%s::uuid,NULL::uuid,%s::boolean,%s::integer) value",
             (company_id, active, limit),
         ).fetchone()["value"]
 
     def get(self, company_id, method_id):
         return self.connection.execute(
-            "SELECT transporte.metodos_entrega_leer(%s,%s,NULL,1) value",
+            "SELECT transporte.metodos_entrega_leer(%s::uuid,%s::uuid,NULL::boolean,1::integer) value",
             (company_id, method_id),
         ).fetchone()["value"]
 
@@ -30,12 +30,12 @@ class DeliveryMethodsRepository:
 
     def store_methods(self, company_id, store_id):
         return self.connection.execute(
-            "SELECT ventas_digitales.tienda_metodos_entrega_leer(%s,%s) value",
+            "SELECT ventas_digitales.tienda_metodos_entrega_leer(%s::uuid,%s::uuid) value",
             (company_id, store_id),
         ).fetchone()["value"]
 
     def save_store_methods(self, company_id, store_id, items):
         return self.connection.execute(
-            "SELECT ventas_digitales.tienda_metodos_entrega_guardar(%s,%s,%s) value",
+            "SELECT ventas_digitales.tienda_metodos_entrega_guardar(%s::uuid,%s::uuid,%s::jsonb) value",
             (company_id, store_id, items),
         ).fetchone()["value"]

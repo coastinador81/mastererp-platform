@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import Mock
 
 from delivery_methods_api.handler import HttpError, _request
+from delivery_methods_api.repository import DeliveryMethodsRepository
 
 COMPANY = "10000000-0000-0000-0000-000000000001"
 METHOD = "20000000-0000-0000-0000-000000000001"
@@ -22,6 +23,12 @@ def event(method="GET", item=None, body=None, path="", query=None, headers=None,
 
 
 class DeliveryMethodsApiTests(unittest.TestCase):
+    def test_repository_casts_list_limit_to_integer(self):
+        connection = Mock(); connection.execute.return_value.fetchone.return_value = {"value": []}
+        DeliveryMethodsRepository(connection).list(COMPANY, True, 100)
+        query = connection.execute.call_args.args[0]
+        self.assertIn("%s::integer", query)
+
     def test_lists_active_methods(self):
         repository = Mock()
         repository.list.return_value = []
