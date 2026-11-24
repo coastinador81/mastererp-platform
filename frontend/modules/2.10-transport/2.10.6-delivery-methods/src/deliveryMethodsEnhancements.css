@@ -1,0 +1,8 @@
+.delivery-methods .cat-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
+.delivery-layout:not(.creating){grid-template-columns:1fr}
+.delivery-form-heading{display:flex;justify-content:space-between;gap:12px}
+.delivery-form-heading h2,.delivery-form-heading p{margin:0}
+.delivery-form-heading p{color:var(--uon-theme-muted,#667085)}
+.delivery-form-heading>button{font-size:22px;line-height:1;padding:6px 10px}
+.delivery-empty{display:grid;justify-items:center;gap:10px;padding:42px 20px;text-align:center}
+@media(max-width:650px){.delivery-methods .cat-heading{flex-direction:column}.delivery-methods .cat-heading>button{width:100%}}
