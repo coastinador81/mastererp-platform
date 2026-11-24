@@ -19,13 +19,13 @@
   height:24px !important;
   min-width:42px !important;
   flex:0 0 42px !important;
-  border:1px solid var(--border-color) !important;
+  border:1px solid var(--uon-theme-border,#8993a3) !important;
   border-radius:999px !important;
-  background:var(--surface-tertiary,#c7ced8) !important;
+  background:var(--uon-theme-raised,#c7ced8) !important;
 }
 .delivery-config-module .delivery-node-toggle input[type="checkbox"]:checked + .delivery-switch {
-  border-color:var(--app-accent) !important;
-  background:var(--app-accent) !important;
+  border-color:var(--uon-brand-blue,var(--app-accent,#2563eb)) !important;
+  background:var(--uon-brand-blue,var(--app-accent,#2563eb)) !important;
 }
 .delivery-config-module .delivery-store select {
   appearance:auto !important;
