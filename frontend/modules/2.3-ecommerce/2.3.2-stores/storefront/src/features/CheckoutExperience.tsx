@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { loadAddresses, loadCatalog, loadDeliveryMethods, loadPaymentMethods, submitCheckout } from '../api';
@@ -26,13 +26,14 @@ export function CheckoutExperience(){
   const[deliveryMethods,setDeliveryMethods]=useState<DeliveryMethod[]>([]),[selectedDelivery,setSelectedDelivery]=useState<DeliveryMethod|null>(null);
   const[method,setMethod]=useState<PaymentMethod>('cash'),[paymentChosen,setPaymentChosen]=useState(false),[reference,setReference]=useState(''),[error,setError]=useState(''),[submitting,setSubmitting]=useState(false),[orderNumber,setOrderNumber]=useState('');
   const[payer,setPayer]=useState<PayerDetails>(EMPTY_PAYER),[savedMethods,setSavedMethods]=useState<CustomerPaymentMethod[]>([]);
+  const lastLoadKey=useRef('');
   const[addressStatus,setAddressStatus]=useState<ResourceStatus>('idle'),[deliveryStatus,setDeliveryStatus]=useState<ResourceStatus>('idle'),[paymentStatus,setPaymentStatus]=useState<ResourceStatus>('idle');
   const subtotal=cart.reduce((total,line)=>total+cartLinePrice(line)*line.quantity,0),configuredFee=Number(catalog?.store.configuration?.deliveryFee||0),deliveryFee=selectedDelivery ? (selectedDelivery.type==='PICKUP' ? 0 : (Number.isFinite(configuredFee) ? configuredFee : 0)) : null,total=subtotal+(deliveryFee ?? 0),steps=useMemo(()=>needsPayer(method)?['Entrega','Pago','Pagar','Confirmar','Revisar']:needsReference(method)?['Entrega','Pago','Datos de pago','Revisar']:['Entrega','Pago','Revisar'],[method]);
   const stepIndex=stage==='delivery'?0:stage==='payment'?1:stage==='payment-report'?3:stage==='review'?steps.length-1:2;
   const refreshAddresses=useCallback(async()=>{if(!authenticated)return;setAddressStatus('loading');try{const items=await loadAddresses();setAddresses(items);setSelected(current=>items.find(item=>item.id===current?.id)||items.find(item=>item.default)||items[0]||null);setAddressStatus('ready');}catch{setAddressStatus('error');}},[authenticated]);
   const refreshPaymentMethods=useCallback(async()=>{if(!authenticated)return;setPaymentStatus('loading');try{setSavedMethods(await loadPaymentMethods());setPaymentStatus('ready');}catch{setPaymentStatus('error');}},[authenticated]);
   const refreshDeliveryMethods=useCallback(async()=>{if(!selectedNode)return;setDeliveryStatus('loading');try{const items=await loadDeliveryMethods(selectedNode);setDeliveryMethods(items);setSelectedDelivery(current=>items.find(item=>item.id===current?.id)||null);setDeliverySelected(false);setDeliveryStatus('ready');}catch{setDeliveryStatus('error');}},[selectedNode]);
-  useFocusEffect(useCallback(()=>{void refreshAddresses();void refreshDeliveryMethods();void refreshPaymentMethods();},[refreshAddresses,refreshDeliveryMethods,refreshPaymentMethods]));
+  useFocusEffect(useCallback(()=>{const key=`${authenticated}:${selectedNode||''}`;if(lastLoadKey.current===key)return;lastLoadKey.current=key;void refreshAddresses();void refreshDeliveryMethods();void refreshPaymentMethods();},[authenticated,selectedNode,refreshAddresses,refreshDeliveryMethods,refreshPaymentMethods]));
 
   const continueDelivery=()=>{setError('');if(!authenticated)return void startLogin();if(deliveryStatus==='loading')return setError('Espera mientras cargamos las opciones de entrega.');if(deliveryStatus==='error')return setError('No pudimos cargar las opciones de entrega. Reintenta antes de continuar.');if(!deliverySelected)return setError('Selecciona cómo quieres recibir tu compra.');if(selectedDelivery?.type!=='PICKUP'){if(addressStatus==='loading')return setError('Espera mientras cargamos tus direcciones.');if(addressStatus==='error')return setError('No pudimos cargar tus direcciones. Reintenta antes de continuar.');if(!selected)return setError('Selecciona una dirección con ubicación para continuar.');}setStage('payment');};
   const chooseMethod=(value:PaymentMethod)=>{setMethod(value);setPaymentChosen(true);setReference('');setPayer(savedPayer(savedMethods,value));setError('');};
