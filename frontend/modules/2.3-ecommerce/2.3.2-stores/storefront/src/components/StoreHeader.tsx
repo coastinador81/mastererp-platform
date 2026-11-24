@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, usePathname, useRouter } from 'expo-router';
-import { Alert, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import {useState} from 'react';
 import { colors, contentWidth, radii, spacing } from '../theme';
 import { useStore } from '../store/StoreProvider';
@@ -12,24 +12,17 @@ export function StoreHeader() {
   const { width } = useWindowDimensions();
   const compact = Platform.OS === 'web' || width < 700;
   const pathname = usePathname();
-  const { catalog, cart, selectedNode, selectNode, loading } = useStore();
+  const { catalog, selectedNode, selectNode, loading } = useStore();
   const brand = useBrand();
   const [nodesOpen,setNodesOpen]=useState(false);
-  const count = cart.reduce((total, line) => total + line.quantity, 0);
   const storeName = catalog?.store.name || '';
   const selectedNodeName = catalog?.store.nodes.find(item=>item.id===selectedNode)?.name||'Seleccionar nodo';
   const configuredLogoUrl = catalog?.store.branding?.logoUrl;
   const switchNode = (id: string) => {
     const apply = () => { setNodesOpen(false); void selectNode(id); };
-    if (!count) { apply(); return; }
-    if (Platform.OS === 'web') {
-      if (globalThis.confirm('Cambiar de nodo vaciará el carrito actual. ¿Deseas continuar?')) apply();
-      return;
-    }
-    Alert.alert('Cambiar nodo', 'Cambiar de nodo vaciará el carrito actual.', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Cambiar', style: 'destructive', onPress: apply },
-    ]);
+    // Cambiar de nodo conserva el carrito. Checkout valida disponibilidad y
+    // avisa si alguna línea no existe o no tiene stock en el nodo nuevo.
+    void apply();
   };
   const logoUrl = configuredLogoUrl?.startsWith('https://') ? configuredLogoUrl : '';
   return (
