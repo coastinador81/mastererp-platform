@@ -4,6 +4,7 @@ export const routePermissions = Object.freeze({
   summary: null,
   orders: 'operations.orders.read',
   payments: 'digital_sales.ecommerce.read',
+  delivery: 'digital_sales.ecommerce.read',
   preparation: 'operations.preparation.read',
   routes: 'operations.routes.read',
   nodes: 'operations.nodes.read',
@@ -16,10 +17,11 @@ export const routePermissions = Object.freeze({
 });
 
 const catalogRoutes = new Set(['products','categories','attributes','brands','suppliers','inventory']);
+const ecommerceRoutes = new Set(['payments','delivery']);
 
 export function canOpenOperationsRoute(context, route) {
   if(route==='summary')return Boolean(context?.modules?.some(module=>[operationsModule,'erp.catalog'].includes(module)));
-  const module=catalogRoutes.has(route)?'erp.catalog':operationsModule;
+  const module=catalogRoutes.has(route)?'erp.catalog':ecommerceRoutes.has(route)?'digital_sales.ecommerce':operationsModule;
   return Boolean(
     context?.modules?.includes(module)
     && context?.permissions?.includes(routePermissions[route]),

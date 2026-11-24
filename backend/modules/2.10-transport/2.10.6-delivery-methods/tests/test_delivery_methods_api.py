@@ -7,12 +7,15 @@ from delivery_methods_api.handler import HttpError, _request
 COMPANY = "10000000-0000-0000-0000-000000000001"
 METHOD = "20000000-0000-0000-0000-000000000001"
 NODE = "30000000-0000-0000-0000-000000000001"
+STORE = "40000000-0000-0000-0000-000000000001"
 
 
-def event(method="GET", item=None, body=None, path="", query=None, headers=None):
+def event(method="GET", item=None, body=None, path="", query=None, headers=None, store=None):
     params = {"company_id": COMPANY}
     if item:
         params["delivery_method_id"] = item
+    if store:
+        params["store_id"] = store
     return {"requestContext": {"http": {"method": method, "path": path}},
             "pathParameters": params, "queryStringParameters": query,
             "body": json.dumps(body or {}), "headers": headers or {}}
@@ -50,6 +53,23 @@ class DeliveryMethodsApiTests(unittest.TestCase):
     def test_update_requires_version_and_change(self):
         with self.assertRaises(HttpError):
             _request(event("PATCH", METHOD, {"version": 1}), Mock())
+
+    def test_lists_store_methods(self):
+        repository = Mock(); repository.store_methods.return_value = []
+        result = _request(event(store=STORE), repository)
+        self.assertEqual(result, (200, {"items": []}))
+        repository.store_methods.assert_called_once_with(COMPANY, STORE)
+
+    def test_saves_store_methods(self):
+        repository = Mock(); repository.save_store_methods.return_value = []
+        items = [{"method_id": METHOD, "node_id": NODE, "enabled": True,
+                  "position": 10, "default": True, "configuration": {}}]
+        result = _request(event("PUT", body={"items": items}, store=STORE), repository)
+        self.assertEqual(result[0], 200)
+
+    def test_rejects_two_store_payload_keys(self):
+        with self.assertRaises(HttpError):
+            _request(event("PUT", body={"items": [], "extra": True}, store=STORE), Mock())
 
 
 if __name__ == "__main__":

@@ -27,3 +27,15 @@ class DeliveryMethodsRepository:
             "SELECT transporte.metodo_entrega_actualizar(%s,%s,%s,%s) value",
             (company_id, method_id, payload["version"], changes),
         ).fetchone()["value"]
+
+    def store_methods(self, company_id, store_id):
+        return self.connection.execute(
+            "SELECT ventas_digitales.tienda_metodos_entrega_leer(%s,%s) value",
+            (company_id, store_id),
+        ).fetchone()["value"]
+
+    def save_store_methods(self, company_id, store_id, items):
+        return self.connection.execute(
+            "SELECT ventas_digitales.tienda_metodos_entrega_guardar(%s,%s,%s) value",
+            (company_id, store_id, items),
+        ).fetchone()["value"]

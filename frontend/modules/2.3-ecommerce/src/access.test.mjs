@@ -19,6 +19,8 @@ test('does not grant a different Operations capability', () => {
 });
 
 test('requires the Ecommerce read permission for payment configuration', () => {
-  assert.equal(canOpenOperationsRoute({...authorized, permissions: ['digital_sales.ecommerce.read']}, 'payments'), true);
+  const ecommerce = {...authorized, modules: ['digital_sales.ecommerce'], permissions: ['digital_sales.ecommerce.read']};
+  assert.equal(canOpenOperationsRoute(ecommerce, 'payments'), true);
+  assert.equal(canOpenOperationsRoute(ecommerce, 'delivery'), true);
   assert.equal(canOpenOperationsRoute({...authorized, permissions: []}, 'payments'), false);
 });

@@ -9,6 +9,7 @@ from .repository import DeliveryMethodsRepository
 TYPES = {"PICKUP", "OWN_DELIVERY", "EXTERNAL_CARRIER"}
 CREATE_FIELDS = {"type", "name", "description", "configuration"}
 UPDATE_FIELDS = {"version", "name", "description", "active", "priority", "configuration"}
+STORE_FIELDS = {"method_id", "node_id", "enabled", "position", "default", "configuration"}
 
 
 def _header(event, name):
@@ -43,10 +44,14 @@ def _request(event, repository):
     method = http.get("method", event.get("httpMethod", "GET")).upper()
     path = http.get("path", "")
     params = event.get("pathParameters") or {}
-    company_id, delivery_method_id = params.get("company_id"), params.get("delivery_method_id")
+    company_id, delivery_method_id, store_id = params.get("company_id"), params.get("delivery_method_id"), params.get("store_id")
     UUID(company_id or "")
     if delivery_method_id:
         UUID(delivery_method_id)
+    if store_id:
+        UUID(store_id)
+    if method == "GET" and store_id:
+        return 200, {"items": repository.store_methods(company_id, store_id)}
     if method == "GET" and delivery_method_id:
         return 200, repository.get(company_id, delivery_method_id)
     if method == "GET":
@@ -59,6 +64,23 @@ def _request(event, repository):
     payload = parse_body(event)
     if not isinstance(payload, dict):
         raise HttpError(400, "JSON object required", code="invalid_request")
+    if method == "PUT" and store_id:
+        items = payload.get("items")
+        if set(payload) != {"items"} or not isinstance(items, list) or len(items) > 50:
+            raise HttpError(400, "items must be an array of at most 50 entries", code="invalid_request")
+        for item in items:
+            if not isinstance(item, dict) or set(item) - STORE_FIELDS or not {"method_id", "node_id"} <= set(item):
+                raise HttpError(400, "Invalid store delivery method", code="invalid_request")
+            UUID(str(item["method_id"])); UUID(str(item["node_id"]))
+            if "enabled" in item and not isinstance(item["enabled"], bool):
+                raise HttpError(400, "enabled must be boolean", code="invalid_request")
+            if "default" in item and not isinstance(item["default"], bool):
+                raise HttpError(400, "default must be boolean", code="invalid_request")
+            if "position" in item and (not isinstance(item["position"], int) or not 0 <= item["position"] <= 10000):
+                raise HttpError(400, "position is out of range", code="invalid_request")
+            if "configuration" in item and not isinstance(item["configuration"], dict):
+                raise HttpError(400, "configuration must be an object", code="invalid_request")
+        return 200, {"items": repository.save_store_methods(company_id, store_id, items)}
     if method == "POST" and path.endswith("/delivery-methods"):
         if set(payload) - CREATE_FIELDS or payload.get("type") not in TYPES or not isinstance(payload.get("name"), str):
             raise HttpError(400, "Valid type and name are required", code="invalid_request")
@@ -91,7 +113,10 @@ def lambda_handler(event: dict[str, Any], context: Any):
         claims, tenant_id = _claims(event), _header(event, "x-tenant-id")
         UUID(tenant_id or "")
         method = event.get("requestContext", {}).get("http", {}).get("method", "GET").upper()
-        operation = "transport.delivery_methods.read" if method == "GET" else "transport.delivery_methods.create" if method == "POST" else "transport.delivery_methods.update"
+        params = event.get("pathParameters") or {}
+        operation = ("digital_sales.store_delivery_methods.update" if method == "PUT" and params.get("store_id")
+                     else "transport.delivery_methods.read" if method == "GET"
+                     else "transport.delivery_methods.create" if method == "POST" else "transport.delivery_methods.update")
         with db_connection(tenant_id=tenant_id, correlation_id=correlation_id, operation=operation) as connection:
             auth = resolve_auth(event, connection, verified_claims=claims)
             connection.execute("SELECT set_config('app.current_user_id',%s,true)", (str(auth.user_id),))
