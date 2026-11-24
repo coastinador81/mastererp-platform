@@ -4,7 +4,7 @@ import pathlib
 import zipfile
 
 
-def package(destination):
+def package(destination, dependencies=None):
     folder = pathlib.Path(__file__).parent
     module = folder.parents[1]
     backend = next(parent for parent in folder.parents if parent.name == "backend")
@@ -14,6 +14,10 @@ def package(destination):
         sources[f"delivery_methods_api/{source.name}"] = source
     for name in ("__init__.py", "auth.py", "db.py", "http.py", "rds-us-west-1-bundle.pem"):
         sources[f"tenant_security/{name}"] = shared / name
+    if dependencies:
+        for source in dependencies.rglob("*"):
+            if source.is_file() and "__pycache__" not in source.parts:
+                sources[source.relative_to(dependencies).as_posix()] = source
     with zipfile.ZipFile(destination, "w") as archive:
         for name, source in sorted(sources.items()):
             entry = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))
@@ -25,5 +29,6 @@ def package(destination):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("destination", type=pathlib.Path)
+    parser.add_argument("--dependencies", type=pathlib.Path)
     args = parser.parse_args()
-    package(args.destination)
+    package(args.destination, args.dependencies)
