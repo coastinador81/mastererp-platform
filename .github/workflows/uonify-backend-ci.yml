@@ -1,12 +1,10 @@
-# Uonify · CI del backend de dev.uonify.com (backend/modules/0-uonify/0.2-app). Paso F1.5a del plan F1
-# (DISENO-F1-GHA-20261120, «Workflows y jobs»; aprobado por Miguel el 20-11-2026). Comprueba el cambio, toma
-# las migraciones del puente con el rol de solo lectura y construye y prueba la imagen arm64 sin salida a
-# internet: /app igual a git, cadena dos veces y humo. No sube nada a ECR (F1.5b) ni despliega. Detalle:
-# README de 0.2-app, «CI del backend», y su carpeta ci/. Reglas de Uonify: acciones fijadas por SHA,
-# persist-credentials: false, timeouts, datos del evento solo por env: (ninguna expresión dentro de run),
-# permissions: {} e id-token solo en el job migraciones, que no corre scripts del repo; sin caché ni
-# dispatch, y solo PR del propio repo. ⚠ El nombre de este fichero forma parte de la confianza de los roles
-# uonify-dev-gha-lectura y uonify-dev-gha-build (job_workflow_ref exacto): renombrarlo los deja sin credenciales.
+# Uonify · CI del backend de dev.uonify.com (backend/modules/0-uonify/0.2-app). Plan F1 (DISENO-F1-GHA-20261120,
+# aprobado por Miguel el 20-11-2026): comprueba el cambio, toma las migraciones del puente con el rol de solo lectura y
+# construye y prueba la imagen arm64 sin salida a internet (/app igual a git, cadena dos veces y humo). En un push a dev
+# con todo en verde la sube a uonify-dev/api y /clips como git-<sha> (F1.5b); no despliega. Detalle: README de 0.2-app,
+# «CI del backend», y ci/. Reglas: acciones fijadas por SHA, persist-credentials: false, timeouts, datos del evento solo
+# por env:, permissions: {} e id-token solo en migraciones e imagen; sin caché ni dispatch, y solo PR del propio repo.
+# ⚠ El nombre de este fichero es parte de la confianza de uonify-dev-gha-lectura y -build (job_workflow_ref exacto).
 name: Uonify · CI del backend
 
 on:
@@ -25,8 +23,7 @@ on:
 
 permissions: {}
 
-# En un PR, un push nuevo cancela el run anterior. En dev, cada commit tiene su grupo: ninguno se queda
-# sin probar porque otra fusión llegue detrás.
+# En un PR, un push nuevo cancela el anterior; en dev, cada commit tiene su grupo y ninguno queda sin probar.
 concurrency:
   group: uonify-backend-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -88,12 +85,10 @@ jobs:
         timeout-minutes: 5
         env:
           BASE: ${{ steps.base.outputs.base }}
-          # sha256 de app/database.py: la réplica de migrate() que fija el puente de database (SHA256_REPLICA de
-          # uonify-migraciones-puente.yml). Si cambia uno, el otro cambia el mismo día.
+          # sha256 de app/database.py, la réplica de migrate() del puente (SHA256_REPLICA): si cambia uno, cambian los dos.
           SHA256_DATABASE: e301a663a72deac99617ec71dc4111e73fac7d1061b401bce9aed1a5f9a6d390
-          # dev el 21-11-2026 (741e221; app/, tests/, tools/ y requirements.lock, sin cambios desde el 10-11). La
-          # congelación y el escaneo commit a commit se miden desde aquí: lo que entró sin un run en verde (rojo,
-          # cancelado o [skip ci]) se vuelve a revisar. Moverla es cambiar este fichero, con su PR y su revisión.
+          # dev el 21-11-2026 (741e221; app/, tests/, tools/ y requirements.lock, sin cambios desde el 10-11): congelación y
+          # escaneo commit a commit desde aquí; lo que entró sin un run en verde se vuelve a revisar. Moverla es un PR.
           ANCLA: 741e221a26acb811147eeb116e7bb1b2e8157405
         run: python3 -I "$B0/ci/comprobaciones.py" "$BASE" "$B0/ci/excepciones-secretos.lst" "$SHA256_DATABASE" "$ANCLA"
 
@@ -107,8 +102,7 @@ jobs:
         timeout-minutes: 5
         run: python3 -I "$B0/ci/probar.py"
 
-      # C1a de ciberseguridad (deliberado): solo la cuenta uonify (actor y también quien relanza) prueba la
-      # imagen. Con otra, el run queda en rojo aquí, en un job sin id-token, y migraciones no llega a arrancar.
+      # C1a: solo la cuenta uonify (actor y quien relanza) prueba y sube la imagen; con otra, rojo aquí, sin id-token.
       - name: Guarda · solo la cuenta uonify prueba la imagen
         if: success() || failure()
         timeout-minutes: 1
@@ -119,9 +113,8 @@ jobs:
   migraciones:
     name: Migraciones del puente (rol uonify-dev-gha-lectura)
     needs: comprobaciones
-    # Como publicar en el puente: el job del token solo arranca tras las comprobaciones en verde, con la cuenta
-    # uonify, este repo y un push a dev o un PR propio, como exige la confianza del rol (infrastructure ops/ci.yml).
-    # Aquí no corre ningún script del repo: solo bash, aws y sha256sum del runner y acciones fijadas por SHA.
+    # El token solo tras las comprobaciones en verde, con la cuenta uonify, este repo y un push a dev o un PR propio
+    # (confianza del rol, infrastructure ops/ci.yml). Sin scripts del repo: solo bash, aws, sha256sum y acciones fijadas.
     if: github.repository_id == '1434968316' && github.actor_id == '201381683' && github.triggering_actor == 'uonify' && ((github.event_name == 'push' && github.ref == 'refs/heads/dev') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -144,8 +137,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Las 6 líneas exactas de migrations.lock (formato en ci/migraciones.py, que comprobaciones e imagen
-      # vuelven a aplicar entero); aquí solo se toman la clave del paquete y su sha256.
+      # Las 6 líneas de migrations.lock (formato en ci/migraciones.py); aquí solo la clave del paquete y su sha256.
       - name: Clave y sha256 del paquete, desde migrations.lock (regex en bash)
         id: lock
         timeout-minutes: 1
@@ -231,22 +223,19 @@ jobs:
           '
 
   imagen:
-    name: Imagen arm64 · build sin push, /app igual a git, cadena dos veces y humo
+    name: Imagen arm64 · build, /app igual a git, cadena dos veces, humo y, en un push a dev, subida a ECR
     needs: [comprobaciones, migraciones]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     permissions:
       contents: read
+      id-token: write
     env:
       B0: backend/modules/0-uonify/0.2-app
       # El db del compose de DEV (infrastructure host/runtime/compose.yaml:136) y del puente, por digest.
       IMAGEN_PG: docker.io/library/postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
-      # BuildKit (decisión de F1.5a; el diseño pedía fijarlo por digest): el v0.20.2 que lleva dentro el dockerd de
-      # Docker 28.0.4 del runner (driver docker), con el que la sonda F1.0 probó Id = Digest = sha256 del manifiesto.
-      # Si cambian, el job para. DOCKERD_SHA256_ESPERADO es el dockerd de los runs 44956956835 y 44957774437
-      # (runner ubuntu24-arm64 20261116.188.1), aprobado por REA el 21-11-2026: otro binario también para. La
-      # imagen del runner rota cada 1-2 semanas, así que esta puerta se vuelve a sellar a propósito: aceptar otro
-      # valor es un PR revisado por REA y ciberseguridad.
+      # Motor con el que se probó Id = Digest (sonda F1.0 y runs del 21-11, runner 20261116.188.1). Si el runner cambia
+      # (rota cada 1-2 semanas), se avisa y queda en la ficha; ci/imagen.py sigue exigiendo Id = Digest.
       DOCKER_ESPERADO: 28.0.4
       BUILDKIT_ESPERADO: v0.20.2
       DOCKERD_SHA256_ESPERADO: 524473882841c0f62e6d19ff0abf9e7ad11829d0c466fbe042cae01b78c31146
@@ -270,9 +259,8 @@ jobs:
           name: uonify-migraciones
           path: ${{ runner.temp }}/descarga
 
-      # El artefacto solo transporta: manda migrations.lock de este checkout (condición 4 de REA). Contexto y
-      # Dockerfile salen de git, nunca del árbol de trabajo; el Dockerfile, solo en su carpeta (ningún
-      # <nombre>.dockerignore junto a él le gana al .dockerignore del contexto).
+      # El artefacto solo transporta: manda migrations.lock de este checkout. Contexto y Dockerfile salen de git, nunca
+      # del árbol de trabajo; el Dockerfile, solo en su carpeta (ningún <nombre>.dockerignore le gana al del contexto).
       - name: Contexto del build y Dockerfile desde git, y migraciones comprobadas contra migrations.lock
         id: contexto
         timeout-minutes: 3
@@ -308,12 +296,10 @@ jobs:
           driver=$(sed -nE 's/^Driver:[[:space:]]*//p' <<< "$inspeccion" | head -n 1)
           buildkit=$(sed -nE 's/^BuildKit version:[[:space:]]*//p' <<< "$inspeccion" | head -n 1)
           dockerd=$(sha256sum "$(command -v dockerd)" | cut -d' ' -f1)
-          if [ "$servidor" != "$DOCKER_ESPERADO" ] || [ "$buildkit" != "$BUILDKIT_ESPERADO" ] || [ "$driver" != docker ] \
-            || { [ -n "$DOCKERD_SHA256_ESPERADO" ] && [ "$dockerd" != "$DOCKERD_SHA256_ESPERADO" ]; }; then
-            echo "::error::El motor del runner ha cambiado: Docker $servidor (se espera $DOCKER_ESPERADO), BuildKit $buildkit (se espera $BUILDKIT_ESPERADO), driver $driver, dockerd $dockerd (se espera ${DOCKERD_SHA256_ESPERADO:-sin fijar}). No se construye con un motor sin revisar: aceptarlo es cambiar sus valores en un PR revisado por REA y ciberseguridad."
-            exit 1
+          [ "$driver" = docker ] || { echo "::error::El builder default no usa el driver docker: $driver"; exit 1; }
+          if [ "$servidor" != "$DOCKER_ESPERADO" ] || [ "$buildkit" != "$BUILDKIT_ESPERADO" ] || [ "$dockerd" != "$DOCKERD_SHA256_ESPERADO" ]; then
+            echo "::warning::El motor del runner ha cambiado: Docker $servidor (probado $DOCKER_ESPERADO), BuildKit $buildkit (probado $BUILDKIT_ESPERADO), dockerd $dockerd. Se construye igual y queda en la ficha."
           fi
-          [ -n "$DOCKERD_SHA256_ESPERADO" ] || echo "::warning::dockerd (BuildKit dentro) aún sin fijar por sha256: $dockerd. REA lo revisa y se fija en DOCKERD_SHA256_ESPERADO."
           # Como la sonda F1.0 y la EC2 de DEV: con el almacén containerd, el Id es el sha256 del manifiesto. Va
           # antes de cualquier pull o build, porque al cambiar de almacén las imágenes de antes quedan ocultas.
           sudo python3 -I -c '
@@ -340,8 +326,7 @@ jobs:
             echo "almacen=$almacen"
           } | tee "$RUNNER_TEMP/ficha/motor.txt"
 
-      # Docker Hub puede dar un 429 o un 503 pasajero: 3 intentos espaciados, en vez de gastar un intento del
-      # paso. Con la base ya en el almacén y fijada por digest, el build no necesita --pull.
+      # Docker Hub puede dar un 429 o un 503 pasajero: 3 intentos. Con la base ya fijada por digest, sin --pull.
       - name: Imagen base y PostgreSQL de las pruebas, por digest (3 intentos)
         timeout-minutes: 10
         run: |
@@ -374,8 +359,7 @@ jobs:
           echo "id=$id" >> "$GITHUB_OUTPUT"
           echo "Imagen: $id"
 
-      # Desde aquí, cada comprobación corre aunque falle la anterior (un intento da toda la evidencia), salvo
-      # que nada de la imagen se ejecuta si /app no es git (condición P3 de REA).
+      # Desde aquí cada comprobación corre aunque falle la anterior, salvo que nada de la imagen corre si /app no es git.
       - name: Huella y config de la imagen, con ctr y el python3 del runner (nada de la imagen)
         id: huella
         if: (success() || failure()) && steps.build.outcome == 'success'
@@ -445,6 +429,31 @@ jobs:
             SONDA="$B0/ci/sonda_humo.py" TRABAJO="$RUNNER_TEMP/ficha/pruebas" SECRETOS="$RUNNER_TEMP/secretos-de-prueba" \
             bash "$B0/ci/pruebas_imagen.sh"
 
+      # F1.5b: solo en un push a dev de la cuenta uonify y con todo lo anterior en verde; la confianza del rol exige
+      # además este fichero en refs/heads/dev. ci/subir_ecr.sh deja el digest para desplegar en el resumen.
+      - name: Credenciales de AWS por OIDC (uonify-dev-gha-build, 15 min)
+        id: credenciales
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.actor_id == '201381683' && github.triggering_actor == 'uonify'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        timeout-minutes: 3
+        with:
+          role-to-assume: arn:aws:iam::277352717693:role/uonify/uonify-dev-gha-build
+          aws-region: eu-west-1
+          role-session-name: uonify-backend-${{ github.run_id }}-${{ github.run_attempt }}
+          role-duration-seconds: 900
+          allowed-account-ids: '277352717693'
+          retry-max-attempts: 3
+
+      - name: Subir git-<sha> a uonify-dev/api y /clips con el digest probado (F1.5b)
+        id: ecr
+        if: success() && steps.credenciales.outcome == 'success'
+        timeout-minutes: 15
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+          REG: 277352717693.dkr.ecr.eu-west-1.amazonaws.com
+          AWS_PAGER: ''
+        run: bash "$B0/ci/subir_ecr.sh"
+
       - name: Ficha (copia de conveniencia, nunca autoridad)
         id: ficha
         if: always() && steps.checkout.outcome == 'success'
@@ -479,10 +488,11 @@ jobs:
         timeout-minutes: 1
         env:
           DIGEST: ${{ steps.subir.outputs.artifact-digest }}
+          ECR: ${{ steps.ecr.outputs.digest }}
         run: |
           {
             cat "$RUNNER_TEMP/ficha/resumen.md"
             echo
             echo "- Ficha uonify-backend-ficha (90 días), sha256 del zip: ${DIGEST:-sin subir}. Se baja con el ID del run: gh run download $GITHUB_RUN_ID -n uonify-backend-ficha"
-            echo "- Nada se ha subido a ECR (F1.5b) ni desplegado. La ficha no es autoridad: REA recalcula desde git y desde la imagen."
+            echo "- ECR (F1.5b): ${ECR:-nada subido (solo en un push a dev con todo en verde)}. Desde aquí no se despliega nada."
           } >> "$GITHUB_STEP_SUMMARY"

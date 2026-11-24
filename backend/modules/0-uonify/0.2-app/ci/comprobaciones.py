@@ -26,8 +26,8 @@ desde la base y desde el ancla (lo que entró en dev sin un run en verde se vuel
     buzón genérico; y migrations.lock fija las 140 migraciones que corren en DEV;
  7. app/database.py con otro sha256 que el de la réplica de migrate() del puente;
  8. en el workflow: «${{» fuera de un valor de env:, if, group, cancel-in-progress, role-session-name,
-    path o base, o dentro del valor de un run:; sin permissions: {} arriba; id-token o un permiso de
-    escritura fuera del job migraciones; un disparador pull_request_target, workflow_run,
+    path o base, o dentro del valor de un run:; sin permissions: {} arriba; id-token fuera de los jobs
+    migraciones e imagen (F1.5b) o un permiso de escritura; un disparador pull_request_target, workflow_run,
     workflow_call o *_dispatch.
 Aviso, sin parar: líneas añadidas con password, secret o token y correos fuera de los dominios
 reservados (fichero:línea), cada excepción nueva de <excepciones> (la revisa ciberseguridad) y un cambio
@@ -201,8 +201,9 @@ def disciplina(texto):
         elif seccion == 'jobs' and job:
             trabajo = job.group(1)
         token = re.match(r'\s*id-token\s*:', linea)
-        if (token or re.match(r'\s*[a-z-]+\s*:\s*write\s*$', linea)) and not (token and trabajo == 'migraciones'):
-            malas.append((numero, 'id-token y los permisos de escritura solo en el job migraciones (F1.5)'))
+        libre = token and trabajo in ('migraciones', 'imagen')
+        if (token or re.match(r'\s*[a-z-]+\s*:\s*write\s*$', linea)) and not libre:
+            malas.append((numero, 'id-token solo en los jobs migraciones e imagen, y ninguna otra escritura (F1.5b)'))
         if re.search(r'\b(write-all|read-all)\b', linea) or DISPARADOR.search(linea):
             malas.append((numero, 'Permisos globales o disparador no admitidos: solo PR y push a dev'))
     return malas
