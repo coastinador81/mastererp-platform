@@ -45,7 +45,7 @@ class EcommerceRepository:
 
     def delivery_quote(self, domain, node_id, method_id, subtotal, delivery):
         return self.connection.execute(
-            "SELECT ventas_digitales.metodo_entrega_cotizar(%s,%s::uuid,%s::uuid,%s,%s::jsonb) value",
+            "SELECT ventas_digitales.metodo_entrega_cotizar(%s::text,%s::uuid,%s::uuid,%s::numeric,%s::jsonb) value",
             (domain, node_id, method_id, subtotal, delivery),
         ).fetchone()["value"]
 
