@@ -7,7 +7,7 @@ Objetivo específico: Gestionar repartidores y proveedores de transporte.
 
 Responsabilidad: repartidores, transportistas, Chipipro y MRW. Estado: aplicación independiente publicada en DEV con hosting y pipeline propios. Comparte el cliente Cognito de Uonify; su callback y logout se administran desde el stack de identidad.
 
-La aplicación visible se denomina **Repartidores** y usa el dominio canónico
+La aplicación visible se denomina **Transportes** y usa el dominio canónico
 `transporte-dev.uonify.com`. Comparte Cognito y contexto autorizado con Uonify,
 pero conserva build y publicación propios. `tenant.owner` puede administrar
 repartidores y rutas según sus permisos; ejecutar una entrega exige además un
@@ -19,9 +19,16 @@ Código: 2.10. Nombre/ruta: `2.10-transport`. Objetivo y alcance: los descritos 
 
 Capa: frontend. Dependencias: contexto autenticado, tenant y contratos del padre cuando correspondan; contratos adicionales pendientes de definición. Exclusiones: lógica y recursos de otros módulos; conectores técnicos fuera de Digital Sales. APIs/eventos/MCP: no declarar disponibles por existir esta carpeta; revisar implementación y contrato antes de consumir. Propuestas sin contrato confirmado permanecen pendientes.
 
-Estado verificable: la interfaz consume los contratos reales de Repartidores y Rutas, compila con la base administrativa de `frontend/shared/ui`, no importa estilos de Finanzas y se publica mediante `publish-transport-dev.yml` en los recursos exclusivos aprovisionados para Transporte.
+Estado verificable: la interfaz consume los contratos reales de Repartidores, Rutas y Métodos de entrega, compila con la base administrativa y el tema compartido de `frontend/shared/ui`, y se publica mediante `publish-transport-dev.yml` en los recursos exclusivos aprovisionados para Transporte.
 
 Validaciones: estructura local mediante scripts/validate_structure.py. Pendientes: contratos específicos, responsable nominal y pruebas funcionales antes de habilitar esta capacidad.
+
+## Tema administrativo compartido
+
+Transportes activa el mismo contrato visual que E-commerce mediante
+`application-theme.mjs`, `application-theme.css`, `ApplicationShell` y
+`ApplicationHeader`. El selector ofrece Automático, Claro y Oscuro; no existe
+una paleta ni una cabecera propia de Transporte.
 
 <!-- ux-ui-standard:start -->
 ## UX/UI común

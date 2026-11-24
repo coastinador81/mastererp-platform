@@ -1,0 +1,29 @@
+class DeliveryMethodsRepository:
+    def __init__(self, connection):
+        self.connection = connection
+
+    def list(self, company_id, active, limit):
+        return self.connection.execute(
+            "SELECT transporte.metodos_entrega_leer(%s,NULL,%s,%s) value",
+            (company_id, active, limit),
+        ).fetchone()["value"]
+
+    def get(self, company_id, method_id):
+        return self.connection.execute(
+            "SELECT transporte.metodos_entrega_leer(%s,%s,NULL,1) value",
+            (company_id, method_id),
+        ).fetchone()["value"]
+
+    def create(self, company_id, payload, idempotency_key):
+        return self.connection.execute(
+            "SELECT transporte.metodo_entrega_crear(%s,%s,%s,%s,%s,%s) value",
+            (company_id, payload["type"], payload["name"], payload.get("description"),
+             payload.get("configuration", {}), idempotency_key),
+        ).fetchone()["value"]
+
+    def update(self, company_id, method_id, payload):
+        changes = {key: value for key, value in payload.items() if key != "version"}
+        return self.connection.execute(
+            "SELECT transporte.metodo_entrega_actualizar(%s,%s,%s,%s) value",
+            (company_id, method_id, payload["version"], changes),
+        ).fetchone()["value"]

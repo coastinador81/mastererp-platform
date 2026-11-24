@@ -38,7 +38,7 @@ export default function ApplicationHeader({
       </a>
       <div className="context-controls">
         {children}
-        {['finance','ecommerce'].includes(currentApp)&&<ApplicationThemeToggle/>}
+        {['finance','ecommerce','transport'].includes(currentApp)&&<ApplicationThemeToggle/>}
         {displayAssistant && <ApplicationAssistantToggle />}
         {displayAssistant && <UonifyChatLink />}
         <ModuleLauncher currentApp={currentApp} />

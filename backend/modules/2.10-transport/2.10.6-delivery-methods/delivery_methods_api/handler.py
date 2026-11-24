@@ -1,0 +1,106 @@
+from typing import Any
+from uuid import UUID, uuid4
+
+from tenant_security.auth import resolve_auth
+from tenant_security.http import HttpError, api_response, parse_body
+
+from .repository import DeliveryMethodsRepository
+
+TYPES = {"PICKUP", "OWN_DELIVERY", "EXTERNAL_CARRIER"}
+CREATE_FIELDS = {"type", "name", "description", "configuration"}
+UPDATE_FIELDS = {"version", "name", "description", "active", "priority", "configuration"}
+
+
+def _header(event, name):
+    return {key.lower(): value for key, value in (event.get("headers") or {}).items()}.get(name.lower())
+
+
+def _claims(event):
+    claims = event.get("requestContext", {}).get("authorizer", {}).get("jwt", {}).get("claims")
+    if not isinstance(claims, dict) or not claims.get("iss") or not claims.get("sub"):
+        raise HttpError(401, "Verified JWT claims are required", code="unauthorized")
+    return claims
+
+
+def _configuration(value):
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise HttpError(400, "configuration must be an object", code="invalid_request")
+    nodes = value.get("node_ids", [])
+    rules = value.get("pricing_rules", [])
+    if not isinstance(nodes, list) or not isinstance(rules, list) or len(nodes) > 100 or len(rules) > 100:
+        raise HttpError(400, "Invalid delivery method configuration", code="invalid_request")
+    for node_id in nodes:
+        UUID(str(node_id))
+    if any(not isinstance(rule, dict) for rule in rules):
+        raise HttpError(400, "pricing_rules must contain objects", code="invalid_request")
+    return value
+
+
+def _request(event, repository):
+    http = event.get("requestContext", {}).get("http", {})
+    method = http.get("method", event.get("httpMethod", "GET")).upper()
+    path = http.get("path", "")
+    params = event.get("pathParameters") or {}
+    company_id, delivery_method_id = params.get("company_id"), params.get("delivery_method_id")
+    UUID(company_id or "")
+    if delivery_method_id:
+        UUID(delivery_method_id)
+    if method == "GET" and delivery_method_id:
+        return 200, repository.get(company_id, delivery_method_id)
+    if method == "GET":
+        query = event.get("queryStringParameters") or {}
+        limit = int(query.get("limit", 50))
+        if not 1 <= limit <= 100 or query.get("active") not in (None, "true", "false"):
+            raise HttpError(400, "Invalid filters", code="invalid_request")
+        active = None if query.get("active") is None else query["active"] == "true"
+        return 200, {"items": repository.list(company_id, active, limit)}
+    payload = parse_body(event)
+    if not isinstance(payload, dict):
+        raise HttpError(400, "JSON object required", code="invalid_request")
+    if method == "POST" and path.endswith("/delivery-methods"):
+        if set(payload) - CREATE_FIELDS or payload.get("type") not in TYPES or not isinstance(payload.get("name"), str):
+            raise HttpError(400, "Valid type and name are required", code="invalid_request")
+        payload["configuration"] = _configuration(payload.get("configuration"))
+        key = _header(event, "idempotency-key")
+        if not isinstance(key, str) or not 1 <= len(key) <= 128:
+            raise HttpError(400, "A valid Idempotency-Key is required", code="invalid_request")
+        return 201, repository.create(company_id, payload, key)
+    if method == "PATCH" and delivery_method_id:
+        if set(payload) - UPDATE_FIELDS or not isinstance(payload.get("version"), int) or len(payload) < 2:
+            raise HttpError(400, "version and valid changes are required", code="invalid_request")
+        if "configuration" in payload:
+            payload["configuration"] = _configuration(payload["configuration"])
+        return 200, repository.update(company_id, delivery_method_id, payload)
+    raise HttpError(404, "Route not found", code="not_found")
+
+
+def _sql_error(error):
+    status, code = {"22023": (400, "invalid_request"), "23503": (409, "invalid_node"),
+                    "23505": (409, "conflict"), "23514": (409, "invalid_state"),
+                    "40001": (409, "stale_version"), "42501": (403, "forbidden"),
+                    "P0002": (404, "not_found")}.get(getattr(error, "sqlstate", None), (500, "internal_error"))
+    return HttpError(status, "Delivery method request could not be completed", code=code)
+
+
+def lambda_handler(event: dict[str, Any], context: Any):
+    from tenant_security.db import db_connection
+    correlation_id = _header(event, "x-correlation-id") or str(uuid4())
+    try:
+        claims, tenant_id = _claims(event), _header(event, "x-tenant-id")
+        UUID(tenant_id or "")
+        method = event.get("requestContext", {}).get("http", {}).get("method", "GET").upper()
+        operation = "transport.delivery_methods.read" if method == "GET" else "transport.delivery_methods.create" if method == "POST" else "transport.delivery_methods.update"
+        with db_connection(tenant_id=tenant_id, correlation_id=correlation_id, operation=operation) as connection:
+            auth = resolve_auth(event, connection, verified_claims=claims)
+            connection.execute("SELECT set_config('app.current_user_id',%s,true)", (str(auth.user_id),))
+            status, body = _request(event, DeliveryMethodsRepository(connection))
+        return api_response(status, body)
+    except HttpError as error:
+        return api_response(error.status, {"error": {"code": error.code, "message": error.message}, "correlation_id": correlation_id})
+    except (ValueError, TypeError):
+        return api_response(400, {"error": {"code": "invalid_request", "message": "Invalid request values"}, "correlation_id": correlation_id})
+    except Exception as error:
+        mapped = _sql_error(error)
+        return api_response(mapped.status, {"error": {"code": mapped.code, "message": mapped.message}, "correlation_id": correlation_id})
