@@ -18,7 +18,7 @@ export default function DeliveryMethods({runtime}){
  const [items,setItems]=useState([]),[nodes,setNodes]=useState([]),[form,setForm]=useState(empty);
  const [creating,setCreating]=useState(false);
  const [editing,setEditing]=useState(null);
- const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[dragging,setDragging]=useState(null);
  const base=`/v1/companies/${runtime.company}`;
  const load=useCallback(async()=>{
   setLoading(true);setError('');
@@ -44,6 +44,12 @@ export default function DeliveryMethods({runtime}){
   }catch(e){setError(e?.message||'No fue posible crear el método de entrega.');}
   finally{setSaving(false);}
  }
+ async function reorder(dragId,targetId){
+  if(!dragId||dragId===targetId)return;
+  const next=[...items],from=next.findIndex(item=>item.id===dragId),to=next.findIndex(item=>item.id===targetId);if(from<0||to<0)return;
+  const [moved]=next.splice(from,1);next.splice(to,0,moved);setItems(next);setDragging(null);setSaving(true);setError('');setNotice('');
+  try{for(const [index,item] of next.entries())await call(runtime,`${base}/delivery-methods/${item.id}`,{method:'PATCH',body:JSON.stringify({version:item.version,priority:(index+1)*10})});setNotice('Orden de métodos actualizado.');await load();}catch(e){setError(e?.message||'No se pudo guardar el orden.');await load();}finally{setSaving(false);}
+ }
  async function toggle(item){
   setSaving(true);setError('');setNotice('');
   try{
@@ -57,10 +63,10 @@ export default function DeliveryMethods({runtime}){
   <Toast message={error} tone="error" onClose={()=>setError('')}/><Toast message={!error&&notice} tone="success" onClose={()=>setNotice('')}/>
   <div className={`delivery-layout ${creating?'creating':''}`}>
    <section className="cat-surface" data-tour="method-list"><div className="delivery-title"><div><h2>Métodos configurados</h2><p>{items.length} en esta empresa</p></div><button onClick={load} disabled={loading}>Actualizar</button></div>
-    {loading?<p role="status">Cargando métodos…</p>:items.length?<div className="delivery-list">{items.map(item=><article key={item.id}>
+    {loading?<p role="status">Cargando métodos…</p>:items.length?<><p className="delivery-order-help">Arrastra los métodos para cambiar su prioridad. El primero tendrá la prioridad más alta.</p><div className="delivery-list">{items.map(item=><article key={item.id} draggable={!saving} className={dragging===item.id?'is-dragging':''} onDragStart={()=>setDragging(item.id)} onDragOver={event=>event.preventDefault()} onDrop={()=>void reorder(dragging,item.id)} onDragEnd={()=>setDragging(null)}>
      <div><span className={`delivery-type ${item.active?'active':''}`}>{labels[item.type]||item.type}</span><h3>{item.name}</h3><p>{item.description||'Sin descripción'}</p><small>{(item.configuration?.node_ids||[]).length} nodos · Prioridad {item.priority}</small></div>
      <div className="delivery-row-actions"><button className="secondary" disabled={saving} onClick={()=>openEdit(item)}>Editar</button><button className={item.active?'secondary':'primary'} disabled={saving} onClick={()=>toggle(item)}>{item.active?'Pausar':'Activar'}</button></div>
-    </article>)}</div>:<div className="cat-empty delivery-empty"><h2>Aún no hay métodos de entrega</h2><p>Comienza con Retiro en tienda o Delivery propio.</p><button className="primary" onClick={openCreate}>+ Crear primer método</button></div>}
+    </article>)}</div></>:<div className="cat-empty delivery-empty"><h2>Aún no hay métodos de entrega</h2><p>Comienza con Retiro en tienda o Delivery propio.</p><button className="primary" onClick={openCreate}>+ Crear primer método</button></div>}
    </section>
    {creating?<form className="cat-surface delivery-form" data-tour="method-form" onSubmit={save}><div className="delivery-form-heading"><div><h2>{editing?'Editar método':'Nuevo método'}</h2><p>Configura cobertura y tarifa antes de activarlo.</p></div><button type="button" className="secondary" onClick={()=>{setCreating(false);setEditing(null);}} aria-label="Cerrar formulario">×</button></div>
     <label>Tipo<select disabled={Boolean(editing)} value={form.type} onChange={e=>{change('type',e.target.value);if(e.target.value==='PICKUP')change('pricing_kind','FREE');}}>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>

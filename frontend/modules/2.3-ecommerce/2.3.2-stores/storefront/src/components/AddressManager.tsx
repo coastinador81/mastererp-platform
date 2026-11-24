@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { loadAddresses, saveAddress, updateAddress } from '../api';
+import { loadAddressSuggestions, loadAddresses, saveAddress, updateAddress } from '../api';
 import { colors, radii, spacing } from '../theme';
 import type { CustomerAddress } from '../types';
 import { DeliveryMapPicker } from './DeliveryMapPicker';
@@ -32,6 +32,10 @@ export function AddressManager({ onBack }: { onBack: () => void }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [suggestions, setSuggestions] = useState<Array<{display_name:string;lat:string;lon:string}>>([]);
+
+  useEffect(() => { if (!formOpen || draft.address.trim().length < 3) { setSuggestions([]); return; } const timer = setTimeout(async () => { try { const results = await loadAddressSuggestions(draft.address); setSuggestions(results.map(item => ({ display_name: item.display_name, lat: String(item.latitude), lon: String(item.longitude) }))); } catch { setSuggestions([]); } }, 350); return () => clearTimeout(timer); }, [draft.address, formOpen]);
+  const chooseSuggestion = (item: { display_name: string; lat: string; lon: string }) => { set('address', item.display_name); setLatitude(item.lat); setLongitude(item.lon); setSuggestions([]); };
 
   const reload = async () => {
     try { setAddresses(await loadAddresses()); }
@@ -81,7 +85,7 @@ export function AddressManager({ onBack }: { onBack: () => void }) {
     return <View style={styles.section}>
       <Header title={editing ? 'Editar dirección' : 'Nueva dirección'} onBack={close} />
       <Text style={styles.sectionTitle}>Detalles de la dirección</Text>
-      <Field label="Dirección" value={draft.address} onChangeText={value => set('address', value)} placeholder="Calle, avenida, urbanización…" />
+      <Field label="Dirección" value={draft.address} onChangeText={value => set('address', value)} placeholder="Calle, avenida, urbanización…" />{suggestions.length ? <View style={styles.suggestions}>{suggestions.map(item => <Pressable key={`${item.lat}:${item.lon}`} style={styles.suggestion} onPress={() => chooseSuggestion(item)}><Ionicons name="location-outline" size={16} color={brand.primaryDark} /><Text style={styles.suggestionText} numberOfLines={2}>{item.display_name}</Text></Pressable>)}</View> : null}
       <Field label="Zona de entrega" value={draft.zone} onChangeText={value => set('zone', value)} placeholder="Ej. Paz Castillo, Miranda" />
       <Field label="Número de piso / Apartamento / Casa" value={draft.unit || ''} onChangeText={value => set('unit', value)} placeholder="Ej. Piso 2, apartamento 2-B" />
       <Text style={styles.sectionTitle}>Punto de entrega</Text>
@@ -158,5 +162,5 @@ const styles = StyleSheet.create({
   fieldLabel: { marginBottom: 6, color: colors.text, fontSize: 12, fontWeight: '700' }, input: { minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1, borderColor: colors.line, borderRadius: radii.md, backgroundColor: colors.surface, color: colors.ink }, multiline: { minHeight: 88, textAlignVertical: 'top' },
   helperRow: { marginTop: -8, flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }, chip: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, borderRadius: radii.md, backgroundColor: colors.canvas }, chipActive: { backgroundColor: colors.ink }, chipText: { color: colors.ink, fontWeight: '700' }, chipTextActive: { color: colors.surface },
-  primary: { marginTop: spacing.md, minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 26, backgroundColor: colors.primary }, primaryText: { color: colors.surface, fontWeight: '900' }, disabled: { opacity: 0.6 }, message: { color: colors.primaryDark, fontWeight: '800', textAlign: 'center' },
+  primary: { marginTop: spacing.md, minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 26, backgroundColor: colors.primary }, primaryText: { color: colors.surface, fontWeight: '900' }, disabled: { opacity: 0.6 }, message: { color: colors.primaryDark, fontWeight: '800', textAlign: 'center' }, suggestions: { marginTop: -spacing.sm, borderWidth: 1, borderColor: colors.line, borderRadius: radii.md, backgroundColor: colors.surface, overflow: 'hidden' }, suggestion: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.line }, suggestionText: { flex: 1, color: colors.ink, fontSize: 11, lineHeight: 16 },
 });
