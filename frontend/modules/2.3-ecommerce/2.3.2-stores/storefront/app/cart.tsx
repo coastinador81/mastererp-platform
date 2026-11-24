@@ -15,9 +15,8 @@ export default function CartPage() {
   const { cart, catalog, setQuantity } = useStore();
   const priceOf = cartLinePrice;
   const subtotal = cart.reduce((total, line) => total + priceOf(line) * line.quantity, 0);
-  const configuredDeliveryFee = Number(catalog?.store.configuration?.deliveryFee || 0);
-  const deliveryFee = Number.isFinite(configuredDeliveryFee) ? configuredDeliveryFee : 0;
-  const total = subtotal + deliveryFee;
+  const deliveryFee = null;
+  const total = subtotal;
   return (
     <Screen>
       <View style={styles.heading}><Text style={[styles.eyebrow,{color:brand.primaryDark}]}>TU SELECCIÓN</Text><Text style={styles.title}>Mi carrito</Text><Text style={styles.subtitle}>{cart.length ? 'Revisa las cantidades antes de continuar.' : 'Aún no agregaste productos.'}</Text></View>
@@ -28,7 +27,7 @@ export default function CartPage() {
           <View style={styles.lineCopy}><Text style={styles.lineName}>{product.name}</Text>{variant?<Text style={[styles.variant,{color:brand.primaryDark}]}>{variant.label || Object.values(variant.values||{}).join(' / ')}</Text>:null}<Text style={styles.unitPrice}>{money(unitPrice)} c/u</Text></View><Pressable style={styles.removeButton} onPress={() => setQuantity(lineKey, 0)} accessibilityLabel={`Eliminar ${product.name}`}><Ionicons name="trash-outline" size={18} color={colors.muted} /></Pressable></View>
           <View style={styles.lineBottom}><View style={styles.quantity}><Pressable style={styles.quantityButton} onPress={() => setQuantity(lineKey, quantity - 1)}><Ionicons name="remove" size={17} color={brand.primaryDark} /></Pressable><Text style={styles.quantityText}>{quantity}</Text><Pressable style={styles.quantityButton} onPress={() => setQuantity(lineKey, quantity + 1)}><Ionicons name="add" size={17} color={brand.primaryDark} /></Pressable></View><Text style={styles.lineTotal}>{money(unitPrice * quantity)}</Text></View>
         </View>;})}</View>
-        <View style={styles.summary}><Text style={styles.summaryTitle}>Resumen</Text><View style={styles.row}><Text style={styles.label}>Productos</Text><Text style={styles.value}>{money(subtotal)}</Text></View><View style={styles.row}><Text style={styles.label}>Entrega</Text><Text style={styles.value}>{money(deliveryFee)}</Text></View><View style={styles.divider} /><View style={styles.row}><Text style={styles.totalLabel}>Total</Text><Text style={styles.total}>{money(total)}</Text></View><Pressable style={[styles.primary,{backgroundColor:brand.primary}]} onPress={() => router.push('/checkout')}><Text style={styles.primaryText}>Continuar al checkout</Text><Ionicons name="arrow-forward" size={19} color={colors.surface} /></Pressable><Text style={styles.secure}>Tarifa correspondiente al nodo seleccionado. Precios e inventario se validarán al confirmar.</Text></View>
+        <View style={styles.summary}><Text style={styles.summaryTitle}>Resumen</Text><View style={styles.row}><Text style={styles.label}>Productos</Text><Text style={styles.value}>{money(subtotal)}</Text></View><View style={styles.row}><Text style={styles.label}>Entrega</Text><Text style={styles.value}>Por definir en checkout</Text></View><View style={styles.divider} /><View style={styles.row}><Text style={styles.totalLabel}>Total</Text><Text style={styles.total}>{money(total)}</Text></View><Pressable style={[styles.primary,{backgroundColor:brand.primary}]} onPress={() => router.push('/checkout')}><Text style={styles.primaryText}>Continuar al checkout</Text><Ionicons name="arrow-forward" size={19} color={colors.surface} /></Pressable><Text style={styles.secure}>Tarifa correspondiente al nodo seleccionado. Precios e inventario se validarán al confirmar.</Text></View>
       </View>}
     </Screen>
   );
