@@ -7,6 +7,7 @@ import LoadingState from "../../../../shared/loading-state/LoadingState.jsx";
 import Toast from "../../../../shared/toast/Toast.jsx";
 import { newestRoutes, nodeWorkingHours, readyOrdersForNode, routeDurationLabel, routePayload, routeProgress, routeTimeLabel, shiftRouteTime } from "./routePlanning.mjs";
 import { collectCursorPages } from "../../../2.3-ecommerce/src/operationPages.mjs";
+import RouteArchiveAction from "./RouteArchiveAction.jsx";
 
 const call = (runtime, path, options = {}) =>
   runtime.request(runtime.api + path, {
@@ -483,6 +484,7 @@ export default function Routes({ runtime }) {
                 </span>
               </div>
               <RouteActions route={selected} drivers={drivers} writable={writable} canReadDrivers={canReadDrivers} saving={saving} onAssign={assignDriver} onStart={startRoute} />
+              <RouteArchiveAction runtime={runtime} route={selected} writable={writable} onError={setError} onArchived={()=>{const remaining=items.filter((item)=>item.id!==selected.id);setItems(remaining);setTotal((value)=>Math.max(0,value-1));setSelected(remaining[0]||null);setNotice("Ruta archivada y repartidor liberado.");}} />
               {showStops ? <RouteStops runtime={runtime} route={selected} /> : null}
               <button type="button" className="primary route-stops-toggle" aria-expanded={showStops} onClick={() => setShowStops((value) => !value)}>
                 {showStops ? "Ocultar detalle" : "Ver detalle de la ruta"}

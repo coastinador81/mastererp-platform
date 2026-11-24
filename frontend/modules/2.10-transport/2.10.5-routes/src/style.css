@@ -3,3 +3,4 @@
 .finance-app .routes-module .route-heading-actions button:not(.primary):hover:not(:disabled){background:#f1f6fc;color:#1766b1;border-color:#c7d8ec}
 .finance-app .route-time-presets button:not(.active):hover:not(:disabled){background:#f0f6ff;color:#0876dc}
 .finance-app .route-time-point button:hover:not(:disabled){background:#f0f6ff;color:#0876dc}
+.route-archive-action{margin-top:18px;padding:16px;border:1px solid #f2c7c7;border-radius:12px;background:#fffafa}.route-archive-action h3{margin:0 0 6px}.route-archive-action p{margin:0 0 10px}.route-archive-action label{display:grid;gap:6px}.route-archive-action input{width:100%}.route-archive-action .danger{color:#a11b1b;border-color:#e8abab;background:#fff}
