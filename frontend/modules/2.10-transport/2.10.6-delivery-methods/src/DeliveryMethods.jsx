@@ -4,15 +4,18 @@ import './deliveryMethods.css';
 import './pricingGuide.css';
 import './deliveryMethodsEnhancements.css';
 import {buildPricingRule,simulatePricing} from './deliveryPricing.mjs';
+import Toast from '../../../../shared/toast/Toast.jsx';
+import GuidedHelp from '../../../../shared/guided-help/GuidedHelp.jsx';
 
 const labels={PICKUP:'Retiro en tienda',OWN_DELIVERY:'Delivery propio',EXTERNAL_CARRIER:'Transportista externo'};
-const empty={type:'PICKUP',name:'',description:'',node_ids:[],pricing_kind:'FREE',currency:'USD',base_fee:'0',percentage:'5',minimum_fee:'',maximum_fee:'',included_km:'5',per_extra_km:'.5',maximum_km:'15',free_from:'',simulation_subtotal:'50',simulation_distance:'8'};
+const empty={type:'PICKUP',name:'',description:'',priority:'100',node_ids:[],pricing_kind:'FREE',currency:'USD',base_fee:'0',percentage:'5',minimum_fee:'',maximum_fee:'',included_km:'5',per_extra_km:'.5',maximum_km:'15',free_from:'',simulation_subtotal:'50',simulation_distance:'8'};
 
 const call=(runtime,path,options={})=>runtime.request(runtime.api+path,{...options,headers:{'X-Tenant-Id':runtime.tenant,'Content-Type':'application/json',...(options.headers||{})}});
 
 export default function DeliveryMethods({runtime}){
  const [items,setItems]=useState([]),[nodes,setNodes]=useState([]),[form,setForm]=useState(empty);
  const [creating,setCreating]=useState(false);
+ const [editing,setEditing]=useState(null);
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const base=`/v1/companies/${runtime.company}`;
  const load=useCallback(async()=>{
@@ -26,12 +29,16 @@ export default function DeliveryMethods({runtime}){
  useEffect(()=>{load();},[load]);
  const change=(key,value)=>setForm(current=>({...current,[key]:value}));
  const toggleNode=id=>change('node_ids',form.node_ids.includes(id)?form.node_ids.filter(value=>value!==id):[...form.node_ids,id]);
- async function create(event){
+ const openCreate=()=>{setEditing(null);setForm(empty);setCreating(true);};
+ const openEdit=item=>{const rule=item.configuration?.pricing_rules?.[0]||{};setEditing(item);setForm({...empty,type:item.type,name:item.name||'',description:item.description||'',priority:String(item.priority??100),node_ids:item.configuration?.node_ids||[],pricing_kind:rule.kind||'FREE',currency:rule.currency||'USD',base_fee:String(rule.base_fee??0),percentage:String(rule.percentage??5),minimum_fee:String(rule.minimum_fee??''),maximum_fee:String(rule.maximum_fee??''),included_km:String(rule.included_km??5),per_extra_km:String(rule.per_extra_km??.5),maximum_km:String(rule.maximum_km??15),free_from:String(rule.free_from??'')});setCreating(true);};
+ async function save(event){
   event.preventDefault();setSaving(true);setError('');setNotice('');
   const rule=buildPricingRule(form);
   try{
-   await call(runtime,`${base}/delivery-methods`,{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({type:form.type,name:form.name.trim(),description:form.description.trim()||null,configuration:{node_ids:form.node_ids,pricing_rules:[rule]}})});
-   setForm(empty);setCreating(false);setNotice('Método creado. Revísalo y actívalo cuando esté listo para publicarse.');await load();
+   const payload={name:form.name.trim(),description:form.description.trim()||null,configuration:{node_ids:form.node_ids,pricing_rules:[rule]}};
+   if(editing)await call(runtime,`${base}/delivery-methods/${editing.id}`,{method:'PATCH',body:JSON.stringify({version:editing.version,priority:Number(form.priority),...payload})});
+   else await call(runtime,`${base}/delivery-methods`,{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({type:form.type,...payload})});
+   setForm(empty);setEditing(null);setCreating(false);setNotice(editing?'Método de entrega actualizado.':'Método creado. Revísalo y actívalo cuando esté listo para publicarse.');await load();
   }catch(e){setError(e?.message||'No fue posible crear el método de entrega.');}
   finally{setSaving(false);}
  }
@@ -44,23 +51,23 @@ export default function DeliveryMethods({runtime}){
   finally{setSaving(false);}
  }
  return <div className="delivery-methods">
-  <header className="cat-heading"><div><nav>Transporte / Configuración</nav><h1>Métodos de entrega</h1><p>Define cómo recibe sus pedidos el cliente en cada empresa y nodo.</p></div><button className="primary" onClick={()=>setCreating(value=>!value)}>{creating?'Cerrar formulario':'+ Nuevo método'}</button></header>
-  <section className="delivery-guide" aria-label="Flujo recomendado"><strong>Configuración guiada</strong><ol><li>Crea el método</li><li>Asigna nodos</li><li>Define la tarifa</li><li>Valida y activa</li></ol><p>Los métodos nuevos permanecen inactivos para evitar ofrecer una entrega incompleta en la tienda.</p></section>
-  {error?<div className="notice error" role="alert">{error}</div>:null}{notice?<div className="notice" role="status">{notice}</div>:null}
+  <header className="cat-heading"><div><nav>Transporte / Configuración</nav><h1>Métodos de entrega</h1><p>Define cómo recibe sus pedidos el cliente en cada empresa y nodo.</p></div><div className="delivery-heading-actions"><GuidedHelp storageKey="transport-delivery-methods" title="Configura una entrega paso a paso" description="Esta guía se abre una vez y siempre queda disponible desde Ayuda." steps={[{title:'Crea el método',text:'Elige retiro, delivery propio o transportista.'},{title:'Asigna nodos',text:'Define desde qué ubicaciones estará disponible.'},{title:'Configura la tarifa',text:'Prueba el cálculo antes de publicarlo.'},{title:'Activa y publica',text:'Al activarlo podrás asociarlo con cada tienda en E-commerce.'}]}/><button className="primary" onClick={creating?()=>{setCreating(false);setEditing(null);}:openCreate}>{creating?'Cerrar formulario':'+ Nuevo método'}</button></div></header>
+  <Toast message={error} tone="error" onClose={()=>setError('')}/><Toast message={!error&&notice} tone="success" onClose={()=>setNotice('')}/>
   <div className={`delivery-layout ${creating?'creating':''}`}>
    <section className="cat-surface"><div className="delivery-title"><div><h2>Métodos configurados</h2><p>{items.length} en esta empresa</p></div><button onClick={load} disabled={loading}>Actualizar</button></div>
     {loading?<p role="status">Cargando métodos…</p>:items.length?<div className="delivery-list">{items.map(item=><article key={item.id}>
      <div><span className={`delivery-type ${item.active?'active':''}`}>{labels[item.type]||item.type}</span><h3>{item.name}</h3><p>{item.description||'Sin descripción'}</p><small>{(item.configuration?.node_ids||[]).length} nodos · Prioridad {item.priority}</small></div>
-     <button className={item.active?'secondary':'primary'} disabled={saving} onClick={()=>toggle(item)}>{item.active?'Pausar':'Activar'}</button>
-    </article>)}</div>:<div className="cat-empty delivery-empty"><h2>Aún no hay métodos de entrega</h2><p>Comienza con Retiro en tienda o Delivery propio.</p><button className="primary" onClick={()=>setCreating(true)}>+ Crear primer método</button></div>}
+     <div className="delivery-row-actions"><button className="secondary" disabled={saving} onClick={()=>openEdit(item)}>Editar</button><button className={item.active?'secondary':'primary'} disabled={saving} onClick={()=>toggle(item)}>{item.active?'Pausar':'Activar'}</button></div>
+    </article>)}</div>:<div className="cat-empty delivery-empty"><h2>Aún no hay métodos de entrega</h2><p>Comienza con Retiro en tienda o Delivery propio.</p><button className="primary" onClick={openCreate}>+ Crear primer método</button></div>}
    </section>
-   {creating?<form className="cat-surface delivery-form" onSubmit={create}><div className="delivery-form-heading"><div><h2>Nuevo método</h2><p>Configura cobertura y tarifa antes de activarlo.</p></div><button type="button" className="secondary" onClick={()=>setCreating(false)} aria-label="Cerrar formulario">×</button></div>
-    <label>Tipo<select value={form.type} onChange={e=>{change('type',e.target.value);if(e.target.value==='PICKUP')change('pricing_kind','FREE');}}>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+   {creating?<form className="cat-surface delivery-form" onSubmit={save}><div className="delivery-form-heading"><div><h2>{editing?'Editar método':'Nuevo método'}</h2><p>Configura cobertura y tarifa antes de activarlo.</p></div><button type="button" className="secondary" onClick={()=>{setCreating(false);setEditing(null);}} aria-label="Cerrar formulario">×</button></div>
+    <label>Tipo<select disabled={Boolean(editing)} value={form.type} onChange={e=>{change('type',e.target.value);if(e.target.value==='PICKUP')change('pricing_kind','FREE');}}>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
     <label>Nombre<input required minLength="2" maxLength="120" value={form.name} onChange={e=>change('name',e.target.value)} placeholder="Ej. Retiro en sede principal"/></label>
     <label>Descripción<textarea value={form.description} onChange={e=>change('description',e.target.value)} placeholder="Tiempo estimado y condiciones visibles para administración"/></label>
+    {editing?<label>Prioridad<input type="number" min="0" max="10000" step="1" value={form.priority} onChange={e=>change('priority',e.target.value)}/><small>Los números menores aparecen primero.</small></label>:null}
     <fieldset><legend>Nodos disponibles</legend>{nodes.length?nodes.map(node=><label className="node-option" key={node.id}><input type="checkbox" checked={form.node_ids.includes(node.id)} onChange={()=>toggleNode(node.id)}/><span>{node.name}<small>{node.status}</small></span></label>):<p>No hay nodos operativos para asignar.</p>}</fieldset>
     <PricingGuide form={form} change={change}/>
-    <button className="primary" disabled={saving||!form.name.trim()}>{saving?'Guardando…':'Crear método inactivo'}</button>
+    <button className="primary" disabled={saving||!form.name.trim()}>{saving?'Guardando…':editing?'Guardar cambios':'Crear método inactivo'}</button>
    </form>:null}
   </div>
  </div>;
