@@ -12,7 +12,7 @@ export function Screen({ children, scroll = true }: PropsWithChildren<{ scroll?:
   return (
     <SafeAreaView style={styles.safe}>
       <StoreHeader />
-      {catalog && error ? <View style={styles.offline}><Text style={styles.offlineText}>Mostramos la última información disponible. No pudimos actualizar precios y existencias.</Text><Pressable disabled={loading} onPress={() => void refreshCatalog()} accessibilityRole="button"><Text style={styles.retry}>{loading ? 'Actualizando…' : 'Reintentar'}</Text></Pressable></View> : null}
+      {catalog && error ? <View style={styles.offline}><Text style={styles.offlineText}>{error}</Text><Pressable disabled={loading} onPress={() => void refreshCatalog()} accessibilityRole="button"><Text style={styles.retry}>{loading ? 'Actualizando…' : 'Reintentar'}</Text></Pressable></View> : null}
       {scroll ? <ScrollView contentContainerStyle={styles.scroll}>{content}</ScrollView> : content}
       <BottomNav />
     </SafeAreaView>

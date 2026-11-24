@@ -130,7 +130,8 @@ export function StoreProvider({ children }: PropsWithChildren) {
           return !product || product.available < line.quantity;
         });
         if (unavailable.length) {
-          setError(`${unavailable.length === 1 ? 'Un producto' : `${unavailable.length} productos`} de tu carrito no ${unavailable.length === 1 ? 'está disponible' : 'están disponibles'} en este nodo. Puedes cambiar de nodo o ajustar el carrito.`);
+          const names = unavailable.map(line => `“${line.product.name}”`).join(', ');
+          setError(`${names} ${unavailable.length === 1 ? 'no está disponible' : 'no están disponibles'} en este nodo. Puedes cambiar de nodo o ajustar el carrito.`);
         }
         if (typeof localStorage !== 'undefined') localStorage.setItem(nodeKey(), next.store.node_id);
         if (typeof localStorage !== 'undefined') writeCatalogCache(localStorage, storefrontScope(), next);
