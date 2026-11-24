@@ -4,7 +4,7 @@ export const MODULES=Object.freeze([
  {id:'finance',name:'Finanzas',color:'blue',icon:'finance',href:'https://finanzas-dev.uonify.com/'},
  {id:'ecommerce',name:'Ecommerce',color:'violet',icon:'sales',href:'https://ecom-dev.uonify.com/'},
  {id:'inventory',name:'Inventario',color:'teal',icon:'inventory',href:'https://inventario-dev.uonify.com/'},
- {id:'transport',name:'Repartidores',color:'rose',icon:'transport',href:'https://transporte-dev.uonify.com/'},
+ {id:'transport',name:'Transportes',color:'rose',icon:'transport',href:'https://transporte-dev.uonify.com/'},
  {id:'crm',name:'CRM',color:'rose',icon:'people'},
  {id:'marketing',name:'Marketing',color:'orange',icon:'marketing'},
  {id:'services',name:'Servicios',color:'teal',icon:'services'},
@@ -44,6 +44,8 @@ const styles=`
  @media(max-width:600px){.panel{position:fixed;right:16px;top:84px;width:350px;max-height:calc(100dvh - 100px)}.grid{gap:4px}}
 `;
 const svg=name=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
+const uonifyMark=()=>`<svg class="uonify-logo" viewBox="0 0 40 24" aria-hidden="true"><defs><linearGradient id="uonify-rail-gradient" x1="40" y1="0" x2="4" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#0473e6"/><stop offset="1" stop-color="#32bcc3"/></linearGradient></defs><g transform="translate(1.72741 1) scale(.13253012)"><path fill="url(#uonify-rail-gradient)" d="M133.709 17.292 246 103.95V0h29.75v165.75L115.535 41.161A53 53 0 1 0 134.949 72.5l30.066 23.25a83 83 0 1 1-31.306-78.458Z"/></g></svg>`;
+const moduleIcon=module=>module.id==='uonify'?uonifyMark():svg(module.icon);
 export function launcherIconSvg(name){return paths[name]?svg(name):'';}
 
 if(typeof window!=='undefined'&&!window.customElements.get('mastererp-module-launcher')){
@@ -73,7 +75,7 @@ if(typeof window!=='undefined'&&!window.customElements.get('mastererp-module-lau
     <button class="trigger" type="button" aria-label="Abrir aplicaciones" title="Aplicaciones Uonify" aria-expanded="false" aria-controls="module-panel"><svg viewBox="0 0 24 24" aria-hidden="true">${[5,12,19].flatMap(y=>[5,12,19].map(x=>`<circle cx="${x}" cy="${y}" r="1.6"/>`)).join('')}</svg></button>
     <section id="module-panel" class="panel" aria-label="Aplicaciones Uonify" hidden><div class="heading"><div><strong>Tu espacio de trabajo</strong><p>Uonify</p></div><button type="button" class="close" aria-label="Cerrar aplicaciones">×</button></div>
      <div class="grid">${MODULES.map(module=>{
-      const active=module.id===current,content=`<span class="icon ${module.color}">${svg(module.icon)}</span><span>${module.name}</span><small>${active?'Estás aquí':module.href?'Abrir aplicación':'Pendiente'}</small>`;
+      const active=module.id===current,content=`<span class="icon ${module.color} ${module.id==='uonify'?'uonify-icon':''}">${moduleIcon(module)}</span><span>${module.name}</span><small>${active?'Estás aquí':module.href?'Abrir aplicación':'Pendiente'}</small>`;
       return active?`<div class="tile current" aria-current="true">${content}</div>`:module.href?`<a class="tile" href="${module.href}" target="_self">${content}</a>`:`<div class="tile" aria-disabled="true">${content}</div>`;
      }).join('')}</div><p class="note">Cada aplicación valida tu acceso. Los módulos pendientes todavía no están disponibles.</p></section>`;
    const trigger=this.shadowRoot.querySelector('.trigger');trigger.addEventListener('click',()=>this.toggle());
@@ -90,7 +92,7 @@ const railStyles=`
  :host{display:block;font-family:var(--mastererp-font-family,Arimo,Arial,sans-serif);color:#4b5563}*{box-sizing:border-box}
  nav{display:flex;flex-direction:column;align-items:center;gap:14px;padding:20px 4px;background:var(--inventory-rail-bg,#f6f8fc)}
  .service{display:flex;flex-direction:column;align-items:center;gap:6px;width:64px;padding:8px 2px;color:var(--inventory-launcher-muted,#667085);text-decoration:none;border-radius:12px;font-size:10px;line-height:1.4;text-align:center;font-weight:400}
- .icon{display:grid;place-items:center;width:44px;height:40px;border-radius:13px;color:var(--inventory-launcher-muted,#667085)}.icon svg{width:23px;height:23px}
+ .icon{display:grid;place-items:center;width:44px;height:40px;border-radius:13px;color:var(--inventory-launcher-muted,#667085)}.icon svg{width:23px;height:23px}.uonify-icon{width:48px;height:48px;border:1px solid var(--inventory-launcher-border,#d9e1eb);border-radius:50%;background:var(--inventory-launcher-bg,#fff)}.uonify-icon .uonify-logo{width:38px;height:28px}
  a:hover .icon{background:var(--inventory-launcher-hover,#eaf1fa);color:var(--inventory-launcher-accent,#2563b8)}.current .icon{background:var(--inventory-launcher-current,#dceeff);color:var(--inventory-launcher-accent,#096bdc)}.current{color:var(--inventory-launcher-accent,#096bdc)}
  a:focus-visible{outline:2px solid var(--inventory-launcher-accent,#2563eb);outline-offset:1px}.service span:last-child{max-width:60px;overflow-wrap:anywhere}
  @media(max-width:800px){nav{flex-direction:row;justify-content:center;gap:8px;padding:5px 8px;min-height:72px}.service{padding:3px 2px;gap:2px}.icon{height:36px}}
@@ -108,7 +110,7 @@ if(typeof window!=='undefined'&&!window.customElements.get('mastererp-related-se
    // Attribute values only select catalogue entries; never interpolate user HTML.
    this.shadowRoot.innerHTML=`<style>${railStyles}</style><nav aria-label="Servicios relacionados">${modules.map(module=>{
     const active=module.id===current,label=module.id==='uonify'?'Chat':module.name;
-    const content=`<span class="icon">${svg(module.icon)}</span><span>${label}</span>`;
+    const content=`<span class="icon ${module.id==='uonify'?'uonify-icon':''}">${moduleIcon(module)}</span><span>${label}</span>`;
     return active?`<span class="service current" aria-current="page" aria-label="${module.name}, aplicación actual" title="${module.name}: aplicación actual">${content}</span>`:`<a class="service" href="${module.href}" target="_self" aria-label="Ir a ${module.name}" title="${module.name}">${content}</a>`;
    }).join('')}</nav>`;
   }

@@ -5,6 +5,7 @@ import Toast from "../../../shared/toast/Toast.jsx";
 import { deliveryCoordinates, driverPosition, locationErrorMessage } from "./driverLocation.mjs";
 import { filterRouteHistory, routeLabel, routeTotals } from "./driverRouteView.mjs";
 import "./driverRouteHistory.css";
+import "./driverRouteHistory.shared.css";
 const call = (runtime, path, options = {}) =>
   runtime.request(runtime.api + path, {
     ...options,
@@ -77,7 +78,7 @@ function RouteStops({ route, saving, expanded, setExpanded, onFinish }) {
     </div>
   );
 }
-function RouteHistory({ routes, query, setQuery, openId, setOpenId }) {
+function RouteHistory({ routes, query, setQuery }) {
   const history = filterRouteHistory(routes, query);
   return (
     <section className="driver-route-history">
@@ -91,11 +92,10 @@ function RouteHistory({ routes, query, setQuery, openId, setOpenId }) {
       {history.length ? (
         <div className="driver-history-list">
           {history.map((route) => {
-            const totals = routeTotals(route),
-              open = openId === route.id;
+            const totals = routeTotals(route);
             return (
-              <article key={route.id}>
-                <button type="button" className="secondary driver-history-toggle" onClick={() => setOpenId(open ? "" : route.id)} aria-expanded={open}>
+              <details key={route.id} className="driver-history-entry">
+                <summary>
                   <span>
                     <strong>Ruta #{route.id.slice(-6).toUpperCase()}</strong>
                     <small>
@@ -108,9 +108,9 @@ function RouteHistory({ routes, query, setQuery, openId, setOpenId }) {
                       {totals.delivered} entregadas · {totals.failed} no entregadas
                     </small>
                   </span>
-                </button>
-                {open ? (
-                  <div className="driver-history-stops">
+                  <span className="driver-history-chevron" aria-hidden="true">›</span>
+                </summary>
+                <div className="driver-history-stops">
                     {route.stops.map((stop) => (
                       <div key={stop.order_id}>
                         <span>{stop.sequence}</span>
@@ -121,9 +121,8 @@ function RouteHistory({ routes, query, setQuery, openId, setOpenId }) {
                         <StatusBadge status={stop.status}>{stop.status === "DELIVERED" ? "Entregado" : stop.status === "FAILED" ? "No entregado" : "Pendiente"}</StatusBadge>
                       </div>
                     ))}
-                  </div>
-                ) : null}
-              </article>
+                </div>
+              </details>
             );
           })}
         </div>
@@ -142,8 +141,7 @@ export default function DriverRoute({ runtime }) {
     [failedStop, setFailedStop] = useState(null),
     [reason, setReason] = useState(""),
     [expanded, setExpanded] = useState(null),
-    [query, setQuery] = useState(""),
-    [historyRoute, setHistoryRoute] = useState("");
+    [query, setQuery] = useState("");
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -240,7 +238,7 @@ export default function DriverRoute({ runtime }) {
         </div>
       ) : null}
       {route ? <RouteStops route={route} saving={saving} expanded={expanded} setExpanded={setExpanded} onFinish={requestFinish} /> : null}
-      <RouteHistory routes={data?.routes || []} query={query} setQuery={setQuery} openId={historyRoute} setOpenId={setHistoryRoute} />
+      <RouteHistory routes={data?.routes || []} query={query} setQuery={setQuery} />
       {failedStop ? (
         <div className="failure-dialog" role="dialog" aria-modal="true" aria-labelledby="failure-title">
           <div>
