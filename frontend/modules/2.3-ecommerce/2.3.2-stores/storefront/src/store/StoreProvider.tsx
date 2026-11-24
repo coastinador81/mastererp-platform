@@ -121,7 +121,17 @@ export function StoreProvider({ children }: PropsWithChildren) {
       setLoading(true); setError('');
       try {
         const next = await loadCatalogWithRate(id);
-        setCatalog(next); setSelectedNode(next.store.node_id); setCart([]);
+        // El cambio de nodo no invalida el carrito. Conservamos sus líneas para que
+        // el cliente pueda decidir qué retirar o cambiar; Checkout valida el stock
+        // contra el catálogo del nodo nuevo y muestra el aviso correspondiente.
+        setCatalog(next); setSelectedNode(next.store.node_id);
+        const unavailable = cart.filter(line => {
+          const product = next.products.find(item => item.id === line.product.id);
+          return !product || product.available < line.quantity;
+        });
+        if (unavailable.length) {
+          setError(`${unavailable.length === 1 ? 'Un producto' : `${unavailable.length} productos`} de tu carrito no ${unavailable.length === 1 ? 'está disponible' : 'están disponibles'} en este nodo. Puedes cambiar de nodo o ajustar el carrito.`);
+        }
         if (typeof localStorage !== 'undefined') localStorage.setItem(nodeKey(), next.store.node_id);
         if (typeof localStorage !== 'undefined') writeCatalogCache(localStorage, storefrontScope(), next);
       } catch (reason) { setError(friendlyCatalogError(reason, 'No se pudo cambiar el nodo.')); }
