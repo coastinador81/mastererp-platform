@@ -1,3 +1,4 @@
+import logging
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -5,6 +6,9 @@ from tenant_security.auth import resolve_auth
 from tenant_security.http import HttpError, api_response, parse_body
 
 from .repository import DeliveryMethodsRepository
+
+LOGGER = logging.getLogger(__name__)
+LOGGER.setLevel(logging.INFO)
 
 TYPES = {"PICKUP", "OWN_DELIVERY", "EXTERNAL_CARRIER"}
 CREATE_FIELDS = {"type", "name", "description", "configuration"}
@@ -127,5 +131,7 @@ def lambda_handler(event: dict[str, Any], context: Any):
     except (ValueError, TypeError):
         return api_response(400, {"error": {"code": "invalid_request", "message": "Invalid request values"}, "correlation_id": correlation_id})
     except Exception as error:
+        LOGGER.exception("delivery_methods_failed correlation_id=%s sqlstate=%s", correlation_id,
+                         getattr(error, "sqlstate", None))
         mapped = _sql_error(error)
         return api_response(mapped.status, {"error": {"code": mapped.code, "message": mapped.message}, "correlation_id": correlation_id})
