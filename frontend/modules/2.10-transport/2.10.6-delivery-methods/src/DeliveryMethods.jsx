@@ -1,9 +1,11 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import '../../../2.3-ecommerce/2.3.4-catalog/src/catalog.css';
 import './deliveryMethods.css';
+import './pricingGuide.css';
+import {buildPricingRule,simulatePricing} from './deliveryPricing.mjs';
 
 const labels={PICKUP:'Retiro en tienda',OWN_DELIVERY:'Delivery propio',EXTERNAL_CARRIER:'Transportista externo'};
-const empty={type:'PICKUP',name:'',description:'',node_ids:[],base_fee:'0',free_from:'',priority:'100'};
+const empty={type:'PICKUP',name:'',description:'',node_ids:[],pricing_kind:'FREE',currency:'USD',base_fee:'0',percentage:'5',minimum_fee:'',maximum_fee:'',included_km:'5',per_extra_km:'.5',maximum_km:'15',free_from:'',simulation_subtotal:'50',simulation_distance:'8'};
 
 const call=(runtime,path,options={})=>runtime.request(runtime.api+path,{...options,headers:{'X-Tenant-Id':runtime.tenant,'Content-Type':'application/json',...(options.headers||{})}});
 
@@ -24,8 +26,7 @@ export default function DeliveryMethods({runtime}){
  const toggleNode=id=>change('node_ids',form.node_ids.includes(id)?form.node_ids.filter(value=>value!==id):[...form.node_ids,id]);
  async function create(event){
   event.preventDefault();setSaving(true);setError('');setNotice('');
-  const rule={kind:'FIXED',base_fee:Number(form.base_fee||0)};
-  if(form.free_from!=='')rule.free_from=Number(form.free_from);
+  const rule=buildPricingRule(form);
   try{
    await call(runtime,`${base}/delivery-methods`,{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({type:form.type,name:form.name.trim(),description:form.description.trim()||null,configuration:{node_ids:form.node_ids,pricing_rules:[rule]}})});
    setForm(empty);setNotice('Método de entrega creado. Actívalo cuando su configuración esté validada.');await load();
@@ -52,13 +53,15 @@ export default function DeliveryMethods({runtime}){
     </article>)}</div>:<div className="cat-empty"><h2>Aún no hay métodos de entrega</h2><p>Crea Retiro en tienda o Delivery propio para comenzar.</p></div>}
    </section>
    <form className="cat-surface delivery-form" onSubmit={create}><h2>Nuevo método</h2><p>Completa lo esencial. Las reglas avanzadas se incorporarán sin duplicar la lógica del checkout.</p>
-    <label>Tipo<select value={form.type} onChange={e=>change('type',e.target.value)}>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+    <label>Tipo<select value={form.type} onChange={e=>{change('type',e.target.value);if(e.target.value==='PICKUP')change('pricing_kind','FREE');}}>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
     <label>Nombre<input required minLength="2" maxLength="120" value={form.name} onChange={e=>change('name',e.target.value)} placeholder="Ej. Retiro en sede principal"/></label>
     <label>Descripción<textarea value={form.description} onChange={e=>change('description',e.target.value)} placeholder="Tiempo estimado y condiciones visibles para administración"/></label>
     <fieldset><legend>Nodos disponibles</legend>{nodes.length?nodes.map(node=><label className="node-option" key={node.id}><input type="checkbox" checked={form.node_ids.includes(node.id)} onChange={()=>toggleNode(node.id)}/><span>{node.name}<small>{node.status}</small></span></label>):<p>No hay nodos operativos para asignar.</p>}</fieldset>
-    <div className="delivery-price"><label>Tarifa base<input type="number" min="0" step="0.01" value={form.base_fee} onChange={e=>change('base_fee',e.target.value)}/></label><label>Gratis desde<input type="number" min="0" step="0.01" value={form.free_from} onChange={e=>change('free_from',e.target.value)} placeholder="Opcional"/></label></div>
+    <PricingGuide form={form} change={change}/>
     <button className="primary" disabled={saving||!form.name.trim()}>{saving?'Guardando…':'Crear método inactivo'}</button>
    </form>
   </div>
  </div>;
 }
+
+function PricingGuide({form,change}){const rule=buildPricingRule(form),result=simulatePricing(rule,form.simulation_subtotal,form.simulation_distance),percentage=['PERCENTAGE','MIXED'].includes(rule.kind),distance=['DISTANCE','MIXED'].includes(rule.kind);return <fieldset className="pricing-guide"><legend>3. Define y prueba la tarifa</legend><label>Cómo calcular<select value={form.pricing_kind} onChange={e=>change('pricing_kind',e.target.value)}><option value="FREE">Gratis</option><option value="FIXED">Importe fijo</option><option value="PERCENTAGE">Porcentaje del carrito</option><option value="DISTANCE">Según distancia</option><option value="MIXED">Fórmula combinada</option></select></label>{rule.kind!=='FREE'?<div className="delivery-price"><label>Moneda<select value={form.currency} onChange={e=>change('currency',e.target.value)}><option>USD</option><option>VES</option></select></label><label>Tarifa base<input type="number" min="0" step="0.01" value={form.base_fee} onChange={e=>change('base_fee',e.target.value)}/></label></div>:null}{percentage?<div className="delivery-price"><label>Porcentaje<input type="number" min="0" step="0.01" value={form.percentage} onChange={e=>change('percentage',e.target.value)}/></label><label>Mínimo<input type="number" min="0" step="0.01" value={form.minimum_fee} onChange={e=>change('minimum_fee',e.target.value)}/></label><label>Máximo<input type="number" min="0" step="0.01" value={form.maximum_fee} onChange={e=>change('maximum_fee',e.target.value)}/></label></div>:null}{distance?<div className="delivery-price"><label>Km incluidos<input type="number" min="0" step="0.1" value={form.included_km} onChange={e=>change('included_km',e.target.value)}/></label><label>Por km adicional<input type="number" min="0" step="0.01" value={form.per_extra_km} onChange={e=>change('per_extra_km',e.target.value)}/></label><label>Distancia máxima<input type="number" min="0" step="0.1" value={form.maximum_km} onChange={e=>change('maximum_km',e.target.value)}/></label></div>:null}<label>Envío gratuito desde<input type="number" min="0" step="0.01" value={form.free_from} onChange={e=>change('free_from',e.target.value)} placeholder="Opcional"/></label><section className="delivery-simulator"><strong>Simular antes de activar</strong><div className="delivery-price"><label>Subtotal<input type="number" min="0" step="0.01" value={form.simulation_subtotal} onChange={e=>change('simulation_subtotal',e.target.value)}/></label><label>Distancia km<input type="number" min="0" step="0.1" value={form.simulation_distance} onChange={e=>change('simulation_distance',e.target.value)}/></label></div><p>{result.eligible?<>Resultado estimado: <b>{form.currency} {result.total.toFixed(2)}</b></>:'La dirección quedaría fuera de cobertura.'}</p><small>El checkout siempre recalculará la tarifa en el backend.</small></section></fieldset>}

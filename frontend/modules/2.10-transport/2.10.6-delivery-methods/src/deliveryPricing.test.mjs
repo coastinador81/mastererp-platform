@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import{buildPricingRule,simulatePricing}from'./deliveryPricing.mjs';
+test('percentage respects caps',()=>{const rule=buildPricingRule({pricing_kind:'PERCENTAGE',base_fee:0,percentage:5,minimum_fee:2,maximum_fee:8});assert.equal(simulatePricing(rule,20,0).total,2);assert.equal(simulatePricing(rule,300,0).total,8);});
+test('mixed adds base percentage and distance',()=>{const rule=buildPricingRule({pricing_kind:'MIXED',base_fee:1,percentage:3,included_km:5,per_extra_km:.5,maximum_km:15});assert.equal(simulatePricing(rule,40,8).total,3.7);assert.equal(simulatePricing(rule,40,16).eligible,false);});
+test('free threshold wins',()=>{const rule=buildPricingRule({pricing_kind:'FIXED',base_fee:4,free_from:50});assert.equal(simulatePricing(rule,50,2).total,0);});
