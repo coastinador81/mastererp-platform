@@ -12,9 +12,10 @@ export function StoreHeader() {
   const { width } = useWindowDimensions();
   const compact = Platform.OS === 'web' || width < 700;
   const pathname = usePathname();
-  const { catalog, selectedNode, selectNode, loading } = useStore();
+  const { catalog, cart, selectedNode, selectNode, loading } = useStore();
   const brand = useBrand();
   const [nodesOpen,setNodesOpen]=useState(false);
+  const count = cart.reduce((total, line) => total + line.quantity, 0);
   const storeName = catalog?.store.name || '';
   const selectedNodeName = catalog?.store.nodes.find(item=>item.id===selectedNode)?.name||'Seleccionar nodo';
   const configuredLogoUrl = catalog?.store.branding?.logoUrl;
