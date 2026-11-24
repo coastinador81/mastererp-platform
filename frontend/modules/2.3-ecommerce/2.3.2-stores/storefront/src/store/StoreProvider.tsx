@@ -24,6 +24,8 @@ type StoreState = {
 
 const StoreContext = createContext<StoreState | null>(null);
 const cartKey = () => `mastererp.storefront.cart:${storefrontScope()}`;
+const nodeKey = () => `mastererp.storefront.node:${storefrontScope()}`;
+function initialNode() { return typeof localStorage === 'undefined' ? '' : localStorage.getItem(nodeKey()) || ''; }
 const cachedCatalog = () => typeof localStorage === 'undefined'
   ? null
   : readCatalogCache(localStorage, storefrontScope()) as StorefrontCatalog | null;
@@ -51,7 +53,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [sessionError, setSessionError] = useState('');
   const [error, setError] = useState('');
-  const [selectedNode, setSelectedNode] = useState(initialCatalog?.store.node_id || '');
+  const [selectedNode, setSelectedNode] = useState(initialNode() || initialCatalog?.store.node_id || '');
 
   const refreshCatalog = useCallback(async () => {
     setLoading(true);
@@ -60,6 +62,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
       const nextCatalog = await loadCatalogWithRate(selectedNode || undefined);
       setCatalog(nextCatalog);
       setSelectedNode(nextCatalog.store.node_id);
+      if (typeof localStorage !== 'undefined') localStorage.setItem(nodeKey(), nextCatalog.store.node_id);
       if (typeof localStorage !== 'undefined') writeCatalogCache(localStorage, storefrontScope(), nextCatalog);
     }
     catch (reason) {
@@ -69,11 +72,12 @@ export function StoreProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     let cancelled = false;
-    loadCatalogWithRate()
+    loadCatalogWithRate(selectedNode || undefined)
       .then(nextCatalog => {
         if (cancelled) return;
         setCatalog(nextCatalog);
         setSelectedNode(nextCatalog.store.node_id);
+        if (typeof localStorage !== 'undefined') localStorage.setItem(nodeKey(), nextCatalog.store.node_id);
         if (typeof localStorage !== 'undefined') writeCatalogCache(localStorage, storefrontScope(), nextCatalog);
       })
       .catch(reason => { if (!cancelled) setError(friendlyCatalogError(reason)); })
@@ -118,6 +122,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
       try {
         const next = await loadCatalogWithRate(id);
         setCatalog(next); setSelectedNode(next.store.node_id); setCart([]);
+        if (typeof localStorage !== 'undefined') localStorage.setItem(nodeKey(), next.store.node_id);
         if (typeof localStorage !== 'undefined') writeCatalogCache(localStorage, storefrontScope(), next);
       } catch (reason) { setError(friendlyCatalogError(reason, 'No se pudo cambiar el nodo.')); }
       finally { setLoading(false); }
