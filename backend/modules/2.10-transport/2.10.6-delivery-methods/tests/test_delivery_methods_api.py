@@ -57,6 +57,25 @@ class DeliveryMethodsApiTests(unittest.TestCase):
                                 headers={"Idempotency-Key": "create-method"}), repository)
         self.assertEqual(result[0], 201)
 
+    def test_rejects_invalid_pricing_rule_when_saving(self):
+        body = {"type": "OWN_DELIVERY", "name": "Delivery",
+                "configuration": {"node_ids": [NODE], "pricing_rules": [{
+                    "kind": "DISTANCE", "currency": "USD", "base_fee": -1}]}}
+        with self.assertRaises(HttpError):
+            _request(event("POST", body=body,
+                           path=f"/v1/companies/{COMPANY}/delivery-methods",
+                           headers={"Idempotency-Key": "invalid-pricing"}), Mock())
+
+    def test_quote_preview_delegates_to_canonical_calculator(self):
+        repository = Mock(); repository.preview_quote.return_value = {"eligible": True, "fee": 3.5}
+        body = {"rule": {"kind": "DISTANCE", "currency": "USD", "base_fee": 2,
+                         "included_km": 5, "per_extra_km": .5, "maximum_km": 15},
+                "subtotal": 20, "distance_km": 8}
+        result = _request(event("POST", body=body,
+                                path=f"/v1/companies/{COMPANY}/delivery-methods/quote-preview"), repository)
+        self.assertEqual(result, (200, {"eligible": True, "fee": 3.5}))
+        repository.preview_quote.assert_called_once_with(body["rule"], 20.0, 8.0)
+
     def test_update_requires_version_and_change(self):
         with self.assertRaises(HttpError):
             _request(event("PATCH", METHOD, {"version": 1}), Mock())

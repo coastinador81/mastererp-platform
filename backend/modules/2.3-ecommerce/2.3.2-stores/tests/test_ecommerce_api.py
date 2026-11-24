@@ -4,12 +4,18 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 from unittest.mock import patch
 
-from ecommerce_api.handler import HttpError, _checkout, _claim, _customer_portal, _declared_exchange_rate, _request, _validate_company_profile, _validate_customer_profile, _validate_payment_configuration, _validate_store_branding, _verified_profile, lambda_handler
+from ecommerce_api.handler import HttpError, _checkout, _claim, _customer_portal, _database_failure, _declared_exchange_rate, _request, _validate_company_profile, _validate_customer_profile, _validate_payment_configuration, _validate_store_branding, _verified_profile, lambda_handler
 from ecommerce_api.repository import EcommerceRepository
 
 
 class EcommerceApiTest(unittest.TestCase):
     NODE_ID = "00000000-0000-0000-0000-000000000010"
+
+    def test_reported_payment_reference_conflict_is_specific(self):
+        error = SimpleNamespace(sqlstate="23505", diag=SimpleNamespace(
+            constraint_name="referencias_pago_reportadas_pkey"))
+        self.assertEqual(_database_failure(error), (409, "duplicate_payment_reference",
+            "Esta referencia de pago ya fue utilizada en otro pedido."))
 
     def test_missing_identity_is_rejected_before_tenant_parsing(self):
         event = {"requestContext": {"http": {"method": "GET", "path": "/v1/companies/x/stores"}}}
@@ -147,7 +153,8 @@ class EcommerceApiTest(unittest.TestCase):
         repository.published_exchange_rate.return_value = {"rate": 916.6477, "source": "bcv.today", "effectiveDate": datetime.now(timezone.utc).date().isoformat()}
         event = {"headers": {"Idempotency-Key": "checkout-1"}, "body": (
             '{"domain":"shop.example.invalid","node_id":"00000000-0000-0000-0000-000000000010","items":[{"product_id":"p","quantity":1}],'
-            '"delivery":{"address":"QA Street","latitude":10.48,"longitude":-66.9},"delivery_method":"realtime","payment_method":"cash"}')}
+            '"delivery":{"address":"QA Street","latitude":10.48,"longitude":-66.9},"delivery_method":"realtime",'
+            '"delivery_method_id":"00000000-0000-0000-0000-000000000020","payment_method":"cash"}')}
         self.assertEqual(_checkout(event, repository, claims), (201, {"id": "order-1"}))
         repository.checkout.assert_called_once_with(claims, unittest.mock.ANY, "checkout-1")
 
@@ -160,7 +167,7 @@ class EcommerceApiTest(unittest.TestCase):
     def test_checkout_rejects_delivery_without_coordinates(self):
         event = {"headers": {"Idempotency-Key": "checkout-location"}, "body": (
             '{"domain":"shop","node_id":"00000000-0000-0000-0000-000000000010","items":[{}],"delivery":{"address":"QA Street"},'
-            '"delivery_method":"realtime","payment_method":"cash"}')}
+            '"delivery_method":"realtime","delivery_method_id":"00000000-0000-0000-0000-000000000020","payment_method":"cash"}')}
         with self.assertRaises(HttpError) as raised:
             _checkout(event, Mock(), {})
         self.assertEqual(raised.exception.code, "invalid_delivery_address")
@@ -198,6 +205,7 @@ class EcommerceApiTest(unittest.TestCase):
         event = {"headers": {"Idempotency-Key": "checkout-mobile"}, "body": (
             '{"domain":"shop.example.invalid","node_id":"00000000-0000-0000-0000-000000000010","items":[{"product_id":"p","quantity":1}],'
             '"delivery":{"address":"QA Street","latitude":10.48,"longitude":-66.9},"delivery_method":"realtime",'
+            '"delivery_method_id":"00000000-0000-0000-0000-000000000020",'
             '"payment_method":"mobile","payment_reference":"12345678",'
             '"exchange_rate":{"rate":1,"source":"bcv.today","effectiveDate":"2026-11-18"}}')}
         self.assertEqual(_checkout(event, repository, claims)[0], 201)
@@ -220,7 +228,7 @@ class EcommerceApiTest(unittest.TestCase):
         event = {"headers": {"Idempotency-Key": "checkout-bcv-outage"}, "body": (
             '{"domain":"shop.example.invalid","node_id":"00000000-0000-0000-0000-000000000010",'
             '"items":[{"product_id":"p","quantity":1}],"delivery":{"address":"QA Street","latitude":10.48,"longitude":-66.9},'
-            '"delivery_method":"realtime","payment_method":"mobile","payment_reference":"12345678",'
+            '"delivery_method":"realtime","delivery_method_id":"00000000-0000-0000-0000-000000000020","payment_method":"mobile","payment_reference":"12345678",'
             '"payer":{"bankCode":"0102","document":"V12345678","phone":"04121234567"}}')}
         with self.assertRaises(HttpError) as raised:
             _checkout(event, repository, claims)
@@ -236,7 +244,8 @@ class EcommerceApiTest(unittest.TestCase):
         repository.published_exchange_rate.return_value = {"rate": 916.6477, "source": "bcv.today", "effectiveDate": datetime.now(timezone.utc).date().isoformat()}
         event = {"headers": {"Idempotency-Key": "checkout-payer"}, "body": (
             '{"domain":"shop.example.invalid","node_id":"00000000-0000-0000-0000-000000000010","items":[{"product_id":"p","quantity":1}],'
-            '"delivery":{"address":"QA Street","latitude":10.48,"longitude":-66.9},"delivery_method":"realtime","payment_method":"mobile",'
+            '"delivery":{"address":"QA Street","latitude":10.48,"longitude":-66.9},"delivery_method":"realtime",'
+            '"delivery_method_id":"00000000-0000-0000-0000-000000000020","payment_method":"mobile",'
             '"payment_reference":"12345678","payer":{"bankCode":"0102","document":"V12345678","phone":"04121234567"}}')}
         self.assertEqual(_checkout(event, repository, claims), (201, {"id": "order-1"}))
         repository.save_payment_method.assert_called_once_with(
@@ -260,7 +269,7 @@ class EcommerceApiTest(unittest.TestCase):
         repository.checkout.return_value = {"id": "order-1"}
         event = {"headers": {"Idempotency-Key": "checkout-cash"}, "body": (
             '{"domain":"shop.example.invalid","node_id":"00000000-0000-0000-0000-000000000010","items":[{}],"delivery":{"address":"QA Street","latitude":10.48,"longitude":-66.9},'
-            '"delivery_method":"realtime","payment_method":"cash","payer":{"bankCode":"x"}}')}
+            '"delivery_method":"realtime","delivery_method_id":"00000000-0000-0000-0000-000000000020","payment_method":"cash","payer":{"bankCode":"x"}}')}
         self.assertEqual(_checkout(event, repository, {})[0], 201)
         repository.save_payment_method.assert_not_called()
 
@@ -298,7 +307,8 @@ class EcommerceApiTest(unittest.TestCase):
         repository = Mock()
         repository.checkout.return_value = {"id": "order-1"}
         base = ('{"domain":"shop.example.invalid","node_id":"00000000-0000-0000-0000-000000000010","items":[{"product_id":"p","quantity":1}],'
-                '"delivery":{"address":"QA Street","latitude":10.48,"longitude":-66.9},"delivery_method":"realtime",')
+                '"delivery":{"address":"QA Street","latitude":10.48,"longitude":-66.9},"delivery_method":"realtime",'
+                '"delivery_method_id":"00000000-0000-0000-0000-000000000020",')
         pos = {"headers": {"Idempotency-Key": "checkout-pos"}, "body": base + '"payment_method":"pos"}'}
         self.assertEqual(_checkout(pos, repository, claims)[0], 201)
         custom = {"headers": {"Idempotency-Key": "checkout-custom"}, "body": base + (
@@ -317,18 +327,20 @@ class EcommerceApiTest(unittest.TestCase):
         connection.execute.return_value.fetchone.return_value = {"value": {"id": "order-1"}}
         EcommerceRepository(connection).checkout({"iss": "issuer", "sub": "subject"}, {
             "domain": "shop", "node_id": self.NODE_ID, "items": [], "delivery": {}, "delivery_method": "realtime",
+            "delivery_method_id": "00000000-0000-0000-0000-000000000020",
+            "delivery_method_id": "00000000-0000-0000-0000-000000000020",
             "payment_method": "custom", "payment_method_id": "zelle", "payment_reference": "778899"}, "key")
         self.assertEqual(connection.execute.call_args.args[1][6],
                          {"method": "custom", "reference": "778899", "methodId": "zelle"})
 
-    def test_pickup_checkout_uses_pickup_database_command(self):
+    def test_checkout_uses_canonical_delivery_database_command(self):
         connection = Mock()
         connection.execute.return_value.fetchone.return_value = {"value": {"id": "order-1", "total": "12.00"}}
         EcommerceRepository(connection).checkout({"iss": "issuer", "sub": "subject"}, {
             "domain": "shop", "node_id": self.NODE_ID, "items": [], "delivery": {},
             "delivery_method": "pickup", "delivery_method_id": "00000000-0000-0000-0000-000000000020",
             "payment_method": "cash"}, "key")
-        self.assertIn("checkout_pickup_crear", connection.execute.call_args.args[0])
+        self.assertIn("checkout_metodo_entrega_crear", connection.execute.call_args.args[0])
 
     def test_bank_checkout_persists_exchange_evidence_for_finance(self):
         from ecommerce_api.repository import EcommerceRepository
@@ -336,6 +348,7 @@ class EcommerceApiTest(unittest.TestCase):
         connection.execute.return_value.fetchone.return_value = {"value": {"id": "order-1", "total": "112.00"}}
         EcommerceRepository(connection).checkout({"iss": "issuer", "sub": "subject"}, {
             "domain": "shop", "node_id": self.NODE_ID, "items": [], "delivery": {}, "delivery_method": "realtime",
+            "delivery_method_id": "00000000-0000-0000-0000-000000000020",
             "payment_method": "mobile", "payment_reference": "54646546",
             "_payer": {"bankCode": "0102", "document": "V12345678", "phone": "04121234567"},
             "_exchange_rate": {"rate": "914.0218", "source": "BCV", "effectiveDate": "2026-11-16"},

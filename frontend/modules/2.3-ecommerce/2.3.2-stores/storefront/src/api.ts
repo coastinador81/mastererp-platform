@@ -1,7 +1,7 @@
 import { authorizedIdentityFetch } from '../../../../../shared/auth/cognito.mjs';
 import { assertStorefrontContext, storefrontConfig } from './config';
 import { fetchWithTimeout } from './request-timeout.mjs';
-import type { CartLine, CustomerAddress, CustomerOrder, CustomerPaymentMethod, CustomerProfile, DeliveryMethod, PayerDetails, PaymentMethod, StorefrontCatalog } from './types';
+import type { CartLine, CustomerAddress, CustomerOrder, CustomerPaymentMethod, CustomerProfile, DeliveryMethod, DeliveryQuote, PayerDetails, PaymentMethod, StorefrontCatalog } from './types';
 
 export type AssistantReply = {
   conversation_id: string;
@@ -30,6 +30,19 @@ export async function loadDeliveryMethods(nodeId: string): Promise<DeliveryMetho
   const body = await response.json();
   if (!response.ok) throw new Error(body.error?.message || 'No se pudieron consultar las opciones de entrega.');
   return (body.items || []) as DeliveryMethod[];
+}
+
+export async function loadDeliveryQuote(nodeId: string, method: DeliveryMethod, subtotal: number, address: CustomerAddress | null): Promise<DeliveryQuote> {
+  assertStorefrontContext();
+  const response = await fetchWithTimeout(fetch, `${storefrontConfig.api}/v1/storefront/delivery-quotes`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Tenant-Id': storefrontConfig.tenant },
+    body: JSON.stringify({ domain: storefrontConfig.domain, node_id: nodeId, method_id: method.id, subtotal,
+      delivery: method.type === 'PICKUP' ? {} : { address: address?.address, latitude: address?.latitude, longitude: address?.longitude } }),
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error?.message || 'No se pudo calcular la entrega.');
+  return body as DeliveryQuote;
 }
 
 const assistantPath = process.env.EXPO_PUBLIC_STOREFRONT_ASSISTANT_PATH?.trim() || '';
@@ -82,7 +95,7 @@ export async function submitCheckout(lines: CartLine[], address: CustomerAddress
       reference: address?.reference, latitude: address?.latitude, longitude: address?.longitude,
     },
     delivery_method: deliveryMethod?.type === 'PICKUP' ? 'pickup' : 'realtime',
-    delivery_method_id: deliveryMethod?.type === 'PICKUP' ? deliveryMethod.id : undefined,
+    delivery_method_id: deliveryMethod?.id,
     payment_method: paymentMethod.startsWith('custom:') ? 'custom' : paymentMethod,
     payment_method_id: paymentMethod.startsWith('custom:') ? paymentMethod.slice(7) : undefined,
     payment_reference: paymentReference || undefined,

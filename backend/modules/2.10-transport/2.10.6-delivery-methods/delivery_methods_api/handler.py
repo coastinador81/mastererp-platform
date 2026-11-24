@@ -14,6 +14,9 @@ TYPES = {"PICKUP", "OWN_DELIVERY", "EXTERNAL_CARRIER"}
 CREATE_FIELDS = {"type", "name", "description", "configuration"}
 UPDATE_FIELDS = {"version", "name", "description", "active", "priority", "configuration"}
 STORE_FIELDS = {"method_id", "node_id", "enabled", "position", "default", "configuration"}
+PRICING_KINDS = {"FREE", "FIXED", "PERCENTAGE", "DISTANCE", "MIXED"}
+PRICING_FIELDS = {"kind", "currency", "base_fee", "percentage", "minimum_fee", "maximum_fee",
+                  "included_km", "per_extra_km", "maximum_km", "free_from"}
 
 
 def _header(event, name):
@@ -38,8 +41,18 @@ def _configuration(value):
         raise HttpError(400, "Invalid delivery method configuration", code="invalid_request")
     for node_id in nodes:
         UUID(str(node_id))
-    if any(not isinstance(rule, dict) for rule in rules):
-        raise HttpError(400, "pricing_rules must contain objects", code="invalid_request")
+    for rule in rules:
+        if not isinstance(rule, dict) or set(rule) - PRICING_FIELDS or rule.get("kind") not in PRICING_KINDS:
+            raise HttpError(400, "Invalid delivery pricing rule", code="invalid_request")
+        if rule.get("currency", "USD") != "USD":
+            raise HttpError(400, "Delivery pricing must use the store currency (USD)", code="invalid_request")
+        numeric_fields = PRICING_FIELDS - {"kind", "currency"}
+        if any(isinstance(rule.get(field), bool) or not isinstance(rule.get(field), (int, float))
+               or rule[field] < 0 for field in numeric_fields if field in rule):
+            raise HttpError(400, "Delivery pricing amounts must be non-negative numbers", code="invalid_request")
+        if (rule.get("minimum_fee") is not None and rule.get("maximum_fee") is not None
+                and rule["minimum_fee"] > rule["maximum_fee"]):
+            raise HttpError(400, "Minimum delivery fee exceeds maximum fee", code="invalid_request")
     return value
 
 
@@ -68,6 +81,17 @@ def _request(event, repository):
     payload = parse_body(event)
     if not isinstance(payload, dict):
         raise HttpError(400, "JSON object required", code="invalid_request")
+    if method == "POST" and path.endswith("/delivery-methods/quote-preview"):
+        if set(payload) != {"rule", "subtotal", "distance_km"} or not isinstance(payload.get("rule"), dict):
+            raise HttpError(400, "Valid quote preview is required", code="invalid_request")
+        _configuration({"pricing_rules": [payload["rule"]]})
+        try:
+            subtotal, distance = float(payload["subtotal"]), float(payload["distance_km"])
+        except (TypeError, ValueError):
+            raise HttpError(400, "Valid quote preview is required", code="invalid_request") from None
+        if subtotal < 0 or distance < 0:
+            raise HttpError(400, "Valid quote preview is required", code="invalid_request")
+        return 200, repository.preview_quote(payload["rule"], subtotal, distance)
     if method == "PUT" and store_id:
         items = payload.get("items")
         if set(payload) != {"items"} or not isinstance(items, list) or len(items) > 50:
@@ -117,8 +141,10 @@ def lambda_handler(event: dict[str, Any], context: Any):
         claims, tenant_id = _claims(event), _header(event, "x-tenant-id")
         UUID(tenant_id or "")
         method = event.get("requestContext", {}).get("http", {}).get("method", "GET").upper()
+        path = event.get("requestContext", {}).get("http", {}).get("path", "")
         params = event.get("pathParameters") or {}
-        operation = ("digital_sales.store_delivery_methods.update" if method == "PUT" and params.get("store_id")
+        operation = ("transport.delivery_methods.read" if path.endswith("/quote-preview")
+                     else "digital_sales.store_delivery_methods.update" if method == "PUT" and params.get("store_id")
                      else "transport.delivery_methods.read" if method == "GET"
                      else "transport.delivery_methods.create" if method == "POST" else "transport.delivery_methods.update")
         with db_connection(tenant_id=tenant_id, correlation_id=correlation_id, operation=operation) as connection:

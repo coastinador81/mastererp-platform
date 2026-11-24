@@ -70,6 +70,14 @@ export type DeliveryMethod = {
   default?: boolean;
   configuration?: Record<string, unknown>;
 };
+export type DeliveryQuote = {
+  eligible: boolean;
+  fee?: number;
+  currency: string;
+  distance_km?: number;
+  reason?: string;
+  method_id: string;
+};
 export type CustomerOrder = {
   id: string;
   number: string;

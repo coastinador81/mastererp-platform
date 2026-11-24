@@ -39,3 +39,9 @@ class DeliveryMethodsRepository:
             "SELECT ventas_digitales.tienda_metodos_entrega_guardar(%s::uuid,%s::uuid,%s::jsonb) value",
             (company_id, store_id, items),
         ).fetchone()["value"]
+
+    def preview_quote(self, rule, subtotal, distance):
+        return self.connection.execute(
+            "SELECT transporte.tarifa_entrega_calcular(%s::jsonb,%s::numeric,%s::numeric) value",
+            (rule, subtotal, distance),
+        ).fetchone()["value"]

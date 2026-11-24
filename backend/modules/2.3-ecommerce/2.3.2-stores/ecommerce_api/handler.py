@@ -15,6 +15,18 @@ from .repository import EcommerceRepository
 from .media import StoreMedia
 
 
+def _database_failure(error):
+    sqlstate = getattr(error, "sqlstate", None)
+    constraint = getattr(getattr(error, "diag", None), "constraint_name", None)
+    status, code = ((409, "duplicate_payment_reference")
+                    if sqlstate == "23505" and constraint == "referencias_pago_reportadas_pkey"
+                    else {"22023": (400, "invalid_request"), "23505": (409, "conflict"), "23514": (409, "delivery_method_unavailable"), "40001": (409, "stale_version"), "42501": (403, "forbidden"), "P0002": (404, "not_found")}.get(sqlstate, (500, "internal_error")))
+    detail = ("Esta referencia de pago ya fue utilizada en otro pedido."
+              if code == "duplicate_payment_reference"
+              else str(error).split("\n", 1)[0] if status != 500 else "E-commerce request failed")
+    return status, code, detail
+
+
 def _validate_payment_configuration(changes):
     if not isinstance(changes, dict) or "configuration" not in changes:
         return
@@ -225,13 +237,12 @@ def _checkout(event, repository, claims):
         UUID(str(payload.get("node_id", "")))
     except ValueError:
         raise HttpError(400, "Valid store node is required", code="invalid_request") from None
-    pickup_method = payload.get("delivery_method_id")
-    if pickup_method is not None:
-        try:
-            UUID(str(pickup_method))
-        except ValueError:
-            raise HttpError(400, "Valid pickup method is required", code="invalid_delivery_method") from None
-    else:
+    delivery_method = payload.get("delivery_method_id")
+    try:
+        UUID(str(delivery_method or ""))
+    except ValueError:
+        raise HttpError(400, "Valid delivery method is required", code="invalid_delivery_method") from None
+    if payload.get("delivery_method") != "pickup":
         latitude, longitude = delivery.get("latitude"), delivery.get("longitude")
         if (not isinstance(delivery.get("address"), str) or not 5 <= len(delivery["address"].strip()) <= 500
                 or isinstance(latitude, bool) or not isinstance(latitude, (int, float)) or not -90 <= latitude <= 90
@@ -341,7 +352,7 @@ def lambda_handler(event: dict[str, Any], context: Any):
         except HttpError as error:
             return api_response(error.status, {"error": {"code": error.code, "message": error.message}, "correlation_id": correlation_id})
     path = event.get("requestContext", {}).get("http", {}).get("path", "")
-    public = path in ("/v1/storefront/catalog", "/v1/storefront/delivery-methods")
+    public = path in ("/v1/storefront/catalog", "/v1/storefront/delivery-methods", "/v1/storefront/delivery-quotes")
     claim = path == "/v1/storefront/identity/claim"
     registration = path == "/v1/storefront/identity/register"
     checkout = path == "/v1/storefront/checkout"
@@ -388,6 +399,21 @@ def lambda_handler(event: dict[str, Any], context: Any):
                 if not isinstance(domain, str) or not domain:
                     raise HttpError(400, "Store domain and valid node are required", code="invalid_request")
                 status, body = 200, {"items": repository.public_delivery_methods(domain, node_id)}
+            elif path == "/v1/storefront/delivery-quotes":
+                if method != "POST":
+                    raise HttpError(404, "Route not found", code="not_found")
+                payload = parse_body(event)
+                domain, node_id, method_id = payload.get("domain"), payload.get("node_id"), payload.get("method_id")
+                delivery, subtotal = payload.get("delivery"), payload.get("subtotal")
+                try:
+                    UUID(str(node_id or "")); UUID(str(method_id or ""))
+                    subtotal = float(subtotal)
+                except (ValueError, TypeError):
+                    raise HttpError(400, "Valid delivery quote fields are required", code="invalid_request") from None
+                if (not isinstance(domain, str) or not domain or not isinstance(delivery, dict)
+                        or isinstance(subtotal, bool) or subtotal < 0):
+                    raise HttpError(400, "Valid delivery quote fields are required", code="invalid_request")
+                status, body = 200, repository.delivery_quote(domain, node_id, method_id, subtotal, delivery)
             elif exchange_rate_read:
                 status, body = 200, repository.current_exchange_rate()
                 if body is None:
@@ -407,10 +433,9 @@ def lambda_handler(event: dict[str, Any], context: Any):
     except HttpError as error:
         return api_response(error.status, {"error": {"code": error.code, "message": error.message}, "correlation_id": correlation_id})
     except Exception as error:
-        status, code = {"22023": (400, "invalid_request"), "23505": (409, "conflict"), "23514": (409, "delivery_method_unavailable"), "40001": (409, "stale_version"), "42501": (403, "forbidden"), "P0002": (404, "not_found")}.get(getattr(error, "sqlstate", None), (500, "internal_error"))
+        status, code, detail = _database_failure(error)
         if status in (403, 500):
             print(json.dumps({"level": "error", "correlation_id": correlation_id, "path": path,
                               "error_type": type(error).__name__, "sqlstate": getattr(error, "sqlstate", None),
                               "message": getattr(getattr(error, "diag", None), "message_primary", None)}))
-        detail = str(error).split("\n", 1)[0] if status != 500 else "E-commerce request failed"
         return api_response(status, {"error": {"code": code, "message": detail}, "correlation_id": correlation_id})
