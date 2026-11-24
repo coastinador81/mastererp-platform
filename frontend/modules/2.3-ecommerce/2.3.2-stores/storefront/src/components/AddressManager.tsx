@@ -32,9 +32,10 @@ export function AddressManager({ onBack }: { onBack: () => void }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
-  const [suggestions, setSuggestions] = useState<Array<{display_name:string;lat:string;lon:string}>>([]);
+  type Suggestion = { display_name: string; lat: string; lon: string };
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
 
-  useEffect(() => { if (!formOpen || draft.address.trim().length < 3) { setSuggestions([]); return; } const timer = setTimeout(async () => { try { const results = await loadAddressSuggestions(draft.address); setSuggestions(results.map(item => ({ display_name: item.display_name, lat: String(item.latitude), lon: String(item.longitude) }))); } catch { setSuggestions([]); } }, 350); return () => clearTimeout(timer); }, [draft.address, formOpen]);
+  useEffect(() => { const timer = setTimeout(async () => { if (!formOpen || draft.address.trim().length < 3) { setSuggestions([]); return; } try { const results = await loadAddressSuggestions(draft.address); setSuggestions(results.map(item => ({ display_name: item.display_name, lat: String(item.latitude), lon: String(item.longitude) }))); } catch { setSuggestions([]); } }, 350); return () => clearTimeout(timer); }, [draft.address, formOpen]);
   const chooseSuggestion = (item: { display_name: string; lat: string; lon: string }) => { set('address', item.display_name); setLatitude(item.lat); setLongitude(item.lon); setSuggestions([]); };
 
   const reload = async () => {
