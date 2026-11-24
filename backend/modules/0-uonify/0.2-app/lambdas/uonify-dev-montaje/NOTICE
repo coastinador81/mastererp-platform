@@ -1,0 +1,24 @@
+Uonify · motor de montaje (imagen uonify-dev-montaje/motor)
+
+Esta imagen lleva, sin modificar, el programa filmcraft-cli de FilmCraft 0.9.0, tal como se publica en
+https://github.com/storytold/filmcraft/releases/tag/v0.9.0 (paquete filmcraft-0.9.0-linux-aarch64.tar.gz).
+De ese paquete solo se copian bin/filmcraft-cli y los textos de licencia de /opt/filmcraft/licencias/.
+
+FilmCraft
+  Copyright (c) 2026 ArtCraft Team and the FilmCraft contributors.
+  Licencia MIT o Apache 2.0, a elección: licencias/LICENSE-MIT y licencias/LICENSE-APACHE.
+  El nombre, la marca y los logos de ArtCraft son marcas de ArtCraft Team, quedan fuera de esa licencia y
+  esta imagen no los usa.
+
+Fuentes tipográficas (SIL Open Font License 1.1)
+  Según el NOTICE de FilmCraft, las releases oficiales llevan incrustadas las fuentes BIZ UDPGothic,
+  Shippori Mincho y BIZ UDMincho. Sus textos de licencia vienen en el paquete y se copian aquí:
+  licencias/OFL-biz-ud-pgothic.txt, licencias/OFL-shippori-mincho.txt y licencias/OFL-biz-ud-mincho.txt.
+
+Symphonia (Mozilla Public License 2.0)
+  FilmCraft decodifica audio con Symphonia 0.5.5 (los crates symphonia-*), bajo la MPL 2.0. Su código
+  fuente está en https://github.com/pdeljanov/Symphonia y en https://crates.io/crates/symphonia, y el
+  texto de la licencia, en https://www.mozilla.org/MPL/2.0/.
+
+El resto de la imagen es la base python:3.12-slim (Debian 13), con sus propias licencias en
+/usr/share/doc, y awslambdaric y simplejson, instalados con pip, con las suyas junto a cada paquete.

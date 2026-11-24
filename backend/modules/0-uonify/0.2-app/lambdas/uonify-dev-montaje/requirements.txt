@@ -1,0 +1,9 @@
+# Imagen del motor (Dockerfile de esta carpeta): el cliente del Runtime API de Lambda y su única
+# dependencia, con el sha256 de su rueda cp312 manylinux aarch64 en PyPI (las únicas que se instalan:
+# pip install --require-hashes --only-binary=:all: --no-deps, y después pip check).
+# awslambdaric 2.0.12, del 19-06-2024; requires_dist: simplejson>=3.18.4.
+awslambdaric==2.0.12 \
+    --hash=sha256:91144b664b8f9d936ed7c1e2f8cceb9904e91888cdb5e2b04865fd98f85f0789
+# simplejson 3.20.2, del 26-09-2025: la última 3.x (la 4.x es otra versión mayor).
+simplejson==3.20.2 \
+    --hash=sha256:12a6b2816b6cab6c3fd273d43b1948bc9acf708272074c8858f579c394f4cbc9
