@@ -19,9 +19,15 @@ class SalesRepositoryTests(unittest.TestCase):
 
     def test_ecommerce_confirmation_is_one_controlled_command(self):
         c = Mock()
-        c.execute.side_effect = [row(True), Mock(), row({"id": "sale"}), Mock(), row({"status": "CONFIRMED"}), row([])]
+        c.execute.side_effect = [
+            row(True), Mock(), row({"id": "sale"}), Mock(),
+            row({"status": "CONFIRMED"}), row(None), row([]),
+        ]
         result = OrdersRepository(c).transition("company", "order", {"status": "CONFIRMED", "version": 3})
-        self.assertEqual(result, {"status": "CONFIRMED", "notes": [], "sale": {"id": "sale"}})
+        self.assertEqual(result, {
+            "status": "CONFIRMED", "delivery_method_snapshot": None,
+            "notes": [], "sale": {"id": "sale"},
+        })
         calls = c.execute.call_args_list
         self.assertIn("venta_desde_pedido", calls[2].args[0])
         self.assertEqual(calls[2].args[1][3], "sv:order:3")
@@ -47,7 +53,7 @@ class SalesRepositoryTests(unittest.TestCase):
 
     def test_explicit_key_is_forwarded(self):
         c = Mock()
-        c.execute.side_effect = [row(True), Mock(), row({"id": "sale"}), Mock(), row({}), row([])]
+        c.execute.side_effect = [row(True), Mock(), row({"id": "sale"}), Mock(), row({}), row(None), row([])]
         OrdersRepository(c).transition("company", "order", {"status": "CONFIRMED", "version": 2, "_idempotency_key": "explicit"})
         self.assertEqual(c.execute.call_args_list[2].args[1][3], "explicit")
 
@@ -61,9 +67,10 @@ class SalesRepositoryTests(unittest.TestCase):
         self.assertEqual(c.execute.call_args_list[0].args[1], ("operations.orders.cancel",))
 
     def test_get_includes_persistent_notes(self):
-        c = Mock(); c.execute.side_effect = [row({"id": "order"}), row([{"id": "note"}])]
+        c = Mock(); c.execute.side_effect = [row({"id": "order"}), row(None), row([{"id": "note"}])]
         self.assertEqual(OrdersRepository(c).get("company", "order")["notes"], [{"id": "note"}])
-        self.assertIn("%s::uuid,%s::uuid", c.execute.call_args_list[1].args[0])
+        self.assertIn("pedido_metodo_entrega_leer", c.execute.call_args_list[1].args[0])
+        self.assertIn("%s::uuid,%s::uuid", c.execute.call_args_list[2].args[0])
 
     def test_note_creation_uses_explicit_database_types(self):
         c = Mock(); c.execute.return_value = row({"id": "note"})
