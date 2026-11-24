@@ -98,6 +98,26 @@ class OrdersApiTests(unittest.TestCase):
             _request(self.event("POST", order_id, payload, path), Mock())
         self.assertEqual(caught.exception.status, 400)
 
+    def test_completes_ready_pickup_with_recipient_evidence(self):
+        order_id = "20000000-0000-0000-0000-000000000001"
+        payload = {"version": 4, "received_by": "Andrea Madriz", "document_hint": "***4567"}
+        repo = Mock(); repo.complete_pickup.return_value = {"id": order_id, "status": "DELIVERED"}
+        path = f"/v1/companies/c/orders/{order_id}/pickup-completion"
+        status, result = _request(self.event("POST", order_id, payload, path), repo)
+        self.assertEqual((status, result["status"]), (200, "DELIVERED"))
+        repo.complete_pickup.assert_called_once_with(
+            "10000000-0000-0000-0000-000000000001", order_id, 4,
+            {"received_by": "Andrea Madriz", "document_hint": "***4567"})
+        self.assertEqual(_operation(self.event("POST", order_id, payload, path)),
+                         "operations.orders.pickup.complete")
+
+    def test_pickup_completion_rejects_missing_recipient(self):
+        order_id = "20000000-0000-0000-0000-000000000001"
+        path = f"/v1/companies/c/orders/{order_id}/pickup-completion"
+        with self.assertRaises(HttpError):
+            _request(self.event("POST", order_id,
+                                {"version": 1, "received_by": "", "document_hint": ""}, path), Mock())
+
     def test_requests_an_internal_return(self):
         order_id = "20000000-0000-0000-0000-000000000001"
         payload = {"items": [{"order_item_id": "30000000-0000-0000-0000-000000000001", "quantity": 1}],

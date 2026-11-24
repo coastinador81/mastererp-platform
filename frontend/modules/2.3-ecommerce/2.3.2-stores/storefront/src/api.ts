@@ -1,7 +1,7 @@
 import { authorizedIdentityFetch } from '../../../../../shared/auth/cognito.mjs';
 import { assertStorefrontContext, storefrontConfig } from './config';
 import { fetchWithTimeout } from './request-timeout.mjs';
-import type { CartLine, CustomerAddress, CustomerOrder, CustomerPaymentMethod, CustomerProfile, PayerDetails, PaymentMethod, StorefrontCatalog } from './types';
+import type { CartLine, CustomerAddress, CustomerOrder, CustomerPaymentMethod, CustomerProfile, DeliveryMethod, PayerDetails, PaymentMethod, StorefrontCatalog } from './types';
 
 export type AssistantReply = {
   conversation_id: string;
@@ -21,6 +21,15 @@ export async function loadCatalog(nodeId?: string): Promise<StorefrontCatalog> {
   const body = await response.json();
   if (!response.ok) throw new Error(body.error?.message || 'No se pudo abrir la tienda.');
   return body as StorefrontCatalog;
+}
+
+export async function loadDeliveryMethods(nodeId: string): Promise<DeliveryMethod[]> {
+  assertStorefrontContext();
+  const url = `${storefrontConfig.api}/v1/storefront/delivery-methods?domain=${encodeURIComponent(storefrontConfig.domain)}&node_id=${encodeURIComponent(nodeId)}`;
+  const response = await fetchWithTimeout(fetch, url, { headers: { 'X-Tenant-Id': storefrontConfig.tenant } });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error?.message || 'No se pudieron consultar las opciones de entrega.');
+  return (body.items || []) as DeliveryMethod[];
 }
 
 const assistantPath = process.env.EXPO_PUBLIC_STOREFRONT_ASSISTANT_PATH?.trim() || '';
@@ -55,7 +64,7 @@ export const updateAddress = (address: CustomerAddress) => authorizedIdentityFet
 export const loadPaymentMethods = async () => (await authorizedIdentityFetch(portalUrl('/v1/storefront/me/payment-methods'), portalOptions()) as { items: CustomerPaymentMethod[] }).items;
 export const loadOrders = async () => (await authorizedIdentityFetch(`${portalUrl('/v1/storefront/orders')}&limit=100`, portalOptions()) as { items: CustomerOrder[] }).items;
 export const loadOrder = (id: string) => authorizedIdentityFetch(portalUrl(`/v1/storefront/orders/${encodeURIComponent(id)}`), portalOptions()) as Promise<CustomerOrder>;
-export async function submitCheckout(lines: CartLine[], address: CustomerAddress, paymentMethod: PaymentMethod, paymentReference?: string, payer?: PayerDetails, nodeId?: string) {
+export async function submitCheckout(lines: CartLine[], address: CustomerAddress | null, paymentMethod: PaymentMethod, paymentReference?: string, payer?: PayerDetails, nodeId?: string, deliveryMethod?: DeliveryMethod | null) {
   assertStorefrontContext();
   const storageKey = `mastererp.storefront.checkout-key:${storefrontConfig.tenant}:${storefrontConfig.domain}`;
   let key = typeof sessionStorage === 'undefined' ? checkoutKey : sessionStorage.getItem(storageKey) || '';
@@ -67,11 +76,12 @@ export async function submitCheckout(lines: CartLine[], address: CustomerAddress
   const detail = {
     items: lines.map(({ product, quantity, variant }) => ({ product_id: product.id, quantity, variant_key: variant?.key })),
     node_id: nodeId,
-    delivery: {
-      address: address.address, label: address.label, zone: address.zone, unit: address.unit,
-      reference: address.reference, latitude: address.latitude, longitude: address.longitude,
+    delivery: deliveryMethod?.type === 'PICKUP' ? {} : {
+      address: address?.address, label: address?.label, zone: address?.zone, unit: address?.unit,
+      reference: address?.reference, latitude: address?.latitude, longitude: address?.longitude,
     },
-    delivery_method: 'realtime',
+    delivery_method: deliveryMethod?.type === 'PICKUP' ? 'pickup' : 'realtime',
+    delivery_method_id: deliveryMethod?.type === 'PICKUP' ? deliveryMethod.id : undefined,
     payment_method: paymentMethod.startsWith('custom:') ? 'custom' : paymentMethod,
     payment_method_id: paymentMethod.startsWith('custom:') ? paymentMethod.slice(7) : undefined,
     payment_reference: paymentReference || undefined,

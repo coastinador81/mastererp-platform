@@ -166,6 +166,29 @@ class EcommerceApiTest(unittest.TestCase):
         self.assertEqual(raised.exception.code, "invalid_delivery_address")
 
     @patch("ecommerce_api.handler._verified_profile")
+    def test_pickup_checkout_accepts_no_delivery_address(self, verify):
+        claims = {"iss": "issuer", "sub": "subject"}
+        verify.return_value = claims
+        repository = Mock()
+        repository.checkout.return_value = {"id": "order-1", "delivery_method": {"type": "PICKUP"}}
+        event = {"headers": {"Idempotency-Key": "checkout-pickup"}, "body": (
+            '{"domain":"shop.example.invalid","node_id":"00000000-0000-0000-0000-000000000010",'
+            '"items":[{"product_id":"p","quantity":1}],"delivery":{},"delivery_method":"pickup",'
+            '"delivery_method_id":"00000000-0000-0000-0000-000000000020","payment_method":"cash"}')}
+        self.assertEqual(_checkout(event, repository, claims)[0], 201)
+        self.assertEqual(repository.checkout.call_args.args[1]["delivery_method_id"],
+                         "00000000-0000-0000-0000-000000000020")
+
+    def test_pickup_checkout_rejects_invalid_method_id(self):
+        event = {"headers": {"Idempotency-Key": "checkout-pickup"}, "body": (
+            '{"domain":"shop.example.invalid","node_id":"00000000-0000-0000-0000-000000000010",'
+            '"items":[{}],"delivery":{},"delivery_method":"pickup",'
+            '"delivery_method_id":"not-a-uuid","payment_method":"cash"}')}
+        with self.assertRaises(HttpError) as raised:
+            _checkout(event, Mock(), {})
+        self.assertEqual(raised.exception.code, "invalid_delivery_method")
+
+    @patch("ecommerce_api.handler._verified_profile")
     def test_checkout_accepts_published_tenant_bank_rate(self, verify):
         claims = {"iss": "issuer", "sub": "subject"}
         verify.return_value = claims
@@ -297,6 +320,15 @@ class EcommerceApiTest(unittest.TestCase):
             "payment_method": "custom", "payment_method_id": "zelle", "payment_reference": "778899"}, "key")
         self.assertEqual(connection.execute.call_args.args[1][6],
                          {"method": "custom", "reference": "778899", "methodId": "zelle"})
+
+    def test_pickup_checkout_uses_pickup_database_command(self):
+        connection = Mock()
+        connection.execute.return_value.fetchone.return_value = {"value": {"id": "order-1", "total": "12.00"}}
+        EcommerceRepository(connection).checkout({"iss": "issuer", "sub": "subject"}, {
+            "domain": "shop", "node_id": self.NODE_ID, "items": [], "delivery": {},
+            "delivery_method": "pickup", "delivery_method_id": "00000000-0000-0000-0000-000000000020",
+            "payment_method": "cash"}, "key")
+        self.assertIn("checkout_pickup_crear", connection.execute.call_args.args[0])
 
     def test_bank_checkout_persists_exchange_evidence_for_finance(self):
         from ecommerce_api.repository import EcommerceRepository

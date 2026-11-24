@@ -1,11 +1,38 @@
-import React,{useEffect,useRef,useState}from'react';
+import React,{useCallback,useEffect,useRef}from'react';
 import ApplicationIcon from '../ui/ApplicationIcon.jsx';
 import './guided-help.css';
 
-export default function GuidedHelp({storageKey,title,description,steps,action}){
- const trigger=useRef(null),dialog=useRef(null);
- const[open,setOpen]=useState(()=>{try{return localStorage.getItem(`mastererp.guide.${storageKey}`)!=='seen';}catch{return false;}});
- const close=()=>{setOpen(false);try{localStorage.setItem(`mastererp.guide.${storageKey}`,'seen');}catch{};window.setTimeout(()=>trigger.current?.focus(),0);};
- useEffect(()=>{if(!open)return;dialog.current?.focus();const escape=e=>{if(e.key==='Escape')close();};window.addEventListener('keydown',escape);return()=>window.removeEventListener('keydown',escape);},[open]);
- return <><button ref={trigger} type="button" className="ops-button secondary guided-help-trigger" onClick={()=>setOpen(true)} aria-haspopup="dialog"><ApplicationIcon name="help"/>Ayuda</button>{open?<div className="guided-help-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)close();}}><section ref={dialog} className="guided-help-dialog" role="dialog" aria-modal="true" aria-labelledby={`${storageKey}-title`} tabIndex="-1"><header><span className="guided-help-symbol"><ApplicationIcon name="help"/></span><div><small>GUÍA RÁPIDA</small><h2 id={`${storageKey}-title`}>{title}</h2><p>{description}</p></div><button type="button" onClick={close} aria-label="Cerrar guía">×</button></header><ol>{steps.map((step,index)=><li key={step.title}><span>{index+1}</span><div><strong>{step.title}</strong><p>{step.text}</p></div></li>)}</ol><footer>{action}{<button type="button" className="ops-button primary" onClick={close}>Entendido</button>}</footer></section></div>:null}</>;
+const storageKey=({tourKey,scope,version})=>`mastererp.tour.${scope}.${tourKey}.v${version}`;
+
+export default function GuidedHelp({createTour,tourKey,scope='anonymous',version=1,steps}){
+ const instance=useRef(null),trigger=useRef(null),persist=useRef(true);
+ const start=useCallback(()=>{
+  if(!createTour||!steps?.length)return;
+  persist.current=true;
+  const tour=createTour({
+   animate:true,allowClose:true,showProgress:true,overlayOpacity:.62,
+   stagePadding:7,stageRadius:12,popoverClass:'mastererp-product-tour',
+   nextBtnText:'Siguiente',prevBtnText:'Anterior',doneBtnText:'Cerrar',
+   progressText:'Paso {{current}} de {{total}}',
+   steps:steps.map(step=>({element:step.target,popover:{title:step.title,description:step.text,side:step.side||'bottom',align:step.align||'start'}})),
+   onPopoverRender:popover=>{
+    if(popover.footerButtons.querySelector('[data-tour-skip]'))return;
+    const skip=document.createElement('button');skip.type='button';skip.textContent='Omitir';
+    skip.dataset.tourSkip='true';skip.className='driver-popover-prev-btn mastererp-tour-skip';
+    skip.addEventListener('click',()=>tour.destroy());
+    popover.footerButtons.prepend(skip);
+   },
+   onDestroyed:()=>{
+    if(persist.current)try{localStorage.setItem(storageKey({tourKey,scope,version}),'seen');}catch{}
+    window.setTimeout(()=>trigger.current?.focus(),0);
+   }
+  });
+  instance.current=tour;tour.drive();
+ },[createTour,scope,steps,tourKey,version]);
+ useEffect(()=>{
+  let seen=true;try{seen=localStorage.getItem(storageKey({tourKey,scope,version}))==='seen';}catch{}
+  if(seen)return;const timer=window.setTimeout(start,450);return()=>window.clearTimeout(timer);
+ },[scope,start,tourKey,version]);
+ useEffect(()=>()=>{persist.current=false;instance.current?.destroy();},[]);
+ return <button ref={trigger} type="button" className="ops-button secondary guided-help-trigger" onClick={start} aria-label="Abrir tour de esta pantalla"><ApplicationIcon name="help"/>Ayuda</button>;
 }

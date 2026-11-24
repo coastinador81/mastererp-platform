@@ -126,6 +126,19 @@ def _request(event: dict[str, Any], repository: OrdersRepository) -> tuple[int, 
                 or type(payload["longitude"]) not in (int, float) or not -180 <= payload["longitude"] <= 180):
             raise HttpError(400, "Invalid address correction", code="invalid_request")
         return 200, repository.correct_address(company_id, order_id, payload)
+    if method == "POST" and order_id and request.get("path", "").endswith("/pickup-completion"):
+        UUID(order_id)
+        payload = parse_body(event)
+        if (set(payload) != {"version", "received_by", "document_hint"}
+                or type(payload["version"]) is not int or payload["version"] < 1
+                or not isinstance(payload["received_by"], str)
+                or not 2 <= len(payload["received_by"].strip()) <= 120
+                or not isinstance(payload["document_hint"], str)
+                or len(payload["document_hint"].strip()) > 40):
+            raise HttpError(400, "Valid pickup recipient evidence is required", code="invalid_request")
+        evidence = {"received_by": payload["received_by"].strip(),
+                    "document_hint": payload["document_hint"].strip() or None}
+        return 200, repository.complete_pickup(company_id, order_id, payload["version"], evidence)
     if method == "POST" and order_id and request.get("path", "").endswith("/transitions"):
         UUID(order_id)
         payload = parse_body(event)
@@ -171,6 +184,8 @@ def _operation(event: dict[str, Any]) -> str:
         return "operations.orders.notes.create"
     if path.endswith("/address-corrections"):
         return "operations.orders.address.correct"
+    if path.endswith("/pickup-completion"):
+        return "operations.orders.pickup.complete"
     if path.endswith("/returns"):
         return "operations.returns.request"
     if path.endswith("/decision"):

@@ -37,6 +37,12 @@ class EcommerceRepository:
             catalog.setdefault("store", {}).setdefault("configuration", {})["exchangeRate"] = rate
         return catalog
 
+    def public_delivery_methods(self, domain, node_id):
+        return self.connection.execute(
+            "SELECT ventas_digitales.metodos_entrega_publicos(%s,%s::uuid) value",
+            (domain, node_id),
+        ).fetchone()["value"]
+
     def current_exchange_rate(self):
         return self.connection.execute("SELECT catalogo.tasa_cambio_actual('USD','VES') value").fetchone()["value"]
 
@@ -76,11 +82,18 @@ class EcommerceRepository:
         payment = {"method": payload["payment_method"], "reference": payload.get("payment_reference")}
         if payload["payment_method"] == "custom":
             payment["methodId"] = payload.get("payment_method_id")
-        result = self.connection.execute(
-            "SELECT ventas_digitales.checkout_crear(%s,%s,%s,%s,%s,%s,%s,%s,%s) value",
-            (claims["iss"], claims["sub"], payload["domain"], payload["items"],
-             payload["delivery"], payload["delivery_method"], payment, idempotency_key, payload["node_id"]),
-        ).fetchone()["value"]
+        if payload.get("delivery_method_id"):
+            result = self.connection.execute(
+                "SELECT ventas_digitales.checkout_pickup_crear(%s,%s,%s,%s,%s::uuid,%s,%s,%s::uuid) value",
+                (claims["iss"], claims["sub"], payload["domain"], payload["items"],
+                 payload["delivery_method_id"], payment, idempotency_key, payload["node_id"]),
+            ).fetchone()["value"]
+        else:
+            result = self.connection.execute(
+                "SELECT ventas_digitales.checkout_crear(%s,%s,%s,%s,%s,%s,%s,%s,%s) value",
+                (claims["iss"], claims["sub"], payload["domain"], payload["items"],
+                 payload["delivery"], payload["delivery_method"], payment, idempotency_key, payload["node_id"]),
+            ).fetchone()["value"]
         if payload["payment_method"] in ("mobile", "transfer") and payload.get("_exchange_rate"):
             rate = payload["_exchange_rate"]
             total = Decimal(str(result["total"]))

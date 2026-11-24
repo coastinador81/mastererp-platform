@@ -1,1 +1,1 @@
-Deploy reviewed Orders address-correction backend and protected route in DEV (retry 4).
+Deploy reviewed Orders Pickup completion backend in DEV.

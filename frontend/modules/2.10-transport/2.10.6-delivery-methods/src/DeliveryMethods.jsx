@@ -6,6 +6,8 @@ import './deliveryMethodsEnhancements.css';
 import {buildPricingRule,simulatePricing} from './deliveryPricing.mjs';
 import Toast from '../../../../shared/toast/Toast.jsx';
 import GuidedHelp from '../../../../shared/guided-help/GuidedHelp.jsx';
+import {driver} from 'driver.js';
+import 'driver.js/dist/driver.css';
 
 const labels={PICKUP:'Retiro en tienda',OWN_DELIVERY:'Delivery propio',EXTERNAL_CARRIER:'Transportista externo'};
 const empty={type:'PICKUP',name:'',description:'',priority:'100',node_ids:[],pricing_kind:'FREE',currency:'USD',base_fee:'0',percentage:'5',minimum_fee:'',maximum_fee:'',included_km:'5',per_extra_km:'.5',maximum_km:'15',free_from:'',simulation_subtotal:'50',simulation_distance:'8'};
@@ -51,16 +53,16 @@ export default function DeliveryMethods({runtime}){
   finally{setSaving(false);}
  }
  return <div className="delivery-methods">
-  <header className="cat-heading"><div><nav>Transporte / Configuración</nav><h1>Métodos de entrega</h1><p>Define cómo recibe sus pedidos el cliente en cada empresa y nodo.</p></div><div className="delivery-heading-actions"><GuidedHelp storageKey="transport-delivery-methods" title="Configura una entrega paso a paso" description="Esta guía se abre una vez y siempre queda disponible desde Ayuda." steps={[{title:'Crea el método',text:'Elige retiro, delivery propio o transportista.'},{title:'Asigna nodos',text:'Define desde qué ubicaciones estará disponible.'},{title:'Configura la tarifa',text:'Prueba el cálculo antes de publicarlo.'},{title:'Activa y publica',text:'Al activarlo podrás asociarlo con cada tienda en E-commerce.'}]}/><button className="primary" onClick={creating?()=>{setCreating(false);setEditing(null);}:openCreate}>{creating?'Cerrar formulario':'+ Nuevo método'}</button></div></header>
+  <header className="cat-heading"><div><nav>Transporte / Configuración</nav><h1>Métodos de entrega</h1><p>Define cómo recibe sus pedidos el cliente en cada empresa y nodo.</p></div><div className="delivery-heading-actions"><GuidedHelp createTour={driver} tourKey="transport-delivery-methods" scope={`${runtime.tenant}.${runtime.company}`} version={2} steps={[{target:'[data-tour="create-method"]',title:'Crea un método',text:'Elige retiro, delivery propio o un transportista externo.'},{target:'[data-tour="method-list"]',title:'Configura y mantén los métodos',text:'Desde aquí puedes editar nodos y tarifas, simular el costo, activar o pausar cada método.'}]}/><button className="primary" data-tour="create-method" onClick={creating?()=>{setCreating(false);setEditing(null);}:openCreate}>{creating?'Cerrar formulario':'+ Nuevo método'}</button></div></header>
   <Toast message={error} tone="error" onClose={()=>setError('')}/><Toast message={!error&&notice} tone="success" onClose={()=>setNotice('')}/>
   <div className={`delivery-layout ${creating?'creating':''}`}>
-   <section className="cat-surface"><div className="delivery-title"><div><h2>Métodos configurados</h2><p>{items.length} en esta empresa</p></div><button onClick={load} disabled={loading}>Actualizar</button></div>
+   <section className="cat-surface" data-tour="method-list"><div className="delivery-title"><div><h2>Métodos configurados</h2><p>{items.length} en esta empresa</p></div><button onClick={load} disabled={loading}>Actualizar</button></div>
     {loading?<p role="status">Cargando métodos…</p>:items.length?<div className="delivery-list">{items.map(item=><article key={item.id}>
      <div><span className={`delivery-type ${item.active?'active':''}`}>{labels[item.type]||item.type}</span><h3>{item.name}</h3><p>{item.description||'Sin descripción'}</p><small>{(item.configuration?.node_ids||[]).length} nodos · Prioridad {item.priority}</small></div>
      <div className="delivery-row-actions"><button className="secondary" disabled={saving} onClick={()=>openEdit(item)}>Editar</button><button className={item.active?'secondary':'primary'} disabled={saving} onClick={()=>toggle(item)}>{item.active?'Pausar':'Activar'}</button></div>
     </article>)}</div>:<div className="cat-empty delivery-empty"><h2>Aún no hay métodos de entrega</h2><p>Comienza con Retiro en tienda o Delivery propio.</p><button className="primary" onClick={openCreate}>+ Crear primer método</button></div>}
    </section>
-   {creating?<form className="cat-surface delivery-form" onSubmit={save}><div className="delivery-form-heading"><div><h2>{editing?'Editar método':'Nuevo método'}</h2><p>Configura cobertura y tarifa antes de activarlo.</p></div><button type="button" className="secondary" onClick={()=>{setCreating(false);setEditing(null);}} aria-label="Cerrar formulario">×</button></div>
+   {creating?<form className="cat-surface delivery-form" data-tour="method-form" onSubmit={save}><div className="delivery-form-heading"><div><h2>{editing?'Editar método':'Nuevo método'}</h2><p>Configura cobertura y tarifa antes de activarlo.</p></div><button type="button" className="secondary" onClick={()=>{setCreating(false);setEditing(null);}} aria-label="Cerrar formulario">×</button></div>
     <label>Tipo<select disabled={Boolean(editing)} value={form.type} onChange={e=>{change('type',e.target.value);if(e.target.value==='PICKUP')change('pricing_kind','FREE');}}>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
     <label>Nombre<input required minLength="2" maxLength="120" value={form.name} onChange={e=>change('name',e.target.value)} placeholder="Ej. Retiro en sede principal"/></label>
     <label>Descripción<textarea value={form.description} onChange={e=>change('description',e.target.value)} placeholder="Tiempo estimado y condiciones visibles para administración"/></label>

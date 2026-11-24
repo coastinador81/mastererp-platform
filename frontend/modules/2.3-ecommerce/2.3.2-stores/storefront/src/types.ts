@@ -61,6 +61,15 @@ export const cartLinePrice = (line: Pick<CartLine, 'product' | 'variant'>) => {
 };
 export type CustomerProfile = { id: string; name: string; code: string; phone: string; birthDate: string; photoUrl?: string };
 export type CustomerAddress = { id: string; label: string; address: string; zone: string; unit?: string; reference?: string; latitude: number; longitude: number; default: boolean; version: number };
+export type DeliveryMethod = {
+  id: string;
+  type: 'PICKUP' | 'OWN_DELIVERY' | 'EXTERNAL_CARRIER';
+  name: string;
+  description?: string;
+  node_id: string;
+  default?: boolean;
+  configuration?: Record<string, unknown>;
+};
 export type CustomerOrder = {
   id: string;
   number: string;

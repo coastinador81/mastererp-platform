@@ -225,11 +225,18 @@ def _checkout(event, repository, claims):
         UUID(str(payload.get("node_id", "")))
     except ValueError:
         raise HttpError(400, "Valid store node is required", code="invalid_request") from None
-    latitude, longitude = delivery.get("latitude"), delivery.get("longitude")
-    if (not isinstance(delivery.get("address"), str) or not 5 <= len(delivery["address"].strip()) <= 500
-            or isinstance(latitude, bool) or not isinstance(latitude, (int, float)) or not -90 <= latitude <= 90
-            or isinstance(longitude, bool) or not isinstance(longitude, (int, float)) or not -180 <= longitude <= 180):
-        raise HttpError(400, "A geocoded delivery address is required", code="invalid_delivery_address")
+    pickup_method = payload.get("delivery_method_id")
+    if pickup_method is not None:
+        try:
+            UUID(str(pickup_method))
+        except ValueError:
+            raise HttpError(400, "Valid pickup method is required", code="invalid_delivery_method") from None
+    else:
+        latitude, longitude = delivery.get("latitude"), delivery.get("longitude")
+        if (not isinstance(delivery.get("address"), str) or not 5 <= len(delivery["address"].strip()) <= 500
+                or isinstance(latitude, bool) or not isinstance(latitude, (int, float)) or not -90 <= latitude <= 90
+                or isinstance(longitude, bool) or not isinstance(longitude, (int, float)) or not -180 <= longitude <= 180):
+            raise HttpError(400, "A geocoded delivery address is required", code="invalid_delivery_address")
     method = payload.get("payment_method")
     reference = payload.get("payment_reference")
     if method not in ("cash", "pos", "mobile", "transfer", "custom") or (method not in ("cash", "pos") and (
@@ -334,7 +341,7 @@ def lambda_handler(event: dict[str, Any], context: Any):
         except HttpError as error:
             return api_response(error.status, {"error": {"code": error.code, "message": error.message}, "correlation_id": correlation_id})
     path = event.get("requestContext", {}).get("http", {}).get("path", "")
-    public = path == "/v1/storefront/catalog"
+    public = path in ("/v1/storefront/catalog", "/v1/storefront/delivery-methods")
     claim = path == "/v1/storefront/identity/claim"
     registration = path == "/v1/storefront/identity/register"
     checkout = path == "/v1/storefront/checkout"
@@ -369,7 +376,17 @@ def lambda_handler(event: dict[str, Any], context: Any):
                 auth = resolve_auth(event, connection, verified_claims=claims)
                 connection.execute("SELECT set_config('app.current_user_id',%s,true)", (str(auth.user_id),))
             repository = EcommerceRepository(connection)
-            if exchange_rate_read:
+            if path == "/v1/storefront/delivery-methods":
+                query = event.get("queryStringParameters") or {}
+                domain, node_id = query.get("domain"), query.get("node_id")
+                try:
+                    UUID(node_id or "")
+                except ValueError:
+                    raise HttpError(400, "Store domain and valid node are required", code="invalid_request") from None
+                if not isinstance(domain, str) or not domain:
+                    raise HttpError(400, "Store domain and valid node are required", code="invalid_request")
+                status, body = 200, {"items": repository.public_delivery_methods(domain, node_id)}
+            elif exchange_rate_read:
                 status, body = 200, repository.current_exchange_rate()
                 if body is None:
                     raise HttpError(503, "Exchange rate is unavailable", code="exchange_rate_unavailable")
@@ -388,7 +405,7 @@ def lambda_handler(event: dict[str, Any], context: Any):
     except HttpError as error:
         return api_response(error.status, {"error": {"code": error.code, "message": error.message}, "correlation_id": correlation_id})
     except Exception as error:
-        status, code = {"22023": (400, "invalid_request"), "23505": (409, "conflict"), "40001": (409, "stale_version"), "42501": (403, "forbidden"), "P0002": (404, "not_found")}.get(getattr(error, "sqlstate", None), (500, "internal_error"))
+        status, code = {"22023": (400, "invalid_request"), "23505": (409, "conflict"), "23514": (409, "delivery_method_unavailable"), "40001": (409, "stale_version"), "42501": (403, "forbidden"), "P0002": (404, "not_found")}.get(getattr(error, "sqlstate", None), (500, "internal_error"))
         if status in (403, 500):
             print(json.dumps({"level": "error", "correlation_id": correlation_id, "path": path,
                               "error_type": type(error).__name__, "sqlstate": getattr(error, "sqlstate", None),

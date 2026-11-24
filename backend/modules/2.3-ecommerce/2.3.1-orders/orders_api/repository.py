@@ -30,6 +30,10 @@ class OrdersRepository:
             (company_id, order_id),
         ).fetchone()
         result = row["value"]
+        result["delivery_method_snapshot"] = self.connection.execute(
+            "SELECT operaciones.pedido_metodo_entrega_leer(%s::uuid,%s::uuid) AS value",
+            (company_id, order_id),
+        ).fetchone()["value"]
         result["notes"] = self.connection.execute(
             "SELECT operaciones.pedido_notas_leer(%s::uuid,%s::uuid) AS value", (company_id, order_id)
         ).fetchone()["value"]
@@ -47,6 +51,14 @@ class OrdersRepository:
             %s::uuid,%s::uuid,%s::bigint,%s::text,%s::numeric,%s::numeric,%s::text) AS value""",
             (company_id, order_id, payload["version"], payload["address"],
              payload["latitude"], payload["longitude"], payload["reason"]),
+        ).fetchone()["value"]
+
+    def complete_pickup(self, company_id: str, order_id: str, version: int,
+                        evidence: dict[str, Any]) -> dict[str, Any]:
+        return self.connection.execute(
+            """SELECT operaciones.pedido_pickup_entregar(
+            %s::uuid,%s::uuid,%s::bigint,%s::jsonb) AS value""",
+            (company_id, order_id, version, evidence),
         ).fetchone()["value"]
 
     def returns(self, company_id: str, order_id: str) -> list[dict[str, Any]]:
