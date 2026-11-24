@@ -396,9 +396,9 @@ def main():
         probar_lector_todo(tmp)
         probar_sonda()
         probar_ficha(tmp, repo)
-        sintaxis = subprocess.run(('bash', '-n', str(CI / 'pruebas_imagen.sh')), stdout=subprocess.PIPE,
-                                  stderr=subprocess.STDOUT)
-        caso('pruebas_imagen.sh: sintaxis de bash', 0, '', (sintaxis.returncode, sintaxis.stdout.decode()))
+        for script in ('pruebas_imagen.sh', 'subir_ecr.sh'):
+            sintaxis = subprocess.run(('bash', '-n', str(CI / script)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            caso(f'{script}: sintaxis de bash', 0, '', (sintaxis.returncode, sintaxis.stdout.decode()))
     malos = [nombre for nombre, bien in resultados if not bien]
     print(f'Pruebas de ci/: {len(resultados) - len(malos)} de {len(resultados)} bien')
     if os.environ.get('GITHUB_STEP_SUMMARY'):

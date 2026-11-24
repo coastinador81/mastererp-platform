@@ -115,6 +115,8 @@ def probar(tmp, h):
     cambio('workflow: id-token en migraciones y env con expresión', 0, 'sin errores', nuevo(h.WORKFLOW, PERMISOS
            + 'jobs:\n  migraciones:\n    permissions:\n      id-token: write\n    steps:\n      - env:\n'
            + '          X: ' + E + '\n        run: echo "$X"\n'))
+    cambio('workflow: id-token en imagen (F1.5b)', 0, 'sin errores', nuevo(h.WORKFLOW, PERMISOS
+           + 'jobs:\n  imagen:\n    permissions:\n      id-token: write\n    steps:\n      - run: echo hola\n'))
     cambio('ruta con comillas', 1, 'rutas con comillas', nuevo(f'{h.B0}/ci/a"b.py', 'x = 1\n'))
 
     def entra_y_sale(atributos=None):
