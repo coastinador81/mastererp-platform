@@ -25,7 +25,7 @@ def event(method="GET", item=None, body=None, path="", query=None, headers=None,
 class DeliveryMethodsApiTests(unittest.TestCase):
     def test_repository_casts_list_limit_to_integer(self):
         connection = Mock(); connection.execute.return_value.fetchone.return_value = {"value": []}
-        DeliveryMethodsRepository(connection).list(COMPANY, True, 100)
+        DeliveryMethodsRepository(connection).list(COMPANY, True, None, 100)
         query = connection.execute.call_args.args[0]
         self.assertIn("%s::integer", query)
 
@@ -34,7 +34,13 @@ class DeliveryMethodsApiTests(unittest.TestCase):
         repository.list.return_value = []
         result = _request(event(query={"active": "true", "limit": "25"}), repository)
         self.assertEqual(result, (200, {"items": []}))
-        repository.list.assert_called_once_with(COMPANY, True, 25)
+        repository.list.assert_called_once_with(COMPANY, True, None, 25)
+
+    def test_lists_only_archived_methods_when_requested(self):
+        repository = Mock(); repository.list.return_value = []
+        result = _request(event(query={"status": "ARCHIVED"}), repository)
+        self.assertEqual(result, (200, {"items": []}))
+        repository.list.assert_called_once_with(COMPANY, None, "ARCHIVED", 50)
 
     def test_create_requires_idempotency(self):
         with self.assertRaises(HttpError):
@@ -86,6 +92,13 @@ class DeliveryMethodsApiTests(unittest.TestCase):
                                 f"/v1/companies/{COMPANY}/delivery-methods/{METHOD}/archive"), repository)
         self.assertEqual(result[0], 200)
         repository.archive.assert_called_once_with(COMPANY, METHOD, {"version": 2, "reason": "Método sustituido"})
+
+    def test_restore_requires_reason_and_preserves_contract(self):
+        repository = Mock(); repository.restore.return_value = {"id": METHOD, "active": False, "archived_at": None}
+        result = _request(event("POST", METHOD, {"version": 3, "reason": "Revisión operativa"},
+                                f"/v1/companies/{COMPANY}/delivery-methods/{METHOD}/restore"), repository)
+        self.assertEqual(result[1]["active"], False)
+        repository.restore.assert_called_once_with(COMPANY, METHOD, {"version": 3, "reason": "Revisión operativa"})
 
     def test_lists_store_methods(self):
         repository = Mock(); repository.store_methods.return_value = []

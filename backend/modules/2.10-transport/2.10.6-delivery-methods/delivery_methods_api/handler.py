@@ -74,10 +74,12 @@ def _request(event, repository):
     if method == "GET":
         query = event.get("queryStringParameters") or {}
         limit = int(query.get("limit", 50))
-        if not 1 <= limit <= 100 or query.get("active") not in (None, "true", "false"):
+        status = query.get("status")
+        if (not 1 <= limit <= 100 or query.get("active") not in (None, "true", "false")
+                or status not in (None, "ARCHIVED")):
             raise HttpError(400, "Invalid filters", code="invalid_request")
         active = None if query.get("active") is None else query["active"] == "true"
-        return 200, {"items": repository.list(company_id, active, limit)}
+        return 200, {"items": repository.list(company_id, active, status, limit)}
     payload = parse_body(event)
     if not isinstance(payload, dict):
         raise HttpError(400, "JSON object required", code="invalid_request")
@@ -127,6 +129,10 @@ def _request(event, repository):
         if not isinstance(payload.get("version"), int) or not isinstance(payload.get("reason"), str) or not 3 <= len(payload["reason"].strip()) <= 500:
             raise HttpError(400, "version and archive reason are required", code="invalid_request")
         return 200, repository.archive(company_id, delivery_method_id, payload)
+    if method == "POST" and delivery_method_id and path.endswith("/restore"):
+        if not isinstance(payload.get("version"), int) or not isinstance(payload.get("reason"), str) or not 3 <= len(payload["reason"].strip()) <= 500:
+            raise HttpError(400, "version and restore reason are required", code="invalid_request")
+        return 200, repository.restore(company_id, delivery_method_id, payload)
     raise HttpError(404, "Route not found", code="not_found")
 
 
@@ -148,6 +154,7 @@ def lambda_handler(event: dict[str, Any], context: Any):
         path = event.get("requestContext", {}).get("http", {}).get("path", "")
         params = event.get("pathParameters") or {}
         operation = ("transport.delivery_methods.archive" if path.endswith("/archive")
+                     else "transport.delivery_methods.restore" if path.endswith("/restore")
                      else "transport.delivery_methods.read" if path.endswith("/quote-preview")
                      else "digital_sales.store_delivery_methods.update" if method == "PUT" and params.get("store_id")
                      else "transport.delivery_methods.read" if method == "GET"
