@@ -8,13 +8,16 @@ el puerto 443 y el host exacto de la lista fija.
   Content-Length de dígitos igual a los bytes esperados, sin Transfer-Encoding; nunca lee más de esos bytes
   (el tope: 2 GiB) y exige el sha256 esperado. Si algo falla, borra el fichero a medias; si sale bien, lo
   deja en 0444.
-- subir(): PUT desde un fichero normal (sin seguir enlaces), con Content-Length; exige un 200.
+- subir(): PUT desde un fichero normal (sin seguir enlaces y sin esperar si es un FIFO), con Content-Length;
+  exige un 200 y devuelve el ETag de la respuesta (o None).
 - Marca: la marca de cancelación. Cada mirar() es un GET con un plazo de 5 s: 404 = seguir; 200 con el
   cuerpo «cancelar» = parar; cualquier otra respuesta (otro estado u otro cuerpo, el plazo o un fallo de red)
   = seguir, con un contador (raras) y un aviso por motivo (avisos).
 Solo se envía la cabecera Host (y Content-Length en el PUT): nada que haya que firmar aparte. Un 30x es un
-error y no se sigue. Cada petición tiene un plazo total: el de conexión va en el socket y, ya conectada, un
-reloj corta el socket al vencer, también a mitad de las cabeceras o del cuerpo.
+error y no se sigue. Cada petición tiene un plazo total: al conectar, cada dirección del DNS se prueba con lo
+que queda del plazo (no con el plazo entero) y el handshake TLS hereda ese plazo; ya conectada, un reloj corta
+el socket al vencer, también a mitad de las cabeceras o del cuerpo. El contexto TLS no escribe claves aunque
+haya SSLKEYLOGFILE.
 Ningún error ni texto lleva la URL ni nada de ella: solo la petición, el estado HTTP, los bytes, y de un fallo
 de red su clase y su errno. Las excepciones salen sin contexto encadenado. ErrorTransporte.reintentable dice
 si fue un 5xx, un fallo de red (no un certificado rechazado) o el plazo; repetir o no lo decide quien llama.
@@ -42,6 +45,7 @@ TOPE_MARCA = 64
 CANCELAR = b'cancelar'
 TROZO = 1 << 20
 LARGO = re.compile(r'[0-9]{1,13}')
+ETAG = re.compile(r'[\x21-\x7e]{1,128}')
 
 
 class ErrorTransporte(RuntimeError):
@@ -54,9 +58,12 @@ class ErrorTransporte(RuntimeError):
 
 @functools.cache
 def contexto_tls():
-    """Verifica el certificado y el nombre del host con las CA del sistema; TLS 1.2 como mínimo."""
+    """Verifica el certificado y el nombre del host con las CA del sistema; TLS 1.2 como mínimo. Sin -I (el
+    ENTRYPOINT de la imagen), create_default_context() lee SSLKEYLOGFILE: se apaga, para que ninguna clave TLS
+    acabe en /tmp, desde donde se leerían las URL firmadas de una captura."""
     contexto = ssl.create_default_context()
     contexto.minimum_version = ssl.TLSVersion.TLSv1_2
+    contexto.keylog_filename = None
     return contexto
 
 
@@ -85,7 +92,7 @@ def _sistema(etiqueta, que, error):
 
 
 class _Peticion:
-    """Una petición con plazo total. abrir() conecta y arranca el reloj, que corta el socket al vencer."""
+    """Una petición con plazo total. abrir() conecta (tcp) y arranca el reloj, que corta el socket al vencer."""
 
     def __init__(self, host, plazo, conectar, etiqueta):
         self.host, self.plazo, self.etiqueta = host, plazo, etiqueta
@@ -140,8 +147,32 @@ class _Peticion:
         except (OSError, TypeError, ValueError):
             pass
 
+    def tcp(self, direccion, *_):
+        """Lo de socket.create_connection, con el plazo total: cada dirección del DNS se prueba con lo que queda,
+        no con el plazo entero (con N direcciones mudas no tarda N plazos). El TLS hereda ese plazo del socket, y
+        CPython lo aplica al handshake entero como límite (no a cada lectura): un servidor que lo manda a gotas
+        no lo alarga."""
+        ultimo = OSError('el DNS no dio direcciones')
+        for familia, tipo, proto, _, destino in socket.getaddrinfo(*direccion, type=socket.SOCK_STREAM):
+            sock = None
+            try:  # también crear el socket: una familia que el kernel no abre (errno 97) pasa a la siguiente
+                sock = socket.socket(familia, tipo, proto)
+                sock.settimeout(self.resto())
+                sock.connect(destino)
+                return sock
+            except OSError as error:
+                ultimo = error
+                if sock is not None:
+                    sock.close()
+            except BaseException:  # el plazo (ErrorTransporte) u otra cosa: sin dejar el socket abierto
+                if sock is not None:
+                    sock.close()
+                raise
+        raise ultimo
+
     def abrir(self):
         self.conexion = self.red(self.conectar, self.host, self.resto())
+        self.conexion._create_connection = self.tcp  # http.client conecta con tcp(), no con create_connection
         self.red(self.conexion.connect)
         self.sock = self.conexion.sock
         self.reloj = threading.Timer(self.resto(), self.cortar)
@@ -256,8 +287,8 @@ def bajar(url, destino, bytes_esperados, sha256_esperado, *, plazo, conectar=Non
 
 
 def _abrir_origen(origen):
-    try:
-        fd = os.open(origen, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:  # O_NONBLOCK: un FIFO sin escritor no cuelga el open (y luego no es un fichero normal)
+        fd = os.open(origen, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
     except OSError as error:
         texto = _sistema('PUT', 'no se puede abrir el origen', error)
     else:
@@ -277,7 +308,8 @@ def _leer(fd, cuantos):
 
 
 def subir(url, origen, *, plazo, conectar=None):
-    """PUT del fichero origen a url. {'bytes', 'sha256', 'ms'} de lo enviado; si no, ErrorTransporte."""
+    """PUT del fichero origen a url. {'bytes', 'sha256', 'ms', 'etag'} de lo enviado (etag: la cabecera ETag de la
+    respuesta, None si falta o no es ASCII visible de 128 como mucho); si no, ErrorTransporte."""
     host, ruta = _partes(url, 'PUT')
     _plazo(plazo, 'PUT')
     inicio = time.monotonic()
@@ -299,10 +331,13 @@ def subir(url, origen, *, plazo, conectar=None):
                 enviados += len(trozo)
             if enviados != total or os.fstat(fd).st_size != total:
                 raise ErrorTransporte('PUT: el origen cambió de tamaño mientras se subía')
-            _estado(peticion.responder(), 'PUT')
+            respuesta = peticion.responder()
+            _estado(respuesta, 'PUT')
+            etag = respuesta.headers.get('ETag')
     finally:
         os.close(fd)
-    return {'bytes': total, 'sha256': resumen.hexdigest(), 'ms': round((time.monotonic() - inicio) * 1000)}
+    return {'bytes': total, 'sha256': resumen.hexdigest(), 'ms': round((time.monotonic() - inicio) * 1000),
+            'etag': etag if isinstance(etag, str) and ETAG.fullmatch(etag) else None}
 
 
 class Marca:

@@ -1,4 +1,4 @@
-"""Pruebas de la sonda del hijo (exec_guard.SONDA) lanzada directamente, sin el guardián, en cualquier plataforma.
+"""Pruebas de la sonda del hijo (sonda.SONDA) lanzada directamente, sin el guardián, en cualquier plataforma.
 
 La sonda solo toca la máquina: TCP a puertos locales y consultas DNS crudas a un DNS falso en 127.0.0.1
 (apoyo.DnsFalso), con plazos cortos; el nombre que busca acaba en .invalid, que un resolvedor contesta sin
@@ -18,7 +18,7 @@ import unittest
 
 from apoyo import NO_RESUELVE, DnsFalso
 
-import exec_guard
+import sonda
 
 OCULTO = 'valor-que-no-debe-salir-0123456789'
 
@@ -48,7 +48,7 @@ class Sonda(unittest.TestCase):
         ajustes = {'nombre': NO_RESUELVE, 'v4': ['127.0.0.1', self.escucha.getsockname()[1]], 'v6': v6,
                    'dns': ['127.0.0.1'], 'resolv': os.devnull, 'puertoDns': 9, 'pid1': self.pid1, 'plazoTcp': 1.0,
                    'plazoDns': 0.5, 'plazoTotal': 3.0, **cambios}
-        hecho = subprocess.run([sys.executable, '-I', '-S', '-c', exec_guard.SONDA, json.dumps(ajustes)],
+        hecho = subprocess.run([sys.executable, '-I', '-S', '-c', sonda.SONDA, json.dumps(ajustes)],
                                capture_output=True, text=True, timeout=30)
         self.assertEqual(hecho.returncode, 0, hecho.stderr)
         self.assertNotIn(OCULTO, hecho.stdout + hecho.stderr, 'ningún valor del environ sale de la sonda')

@@ -1,10 +1,11 @@
 # Uonify · motor de montaje: imagen de la Lambda de pruebas uonify-dev-montaje-medida (F2, pasos 4, 7 y 8 del
 # plan magro). Solo la construye la CI (.github/workflows/uonify-montaje-medida.yml), en arm64 y nunca en un
-# Mac, con un contexto montado desde git: este Dockerfile y los 7 ficheros que copia. Dos etapas:
+# Mac, con un contexto montado desde git: este Dockerfile y los 8 ficheros que copia. Dos etapas:
 # - «filmcraft» baja la release oficial de FilmCraft 0.9.0 y comprueba sus huellas (decisión 4 del dueño,
 #   D-MONTAJE-F2-DECISIONES-3-4-20261124): si no casan, el build para y no se reintenta;
 # - la final lleva solo filmcraft-cli, sus licencias, un NOTICE propio, awslambdaric fijado por hash y el
-#   código del motor: handler.py, exec_guard.py (guardián del hijo), driver.py (cliente MCP) y mp4_check.py.
+#   código del motor: handler.py, exec_guard.py (guardián del hijo), driver.py (cliente MCP), mp4_check.py y
+#   sonda.py (la sonda de red del hijo, que estaba dentro de exec_guard.py hasta I3a).
 #   Ni la GUI, ni iconos, ni install.sh, ni la marca ArtCraft.
 # Sin «# syntax=»: el frontend es el del BuildKit del runner, como en el Dockerfile de la API.
 
@@ -43,7 +44,7 @@ RUN PIP_RETRIES=10 PIP_DEFAULT_TIMEOUT=60 pip install --no-cache-dir --require-h
 # contexto sale de git con umask 0022). El motor no escribe nada en la imagen: solo en /tmp/craft.
 COPY --from=filmcraft /salida/ /opt/filmcraft/
 COPY NOTICE /opt/filmcraft/NOTICE
-COPY handler.py exec_guard.py driver.py mp4_check.py ./
+COPY handler.py exec_guard.py driver.py mp4_check.py sonda.py ./
 
 # Usuario: Lambda solo toma de la imagen ENTRYPOINT, CMD, WORKDIR y ENV e ignora USER; siempre arranca la
 # función con su propio usuario sin privilegios (el ping lo enseña en «uid»), y por eso todo es legible

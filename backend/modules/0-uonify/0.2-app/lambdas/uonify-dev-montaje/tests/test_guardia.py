@@ -23,6 +23,7 @@ from apoyo import FILTRO_EINVAL, FILTRO_LAMBDA, FILTRO_SIN_VOLCADO, LINUX_ARM, S
     simulado, vivo
 
 import exec_guard
+import sonda
 
 EPERM, PERMITIR, MATAR = 0x00050001, 0x7FFF0000, 0x80000000
 CLAVES = {'PATH', 'LANG', 'LC_ALL', 'HOME', 'TMPDIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME',
@@ -55,9 +56,9 @@ class Filtros(unittest.TestCase):
         self.assertEqual(filtrar(FILTRO_EINVAL, 167, dominio=4), PERMITIR)
 
     def test_lanzador_y_sonda_compilan_y_solo_ascii(self):
-        for nombre in ('LANZADOR', 'SONDA'):
-            compile(getattr(exec_guard, nombre), nombre, 'exec')
-            self.assertTrue(getattr(exec_guard, nombre).isascii(), nombre)
+        for nombre, programa in (('LANZADOR', exec_guard.LANZADOR), ('SONDA', sonda.SONDA)):
+            compile(programa, nombre, 'exec')
+            self.assertTrue(programa.isascii(), nombre)
 
 
 class Entorno(unittest.TestCase):

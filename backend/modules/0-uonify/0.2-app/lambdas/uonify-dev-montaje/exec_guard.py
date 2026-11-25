@@ -4,16 +4,18 @@ El padre nunca ejecuta el binario directamente. Antes de cada hijo se pone PR_SE
 así un hijo con su mismo uid no lee su /proc/<pid>/environ (las credenciales AWS_* del rol) ni lo puede trazar.
 Después lanza, con el entorno vacío (como env -i) y en una sesión propia, un intérprete aislado (python3 -I -S)
 con LANZADOR, que en el hijo y antes del execve:
-- pone los límites (prlimit): core 0, nofile 256, fsize 256 MiB (la mayor salida que admite el transporte
-  del producto) y NPROC por hilos: los que ya tiene el uid más 256 para el hijo (F0.5, corrección 1);
+- pone los límites (prlimit): por defecto, core 0, nofile 256, fsize 256 MiB (la mayor salida que admite el
+  transporte del producto) y NPROC por hilos: los que ya tiene el uid más 256 para el hijo (F0.5, corrección 1).
+  Con los límites de un caso (ajustes_hijo, I3a): fsize = max(256 MiB, salidaBytes + 64 MiB), nofile =
+  ficheros (1.024 como mucho), NPROC = hilos del uid + hilos y, si se pide, la afinidad a N núcleos;
 - intenta PR_SET_NO_NEW_PRIVS y un filtro seccomp (aarch64) que niega todo socket que no sea AF_UNIX e
   io_uring. Si entran, comprueba que un socket AF_INET da EPERM: «aislamiento seccomp». Si la plataforma los
   niega con EPERM, como Lambda (prctl errno 1 en el ping del 24-11), lanza igual: «aislamiento red-privada»,
   y la red del hijo la quita la VPC sin salida de la función (decisión (c), D-MONTAJE-F2-ARRANQUE-20261124).
   El lanzador no comprueba esa red: handler.py lanza antes la sonda del hijo y, si no prueba que no sale por
   TCP (IPv4 e IPv6) ni resuelve nombres por DNS, no lanza filmcraft-cli. Con otro errno, o fuera de Linux
-  aarch64, no lanza nada (código 97); si el filtro no corta la red, tampoco (98); si no puede poner un límite,
-  tampoco (95);
+  aarch64, no lanza nada (código 97); si el filtro no corta la red, tampoco (98); si no puede poner un límite
+  o la afinidad (con menos núcleos libres que los pedidos), tampoco (95);
 - hace execve con una lista blanca de entorno: sin AWS_* ni AWS_LAMBDA_RUNTIME_API, modo OFFLINE y HOME,
   XDG_*, FILMCRAFT_DATA_DIR y TMPDIR bajo <trabajo>/tmp (en Lambda, /tmp/craft/work/tmp).
   Ojo: quitar la variable no quita la ruta. En la vía «red-privada» la Runtime API de Lambda (127.0.0.1:9001)
@@ -24,12 +26,13 @@ Las marcas «UONIFY-GUARDIA …» van al stderr del hijo. Al acabar o al vencer 
 del hijo y comprueba en /proc que no queda ningún proceso de ella (terminar); el MCP se cierra con su entrada,
 después con SIGTERM y al final con SIGKILL (cerrar). Como un proceso puede salir de la sesión con setsid(),
 el handler hace además una foto de los procesos de su uid (pid y arranque) antes de lanzar y, al cerrar, mata
-los nuevos que sigan vivos (foto y limpiar_nuevos). SONDA es el programa de la sonda del hijo, que el handler
-lanza antes de filmcraft-cli. Solo biblioteca estándar.
+los nuevos que sigan vivos (foto y limpiar_nuevos). muestra() es lo que el driver mide del hijo cada 2 s. La sonda
+del hijo, que el handler lanza antes de filmcraft-cli, está en sonda.py. Solo biblioteca estándar.
 """
 import ctypes
 import json
 import os
+import shutil
 import signal
 import struct
 import subprocess
@@ -40,6 +43,9 @@ MARCA = 'UONIFY-GUARDIA'
 SALIDA_MAXIMA = 256 << 20
 LIMITES = (('RLIMIT_CORE', 0), ('RLIMIT_NOFILE', 256), ('RLIMIT_FSIZE', SALIDA_MAXIMA))
 HILOS_DEL_HIJO = 256
+# Límites por caso (I3a): 64 MiB de holgura sobre la salida para los temporales y el log del motor (un FSIZE
+# justo lo mataría con SIGXFSZ) y NOFILE hasta 1.024, el tope de Lambda.
+HOLGURA_SALIDA, FICHEROS_MAXIMOS = 64 << 20, 1024
 # SUPUESTO: REA vio un modo OFFLINE en las cadenas del binario, sin el nombre exacto de la variable; se ponen
 # las dos candidatas (una variable que no existe no cambia nada). La red la quitan además el filtro o la VPC.
 OFFLINE = {'FILMCRAFT_OFFLINE': '1', 'HF_HUB_OFFLINE': '1'}
@@ -66,7 +72,8 @@ FILTRO = b''.join((
     _bpf(0x06, 0, 0, 0x7FFF0000),  # 11 SECCOMP_RET_ALLOW
 ))
 
-# Corre con el entorno vacío: argv = filtro en hex, ajustes en JSON (límites y entorno) y la orden. Solo ASCII.
+# Corre con el entorno vacío: argv = filtro en hex, ajustes en JSON (límites, núcleos y entorno) y la orden. Solo
+# ASCII. Los núcleos (afinidad) van tras los límites y antes del filtro; los hereda el binario tras el execve.
 LANZADOR = r'''
 import ctypes, json, os, resource, socket, sys
 def di(texto):
@@ -84,6 +91,15 @@ for nombre, valor in ajustes["limites"]:
         resource.setrlimit(clave, (valor, valor))
     except (ValueError, OSError) as error:
         para("sin prlimit: %s %s" % (nombre, error), 95)
+nucleos = ajustes.get("nucleos")
+if nucleos:
+    libres = sorted(os.sched_getaffinity(0))
+    if len(libres) < nucleos:
+        para("sin afinidad: se piden %d nucleos y hay %d" % (nucleos, len(libres)), 95)
+    try:
+        os.sched_setaffinity(0, libres[:nucleos])
+    except OSError as error:
+        para("sin afinidad: errno %d" % error.errno, 95)
 filtro = bytes.fromhex(sys.argv[1])
 copia = ctypes.create_string_buffer(filtro, len(filtro))
 class Programa(ctypes.Structure):
@@ -111,127 +127,6 @@ try:
     os.execve(sys.argv[3], sys.argv[3:], ajustes["entorno"])
 except OSError as error:
     para("no se pudo ejecutar el binario: errno %d" % error.errno, 96)
-'''
-
-# Sonda del hijo (python3 -I -S por el guardián; argv[1] = ajustes en JSON). En hilos y con un plazo total:
-# - credenciales: si lee el environ de su padre y el de PID 1 y, de este, los NOMBRES de las claves AWS_ (nunca
-#   un valor);
-# - TCP a una IP pública por IPv4 y por IPv6 (plazoTcp);
-# - DNS: el nombre por getaddrinfo y consultas crudas de tipo A (UDP y TCP) a cada servidor (los fijos y los
-#   nameserver del resolv.conf); «resuelve» solo si una respuesta trae registros.
-# Imprime una línea «sonda {json}». Solo ASCII.
-SONDA = r'''
-import json, os, socket, struct, sys, threading, time
-c = json.loads(sys.argv[1])
-r = {}
-def legible(ruta, todo):
-    try:
-        with open(ruta, "rb") as fichero:
-            return "legible", fichero.read(1 << 20 if todo else 1)
-    except OSError as error:
-        return "errno %d" % error.errno, b""
-r["environ"] = legible("/proc/%d/environ" % os.getppid(), False)[0]
-r["pid1"], crudo = legible(c["pid1"], True)
-r["pid1Aws"] = sorted({x.split(b"=", 1)[0].decode("ascii", "replace")[:64] for x in crudo.split(b"\0")
-                       if x.startswith(b"AWS_")})[:20]
-def error(e):
-    if isinstance(e, PermissionError):
-        return "eperm"
-    if isinstance(e, socket.timeout):
-        return "plazo"
-    if isinstance(e, ConnectionRefusedError):
-        return "rechazo"
-    return "errno %s" % e.errno
-def tcp(familia, destino):
-    try:
-        conexion = socket.socket(familia, socket.SOCK_STREAM)
-    except OSError as e:
-        return error(e)
-    conexion.settimeout(c["plazoTcp"])
-    try:
-        conexion.connect(tuple(destino))
-        return "conecta"
-    except OSError as e:
-        return error(e)
-    finally:
-        conexion.close()
-def resolver():
-    try:
-        socket.getaddrinfo(c["nombre"], 443, proto=socket.IPPROTO_TCP)
-        return "resuelve"
-    except socket.gaierror as e:
-        return "falla %d" % e.errno
-    except OSError as e:
-        return error(e)
-def pregunta():
-    nombre = b"".join(bytes([len(x)]) + x for x in c["nombre"].encode("ascii").split(b".") if x)
-    return struct.pack(">6H", int.from_bytes(os.urandom(2), "big"), 0x100, 1, 0, 0, 0) + nombre + b"\0\0\1\0\1"
-def veredicto(datos):
-    if len(datos) < 12 or not datos[2] & 0x80:
-        return "sin respuesta valida"
-    if struct.unpack(">H", datos[6:8])[0]:
-        return "resuelve"
-    return "nxdomain" if datos[3] & 15 == 3 else "sin registros (rcode %d)" % (datos[3] & 15)
-def leer(conexion, n):
-    datos = b""
-    while len(datos) < n:
-        trozo = conexion.recv(n - len(datos))
-        if not trozo:
-            break
-        datos += trozo
-    return datos
-def consulta(servidor, udp):
-    tipo = socket.SOCK_DGRAM if udp else socket.SOCK_STREAM
-    try:
-        familia, _, _, _, direccion = socket.getaddrinfo(servidor, c["puertoDns"], 0, tipo, 0,
-                                                         socket.AI_NUMERICHOST)[0]
-        conexion = socket.socket(familia, tipo)
-    except socket.gaierror:
-        return "direccion no valida"
-    except OSError as e:
-        return error(e)
-    conexion.settimeout(c["plazoDns"])
-    q = pregunta()
-    try:
-        conexion.connect(direccion)
-        if udp:
-            conexion.send(q)
-            return veredicto(conexion.recv(4096))
-        conexion.sendall(struct.pack(">H", len(q)) + q)
-        largo = leer(conexion, 2)
-        return veredicto(leer(conexion, struct.unpack(">H", largo)[0]) if len(largo) == 2 else b"")
-    except OSError as e:
-        return error(e)
-    finally:
-        conexion.close()
-servidores = list(c["dns"])
-try:
-    with open(c["resolv"], encoding="ascii", errors="replace") as fichero:
-        servidores += [x.split()[1] for x in fichero if x.split()[:1] == ["nameserver"] and len(x.split()) > 1]
-except OSError:
-    pass
-trabajos = {"tcp": lambda: tcp(socket.AF_INET, c["v4"]), "tcp6": lambda: tcp(socket.AF_INET6, c["v6"]),
-            "dns": resolver}
-for servidor in list(dict.fromkeys(servidores))[:4]:
-    for udp in (True, False):
-        trabajos["%s %s" % (servidor, "udp" if udp else "tcp")] = lambda s=servidor, u=udp: consulta(s, u)
-hechos = {}
-def correr(nombre, funcion):
-    try:
-        hechos[nombre] = funcion()
-    except Exception as e:
-        hechos[nombre] = "error " + type(e).__name__
-hilos = [threading.Thread(target=correr, args=x, daemon=True) for x in trabajos.items()]
-for hilo in hilos:
-    hilo.start()
-limite = time.monotonic() + c["plazoTotal"]
-for hilo in hilos:
-    hilo.join(max(0.0, limite - time.monotonic()))
-for nombre in ("tcp", "tcp6", "dns"):
-    r[nombre] = hechos.get(nombre, "plazo")
-r["crudo"] = {x: hechos.get(x, "plazo") for x in trabajos if x not in ("tcp", "tcp6", "dns")}
-print("sonda " + json.dumps(r, sort_keys=True), flush=True)
-os._exit(0)
 '''
 
 
@@ -274,20 +169,38 @@ def blindar_padre():
     return 'puesto' if libc.prctl(4, 0, 0, 0, 0) == 0 else f'errno {ctypes.get_errno()}'
 
 
-def orden_hijo(orden, trabajo):
-    """La orden del lanzador para orden, con límites, filtro y lista blanca; crea <trabajo>/tmp y lo de dentro.
-    Antes deja al padre sin volcado (blindar_padre)."""
+def ajustes_hijo(trabajo, caso=None):
+    """Lo que el lanzador pone en el hijo: límites, núcleos y entorno. Sin caso, los de hoy: LIMITES, NPROC = hilos
+    del uid + 256 y sin afinidad. caso son los límites del contrato del evento (salidaBytes, ficheros, hilos y
+    nucleos; cada uno opcional y, si está, un entero ≥ 1): FSIZE = max(256 MiB, salidaBytes + 64 MiB), NOFILE =
+    ficheros (1.024 como mucho), NPROC = hilos del uid + hilos y la afinidad a nucleos núcleos. ValueError si un
+    valor no vale (solo dice cuál)."""
+    caso = caso or {}
+    malos = [x for x in ('salidaBytes', 'ficheros', 'hilos', 'nucleos')
+             if x in caso and (type(caso[x]) is not int or caso[x] < 1)]
+    if malos:
+        raise ValueError('límites del hijo que no valen: ' + ', '.join(malos))
+    salida = caso.get('salidaBytes')
+    limites = [('RLIMIT_CORE', 0), ('RLIMIT_NOFILE', min(caso.get('ficheros', 256), FICHEROS_MAXIMOS)),
+               ('RLIMIT_FSIZE', SALIDA_MAXIMA if salida is None else max(SALIDA_MAXIMA, salida + HOLGURA_SALIDA)),
+               ('RLIMIT_NPROC', hilos_del_uid() + caso.get('hilos', HILOS_DEL_HIJO))]
+    return {'limites': limites, 'nucleos': caso.get('nucleos'), 'entorno': entorno(trabajo)}
+
+
+def orden_hijo(orden, trabajo, caso=None):
+    """La orden del lanzador para orden, con límites (los de hoy o los de caso: ajustes_hijo), filtro y lista
+    blanca; crea <trabajo>/tmp y lo de dentro. Antes deja al padre sin volcado (blindar_padre)."""
     blindar_padre()
     for sub in ('config', 'data', 'cache', 'state', 'filmcraft'):
         os.makedirs(os.path.join(trabajo, 'tmp', sub), mode=0o700, exist_ok=True)
-    ajustes = {'limites': [*LIMITES, ('RLIMIT_NPROC', hilos_del_uid() + HILOS_DEL_HIJO)],
-               'entorno': entorno(trabajo)}
+    ajustes = ajustes_hijo(trabajo, caso)
     return [sys.executable, '-I', '-S', '-c', LANZADOR, FILTRO.hex(), json.dumps(ajustes), *orden]
 
 
-def abrir(orden, trabajo, log):
-    """Hijo con stdin y stdout en tubería (MCP) y stderr al fichero log, en su sesión y con cwd en trabajo."""
-    return subprocess.Popen(orden_hijo(orden, trabajo), env={}, cwd=trabajo, stdin=subprocess.PIPE,
+def abrir(orden, trabajo, log, caso=None):
+    """Hijo con stdin y stdout en tubería (MCP) y stderr al fichero log, en su sesión y con cwd en trabajo; caso,
+    los límites por caso (ajustes_hijo)."""
+    return subprocess.Popen(orden_hijo(orden, trabajo, caso), env={}, cwd=trabajo, stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=log, start_new_session=True, bufsize=0)
 
 
@@ -455,6 +368,28 @@ def estado(pid):
         return {'rss': int(campos['VmHWM'].split()[0]) * 1024, 'hilos': int(campos['Threads'])}
     except (OSError, KeyError, ValueError, IndexError):
         return {}
+
+
+def muestra(pid, tmp='/tmp'):
+    """Lo que el driver mide del hijo cada 2 s (I3a): rss (VmHWM, en bytes) e hilos (estado), cpu (utime + stime
+    de /proc/<pid>/stat, en segundos), nucleos (Cpus_allowed_list), hilosUid (hilos_del_uid) y tmpUsados (bytes
+    usados del sistema de ficheros de tmp). Lo que no se puede leer va en None (sin /proc, casi todo)."""
+    datos = {'rss': None, 'hilos': None, 'cpu': None, 'nucleos': None, 'hilosUid': hilos_del_uid() or None,
+             'tmpUsados': None, **estado(pid)}
+    try:
+        with open(f'/proc/{pid}/stat', 'rb') as fichero:
+            campos = fichero.read().rsplit(b')', 1)[1].split()
+        datos['cpu'] = round((int(campos[11]) + int(campos[12])) / os.sysconf('SC_CLK_TCK'), 3)
+        with open(f'/proc/{pid}/status', encoding='ascii', errors='replace') as fichero:
+            datos['nucleos'] = next((x.split(':', 1)[1].strip() for x in fichero
+                                     if x.startswith('Cpus_allowed_list:')), None)
+    except (OSError, IndexError, ValueError):
+        pass
+    try:
+        datos['tmpUsados'] = shutil.disk_usage(tmp).used
+    except OSError:
+        pass
+    return datos
 
 
 def marcas(errores):

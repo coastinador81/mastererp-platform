@@ -1,14 +1,20 @@
-"""filmcraft-cli simulado para las pruebas del humo: --version y un servidor MCP por stdio, sin red.
+"""filmcraft-cli simulado para las pruebas del humo y del documento: --version y un servidor MCP por stdio, sin red.
 
 Responde con las formas que dio FilmCraft 0.9.0 en ART-02 (linux-probe/linux-results.json y
 linux-cancel-results.json): file.newSequence → {"sequence"}, media_import → {"errors", "items"},
-timeline.place → {"clips"}, sequence_inspect (durationFrames y settings), file.saveAs (escribe un .fcproj JSON
-con las rutas de los medios), project_inspect (con --project lo lee), file.exportMedia con wait=false →
-{"job"}, jobs.list y jobs.cancel. Al exportar escribe un MP4 de verdad (mp4_sintetico.py) con los fotogramas de
-la secuencia. Escribe en stderr una línea normal y otra con una imagen en base64, que no debe llegar al recibo.
-Sale con 0 al cerrarse su entrada. La configuración (escribir(…, **config)) cambia su conducta para probar
-fallos: offline, offline_final (offlineMedia solo en jobs.list), sin_activa (project_inspect sin secuencia
-activa), error_export, colgado, codec, ruta_tmp, pide (una petición al cliente antes de initialize), basura
+timeline.place → {"clips"} (dos clips, vídeo y su audio, si se coloca con video y audio), clip.audioGain (solo
+con ids de clip) → {"clips", "gainDb", "mode"}, mixer.setKeyframe, sequence_inspect (durationFrames y
+settings), file.saveAs (escribe un .fcproj JSON con las rutas de los medios, los clips con su ganancia y los
+keyframes), project_inspect (con --project lo lee), file.exportMedia con wait=false → {"job"}, jobs.list (con
+done, total, progress y status) y jobs.cancel, que devuelve null y, como el real, borra la salida a medias.
+Al exportar escribe un MP4 de verdad (mp4_sintetico.py) con los fotogramas de la secuencia. Escribe en stderr
+una línea normal y otra con una imagen en base64, que no debe llegar al recibo. Sale con 0 al cerrarse su
+entrada. Con diario (una ruta) anota cada tools/call en una línea JSON; con limites (una ruta), escribe en
+<ruta>.<montar|exportar> sus límites (RLIMIT_*) y su afinidad al arrancar; desvio ([«montar» o «reabrir»,
+{campo: valor}]) cambia lo que da sequence_inspect en ese proceso. La configuración (escribir(…, **config))
+cambia su conducta para probar fallos: offline, offline_final (offlineMedia solo en jobs.list), sin_activa
+(project_inspect sin secuencia activa), error_export, colgado (la exportación nunca acaba y va por la mitad),
+codec, ruta_tmp, pide (una petición al cliente antes de initialize), basura
 (una línea que no es JSON), suelto (un fichero fuera de su HOME), escapa (un nieto que sale de su sesión con
 setsid() y deja su pid en esa ruta), enlace (un enlace roto en su HOME), muere_en y cuelga_en (una herramienta),
 salida (código al acabar), fuga (hostil: lee esa variable del environ de su padre, el handler, y copia su valor
@@ -57,7 +63,13 @@ sys.stderr.write('2026-11-24T00:00:00Z INFO filmcraft_automation: servidor MCP p
 sys.stderr.write('\x1b[2mDEBUG\x1b[0m render: data:image/png;base64,iVBORw0KGgo' + 'A' * 300 + '\n')
 sys.stderr.flush()
 proyecto = argumentos[2] if argumentos[1:2] == ['--project'] else None
-estado = {'items': {}, 'clips': [], 'secuencia': None, 'siguiente': 5, 'trabajos': {}}
+estado = {'items': {}, 'clips': [], 'claves': [], 'secuencia': None, 'siguiente': 5, 'trabajos': {}}
+if CONFIG.get('limites'):  # lo que ve el hijo: sus límites y su afinidad (sin sched_getaffinity, None)
+    import resource
+    vistos = {n: resource.getrlimit(getattr(resource, n)) for n in ('RLIMIT_FSIZE', 'RLIMIT_NOFILE', 'RLIMIT_NPROC')}
+    vistos['nucleos'] = sorted(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else None
+    with open(CONFIG['limites'] + ('.exportar' if proyecto else '.montar'), 'w', encoding='utf-8') as fichero:
+        json.dump(vistos, fichero)
 if proyecto:
     with open(proyecto, encoding='utf-8') as fichero:
         guardado = json.load(fichero)['simulado']
@@ -107,14 +119,27 @@ def comando(ident, p):
     if ident == 'timeline.place':
         if p.get('item') not in estado['items']:
             return texto(['item desconocido'], True)
-        clip = {'clip': nuevo(), 'item': p['item'], 'track': p['track'], 'start': round(p['seconds'] * TICKS),
-                'duration': p['duration']}
-        estado['clips'].append(clip)
-        return texto({'clips': [clip['clip']]})
+        nuevos = []
+        for clase in [x for x in ('video', 'audio') if p.get(x)]:  # con vídeo y audio, el clip y su audio enlazado
+            nuevos.append({'clip': nuevo(), 'item': p['item'], 'track': p['track'], 'clase': clase,
+                           'start': round(p['seconds'] * TICKS), 'duration': p['duration'], 'gainDb': 0.0})
+        estado['clips'].extend(nuevos)
+        return texto({'clips': [x['clip'] for x in nuevos]})
+    if ident == 'clip.audioGain':
+        por_id = {x['clip']: x for x in estado['clips']}
+        if not p.get('clips') or any(type(x) is not int or x not in por_id for x in p['clips']):
+            return texto(['clip desconocido'], True)
+        for x in p['clips']:
+            por_id[x]['gainDb'] = float(p['db'])
+        return texto({'clips': len(p['clips']), 'gainDb': [{'clip': x, 'gainDb': float(p['db'])} for x in p['clips']],
+                      'mode': p['mode']})
+    if ident == 'mixer.setKeyframe':
+        estado['claves'].append(p)
+        return texto({'keyframes': len(estado['claves'])})
     if ident == 'file.saveAs':
         datos = {'format': 'filmcraft.project', 'generator': 'FilmCraft 0.9.0 (simulado)',
                  'project': {'items': {str(k): {'path': v} for k, v in estado['items'].items()}},
-                 'simulado': {k: estado[k] for k in ('items', 'clips', 'secuencia', 'siguiente')}}
+                 'simulado': {k: estado[k] for k in ('items', 'clips', 'claves', 'secuencia', 'siguiente')}}
         if CONFIG.get('ruta_tmp'):
             datos['project']['scratch'] = '/tmp/craft/work/out/previews'
         crudo = json.dumps(datos)
@@ -138,15 +163,21 @@ def comando(ident, p):
             resultado = {'error': CRUZA.get(200, 'encoder failed')}
         final = ['/work/inputs/tono.wav'] if CONFIG.get('offline_final') else []
         final = CRUZA[200] if SITIO == 'offlineMedia' else final
-        estado['trabajos'][trabajo] = {'id': trabajo, 'finished': not CONFIG.get('colgado'), 'offlineMedia': final,
-                                       'result': resultado, 'status': FUGA or 'Done in 0.5s',
-                                       'label': 'Export humo.mp4'}
+        colgado = bool(CONFIG.get('colgado'))  # va por la mitad y nunca acaba
+        estado['trabajos'][trabajo] = {'id': trabajo, 'finished': not colgado, 'offlineMedia': final,
+                                       'result': None if colgado else resultado, 'status': FUGA or 'Done in 0.5s',
+                                       'label': 'Export humo.mp4', 'total': fotogramas, 'path': p['path'],
+                                       'done': fotogramas // 2 if colgado else fotogramas,
+                                       'progress': 0.5 if colgado else 1.0}
         return texto({'job': trabajo})
     if ident == 'jobs.list':
         return texto(list(estado['trabajos'].values()))
-    if ident == 'jobs.cancel':
-        estado['trabajos'][p['job']].update(finished=True, result={'error': 'cancelled'})
-        return texto({'cancelled': True})
+    if ident == 'jobs.cancel':  # como el real (ART-02, linux-cancel): null, el trabajo acabado y sin la salida
+        registro = estado['trabajos'][p['job']]
+        registro.update(finished=True, result={'error': 'cancelled'})
+        if registro.get('path') and os.path.exists(registro['path']):
+            os.remove(registro['path'])
+        return texto(None)
     return texto(['comando desconocido: ' + ident], True)
 
 
@@ -171,7 +202,12 @@ def herramienta(nombre, argumentos):
                 errores.append(ruta + ': No such file or directory (os error 2)')
         return texto({'errors': errores, 'items': items})
     if nombre == 'sequence_inspect':
-        return texto(secuencia() if estado['secuencia'] else None)
+        valor = secuencia() if estado['secuencia'] else None
+        cuando, cambios = CONFIG.get('desvio') or (None, {})
+        if valor and cuando == ('reabrir' if proyecto else 'montar'):
+            for campo, dato in cambios.items():
+                (valor if campo == 'durationFrames' else valor['settings'])[campo] = dato
+        return texto(valor)
     if nombre == 'project_inspect':
         activa = estado['secuencia']['id'] if estado['secuencia'] and not CONFIG.get('sin_activa') else None
         return texto({'activeSequence': activa, 'dirty': False, 'path': proyecto})
@@ -196,6 +232,9 @@ for linea in sys.stdin:
                                                                   'serverInfo': {'name': 'filmcraft'}}})
     elif mensaje['method'] == 'tools/call':
         llamada = mensaje['params']
+        if CONFIG.get('diario'):
+            with open(CONFIG['diario'], 'a', encoding='utf-8') as fichero:
+                fichero.write(json.dumps({'proceso': 'exportar' if proyecto else 'montar', **llamada}) + '\n')
         enviar({'jsonrpc': '2.0', 'id': mensaje['id'],
                 'result': herramienta(llamada['name'], llamada.get('arguments') or {})})
     else:

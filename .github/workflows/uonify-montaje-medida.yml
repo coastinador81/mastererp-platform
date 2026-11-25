@@ -121,7 +121,7 @@ jobs:
           persist-credentials: false
 
       # El contexto sale de los objetos de git, nunca del árbol de trabajo, y la base tiene que ser la de la API.
-      - name: Contexto del build desde git (el Dockerfile y los 7 ficheros que copia) y misma base que la API
+      - name: Contexto del build desde git (el Dockerfile y los 8 ficheros que copia) y misma base que la API
         id: contexto
         timeout-minutes: 3
         run: |
@@ -131,10 +131,10 @@ jobs:
           ctx="$RUNNER_TEMP/contexto"
           mkdir -p "$ctx" "$RUNNER_TEMP/ficha"
           git -c tar.umask=0022 archive --format=tar "HEAD:$MOTOR" Dockerfile NOTICE descargar_filmcraft.py handler.py \
-            exec_guard.py driver.py mp4_check.py requirements.txt | tar -x -C "$ctx"
+            exec_guard.py driver.py mp4_check.py sonda.py requirements.txt | tar -x -C "$ctx"
           raros=$(find "$ctx" -mindepth 1 \( -type f ! -perm 0644 \) -o \( -type d ! -perm 0755 \) -o \( ! -type f ! -type d \))
           [ -z "$raros" ] || { echo "$raros"; echo "::error::El contexto tiene entradas que no son ficheros 0644 ni carpetas 0755"; exit 1; }
-          [ "$(find "$ctx" -type f | wc -l)" -eq 8 ] || { echo "::error::El contexto no tiene exactamente 8 ficheros"; exit 1; }
+          [ "$(find "$ctx" -type f | wc -l)" -eq 9 ] || { echo "::error::El contexto no tiene exactamente 9 ficheros"; exit 1; }
           base=$(sed -n 's/^FROM \([^ ]*\).*$/\1/p' "$ctx/Dockerfile" | sort -u)
           api=$(git show "HEAD:$B0/Dockerfile" | sed -n 's/^FROM \([^ ]*\).*$/\1/p')
           [[ "$base" =~ ^docker\.io/library/python:3\.12-slim@sha256:[0-9a-f]{64}$ && "$base" == "$api" ]] \

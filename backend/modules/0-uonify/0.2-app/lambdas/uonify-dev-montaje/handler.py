@@ -10,7 +10,7 @@ un error de esquema sin lanzar nada.
   lo deja, un filtro seccomp sin red. Si no lo deja (Lambda), lanza igual y «aislamientoRed» dice
   «red-privada»: la red del hijo la quita la VPC. La Runtime API de Lambda sigue al alcance del hijo por
   loopback (127.0.0.1:9001): la VPC no la corta (ver exec_guard.py).
-- Antes de filmcraft-cli, ping y humo lanzan por el guardián la sonda del hijo (exec_guard.SONDA), en hilos y
+- Antes de filmcraft-cli, ping y humo lanzan por el guardián la sonda del hijo (sonda.SONDA), en hilos y
   con un plazo duro de 10 s: TCP a una IP pública por IPv4 y por IPv6 (3 s), el nombre por getaddrinfo y
   consultas DNS crudas (UDP y TCP, puerto 53, 1 s) a 169.254.169.253 y a cada nameserver de /etc/resolv.conf,
   y si lee el environ del padre y el de PID 1. Falla cerrado, y el motivo va al recibo: filmcraft-cli solo se
@@ -60,6 +60,7 @@ import zlib
 import driver
 import exec_guard
 import mp4_check
+import sonda
 
 BINARIO = '/opt/filmcraft/bin/filmcraft-cli'
 SHA256_BINARIO = 'fbcc344b985c4330c63f2e967e2e3c7be160c13b68c3dfd0861932e9949559aa'
@@ -197,7 +198,7 @@ def red():
     ajustes = {'nombre': SONDA_NOMBRE, 'v4': SONDA_DESTINO, 'v6': SONDA_DESTINO6, 'dns': SONDA_DNS,
                'resolv': SONDA_RESOLV, 'puertoDns': SONDA_PUERTO_DNS, 'pid1': '/proc/1/environ', 'plazoTcp': PLAZO_TCP,
                'plazoDns': PLAZO_DNS, 'plazoTotal': PLAZO_TCP + 1}
-    orden = [sys.executable, '-I', '-S', '-c', exec_guard.SONDA, json.dumps(ajustes)]
+    orden = [sys.executable, '-I', '-S', '-c', sonda.SONDA, json.dumps(ajustes)]
     try:
         codigo, salida, errores, tiempo = exec_guard.lanzar(orden, TRABAJO, PLAZO_SONDA)
     except OSError as error:
