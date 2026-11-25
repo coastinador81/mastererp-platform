@@ -123,6 +123,10 @@ def _request(event, repository):
         if "configuration" in payload:
             payload["configuration"] = _configuration(payload["configuration"])
         return 200, repository.update(company_id, delivery_method_id, payload)
+    if method == "POST" and delivery_method_id and path.endswith("/archive"):
+        if not isinstance(payload.get("version"), int) or not isinstance(payload.get("reason"), str) or not 3 <= len(payload["reason"].strip()) <= 500:
+            raise HttpError(400, "version and archive reason are required", code="invalid_request")
+        return 200, repository.archive(company_id, delivery_method_id, payload)
     raise HttpError(404, "Route not found", code="not_found")
 
 
@@ -143,7 +147,8 @@ def lambda_handler(event: dict[str, Any], context: Any):
         method = event.get("requestContext", {}).get("http", {}).get("method", "GET").upper()
         path = event.get("requestContext", {}).get("http", {}).get("path", "")
         params = event.get("pathParameters") or {}
-        operation = ("transport.delivery_methods.read" if path.endswith("/quote-preview")
+        operation = ("transport.delivery_methods.archive" if path.endswith("/archive")
+                     else "transport.delivery_methods.read" if path.endswith("/quote-preview")
                      else "digital_sales.store_delivery_methods.update" if method == "PUT" and params.get("store_id")
                      else "transport.delivery_methods.read" if method == "GET"
                      else "transport.delivery_methods.create" if method == "POST" else "transport.delivery_methods.update")

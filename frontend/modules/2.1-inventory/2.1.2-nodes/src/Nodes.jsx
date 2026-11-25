@@ -23,6 +23,8 @@ export default function Nodes({ runtime }) {
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [notice,setNotice]=useState(""),
+    [creating,setCreating]=useState(false),
+    [busy,setBusy]=useState(false),
     write = runtime.permissions.includes("operations.nodes.write");
   const load = useCallback(async () => {
     setLoading(true);
@@ -75,6 +77,16 @@ export default function Nodes({ runtime }) {
       setError(x.message);
     }
   }
+  async function createNode(e) {
+    e.preventDefault();const f=new FormData(e.currentTarget);setBusy(true);setError("");
+    try {const node=await call(runtime,`/v1/companies/${runtime.company}/nodes`,{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({code:String(f.get("code")).trim(),name:String(f.get("name")).trim(),branch_type:String(f.get("branch_type")),country_code:String(f.get("country_code")).trim().toUpperCase(),location:{address:String(f.get("address")).trim(),latitude:Number(f.get("latitude")),longitude:Number(f.get("longitude"))}})});setCreating(false);setNotice("Nodo creado en borrador.");await load();setSelected(node);} catch(x){setError(x.message);} finally{setBusy(false);}
+  }
+  async function nodeAction(kind) {
+    const archive=kind==="archive",reason=archive?window.prompt("Motivo del archivado lógico:",""):null;
+    if(archive&&(!reason||reason.trim().length<3))return;
+    if(!archive&&!window.confirm("Solo se eliminará si sigue en borrador y no tiene historial. ¿Continuar?"))return;
+    setBusy(true);setError("");try{await call(runtime,`/v1/companies/${runtime.company}/nodes/${selected.id}${archive?"/archive":""}`,{method:archive?"POST":"DELETE",body:JSON.stringify({version:selected.version,...(archive?{reason:reason.trim()}:{})})});setNotice(archive?"Nodo archivado; su historial se conserva.":"Nodo borrador eliminado.");setSelected(null);await load();}catch(x){setError(x.message);}finally{setBusy(false);}
+  }
   return (
     <section className={`canonical-module nodes-module operation-directory ${selected ? "detail-open" : "list-open"}`}>
       <Toast message={error} tone="error" onClose={()=>setError("")}/>
@@ -85,8 +97,9 @@ export default function Nodes({ runtime }) {
           <h1>Nodos</h1>
           <p className="supplier-subtitle">Configura las ubicaciones que atienden tus pedidos.</p>
         </div>
-        <button disabled={loading} onClick={load}>{loading ? "Actualizando…" : "Actualizar"}</button>
+        <div className="node-heading-actions">{write?<button className="primary" onClick={()=>setCreating(value=>!value)}>{creating?"Cerrar":"+ Nuevo nodo"}</button>:null}<button disabled={loading} onClick={load}>{loading ? "Actualizando…" : "Actualizar"}</button></div>
       </div>
+      {creating?<form className="panel node-create-form" onSubmit={createNode}><h2>Nuevo nodo operativo</h2><p>Se crea como sucursal organizacional y nodo en una sola operación.</p><div className="node-create-grid"><label>Código<input name="code" required maxLength="50"/></label><label>Nombre<input name="name" required minLength="2" maxLength="200"/></label><label>Tipo<select name="branch_type" defaultValue="store"><option value="store">Tienda</option><option value="warehouse">Almacén</option><option value="distribution_center">Centro de distribución</option></select></label><label>País (ISO)<input name="country_code" required minLength="2" maxLength="2" defaultValue="VE"/></label><label className="wide">Dirección<input name="address" required minLength="5" maxLength="500"/></label><label>Latitud<input name="latitude" required type="number" min="-90" max="90" step="any"/></label><label>Longitud<input name="longitude" required type="number" min="-180" max="180" step="any"/></label></div><button className="primary" disabled={busy}>{busy?"Creando…":"Crear nodo"}</button></form>:null}
       <div className="operation-master-detail">
         <div className="panel operation-list">
           <header><div><h2>Ubicaciones operativas</h2><p>{items.length} nodos activos</p></div></header>
@@ -160,7 +173,8 @@ export default function Nodes({ runtime }) {
                     <label>Longitud<input name="longitude" required type="number" min="-180" max="180" step="any" defaultValue={selected.location?.longitude ?? ""}/></label>
                   </div>
                 </fieldset>
-                <div className="node-form-actions"><button type="reset" className="secondary">Descartar</button><button className="primary">Guardar cambios</button></div>
+                <div className="node-form-actions"><button type="reset" className="secondary">Descartar</button><button className="primary" disabled={busy}>Guardar cambios</button></div>
+                <div className="node-danger-actions">{selected.status==="DRAFT"?<button type="button" className="danger" disabled={busy} onClick={()=>void nodeAction("delete")}>Eliminar borrador</button>:null}{selected.status!=="ARCHIVED"?<button type="button" className="secondary" disabled={busy} onClick={()=>void nodeAction("archive")}>Archivar nodo</button>:null}</div>
               </form>
             ) : <div><div className="node-form-heading"><div><small>UBICACIÓN OPERATIVA</small><h2>{selected.name}</h2></div><StatusBadge status={selected.status}>{readableStatus(selected.status)}</StatusBadge></div><dl className="node-summary"><div><dt>Acepta pedidos</dt><dd>{selected.accepts_orders ? "Sí" : "No"}</dd></div><div><dt>Cobertura</dt><dd>{selected.coverage_radius_km} km</dd></div><div><dt>Capacidad diaria</dt><dd>{selected.daily_capacity}</dd></div><div><dt>Pedido mínimo</dt><dd>{selected.minimum_order}</dd></div><div><dt>Tarifa de entrega</dt><dd>{selected.delivery_fee}</dd></div></dl></div>
           ) : (

@@ -80,6 +80,13 @@ class DeliveryMethodsApiTests(unittest.TestCase):
         with self.assertRaises(HttpError):
             _request(event("PATCH", METHOD, {"version": 1}), Mock())
 
+    def test_archive_requires_reason_and_preserves_contract(self):
+        repository = Mock(); repository.archive.return_value = {"id": METHOD, "archived_at": "2026-11-24T00:00:00Z"}
+        result = _request(event("POST", METHOD, {"version": 2, "reason": "Método sustituido"},
+                                f"/v1/companies/{COMPANY}/delivery-methods/{METHOD}/archive"), repository)
+        self.assertEqual(result[0], 200)
+        repository.archive.assert_called_once_with(COMPANY, METHOD, {"version": 2, "reason": "Método sustituido"})
+
     def test_lists_store_methods(self):
         repository = Mock(); repository.store_methods.return_value = []
         result = _request(event(store=STORE), repository)

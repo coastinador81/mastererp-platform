@@ -11,6 +11,13 @@ class NodesApiTests(unittest.TestCase):
         repo=Mock();repo.list.return_value=[];self.assertEqual(_request(event(),repo),(200,{'items':[]}))
     def test_configure_existing_branch(self):
         repo=Mock();repo.configure.return_value={'id':NODE};self.assertEqual(_request(event('PUT',NODE,{'accepts_orders':True}),repo)[0],200)
+    def test_create_node(self):
+        repo=Mock();repo.create.return_value={'id':NODE};request=event('POST',body={'code':'CART','name':'Cartanal','branch_type':'store','country_code':'VE'});request['headers']={'Idempotency-Key':'node-1'}
+        self.assertEqual(_request(request,repo)[0],201)
+    def test_archive_and_delete(self):
+        repo=Mock();repo.archive.return_value={'id':NODE,'status':'ARCHIVED'}
+        self.assertEqual(_request(event('POST',NODE,{'version':2,'reason':'Cierre autorizado'},f'/v1/companies/{COMPANY}/nodes/{NODE}/archive'),repo)[0],200)
+        repo.delete.return_value={'id':NODE,'deleted':True};self.assertEqual(_request(event('DELETE',NODE,{'version':1}),repo)[0],200)
     def test_configure_geocoded_location(self):
         repo=Mock();repo.configure.return_value={'id':NODE};payload={'location':{'address':'Cartanal, Miranda','latitude':10.18,'longitude':-66.54}}
         self.assertEqual(_request(event('PUT',NODE,payload),repo)[0],200)

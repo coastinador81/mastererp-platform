@@ -28,6 +28,12 @@ class DeliveryMethodsRepository:
             (company_id, method_id, payload["version"], changes),
         ).fetchone()["value"]
 
+    def archive(self, company_id, method_id, payload):
+        return self.connection.execute(
+            "SELECT transporte.metodo_entrega_archivar(%s,%s,%s,%s) value",
+            (company_id, method_id, payload["version"], payload["reason"]),
+        ).fetchone()["value"]
+
     def store_methods(self, company_id, store_id):
         return self.connection.execute(
             "SELECT ventas_digitales.tienda_metodos_entrega_leer(%s::uuid,%s::uuid) value",
