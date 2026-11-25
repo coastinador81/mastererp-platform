@@ -32,6 +32,12 @@ ejecuta CloudFormation, no asume roles y no marca recursos como activos.
 El detalle de instalación incluye `plans` y `deployment_runs` para que Uonify
 presente el historial real sin inferir estados desde resource sets o bindings.
 
+Cada run conserva además un `deployment-intent-v1` determinista ligado al hash
+aprobado. La intención valida que la región coincida con el manifiesto y enumera
+foundation, resource sets, entitlements y etapas permitidas. No contiene
+credenciales, no resuelve conexiones NEXUS y no ejecuta AWS; Infrastructure la
+consume para inventariar y preparar un change set revisable.
+
 Empaquetado SAM: incluir dependencia editable `backend/shared/tenant-security` en el artefacto o capa Lambda.
 
 ## Contrato y estado de esta capa

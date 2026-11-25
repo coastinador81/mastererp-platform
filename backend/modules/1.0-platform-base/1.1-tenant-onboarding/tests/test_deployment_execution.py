@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -8,6 +10,9 @@ from tenant_security.http import HttpError
 from tenant_onboarding.services.deployment_execution import prepare_run
 
 from test_deployment_control import Result
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def request(plan_id, mode="ADOPT_EXISTING", key="tumandaito-adopt-001"):
@@ -23,7 +28,9 @@ def test_prepare_run_queues_approved_hash_without_executing_infrastructure():
     conn = MagicMock()
     conn.execute.side_effect = [
         Result({"id": plan_id, "installation_id": installation, "manifest_sha256": digest,
-                "status": "APPROVED", "manifest": {}, "installation_status": "PLANNING"}),
+                "status": "APPROVED",
+                "manifest": json.loads((FIXTURES / "tumandaito-relational-installation.json").read_text()),
+                "installation_status": "PLANNING"}),
         Result(), Result(), Result({"next_attempt": 1}),
         Result({"id": run_id, "plan_id": plan_id, "operation_mode": "ADOPT_EXISTING",
                 "status": "QUEUED", "attempt": 1, "plan_sha256": digest,
@@ -34,6 +41,9 @@ def test_prepare_run_queues_approved_hash_without_executing_infrastructure():
     assert result["deployment_run"]["status"] == "QUEUED"
     statements = " ".join(call.args[0] for call in conn.execute.call_args_list)
     assert "cloudformation" not in statements.lower() and "PROVISIONING" not in statements
+    inserted_receipt = json.loads(conn.execute.call_args_list[4].args[1][-1])
+    assert inserted_receipt["execution_intent"]["schema_version"] == "deployment-intent-v1"
+    assert inserted_receipt["execution_intent"]["plan_sha256"] == digest
 
 
 def test_prepare_run_rejects_secret_shaped_or_extra_target_fields():

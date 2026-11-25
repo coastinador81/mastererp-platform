@@ -4,6 +4,7 @@ from typing import Any
 from uuid import UUID
 
 from tenant_security.http import HttpError
+from tenant_onboarding.services.deployment_planning import build_deployment_intent
 
 
 MODES = frozenset({"ADOPT_EXISTING", "CREATE_NEW"})
@@ -43,6 +44,9 @@ def prepare_run(conn, auth, tenant_id: UUID, payload: dict[str, Any]) -> dict[st
         raise HttpError(404, "Plan not found", code="plan_not_found")
     if plan["status"] != "APPROVED" or plan["installation_status"] != "PLANNING":
         raise HttpError(409, "Plan is not ready for deployment", code="deployment_not_ready")
+    intent = build_deployment_intent(
+        plan["manifest"], plan["manifest_sha256"].strip(), mode, target
+    )
     conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (str(plan_id),))
     existing = conn.execute(
         """SELECT id,plan_id,operation_mode,status,attempt,plan_sha256,receipt
@@ -54,6 +58,13 @@ def prepare_run(conn, auth, tenant_id: UUID, payload: dict[str, Any]) -> dict[st
                 or existing["plan_sha256"].strip() != plan["manifest_sha256"].strip()
                 or existing["receipt"].get("target") != target):
             raise HttpError(409, "Idempotency key conflict", code="idempotency_conflict")
+        if existing["receipt"].get("execution_intent") != intent:
+            receipt = {**existing["receipt"], "execution_intent": intent}
+            existing = conn.execute(
+                """UPDATE plataforma.deployment_runs SET receipt=%s::jsonb WHERE id=%s
+                RETURNING id,plan_id,operation_mode,status,attempt,plan_sha256,receipt""",
+                (json.dumps(receipt), existing["id"]),
+            ).fetchone()
         return {"deployment_run": existing, "idempotent": True}
     attempt = conn.execute(
         "SELECT COALESCE(max(attempt),0)+1 next_attempt FROM plataforma.deployment_runs WHERE plan_id=%s",
@@ -64,6 +75,7 @@ def prepare_run(conn, auth, tenant_id: UUID, payload: dict[str, Any]) -> dict[st
         "operation_mode": mode,
         "plan_sha256": plan["manifest_sha256"].strip(),
         "target": target,
+        "execution_intent": intent,
         "steps": [{"code": "REQUEST_VALIDATED", "status": "SUCCEEDED"}],
     }
     row = conn.execute(
