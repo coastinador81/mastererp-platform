@@ -78,18 +78,24 @@ def probar(tmp, h):
     lock_dev = ('commit=' + 'b' * 40 + '\nficheros=140\nultima=143_erp_connections.sql\nhuella=d0d768cec2a4535e6a88f9a450558'
                 'ded3b11263077a37ca2e484a7c8dedf153b\ntar_sha256=' + 'c' * 64 + '\ntarball_sha256=' + 'd' * 64 + '\n')
     cambio('cambio permitido en ci/', 0, 'sin errores', nuevo(f'{h.B0}/ci/nuevo.py', 'z = 3\n'))
-    cambio('congelado: app/', 1, 'Congelado', nuevo(f'{h.B0}/app/main.py', 'print(2)\n'))
-    cambio('excepción: solo la línea 6, con el ejemplo genérico', 0, 'línea 6', linea(6, linea_6))
-    cambio('excepción: la línea 6 con código', 1, 'Congelado', linea(6, '"""; import os; X = os.getcwd(); """'))
-    cambio('excepción: la línea 7 no vale', 1, 'Congelado', linea(7, 'linea_7 = 0'))
+    # Sin congelación desde el 25-11-2026 (F1.8 hecho el 24-11): app/, tests/, tools/ y requirements.lock cambian
+    # sin error, y las demás reglas les siguen aplicando.
+    cambio('sin congelación: app/, tests/, tools/ y requirements.lock', 0, 'sin errores', lambda: [
+        h.escribir(repo / f'{h.B0}/{ruta}', texto) for ruta, texto in (
+            ('app/main.py', 'print(2)\n'), ('app/nuevo.py', 'y = 2\n'), ('tests/test_nuevo.py', 'x = 1\n'),
+            ('tools/sonda.py', 'z = 3\n'), ('requirements.lock', 'alpha==1.0\n'))])
+    cambio('sin congelación: la línea 6 con el buzón genérico, solo el aviso del correo', 0, 'Correo fuera',
+           linea(6, linea_6))
+    cambio('app/: un secreto sigue siendo error', 1, 'Patrón de secreto', nuevo(f'{h.B0}/app/main.py', f'k = "{clave_aws}"\n'))
+    cambio('app/: más de 500 líneas sigue siendo error', 1, 'el máximo es 500', nuevo(f'{h.B0}/app/largo.py', 'x = 1\n' * 501))
     cambio('secreto nuevo', 1, 'Patrón de secreto', nuevo(f'{h.B0}/ci/nuevo.py', f'k = "{clave_aws}"\n'))
     cambio('excepción que se mueve', 1, 'Patrón de secreto', nuevo(f'{h.B0}/ci/conocido.py', f'x = 1\ny = 2\n{secreto_conocido}\n'))
     cambio('excepción nueva en la lista: aviso', 0, 'Excepción nueva', nuevo(f'{h.B0}/ci/excepciones-secretos.lst', 'a:1:' + 'e' * 64 + '\n'))
     cambio('más de 500 líneas', 1, 'el máximo es 500', nuevo(f'{h.B0}/ci/largo.py', 'x = 1\n' * 501))
     cambio('un .lock no cuenta', 0, 'sin errores', nuevo(f'{h.B0}/ci/prueba.lock', 'x\n' * 600))
-    cambio('migrations.lock con las 140 de DEV: aviso', 0, 'migrations.lock cambia', nuevo(f'{h.B0}/migrations.lock', lock_dev))
-    cambio('migrations.lock con la 144', 1, '140 migraciones de DEV', nuevo(f'{h.B0}/migrations.lock', lock_dev.replace(
-        'ficheros=140\nultima=143_erp_connections', 'ficheros=141\nultima=144_nueva')))
+    cambio('migrations.lock que cambia: aviso', 0, 'migrations.lock cambia', nuevo(f'{h.B0}/migrations.lock', lock_dev))
+    cambio('migrations.lock con la 144: ya no es error, solo el aviso', 0, 'migrations.lock cambia', nuevo(
+        f'{h.B0}/migrations.lock', lock_dev.replace('ficheros=140\nultima=143_erp_connections', 'ficheros=141\nultima=144_nueva')))
     cambio('migración en platform', 1, 'no se sube nunca', nuevo(f'{h.B0}/migrations/001_a.sql', 'SELECT 1;\n'))
     cambio('overlay local', 1, 'no se sube nunca', nuevo(f'{h.B0}/Dockerfile.prueba-overlay', 'FROM x\n'))
     cambio('Dockerfile.dockerignore', 1, 'no se sube nunca', nuevo(f'{h.B0}/Dockerfile.dockerignore', '*\n'))
@@ -131,14 +137,14 @@ def probar(tmp, h):
     cambio('secreto que entra y sale en el mismo cambio', 1, 'el commit', entra_y_sale())
     cambio('secreto que entra y sale con un .gitattributes -diff', 1, 'el commit', entra_y_sale(f'{h.B0}/.gitattributes'))
     # Lo que entró en dev sin un run en verde ya es parte de la base del push siguiente: desde el ancla se ve.
-    for nombre, texto, preparar in (('app/ con [skip ci] antes de la base', 'Congelado', nuevo(f'{h.B0}/app/main.py', 'print(3)\n')),
-                                    ('secreto que entró y salió con [skip ci] antes de la base', 'Patrón de secreto en el commit',
-                                     entra_y_sale())):
+    for nombre, codigo, texto, preparar in (
+            ('app/ con [skip ci] antes de la base: ya no es error', 0, 'sin errores', nuevo(f'{h.B0}/app/main.py', 'print(3)\n')),
+            ('secreto que entró y salió con [skip ci] antes de la base', 1, 'Patrón de secreto en el commit', entra_y_sale())):
         h.git(repo, 'checkout', '-q', '--detach', base)
         commit_previo(preparar, 'otra cuenta [skip ci]')()
         previo = h.git(repo, 'rev-parse', 'HEAD')
         h.git(repo, 'add', '-A')
         h.git(repo, 'commit', '-q', '-m', 'cambio de ci/')
-        h.caso(f'comprobaciones: {nombre}', 1, texto, corre(desde=previo))
+        h.caso(f'comprobaciones: {nombre}', codigo, texto, corre(desde=previo))
     h.caso('comprobaciones: ancla que no es antecesora', 1, 'no es antecesora', corre(ancla='f' * 40))
     return repo
