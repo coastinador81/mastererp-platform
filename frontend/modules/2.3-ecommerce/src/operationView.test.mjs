@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {closeDetail,detailFromHash,openDetail} from './operationView.mjs';
+import {closeDetail,detailFromHash,openDetail,readableStatus} from './operationView.mjs';
+
+test('renders archived lifecycle status explicitly',()=>{
+  assert.equal(readableStatus('ARCHIVED'),'Archivado');
+});
 
 test('detail routes are reloadable and preserve the selected identifier',()=>{
   globalThis.window={location:{hash:'#/orders/order-7094/view'}};
