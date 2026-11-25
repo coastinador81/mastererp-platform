@@ -1,8 +1,7 @@
 import React,{useCallback,useEffect,useRef}from'react';
 import ApplicationIcon from '../ui/ApplicationIcon.jsx';
 import './guided-help.css';
-
-const storageKey=({tourKey,scope,version})=>`mastererp.tour.${scope}.${tourKey}.v${version}`;
+import {hasSeenTour,markTourSeen} from './guidedHelpState.mjs';
 
 export default function GuidedHelp({createTour,tourKey,scope='anonymous',version=1,steps}){
  const instance=useRef(null),trigger=useRef(null),persist=useRef(true);
@@ -23,14 +22,14 @@ export default function GuidedHelp({createTour,tourKey,scope='anonymous',version
     popover.footerButtons.prepend(skip);
    },
    onDestroyed:()=>{
-    if(persist.current)try{localStorage.setItem(storageKey({tourKey,scope,version}),'seen');}catch{}
+    if(persist.current)markTourSeen(localStorage,{tourKey,scope,version});
     window.setTimeout(()=>trigger.current?.focus(),0);
    }
   });
   instance.current=tour;tour.drive();
  },[createTour,scope,steps,tourKey,version]);
  useEffect(()=>{
-  let seen=true;try{seen=localStorage.getItem(storageKey({tourKey,scope,version}))==='seen';}catch{}
+  const seen=hasSeenTour(localStorage,{tourKey,scope,version});
   if(seen)return;const timer=window.setTimeout(start,450);return()=>window.clearTimeout(timer);
  },[scope,start,tourKey,version]);
  useEffect(()=>()=>{persist.current=false;instance.current?.destroy();},[]);
