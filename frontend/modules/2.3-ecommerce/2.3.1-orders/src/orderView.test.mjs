@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {NEXT,eventReasonLabel,operationalHistory,returnableItems} from './orderView.js';
+import {NEXT,eventReasonLabel,handoffFor,operationalHistory,returnableItems} from './orderView.js';
 
 test('offers cancellation before dispatch but not while goods are in route',()=>{
   assert.ok(NEXT.PENDING.includes('CANCELLED'));
@@ -55,4 +55,12 @@ test('rejected returns release their quantities for a new request',()=>{
   const order={items:[{id:'line-1',quantity:1}]};
   const records=[{status:'REJECTED',items:[{order_item_id:'line-1',requested_quantity:1}]}];
   assert.equal(returnableItems(order,records)[0].returnable_quantity,1);
+});
+
+test('external carrier ready order never points to internal routes',()=>{
+  const handoff=handoffFor({status:'READY',delivery_method_snapshot:{type:'EXTERNAL_CARRIER'}});
+  assert.equal(handoff.route,null);
+  assert.equal(handoff.label,null);
+  assert.match(handoff.note,/NEXUS/);
+  assert.equal(handoffFor({status:'READY',delivery_method_snapshot:{type:'OWN_DELIVERY'}}).route,'routes');
 });

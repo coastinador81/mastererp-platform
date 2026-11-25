@@ -24,7 +24,7 @@ function QueueRow({entry,index}){
 function NextStep({entry,write,busy,start,complete}){
   if(entry.stage==='READY'){
     const step=readyStep(entry),href=step.detail?detailHref(step.route,entry.order.id):listHref(step.route);
-    return <section className="ops-detail-card preparation-summary"><header><h2>{step.title}</h2></header><p>{step.description}</p><a className="primary" href={href}>{step.label}</a></section>;
+    return <section className="ops-detail-card preparation-summary"><header><h2>{step.title}</h2></header><p>{step.description}</p>{step.route?<a className="primary" href={href}>{step.label}</a>:null}</section>;
   }
   if(!write)return null;
   if(entry.stage==='NOT_STARTED')return <section className="ops-detail-card preparation-summary"><header><h2>Siguiente paso</h2></header><p>{entry.order.status==='PREPARING'?'Este pedido se marcó en preparación sin lista de productos. Inícialo para crearla.':'Inicia la preparación para marcar los productos.'}</p><button className="primary" disabled={busy} onClick={start}>{busy?'Iniciando…':'Iniciar preparación'}</button></section>;

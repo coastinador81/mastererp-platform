@@ -16,6 +16,10 @@ export const HANDOFF = {
   READY: { title: 'Listo para despacho', note: 'Asígnalo a una ruta para enviarlo al cliente.', route: 'routes', label: 'Ir a rutas' },
   OUT_FOR_DELIVERY: { title: 'Pedido en camino', note: 'La entrega se registra desde la ruta asignada.', route: 'routes', label: 'Ver rutas' },
 };
+export function handoffFor(order){
+  if(order?.delivery_method_snapshot?.type==='EXTERNAL_CARRIER'&&order?.status==='READY')return {title:'Listo para entregar al transportista',note:'La conexión y el seguimiento del transportista externo quedan pendientes de integración en NEXUS. Este pedido no usa rutas ni repartidores propios.',route:null,label:null};
+  return HANDOFF[order?.status]||null;
+}
 export const FLOW = ['PENDING', 'CONFIRMED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'DELIVERED'];
 export const statusLabel = value => STATUS[value]?.label || 'Pendiente';
 export const paymentMethodLabel=(value,payment)=>value==='custom'?(payment?.name||'Otro método'):({mobile_payment:'Pago móvil',mobile:'Pago móvil',bank_transfer:'Transferencia',transfer:'Transferencia',cash:'Efectivo',pos:'Punto de venta',card:'Tarjeta'}[value]||'Por confirmar');
