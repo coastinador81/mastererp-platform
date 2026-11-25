@@ -16,6 +16,11 @@ aislamiento y entitlements, y produce el SHA-256 canónico que debe ligarse a la
 aprobación antes de provisionar. Las fixtures Portugal/TuMandadito son pilotos
 de conformidad; no son constantes de runtime ni acreditan despliegue.
 
+La API de control permite crear y consultar instalaciones, registrar/decidir
+assessments, generar un plan canónico y aprobar o rechazar su hash exacto. Una
+aprobación materializa resource sets y bindings en estado `PLANNED`; nunca
+ejecuta CloudFormation ni marca la instalación como activa.
+
 Empaquetado SAM: incluir dependencia editable `backend/shared/tenant-security` en el artefacto o capa Lambda.
 
 ## Contrato y estado de esta capa
