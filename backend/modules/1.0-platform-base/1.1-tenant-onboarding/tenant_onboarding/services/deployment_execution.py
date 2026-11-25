@@ -125,9 +125,9 @@ def supersede_plan(conn, auth, tenant_id: UUID, payload: dict[str, Any]) -> dict
     bindings = conn.execute(
         """SELECT b.id,b.status,b.resource_set_id FROM plataforma.company_resource_bindings b
         JOIN plataforma.resource_sets r ON r.id=b.resource_set_id AND r.tenant_id=b.tenant_id
-        WHERE b.tenant_id=%s AND b.installation_id=%s AND b.company_id=ANY(%s)
-        AND r.resource_ref=ANY(%s) FOR UPDATE OF b,r""",
-        (tenant_id, plan["installation_id"], company_ids, resource_refs),
+        WHERE b.tenant_id=%s AND b.installation_id=%s AND b.company_id=ANY(%s::uuid[])
+        AND r.resource_ref=ANY(%s::text[]) FOR UPDATE OF b,r""",
+        (tenant_id, plan["installation_id"], [str(value) for value in company_ids], resource_refs),
     ).fetchall()
     if any(binding["status"] != "PLANNED" for binding in bindings):
         raise HttpError(409, "Only planned bindings can be superseded", code="binding_conflict")
@@ -142,14 +142,14 @@ def supersede_plan(conn, auth, tenant_id: UUID, payload: dict[str, Any]) -> dict
     if bindings:
         conn.execute(
             """UPDATE plataforma.company_resource_bindings SET status='SUPERSEDED',ended_at=now(),version=version+1
-            WHERE tenant_id=%s AND id=ANY(%s) AND status='PLANNED'""",
-            (tenant_id, [binding["id"] for binding in bindings]),
+            WHERE tenant_id=%s AND id=ANY(%s::uuid[]) AND status='PLANNED'""",
+            (tenant_id, [str(binding["id"]) for binding in bindings]),
         )
     if resource_ids:
         conn.execute(
             """UPDATE plataforma.resource_sets SET status='DECOMMISSIONED',version=version+1
-            WHERE tenant_id=%s AND id=ANY(%s) AND status='PLANNED'""",
-            (tenant_id, resource_ids),
+            WHERE tenant_id=%s AND id=ANY(%s::uuid[]) AND status='PLANNED'""",
+            (tenant_id, [str(value) for value in resource_ids]),
         )
     updated = conn.execute(
         """UPDATE plataforma.deployment_plans SET status='SUPERSEDED',version=version+1

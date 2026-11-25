@@ -77,6 +77,8 @@ def test_supersede_plan_only_retires_queued_and_planned_records():
     statements = " ".join(call.args[0] for call in conn.execute.call_args_list)
     assert "status='SUPERSEDED'" in statements
     assert "status='DECOMMISSIONED'" in statements
+    assert "ANY(%s::uuid[])" in statements and "ANY(%s::text[])" in statements
+    assert all(isinstance(value, str) for value in conn.execute.call_args_list[2].args[1][2])
     assert "cloudformation" not in statements.lower()
 
 
