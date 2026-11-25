@@ -25,7 +25,7 @@ PING = {'evento': 'ping'}
 CLAVES = {'ok', 'evento', 'binarySha256', 'binaryShaMatches', 'filmcraftVersion', 'filmcraftExit', 'filmcraftMs',
           'filmcraftError', 'aislamientoRed', 'aislamientoDetalle', 'childNoNetwork', 'redHijo', 'credenciales',
           'procesos', 'cpuPart', 'cpus', 'memoryMb', 'tmpFreeBytes', 'tmpTotalBytes', 'devShm', 'glibc', 'python',
-          'uid'}
+          'uid', 'afinidad'}
 SIN_SALIDA = ('eperm', 'plazo', 'errno 101', 'errno 113')
 SIN_SALIDA6 = SIN_SALIDA + ('errno 97', 'errno 99')  # IPv6: además sin IPv6 en el kernel o sin dirección IPv6
 # El primer ping en Lambda dentro de la VPC sin salida (run 45524766594, 25-11): la sonda no salió por ninguna vía,
@@ -74,7 +74,8 @@ class Arranque(Base):
         self.assertIn(('bin/filmcraft-cli', 0o555), descarga.EXTRAER.values())
         receta = (AQUI / 'Dockerfile').read_text(encoding='utf-8')
         self.assertIn('COPY --from=filmcraft /salida/ /opt/filmcraft/\n', receta)
-        self.assertIn('COPY handler.py exec_guard.py driver.py mp4_check.py sonda.py ./\n', receta)
+        self.assertIn('COPY handler.py exec_guard.py driver.py mp4_check.py sonda.py montaje.py contrato.py '
+                      'transporte.py tapa.py ./\n', receta)
         self.assertIn('CMD ["handler.manejar"]\n', receta)
         self.assertIn('&& ln -s /tmp/craft/work /work \\\n', receta, '/work, enlace de root a /tmp/craft/work')
         self.assertLess(receta.index('ln -s /tmp/craft/work /work'), receta.index('USER 10001:10001'))
@@ -99,9 +100,9 @@ class Arranque(Base):
 
 class Esquema(Base):
     def test_otros_eventos_no_leen_ni_lanzan_nada(self):
-        malos = (None, [], 'ping', 7, {}, {'evento': 'montaje'}, {'evento': 'PING'}, {'evento': 'Humo'},
+        malos = (None, [], 'ping', 7, {}, {'evento': 'MONTAJE'}, {'evento': 'PING'}, {'evento': 'Humo'},
                  {'evento': ['ping']}, {'evento': {'humo': 1}}, {'evento': 'ping', 'extra': 1},
-                 {'evento': 'humo', 'extra': 1}, {'Evento': 'ping'})
+                 {'evento': 'humo', 'extra': 1}, {'Evento': 'ping'}, {'evento': 'despertar'})
         with mock.patch.object(self.handler, 'huella', side_effect=AssertionError('no lee el binario')), \
                 mock.patch.object(self.handler.exec_guard.subprocess, 'Popen',
                                   side_effect=AssertionError('no lanza nada')):
@@ -111,6 +112,20 @@ class Esquema(Base):
                     self.assertEqual(set(respuesta), {'ok', 'error', 'mensaje'})
                     self.assertEqual((respuesta['ok'], respuesta['error']), (False, 'esquema'))
                     self.assertEqual(log, {'evento': None, 'ok': False, 'error': 'esquema'})
+        self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'craft')), 'ni toca la carpeta de trabajo')
+
+    def test_un_montaje_que_no_cumple_el_contrato_se_rechaza_sin_leer_ni_lanzar_nada(self):
+        with mock.patch.object(self.handler, 'huella', side_effect=AssertionError('no lee el binario')), \
+                mock.patch.object(self.handler.exec_guard.subprocess, 'Popen',
+                                  side_effect=AssertionError('no lanza nada')):
+            for evento in ({'evento': 'montaje'}, {'evento': 'montaje', 'extra': 1}):
+                with self.subTest(evento=evento):
+                    respuesta, log = self.manejar(evento)
+                    self.assertEqual((respuesta['estado'], respuesta['ok'], respuesta['subidaRecibo']),
+                                     ('rechazado', False, None))
+                    self.assertEqual(respuesta['fallos'], ['evento: faltan claves'])
+                    self.assertEqual(log, {'evento': 'montaje', 'estado': 'rechazado', 'ok': False,
+                                           'ms': respuesta['fases']['total'], 'reciboSubido': False})
         self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'craft')), 'ni toca la carpeta de trabajo')
 
 
@@ -286,6 +301,15 @@ class Ping(Base):
                           'CPU part\t: 0xd40\n')
         self.assertEqual(self.handler.cpu_part(cpuinfo), ['0xd40'])
         self.assertEqual(self.handler.cpu_part(os.path.join(self.carpeta, 'no-existe')), [])
+
+    def test_afinidad(self):  # SUPUESTO de E2: que la plataforma deja poner la afinidad que pide «nucleos»
+        self.assertEqual(self.handler.afinidad(), 'admite' if hasattr(os, 'sched_setaffinity') else None)
+        self.assertEqual(self.manejar(PING)[0]['afinidad'], self.handler.afinidad(), 'el ping la anota')
+        with mock.patch.object(self.handler.os, 'sched_getaffinity', return_value={0}, create=True), \
+                mock.patch.object(self.handler.os, 'sched_setaffinity', side_effect=PermissionError(1, 'no'),
+                                  create=True) as poner:
+            self.assertEqual(self.handler.afinidad(), 'errno 1')
+        poner.assert_called_once_with(0, {0})  # los núcleos que ya tiene: no cambia nada
 
 
 @unittest.skipUnless(LINUX_ARM, SOLO_ARM)

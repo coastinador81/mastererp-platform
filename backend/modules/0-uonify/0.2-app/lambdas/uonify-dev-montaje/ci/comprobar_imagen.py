@@ -11,6 +11,8 @@ que_cae_del_plan_viejo[3]). Ninguna corre nada de la imagen: leen lo que el work
   humo <carpeta>: lo que dejó ci/humo.sh (F2, paso 8): el humo del handler, que tiene que salir bien y por
     la vía de Lambda («red-privada»), con el hijo sin TCP ni DNS (docker --network none), con las credenciales
     aisladas («cerrado») y con una sola línea de log; sin recibo, también deja su línea en el resumen;
+  ensayo <carpeta>: lo que dejó ci/ensayo.sh (F2, paso 9, I3b): el evento «montaje» de 4 s con el FilmCraft de
+    la imagen y un cubo de ficheros local, en completed, con el MP4, el .fcproj y recibo.json en el cubo;
   inventario <dpkg.txt> <pip.txt>: los paquetes de Debian (dpkg-query -W) y de pip (pip list --format=freeze).
 Imprime el resumen en Markdown (para GITHUB_STEP_SUMMARY) y cada fallo como ::error:: en stderr. Sale con 1
 si algo falla y con 2 si los argumentos no valen. Solo biblioteca estándar.
@@ -158,6 +160,46 @@ def humo(carpeta):
     return fallos, resumen
 
 
+def ensayo(carpeta):
+    """Lo que dejó ci/ensayo.sh (F2, paso 9, I3b): el evento «montaje» en completed y ok, mp4_check con 96±1, la
+    reapertura, offlineMedia vacío, la limpieza verificada, la vía de Lambda, una línea de log y el cubo en verde
+    (MP4 y .fcproj con su sha256, recibo.json igual que la respuesta y de menos de 64 KB, sin URL ni firma)."""
+    codigo, salida, errores = leer(carpeta, 'ensayo')
+    try:
+        datos = json.loads(salida.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        datos = {}
+    r = datos.get('ensayo') if isinstance(datos, dict) else None
+    if codigo != 0 or not isinstance(r, dict):
+        motivo = (datos.get('ensayoError') if isinstance(datos, dict) else None) or errores.strip()[-300:]
+        return ([f'ci/ensayo.py salió con {codigo} sin su recibo: {motivo}'],
+                [f'- Ensayo del evento «montaje»: MAL, sin recibo (código {codigo}): `{motivo or "sin texto"}`'])
+    v, cubo = (r.get('mp4') or {}).get('video') or {}, datos.get('cubo') or {}
+    recibo = cubo.get('recibo') or {}
+    fallos = [texto for texto, mal in (
+        (f'el ensayo no acabó bien: estado {r.get("estado")}; ' + '; '.join(map(str, r.get('fallos') or []))[:1500],
+         r.get('estado') != 'completed' or r.get('ok') is not True),
+        (f'el MP4 no pasa mp4_check con 96±1 fotogramas: {v.get("muestras")}',
+         (r.get('mp4') or {}).get('ok') is not True or abs((v.get('muestras') or 0) - 96) > 1),
+        ('el proyecto no se reabrió, offlineMedia no está vacío o la limpieza no se verificó',
+         (r.get('projectReopened'), r.get('offlineMedia'), r.get('cleanupVerified')) != (True, [], True)),
+        (f'el ensayo no fue por la vía de Lambda: aislamiento {r.get("aislamientoRed")}, childNoNetwork '
+         f'{r.get("childNoNetwork")}', (r.get('aislamientoRed'), r.get('childNoNetwork')) != ('red-privada', True)),
+        (f'el cubo no tiene el MP4 y el .fcproj subidos con su sha256: {cubo.get("mp4")}',
+         cubo.get('mp4') != {'mp4': True, 'proyecto': True} or cubo.get('mp4Check') is not True),
+        (f'recibo.json no está subido, no es igual que la respuesta o pasa de 64 KB: {recibo}',
+         recibo.get('subido') is not True or recibo.get('igual') is not True or not 0 < recibo.get('bytes', 0) < 65536),
+        ('la respuesta, el log o el recibo llevan una URL o la firma', cubo.get('sinUrlNiFirma') is not True),
+        ('el montaje no dejó una sola línea de log', len(datos.get('log') or []) != 1),
+    ) if mal]
+    resumen = [f'- Ensayo del evento «montaje» (docker como Lambda, entradas desde un cubo de ficheros local): '
+               f'{"bien" if not fallos else "MAL"}; estado {r.get("estado")}; MP4 {v.get("codec")} '
+               f'{v.get("ancho")}×{v.get("alto")}, {v.get("muestras")} muestras; fases en ms {r.get("fases")}; '
+               f'peticiones al cubo {datos.get("pedidas")}; recibo de {recibo.get("bytes")} bytes',
+               '\n~~~json\n' + json.dumps(r, indent=2, ensure_ascii=False) + '\n~~~\n']
+    return fallos, resumen
+
+
 def inventario(ruta_dpkg, ruta_pip):
     dpkg = [x.split('\t') for x in pathlib.Path(ruta_dpkg).read_text(encoding='utf-8').splitlines() if x.strip()]
     pip = [x.strip() for x in pathlib.Path(ruta_pip).read_text(encoding='utf-8').splitlines() if x.strip()]
@@ -173,14 +215,15 @@ def inventario(ruta_dpkg, ruta_pip):
     return fallos, resumen
 
 
-ORDENES = {'manifiesto': (manifiesto, 3), 'arranque': (arranque, 1), 'humo': (humo, 1), 'inventario': (inventario, 2)}
+ORDENES = {'manifiesto': (manifiesto, 3), 'arranque': (arranque, 1), 'humo': (humo, 1), 'ensayo': (ensayo, 1),
+           'inventario': (inventario, 2)}
 
 
 def main(argv):
     orden = ORDENES.get(argv[1] if len(argv) > 1 else '')
     if not orden or len(argv) != 2 + orden[1]:
         print('uso: comprobar_imagen.py manifiesto <id> <manifiesto.json> <config.json> | arranque <carpeta> | '
-              'humo <carpeta> | inventario <dpkg.txt> <pip.txt>', file=sys.stderr)
+              'humo <carpeta> | ensayo <carpeta> | inventario <dpkg.txt> <pip.txt>', file=sys.stderr)
         return 2
     fallos, resumen = orden[0](*argv[2:])
     for texto in fallos:

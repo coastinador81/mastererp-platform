@@ -16,7 +16,7 @@ vacío. Mientras, mide el pico de RSS (VmHWM) y de hilos de cada proceso con la 
 Los errores (ErrorMcp) llevan entero lo que contestó el hijo, sin recortarlo: el hijo podría copiar ahí una
 credencial, y un valor cortado ya no se reconoce. El handler lo tapa (tapar) y solo después lo recorta a 500.
 
-montar_documento() (paso 9, I3a; aún sin cablear: solo lo usan sus pruebas) ejecuta el documento de control del
+montar_documento() (paso 9, I3a; desde I3b la llama montaje.py, el evento «montaje») ejecuta el documento de control del
 lanzador (_control_document() de creative_craft_launcher_postgres.py), ya validado por contrato.py, en los
 mismos dos procesos y con los límites del caso en cada hijo. El humo no cambia.
 """

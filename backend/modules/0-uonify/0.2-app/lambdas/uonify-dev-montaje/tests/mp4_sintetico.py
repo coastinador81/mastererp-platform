@@ -57,19 +57,21 @@ def trak(numero, tipo, escala, muestras, delta, entrada, tablas_muestras, ancho=
 
 def construir(ancho=1280, alto=720, fps=24, muestras=96, codec=b'avc1', audio=True, fragmentado=False, version=0,
               tam=100, tabla=b'stco', mdat=None):
-    """Bytes de un MP4 con un vídeo de esas características (muestras de tam bytes) y, si audio, unos 4 s de AAC a
-    48 kHz. tabla: b'stco', b'co64' o None (sin tabla de trozos); mdat: otro contenido para el mdat (las tablas
+    """Bytes de un MP4 con un vídeo de esas características (muestras de tam bytes) y, si audio, el AAC a 48 kHz que
+    dura el vídeo. fps: un entero (timescale = fps y delta 1) o (num, den), como 30000/1001 (timescale num y delta
+    den). tabla: b'stco', b'co64' o None (sin tabla de trozos); mdat: otro contenido para el mdat (las tablas
     siguen apuntando donde irían las muestras)."""
+    escala, delta = fps if isinstance(fps, tuple) else (fps, 1)
     ftyp = caja(b'ftyp', b'isom' + struct.pack('>I', 0x200) + b'isomiso2avc1mp41mp42')
     inicio = len(ftyp) + 8 + 8  # tras ftyp, free (vacía) y la cabecera del mdat
-    pistas = trak(1, b'vide', fps, muestras, 1, avc1(codec, ancho, alto),
+    pistas = trak(1, b'vide', escala, muestras, delta, avc1(codec, ancho, alto),
                   tablas(muestras, tam, POR_TROZO_VIDEO, inicio, tabla), ancho, alto, version)
-    sonido = muestras * 48000 // fps // 1024 + 1 if audio else 0
+    sonido = muestras * delta * 48000 // escala // 1024 + 1 if audio else 0
     if audio:
         pistas += trak(2, b'soun', 48000, sonido, 1024, mp4a(),
                        tablas(sonido, BYTES_AUDIO, POR_TROZO_AUDIO, inicio + muestras * tam, b'stco'))
     contenido = bytes([0x65]) * (muestras * tam) + bytes([0x21]) * (sonido * BYTES_AUDIO) if mdat is None else mdat
-    mvhd = completa(b'mvhd', struct.pack('>4I', 0, 0, 1000, muestras * 1000 // fps) + bytes(80))
+    mvhd = completa(b'mvhd', struct.pack('>4I', 0, 0, 1000, muestras * delta * 1000 // escala) + bytes(80))
     moov = caja(b'moov', mvhd + pistas + (caja(b'mvex', b'') if fragmentado else b''))
     fragmento = caja(b'moof', caja(b'mfhd', bytes(8))) + caja(b'mdat', bytes(16)) if fragmentado else b''
     return ftyp + caja(b'free', b'') + caja(b'mdat', contenido) + moov + fragmento

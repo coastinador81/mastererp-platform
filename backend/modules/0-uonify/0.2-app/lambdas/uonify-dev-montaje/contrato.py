@@ -1,6 +1,6 @@
 """Contrato del evento «montaje» de la Lambda de pruebas uonify-dev-montaje-medida (F2, paso 9, I2).
 
-Aún sin cablear: ni handler.py ni el Dockerfile lo usan; solo sus pruebas (tests/test_contrato.py). Solo
+Desde I3b va en la imagen: montaje.py valida con él el evento antes de nada (tests/test_contrato.py). Solo
 biblioteca estándar. La forma es la de F0.5 (artifacts/montaje-lambda-20261118/veredictos/F0.5-artcraft.json,
 línea 18), para que F3 la lleve a app/ sin rehacerla:
 - {"evento": "montaje"}, dispatchId y attemptId (UUID canónicos);

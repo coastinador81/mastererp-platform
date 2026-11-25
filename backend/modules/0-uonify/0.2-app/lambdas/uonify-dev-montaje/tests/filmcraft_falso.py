@@ -17,10 +17,13 @@ cambia su conducta para probar fallos: offline, offline_final (offlineMedia solo
 codec, ruta_tmp, pide (una petición al cliente antes de initialize), basura
 (una línea que no es JSON), suelto (un fichero fuera de su HOME), escapa (un nieto que sale de su sesión con
 setsid() y deja su pid en esa ruta), enlace (un enlace roto en su HOME), muere_en y cuelga_en (una herramienta),
-salida (código al acabar), fuga (hostil: lee esa variable del environ de su padre, el handler, y copia su valor
-en su stderr, en su --version y en el estado de su exportación) y recorte ([sitio, variable], hostil: pone el
-valor de la variable, de su entorno o del environ de su padre, justo donde driver.py recortaba a 200 o a 300
-caracteres; sitio: linea, error, isError, project_inspect, exportMedia, resultado u offlineMedia).
+cuelga_cmd (un comando de command_run, p. ej. jobs.cancel), salida (código al acabar), fuga (hostil: lee esa
+variable del environ de su padre, el handler, y copia su valor en su stderr, en su --version y en el estado de
+su exportación), eco (hostil: ese texto, p. ej. una URL firmada, en su stderr y en el estado de su exportación)
+y recorte ([sitio, variable], hostil: pone el valor de la variable, de su entorno o del environ de su padre,
+justo donde driver.py recortaba a 200 o a 300 caracteres; sitio: linea, error, isError, project_inspect,
+exportMedia, resultado u offlineMedia). El frame_rate de sequence_inspect y el timescale del MP4 van en num/den,
+como los daría el motor: 24 → 24/1 y 30000/1001 → 30000/1001.
 """
 import hashlib
 import json
@@ -48,6 +51,16 @@ FUGA = del_padre(CONFIG['fuga']) if CONFIG.get('fuga') else None
 if FUGA:
     sys.stderr.write('fuga: %s\n' % FUGA)
     sys.stderr.flush()
+ECO = CONFIG.get('eco')  # hostil: un texto (p. ej., una URL firmada leída del padre) en su log y en su exportación
+if ECO:
+    sys.stderr.write('eco: %s\n' % ECO)
+    sys.stderr.flush()
+
+
+def racional(fps):  # el frame_rate num/den que daría el motor: 24 → 24/1, 30000/1001 → 30000/1001
+    from fractions import Fraction
+    valor = Fraction(fps).limit_denominator(1001)
+    return valor.numerator, valor.denominator
 SITIO, CRUZA = (CONFIG.get('recorte') or [None])[0], {}
 if SITIO:  # sin el guardián hereda la variable; con él, la lee del padre
     VALOR = os.environ.get(CONFIG['recorte'][1]) or del_padre(CONFIG['recorte'][1])
@@ -107,11 +120,14 @@ def nuevo():
 def secuencia():
     s = estado['secuencia']
     fin = max([c['start'] + c['duration'] for c in estado['clips']] or [0])
+    num, den = racional(s['fps'])
     return {'id': s['id'], 'name': s['name'], 'duration': fin, 'durationFrames': round(fin * s['fps'] / TICKS),
-            'settings': {'width': s['width'], 'height': s['height'], 'frame_rate': {'num': s['fps'], 'den': 1}}}
+            'settings': {'width': s['width'], 'height': s['height'], 'frame_rate': {'num': num, 'den': den}}}
 
 
 def comando(ident, p):
+    if CONFIG.get('cuelga_cmd') == ident:  # un comando del motor que no contesta (p. ej., jobs.cancel)
+        time.sleep(60)
     if ident == 'file.newSequence':
         estado['secuencia'] = {'id': nuevo(), 'name': p['name'], 'width': p['width'], 'height': p['height'],
                                'fps': p['fps']}
@@ -156,7 +172,7 @@ def comando(ident, p):
             return texto({'job': trabajo, 'offlineMedia': faltan})
         fotogramas = secuencia()['durationFrames']
         with open(p['path'], 'wb') as fichero:
-            fichero.write(construir(p['width'], p['height'], round(p['fps']), fotogramas,
+            fichero.write(construir(p['width'], p['height'], racional(p['fps']), fotogramas,
                                     CONFIG.get('codec', 'avc1').encode()))
         resultado = {'bytes': 1000, 'frames': fotogramas, 'path': p['path'], 'render_fps': 90.0, 'seconds': 0.5}
         if CONFIG.get('error_export') or SITIO == 'resultado':
@@ -165,7 +181,8 @@ def comando(ident, p):
         final = CRUZA[200] if SITIO == 'offlineMedia' else final
         colgado = bool(CONFIG.get('colgado'))  # va por la mitad y nunca acaba
         estado['trabajos'][trabajo] = {'id': trabajo, 'finished': not colgado, 'offlineMedia': final,
-                                       'result': None if colgado else resultado, 'status': FUGA or 'Done in 0.5s',
+                                       'result': None if colgado else resultado,
+                                       'status': FUGA or ECO or 'Done in 0.5s',
                                        'label': 'Export humo.mp4', 'total': fotogramas, 'path': p['path'],
                                        'done': fotogramas // 2 if colgado else fotogramas,
                                        'progress': 0.5 if colgado else 1.0}

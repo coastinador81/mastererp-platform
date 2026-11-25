@@ -1,6 +1,6 @@
 """Transporte HTTPS de las URL firmadas del evento «montaje» (F2, paso 9, I2).
 
-Aún sin cablear: ni handler.py ni el Dockerfile lo usan; solo sus pruebas (tests/test_transporte.py). Corre en
+Desde I3b va en la imagen: montaje.py baja, sube y mira la marca con él (tests/test_transporte.py). Corre en
 el proceso padre, nunca en el hijo. Solo http.client y ssl de la biblioteca estándar: ni urllib ni requests,
 así que no sigue redirecciones ni lee proxies del entorno. Cada URL pasa antes por contrato.partes_url: https,
 el puerto 443 y el host exacto de la lista fija.
