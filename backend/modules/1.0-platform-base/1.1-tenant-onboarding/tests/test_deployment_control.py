@@ -47,6 +47,7 @@ def test_create_plan_uses_canonical_hash_and_waits_for_approval():
         Result({"company_id": company_id, "recommended_profile": "STANDARD_SERVERLESS", "status": "APPROVED"}),
         Result({"id": uuid4(), "assessment_id": assessment, "plan_version": 1,
                 "manifest_sha256": expected, "status": "AWAITING_APPROVAL", "version": 1}),
+        Result({"id": installation, "status": "AWAITING_APPROVAL", "version": 2, "manifest_sha256": expected}),
         Result(),
     ]
     result = deployments.create_plan(conn, auth(), tenant, installation,
@@ -54,6 +55,22 @@ def test_create_plan_uses_canonical_hash_and_waits_for_approval():
     assert result["plan"]["manifest_sha256"] == expected
     assert result["plan"]["status"] == "AWAITING_APPROVAL"
     assert result["idempotent"] is False
+
+
+def test_idempotent_approved_plan_reconciles_installation_without_provisioning():
+    plan_id, tenant, installation = uuid4(), uuid4(), uuid4()
+    digest = "a" * 64
+    conn = MagicMock()
+    conn.execute.side_effect = [
+        Result({"id": plan_id, "installation_id": installation, "manifest": manifest(),
+                "manifest_sha256": digest, "status": "APPROVED", "version": 2}),
+        Result({"id": installation, "status": "PLANNING", "version": 2, "manifest_sha256": digest}),
+    ]
+    result = deployments.decide_plan(conn, auth(), tenant, plan_id,
+        {"plan_sha256": digest, "decision": "APPROVED", "reason": "Reconcile approved plan"})
+    assert result["idempotent"] is True
+    update = conn.execute.call_args_list[1].args[0]
+    assert "customer_installations" in update and "PROVISIONING" not in update
 
 
 def test_create_plan_rejects_sensitive_manifest_before_database_access():

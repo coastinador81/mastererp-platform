@@ -20,6 +20,9 @@ La API de control permite crear y consultar instalaciones, registrar/decidir
 assessments, generar un plan canónico y aprobar o rechazar su hash exacto. Una
 aprobación materializa resource sets y bindings en estado `PLANNED`; nunca
 ejecuta CloudFormation ni marca la instalación como activa.
+El estado agregado avanza `DRAFT → PLANNING → AWAITING_APPROVAL → PLANNING`;
+`PROVISIONING` queda reservado para un deployment run real. Repetir una
+aprobación ya aplicada reconcilia el estado sin crear recursos adicionales.
 
 Empaquetado SAM: incluir dependencia editable `backend/shared/tenant-security` en el artefacto o capa Lambda.
 

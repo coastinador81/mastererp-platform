@@ -36,6 +36,16 @@ def _audit(conn, auth, tenant_id, entity_type, entity_id, action, metadata=None)
     )
 
 
+def _installation_state(conn, tenant_id, installation_id, status, manifest_sha256=None):
+    return conn.execute(
+        """UPDATE plataforma.customer_installations SET status=%s,
+        manifest_sha256=COALESCE(%s,manifest_sha256),version=version+1
+        WHERE tenant_id=%s AND id=%s AND (status<>%s OR (%s IS NOT NULL AND
+        manifest_sha256 IS DISTINCT FROM %s)) RETURNING id,status,version,manifest_sha256""",
+        (status, manifest_sha256, tenant_id, installation_id, status, manifest_sha256, manifest_sha256),
+    ).fetchone()
+
+
 def create_installation(conn, auth, tenant_id: UUID, payload: dict[str, Any]) -> dict[str, Any]:
     reference = _text(payload, "installation_ref", 100)
     environment = _text(payload, "environment", 20)
@@ -120,6 +130,7 @@ def create_assessment(conn, auth, tenant_id: UUID, installation_id: UUID, payloa
         if not row or row["installation_id"] != installation_id or row["company_id"] != company_id:
             raise HttpError(409, "Assessment identifier conflict", code="assessment_conflict")
         return {"assessment": row, "idempotent": True}
+    _installation_state(conn, tenant_id, installation_id, "PLANNING")
     _audit(conn, auth, tenant_id, "capacity_assessment", row["id"], "assessment.created")
     return {"assessment": row, "idempotent": False}
 
@@ -190,6 +201,7 @@ def create_plan(conn, auth, tenant_id: UUID, installation_id: UUID, payload: dic
         if row["manifest_sha256"].strip() != digest or row["assessment_id"] != assessment_id:
             raise HttpError(409, "Plan version conflict", code="plan_conflict")
         return {"plan": row, "idempotent": True}
+    _installation_state(conn, tenant_id, installation_id, "AWAITING_APPROVAL", digest)
     _audit(conn, auth, tenant_id, "deployment_plan", row["id"], "deployment.plan.created", {"plan_sha256": digest})
     return {"plan": row, "idempotent": False}
 
@@ -249,6 +261,8 @@ def decide_plan(conn, auth, tenant_id: UUID, plan_id: UUID, payload: dict[str, A
     if plan["manifest_sha256"].strip() != digest:
         raise HttpError(409, "Plan hash mismatch", code="plan_hash_mismatch")
     if plan["status"] == decision:
+        _installation_state(conn, tenant_id, plan["installation_id"],
+                            "PLANNING" if decision == "APPROVED" else "ACTION_REQUIRED", digest)
         return {"plan": plan, "idempotent": True}
     if plan["status"] != "AWAITING_APPROVAL":
         raise HttpError(409, "Plan state conflict", code="plan_conflict")
@@ -259,6 +273,8 @@ def decide_plan(conn, auth, tenant_id: UUID, plan_id: UUID, payload: dict[str, A
     )
     if decision == "APPROVED":
         _materialize_bindings(conn, tenant_id, plan)
+    _installation_state(conn, tenant_id, plan["installation_id"],
+                        "PLANNING" if decision == "APPROVED" else "ACTION_REQUIRED", digest)
     updated = conn.execute(
         """SELECT id,installation_id,manifest_sha256,status,version FROM plataforma.deployment_plans
         WHERE tenant_id=%s AND id=%s""",
