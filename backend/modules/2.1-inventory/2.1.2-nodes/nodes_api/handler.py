@@ -1,8 +1,12 @@
+import logging
 from typing import Any
 from uuid import UUID,uuid4
 from tenant_security.auth import resolve_auth
 from tenant_security.http import HttpError,api_response,parse_body
 from .repository import NodesRepository
+
+LOGGER=logging.getLogger(__name__)
+LOGGER.setLevel(logging.INFO)
 
 def _validate_location(payload):
     if 'location' not in payload:
@@ -55,7 +59,7 @@ def _request(event,repo):
         return 200,repo.delete(company,node,payload)
     raise HttpError(404,'Route not found',code='not_found')
 def _sql_error(error):
-    status,code={'22023':(400,'invalid_request'),'23514':(409,'invalid_transition'),'40001':(409,'stale_version'),'42501':(403,'forbidden'),'P0002':(404,'not_found')}.get(getattr(error,'sqlstate',None),(500,'internal_error'))
+    status,code={'22023':(400,'invalid_request'),'23503':(409,'referenced_node'),'23505':(409,'conflict'),'23514':(409,'invalid_transition'),'40001':(409,'stale_version'),'42501':(403,'forbidden'),'P0002':(404,'not_found')}.get(getattr(error,'sqlstate',None),(500,'internal_error'))
     return HttpError(status,'Node request could not be completed',code=code)
 def lambda_handler(event:dict[str,Any],context:Any):
     from tenant_security.db import db_connection
@@ -69,4 +73,5 @@ def lambda_handler(event:dict[str,Any],context:Any):
     except HttpError as error:return api_response(error.status,{'error':{'code':error.code,'message':error.message},'correlation_id':correlation})
     except (ValueError,TypeError):return api_response(400,{'error':{'code':'invalid_request','message':'Invalid request values'},'correlation_id':correlation})
     except Exception as error:
+        LOGGER.exception('nodes_failed correlation_id=%s sqlstate=%s',correlation,getattr(error,'sqlstate',None))
         mapped=_sql_error(error);return api_response(mapped.status,{'error':{'code':mapped.code,'message':mapped.message},'correlation_id':correlation})

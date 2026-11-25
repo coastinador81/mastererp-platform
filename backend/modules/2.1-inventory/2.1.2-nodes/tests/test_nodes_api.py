@@ -1,6 +1,6 @@
 import json,unittest
 from unittest.mock import Mock
-from nodes_api.handler import HttpError,_request
+from nodes_api.handler import HttpError,_request,_sql_error
 COMPANY='10000000-0000-0000-0000-000000000001';NODE='20000000-0000-0000-0000-000000000001'
 def event(method='GET',node=None,body=None,path=''):
     params={'company_id':COMPANY};
@@ -18,6 +18,10 @@ class NodesApiTests(unittest.TestCase):
         repo=Mock();repo.archive.return_value={'id':NODE,'status':'ARCHIVED'}
         self.assertEqual(_request(event('POST',NODE,{'version':2,'reason':'Cierre autorizado'},f'/v1/companies/{COMPANY}/nodes/{NODE}/archive'),repo)[0],200)
         repo.delete.return_value={'id':NODE,'deleted':True};self.assertEqual(_request(event('DELETE',NODE,{'version':1}),repo)[0],200)
+    def test_maps_duplicate_and_referenced_nodes_as_conflicts(self):
+        duplicate=Exception();duplicate.sqlstate='23505';referenced=Exception();referenced.sqlstate='23503'
+        self.assertEqual((_sql_error(duplicate).status,_sql_error(duplicate).code),(409,'conflict'))
+        self.assertEqual((_sql_error(referenced).status,_sql_error(referenced).code),(409,'referenced_node'))
     def test_configure_geocoded_location(self):
         repo=Mock();repo.configure.return_value={'id':NODE};payload={'location':{'address':'Cartanal, Miranda','latitude':10.18,'longitude':-66.54}}
         self.assertEqual(_request(event('PUT',NODE,payload),repo)[0],200)
