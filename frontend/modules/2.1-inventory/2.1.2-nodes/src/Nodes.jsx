@@ -87,6 +87,17 @@ export default function Nodes({ runtime }) {
     if(!archive&&!window.confirm("Solo se eliminará si sigue en borrador y no tiene historial. ¿Continuar?"))return;
     setBusy(true);setError("");try{await call(runtime,`/v1/companies/${runtime.company}/nodes/${selected.id}${archive?"/archive":""}`,{method:archive?"POST":"DELETE",body:JSON.stringify({version:selected.version,...(archive?{reason:reason.trim()}:{})})});setNotice(archive?"Nodo archivado; su historial se conserva.":"Nodo borrador eliminado.");setSelected(null);await load();}catch(x){setError(x.message);}finally{setBusy(false);}
   }
+  async function transitionNode(status) {
+    if(status==="ACTIVE"&&!selected.accepts_orders){setError("Guarda primero la opción “Acepta pedidos” para activar este nodo.");return;}
+    const labels={ACTIVE:"activación",PAUSED:"pausa",SUSPENDED:"suspensión"};
+    const reason=window.prompt(`Motivo de la ${labels[status]||"transición"}:`,"Configuración operativa");
+    if(!reason?.trim())return;
+    setBusy(true);setError("");
+    try{
+      const node=await call(runtime,`/v1/companies/${runtime.company}/nodes/${selected.id}/transitions`,{method:"POST",body:JSON.stringify({version:selected.version,status,reason:reason.trim()})});
+      setSelected(node);setNotice(status==="ACTIVE"?"Nodo activado y disponible para operar.":status==="PAUSED"?"Nodo pausado.":"Nodo suspendido.");await load();
+    }catch(x){setError(x.message);}finally{setBusy(false);}
+  }
   return (
     <section className={`canonical-module nodes-module operation-directory ${selected ? "detail-open" : "list-open"}`}>
       <Toast message={error} tone="error" onClose={()=>setError("")}/>
@@ -174,6 +185,11 @@ export default function Nodes({ runtime }) {
                   </div>
                 </fieldset>
                 <div className="node-form-actions"><button type="reset" className="secondary">Descartar</button><button className="primary" disabled={busy}>Guardar cambios</button></div>
+                <div className="node-lifecycle-actions">
+                  {selected.status==="DRAFT"?<button type="button" className="primary" disabled={busy} onClick={()=>void transitionNode("ACTIVE")}>Activar nodo</button>:null}
+                  {selected.status==="ACTIVE"?<><button type="button" className="secondary" disabled={busy} onClick={()=>void transitionNode("PAUSED")}>Pausar nodo</button><button type="button" className="secondary" disabled={busy} onClick={()=>void transitionNode("SUSPENDED")}>Suspender nodo</button></>:null}
+                  {selected.status==="PAUSED"||selected.status==="SUSPENDED"?<button type="button" className="primary" disabled={busy} onClick={()=>void transitionNode("ACTIVE")}>Reactivar nodo</button>:null}
+                </div>
                 <div className="node-danger-actions">{selected.status==="DRAFT"?<button type="button" className="danger" disabled={busy} onClick={()=>void nodeAction("delete")}>Eliminar borrador</button>:null}{selected.status!=="ARCHIVED"?<button type="button" className="secondary" disabled={busy} onClick={()=>void nodeAction("archive")}>Archivar nodo</button>:null}</div>
               </form>
             ) : <div><div className="node-form-heading"><div><small>UBICACIÓN OPERATIVA</small><h2>{selected.name}</h2></div><StatusBadge status={selected.status}>{readableStatus(selected.status)}</StatusBadge></div><dl className="node-summary"><div><dt>Acepta pedidos</dt><dd>{selected.accepts_orders ? "Sí" : "No"}</dd></div><div><dt>Cobertura</dt><dd>{selected.coverage_radius_km} km</dd></div><div><dt>Capacidad diaria</dt><dd>{selected.daily_capacity}</dd></div><div><dt>Pedido mínimo</dt><dd>{selected.minimum_order}</dd></div><div><dt>Tarifa de entrega</dt><dd>{selected.delivery_fee}</dd></div></dl></div>
