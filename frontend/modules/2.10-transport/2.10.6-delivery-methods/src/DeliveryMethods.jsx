@@ -49,7 +49,7 @@ export default function DeliveryMethods({runtime}){
   if(!dragId||dragId===targetId)return;
   const next=[...items],from=next.findIndex(item=>item.id===dragId),to=next.findIndex(item=>item.id===targetId);if(from<0||to<0)return;
   const [moved]=next.splice(from,1);next.splice(to,0,moved);setItems(next);setDragging(null);setSaving(true);setError('');setNotice('');
-  try{for(const [index,item] of next.entries())await call(runtime,`${base}/delivery-methods/${item.id}`,{method:'PATCH',body:JSON.stringify({version:item.version,priority:(index+1)*10})});setNotice('Orden de métodos actualizado.');await load();}catch(e){setError(e?.message||'No se pudo guardar el orden.');await load();}finally{setSaving(false);}
+  try{for(const [index,item] of next.filter(value=>!value.archived_at).entries())await call(runtime,`${base}/delivery-methods/${item.id}`,{method:'PATCH',body:JSON.stringify({version:item.version,priority:(index+1)*10})});setNotice('Orden de métodos actualizado.');await load();}catch(e){setError(e?.message||'No se pudo guardar el orden.');await load();}finally{setSaving(false);}
  }
  async function toggle(item){
   setSaving(true);setError('');setNotice('');

@@ -102,7 +102,7 @@ export default function Nodes({ runtime }) {
       {creating?<form className="panel node-create-form" onSubmit={createNode}><h2>Nuevo nodo operativo</h2><p>Se crea como sucursal organizacional y nodo en una sola operación.</p><div className="node-create-grid"><label>Código<input name="code" required maxLength="50"/></label><label>Nombre<input name="name" required minLength="2" maxLength="200"/></label><label>Tipo<select name="branch_type" defaultValue="store"><option value="store">Tienda</option><option value="warehouse">Almacén</option><option value="distribution_center">Centro de distribución</option></select></label><label>País (ISO)<input name="country_code" required minLength="2" maxLength="2" defaultValue="VE"/></label><label className="wide">Dirección<input name="address" required minLength="5" maxLength="500"/></label><label>Latitud<input name="latitude" required type="number" min="-90" max="90" step="any"/></label><label>Longitud<input name="longitude" required type="number" min="-180" max="180" step="any"/></label></div><button className="primary" disabled={busy}>{busy?"Creando…":"Crear nodo"}</button></form>:null}
       <div className="operation-master-detail">
         <div className="panel operation-list">
-          <header><div><h2>Ubicaciones operativas</h2><p>{items.length} nodos activos</p></div></header>
+          <header><div><h2>Ubicaciones operativas</h2><p>{items.length} nodos encontrados</p></div></header>
           {items.map((n) => (
             <button type="button" className={`operation-list-item ${selected?.id===n.id?'selected':''}`}
               key={n.id}
@@ -120,7 +120,7 @@ export default function Nodes({ runtime }) {
         </div>
         <aside className="panel operation-detail">
           {selected ? (
-            write ? (
+            write && selected.status!=="ARCHIVED" ? (
               <form key={`${selected.id}:${selected.version}`} onSubmit={save}>
                 <div className="node-form-heading"><div><small>UBICACIÓN OPERATIVA</small><h2>{selected.name}</h2></div><StatusBadge status={selected.status}>{readableStatus(selected.status)}</StatusBadge></div>
                 <div className="node-capacity"><span className="ops-metric-icon"><FinanceIcon name="summary"/></span><span className="node-capacity-copy"><small>Capacidad operada hoy</small><strong>{usage[selected.id]??0} de {selected.daily_capacity} pedidos</strong><i><span style={{width:`${selected.daily_capacity?Math.min(100,Math.round((usage[selected.id]||0)/selected.daily_capacity*100)):0}%`}}/></i></span><b>{selected.daily_capacity?Math.min(100,Math.round((usage[selected.id]||0)/selected.daily_capacity*100)):0}%</b></div>
