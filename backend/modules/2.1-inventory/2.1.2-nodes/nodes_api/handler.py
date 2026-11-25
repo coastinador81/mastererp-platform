@@ -54,6 +54,10 @@ def _request(event,repo):
         if not isinstance(payload.get('version'),int) or not isinstance(payload.get('reason'),str) or not 3<=len(payload['reason'].strip())<=500:
             raise HttpError(400,'version and archive reason are required',code='invalid_request')
         return 200,repo.archive(company,node,payload)
+    if method=='POST' and node and http.get('path','').endswith('/restore'):
+        if not isinstance(payload.get('version'),int) or not isinstance(payload.get('reason'),str) or not 3<=len(payload['reason'].strip())<=500:
+            raise HttpError(400,'version and restore reason are required',code='invalid_request')
+        return 200,repo.restore(company,node,payload)
     if method=='DELETE' and node:
         if not isinstance(payload.get('version'),int):raise HttpError(400,'version is required',code='invalid_request')
         return 200,repo.delete(company,node,payload)
@@ -66,7 +70,7 @@ def lambda_handler(event:dict[str,Any],context:Any):
     correlation=_header(event,'x-correlation-id') or str(uuid4())
     try:
         claims=_claims(event);tenant=_header(event,'x-tenant-id');UUID(tenant or '')
-        http=event.get('requestContext',{}).get('http',{});method=http.get('method','GET').upper();path=http.get('path','');operation='operations.nodes.read' if method=='GET' else 'operations.nodes.archive' if path.endswith('/archive') else 'operations.nodes.delete' if method=='DELETE' else 'operations.nodes.transition' if path.endswith('/transitions') else 'operations.nodes.create' if method=='POST' else 'operations.nodes.configure'
+        http=event.get('requestContext',{}).get('http',{});method=http.get('method','GET').upper();path=http.get('path','');operation='operations.nodes.read' if method=='GET' else 'operations.nodes.archive' if path.endswith('/archive') else 'operations.nodes.restore' if path.endswith('/restore') else 'operations.nodes.delete' if method=='DELETE' else 'operations.nodes.transition' if path.endswith('/transitions') else 'operations.nodes.create' if method=='POST' else 'operations.nodes.configure'
         with db_connection(tenant_id=tenant,correlation_id=correlation,operation=operation) as connection:
             auth=resolve_auth(event,connection,verified_claims=claims);connection.execute("SELECT set_config('app.current_user_id',%s,true)",(str(auth.user_id),));status,body=_request(event,NodesRepository(connection))
         return api_response(status,body)

@@ -19,6 +19,10 @@ class NodesApiTests(unittest.TestCase):
         repo=Mock();repo.archive.return_value={'id':NODE,'status':'ARCHIVED'}
         self.assertEqual(_request(event('POST',NODE,{'version':2,'reason':'Cierre autorizado'},f'/v1/companies/{COMPANY}/nodes/{NODE}/archive'),repo)[0],200)
         repo.delete.return_value={'id':NODE,'deleted':True};self.assertEqual(_request(event('DELETE',NODE,{'version':1}),repo)[0],200)
+    def test_restore_archived_node(self):
+        repo=Mock();repo.restore.return_value={'id':NODE,'status':'DRAFT','accepts_orders':False}
+        response=_request(event('POST',NODE,{'version':3,'reason':'Reapertura autorizada'},f'/v1/companies/{COMPANY}/nodes/{NODE}/restore'),repo)
+        self.assertEqual(response[0],200);repo.restore.assert_called_once_with(COMPANY,NODE,{'version':3,'reason':'Reapertura autorizada'})
     def test_maps_duplicate_and_referenced_nodes_as_conflicts(self):
         duplicate=Exception();duplicate.sqlstate='23505';referenced=Exception();referenced.sqlstate='23503'
         self.assertEqual((_sql_error(duplicate).status,_sql_error(duplicate).code),(409,'conflict'))

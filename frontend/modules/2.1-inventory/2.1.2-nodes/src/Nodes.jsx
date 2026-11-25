@@ -24,12 +24,13 @@ export default function Nodes({ runtime }) {
     [error, setError] = useState(""),
     [notice,setNotice]=useState(""),
     [creating,setCreating]=useState(false),
+    [showArchived,setShowArchived]=useState(false),
     [busy,setBusy]=useState(false),
     write = runtime.permissions.includes("operations.nodes.write");
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const rows = (await call(runtime, `/v1/companies/${runtime.company}/nodes`)).items;
+      const rows = (await call(runtime, `/v1/companies/${runtime.company}/nodes${showArchived?"?status=ARCHIVED":""}`)).items.filter((node)=>showArchived||node.status!=="ARCHIVED");
       const canReadOrders=runtime.permissions.includes("operations.orders.read"),canReadPreparation=runtime.permissions.includes("operations.preparation.read"),canReadRoutes=runtime.permissions.includes("operations.routes.read");
       const [orders,preparations,routes]=await Promise.all([canReadOrders?collectCursorPages((cursor,limit)=>call(runtime,`/v1/companies/${runtime.company}/orders?limit=${limit}${cursor?`&cursor=${encodeURIComponent(cursor)}`:""}`)):[],canReadPreparation?collectOffsetPages((offset,limit)=>call(runtime,`/v1/companies/${runtime.company}/preparations?limit=${limit}&offset=${offset}`)):[],canReadRoutes?collectOffsetPages((offset,limit)=>call(runtime,`/v1/companies/${runtime.company}/routes?limit=${limit}&offset=${offset}`)):[]]);
       setUsage(operationalOrdersByNode({orders,preparations,routes,today:localDateKey()}));
@@ -42,10 +43,10 @@ export default function Nodes({ runtime }) {
     } finally {
       setLoading(false);
     }
-  }, [runtime]);
+  }, [runtime,showArchived]);
   useEffect(() => {
     if (runtime.company) load();
-  }, [runtime.company]);
+  }, [runtime.company,showArchived]);
   async function save(e) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -87,6 +88,12 @@ export default function Nodes({ runtime }) {
     if(!archive&&!window.confirm("Solo se eliminará si sigue en borrador y no tiene historial. ¿Continuar?"))return;
     setBusy(true);setError("");try{await call(runtime,`/v1/companies/${runtime.company}/nodes/${selected.id}${archive?"/archive":""}`,{method:archive?"POST":"DELETE",body:JSON.stringify({version:selected.version,...(archive?{reason:reason.trim()}:{})})});setNotice(archive?"Nodo archivado; su historial se conserva.":"Nodo borrador eliminado.");setSelected(null);await load();}catch(x){setError(x.message);}finally{setBusy(false);}
   }
+  async function restoreNode() {
+    const reason=window.prompt("Motivo para desarchivar este nodo:","Reapertura operativa");
+    if(!reason||reason.trim().length<3)return;
+    setBusy(true);setError("");
+    try{await call(runtime,`/v1/companies/${runtime.company}/nodes/${selected.id}/restore`,{method:"POST",body:JSON.stringify({version:selected.version,reason:reason.trim()})});setNotice("Nodo desarchivado como borrador. Revisa su configuración antes de activarlo.");setShowArchived(false);setSelected(null);}catch(x){setError(x.message);}finally{setBusy(false);}
+  }
   async function transitionNode(status) {
     if(status==="ACTIVE"&&!selected.accepts_orders){setError("Guarda primero la opción “Acepta pedidos” para activar este nodo.");return;}
     const labels={ACTIVE:"activación",PAUSED:"pausa",SUSPENDED:"suspensión"};
@@ -108,12 +115,12 @@ export default function Nodes({ runtime }) {
           <h1>Nodos</h1>
           <p className="supplier-subtitle">Configura las ubicaciones que atienden tus pedidos.</p>
         </div>
-        <div className="node-heading-actions">{write?<button className="primary" onClick={()=>setCreating(value=>!value)}>{creating?"Cerrar":"+ Nuevo nodo"}</button>:null}<button disabled={loading} onClick={load}>{loading ? "Actualizando…" : "Actualizar"}</button></div>
+        <div className="node-heading-actions">{write&&!showArchived?<button className="primary" onClick={()=>setCreating(value=>!value)}>{creating?"Cerrar":"+ Nuevo nodo"}</button>:null}<button type="button" className={showArchived?"primary":"secondary"} aria-pressed={showArchived} onClick={()=>{setCreating(false);setShowArchived(value=>!value);}}>{showArchived?"Ver activos":"Archivados"}</button><button disabled={loading} onClick={load}>{loading ? "Actualizando…" : "Actualizar"}</button></div>
       </div>
       {creating?<form className="panel node-create-form" onSubmit={createNode}><h2>Nuevo nodo operativo</h2><p>Se crea como sucursal organizacional y nodo en una sola operación.</p><div className="node-create-grid"><label>Código<input name="code" required maxLength="50"/></label><label>Nombre<input name="name" required minLength="2" maxLength="200"/></label><label>Tipo<select name="branch_type" defaultValue="store"><option value="store">Tienda</option><option value="warehouse">Almacén</option><option value="distribution_center">Centro de distribución</option></select></label><label>País (ISO)<input name="country_code" required minLength="2" maxLength="2" defaultValue="VE"/></label><label className="wide">Dirección<input name="address" required minLength="5" maxLength="500"/></label><label>Latitud<input name="latitude" required type="number" min="-90" max="90" step="any"/></label><label>Longitud<input name="longitude" required type="number" min="-180" max="180" step="any"/></label></div><button className="primary" disabled={busy}>{busy?"Creando…":"Crear nodo"}</button></form>:null}
       <div className="operation-master-detail">
         <div className="panel operation-list">
-          <header><div><h2>Ubicaciones operativas</h2><p>{items.length} nodos encontrados</p></div></header>
+          <header><div><h2>{showArchived?"Nodos archivados":"Ubicaciones operativas"}</h2><p>{items.length} nodos encontrados</p></div></header>
           {items.map((n) => (
             <button type="button" className={`operation-list-item ${selected?.id===n.id?'selected':''}`}
               key={n.id}
@@ -127,7 +134,7 @@ export default function Nodes({ runtime }) {
               <span className="row-action"><StatusBadge status={n.status}>{readableStatus(n.status)}</StatusBadge><small>{usage[n.id]??0} pedidos operados hoy</small><i>›</i></span>
             </button>
           ))}
-          {loading ? <LoadingState label="Cargando nodos…"/> : !items.length && <p>No hay nodos configurados.</p>}
+          {loading ? <LoadingState label="Cargando nodos…"/> : !items.length && <p>{showArchived?"No hay nodos archivados.":"No hay nodos configurados."}</p>}
         </div>
         <aside className="panel operation-detail">
           {selected ? (
@@ -192,7 +199,7 @@ export default function Nodes({ runtime }) {
                 </div>
                 <div className="node-danger-actions">{selected.status==="DRAFT"?<button type="button" className="danger" disabled={busy} onClick={()=>void nodeAction("delete")}>Eliminar borrador</button>:null}{selected.status!=="ARCHIVED"?<button type="button" className="secondary" disabled={busy} onClick={()=>void nodeAction("archive")}>Archivar nodo</button>:null}</div>
               </form>
-            ) : <div><div className="node-form-heading"><div><small>UBICACIÓN OPERATIVA</small><h2>{selected.name}</h2></div><StatusBadge status={selected.status}>{readableStatus(selected.status)}</StatusBadge></div>{selected.status==="ARCHIVED"?<p className="node-archived-note">Este nodo está archivado y se conserva para auditoría e historial. Solo los borradores sin referencias pueden eliminarse físicamente.</p>:null}<dl className="node-summary"><div><dt>Acepta pedidos</dt><dd>{selected.accepts_orders ? "Sí" : "No"}</dd></div><div><dt>Cobertura</dt><dd>{selected.coverage_radius_km} km</dd></div><div><dt>Capacidad diaria</dt><dd>{selected.daily_capacity}</dd></div><div><dt>Pedido mínimo</dt><dd>{selected.minimum_order}</dd></div><div><dt>Tarifa de entrega</dt><dd>{selected.delivery_fee}</dd></div></dl></div>
+            ) : <div><div className="node-form-heading"><div><small>UBICACIÓN OPERATIVA</small><h2>{selected.name}</h2></div><StatusBadge status={selected.status}>{readableStatus(selected.status)}</StatusBadge></div>{selected.status==="ARCHIVED"?<><p className="node-archived-note">Este nodo está archivado y se conserva para auditoría e historial. Puedes desarchivarlo para volver a configurarlo; quedará como borrador y no aceptará pedidos hasta que lo actives.</p>{write?<button type="button" className="primary" disabled={busy} onClick={()=>void restoreNode()}>{busy?"Desarchivando…":"Desarchivar nodo"}</button>:null}</>:null}<dl className="node-summary"><div><dt>Acepta pedidos</dt><dd>{selected.accepts_orders ? "Sí" : "No"}</dd></div><div><dt>Cobertura</dt><dd>{selected.coverage_radius_km} km</dd></div><div><dt>Capacidad diaria</dt><dd>{selected.daily_capacity}</dd></div><div><dt>Pedido mínimo</dt><dd>{selected.minimum_order}</dd></div><div><dt>Tarifa de entrega</dt><dd>{selected.delivery_fee}</dd></div></dl></div>
           ) : (
             <div className="operation-empty"><h2>Selecciona un nodo</h2><p>Verás aquí su configuración operativa.</p></div>
           )}
