@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.uonify.com/module-descriptor-v1.schema.json",
+  "title": "Uonify module descriptor v1",
+  "description": "Contrato común del catálogo de módulos. Describe producto y despliegue; no concede acceso a un tenant o empresa.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "code",
+    "name",
+    "kind",
+    "lifecycle",
+    "commercial",
+    "scope",
+    "dependencies",
+    "deployment",
+    "experiences"
+  ],
+  "properties": {
+    "schema_version": { "const": "module-descriptor-v1" },
+    "code": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:[._-][a-z0-9]+)*$",
+      "maxLength": 100
+    },
+    "functional_code": {
+      "type": "string",
+      "description": "Código de la jerarquía funcional, por ejemplo 2.3-ecommerce. No sustituye code."
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 150 },
+    "description": { "type": "string", "maxLength": 1000 },
+    "kind": {
+      "enum": ["core", "module", "addon", "integration", "agent"]
+    },
+    "lifecycle": {
+      "enum": ["planned", "partial", "available", "deprecated"]
+    },
+    "commercial": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["acquirable", "requires_subscription"],
+      "properties": {
+        "acquirable": { "type": "boolean" },
+        "requires_subscription": { "type": "boolean" },
+        "offer_codes": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "default": []
+        }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entitlement", "requires_company", "requires_country"],
+      "properties": {
+        "entitlement": { "enum": ["platform", "tenant", "company"] },
+        "requires_company": { "type": "boolean" },
+        "requires_country": { "type": "boolean" },
+        "supported_countries": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Z]{2}$" },
+          "uniqueItems": true,
+          "default": []
+        }
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "type"],
+        "properties": {
+          "code": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "type": { "enum": ["required", "optional", "conflicts"] }
+        }
+      }
+    },
+    "deployment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["supported_profiles", "data_plane"],
+      "properties": {
+        "supported_profiles": {
+          "type": "array",
+          "items": { "enum": ["STANDARD_SERVERLESS", "SCALE_RELATIONAL"] },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "data_plane": { "enum": ["control_plane", "customer_account", "hybrid"] },
+        "resource_sets": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "default": []
+        }
+      }
+    },
+    "experiences": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "type", "status"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "type": { "enum": ["web", "mobile", "api", "mcp", "worker"] },
+          "status": { "enum": ["planned", "partial", "available"] },
+          "route": { "type": "string" },
+          "application_id": { "type": "string" }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true,
+      "default": []
+    },
+    "configuration_schema": { "type": "object", "default": {} },
+    "onboarding_schema": { "type": "object", "default": {} },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "owner": { "type": "string" },
+        "repository": { "type": "string" },
+        "path": { "type": "string" }
+      }
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { uniqueProductPresentations } from '@/presentation-groups';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -45,10 +46,10 @@ export default function CatalogPage() {
       const matchesPrice = !maxPrice || effectivePrice(product) <= Number(maxPrice);
       return matchesCategory && matchesQuery && matchesOffers && matchesBrand && matchesPrice && (!availableOnly || product.available > 0);
     });
-    if (sort === 'priceAsc') return filtered.sort((left, right) => effectivePrice(left) - effectivePrice(right));
-    if (sort === 'priceDesc') return filtered.sort((left, right) => effectivePrice(right) - effectivePrice(left));
-    if (sort === 'name') return filtered.sort((left, right) => left.name.localeCompare(right.name, 'es'));
-    return filtered;
+    if (sort === 'priceAsc') return uniqueProductPresentations(filtered.sort((left, right) => effectivePrice(left) - effectivePrice(right)));
+    if (sort === 'priceDesc') return uniqueProductPresentations(filtered.sort((left, right) => effectivePrice(right) - effectivePrice(left)));
+    if (sort === 'name') return uniqueProductPresentations(filtered.sort((left, right) => left.name.localeCompare(right.name, 'es')));
+    return uniqueProductPresentations(filtered);
   }, [availableOnly, brand, catalog?.products, category, maxPrice, params.offers, query, sort]);
   const brands = useMemo(() => [...new Set((catalog?.products || []).map(product => product.brand_ref).filter(Boolean))] as string[], [catalog?.products]);
   const cardWidth = width < 520 ? '47%' : '31%';

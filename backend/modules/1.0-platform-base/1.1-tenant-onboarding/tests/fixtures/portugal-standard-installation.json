@@ -1,0 +1,30 @@
+{
+  "schema_version": "mastererp-installation-v1",
+  "installation": {
+    "ref": "pilot-portugal",
+    "environment": "DEV",
+    "region": "eu-west-1",
+    "foundation_version": "1.0.0",
+    "source_release": "pilot"
+  },
+  "companies": [
+    {
+      "ref": "company-portugal-small",
+      "resource_set_ref": "standard-dedicated-1",
+      "entitlements": [
+        "digital_sales.ecommerce@1",
+        "erp.catalog@1",
+        "erp.inventory@1",
+        "erp.orders@1"
+      ]
+    }
+  ],
+  "resource_sets": [
+    {
+      "ref": "standard-dedicated-1",
+      "profile": "STANDARD_SERVERLESS",
+      "isolation": "DEDICATED",
+      "contract_version": 1
+    }
+  ]
+}

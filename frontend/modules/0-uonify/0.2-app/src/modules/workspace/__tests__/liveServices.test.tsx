@@ -7,12 +7,26 @@ import { LiveNexus } from '../components/LiveNexus';
 import { LiveServiceView } from '../components/LiveServiceView';
 import { LiveServices } from '../components/LiveServices';
 import { setUi, workspaceRefs } from '../hooks/uiStore';
+import { serviceCatalogForModules } from '../model/services';
 vi.mock('@/shared/api/config', () => ({ USE_MOCKS: false, API_BASE: '/api' }));
 vi.mock('@/modules/auth', async original => ({ ...await original<typeof import('@/modules/auth')>(),
   currentAccountEmail: () => 'owner@example.test',
   useAccountSummary: () => ({ initial: 'O', name: 'Owner', email: 'owner@example.test', planLabel: 'Prueba' }),
 }));
 afterEach(() => vi.restoreAllMocks());
+it('adapta servicios al catálogo efectivo sin ocultar capacidades nativas de Uonify', () => {
+  const catalog = serviceCatalogForModules([
+    { code: 'erp.finance', status: 'available' },
+    { code: 'erp.transport', status: 'provisioning' },
+    { code: 'video.creation', status: 'suspended' },
+  ]);
+  const status = (id: string) => catalog.find(entry => entry.id === id)?.status;
+  expect(status('erp')).toBe('active');
+  expect(status('logistica')).toBe('provisioning');
+  expect(status('estudio')).toBe('suspended');
+  expect(status('producto')).toBe('unavailable');
+  expect(status('nexus')).toBe('active');
+});
 it('el menú muestra todos los servicios activos y abre su ruta, sin «Próximamente»', () => {
   const navigate = vi.fn(); workspaceRefs.navigate = navigate;
   setUi({ servicesOpen: true });

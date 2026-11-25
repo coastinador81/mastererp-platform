@@ -1,3 +1,4 @@
+import { uniqueProductPresentations } from '@/presentation-groups';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, View } from 'react-native';
 import { ProductCard } from '@/components/ProductCard';
@@ -11,7 +12,7 @@ export default function OffersPage() {
   const width = useLayoutWidth();
   const brand = useBrand();
   const { catalog } = useStore();
-  const offers = (catalog?.products || []).filter(product => product.offer_price != null && product.offer_price < product.price);
+  const offers = uniqueProductPresentations((catalog?.products || []).filter(product => product.offer_price != null && product.offer_price < product.price));
   const cardWidth = width < 520 ? '47%' : '31%';
   return <Screen>
     <View style={styles.intro}><Text style={[styles.eyebrow,{color:brand.primaryDark}]}>OFERTAS</Text><Text style={styles.title}>Precios para aprovechar</Text><Text style={styles.subtitle}>Promociones vigentes configuradas por esta tienda.</Text></View>

@@ -85,7 +85,9 @@ def routes(settings, database):
         # Módulos y permisos del contexto: la web solo los usa para enseñar u ocultar apartados.
         return {'spaces': data['spaces'], 'companies': context['companies'] if finance else [],
                 'modules': list(context['modules']) if context else [],
-                'permissions': list(context['permissions']) if context else []}
+                'permissions': list(context['permissions']) if context else [],
+                **({'module_catalog': list(context['module_catalog'])}
+                   if context and 'module_catalog' in context else {})}
 
     @router.get(BASE)
     def status(request: Request):
@@ -176,7 +178,9 @@ def routes(settings, database):
                 return failure(ErpError('erp_changed'))
             return {'connection': store.public_status(connection, user, {
                 'spaces': data['spaces'], 'companies': companies,
-                'modules': list(context['modules']), 'permissions': list(context['permissions'])})}
+                'modules': list(context['modules']), 'permissions': list(context['permissions']),
+                **({'module_catalog': list(context['module_catalog'])}
+                   if 'module_catalog' in context else {})})}
 
     @router.delete(BASE)
     def disconnect(request: Request):

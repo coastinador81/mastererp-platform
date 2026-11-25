@@ -249,11 +249,16 @@ def test_spaces_with_the_token_or_the_credential_and_a_validated_context():
     assert dict(request.url.params) == {} and 'x-mastererp-tenant-id' not in request.headers
     assert request.headers['authorization'] == 'Bearer ' + TOKEN
     context = {'tenant_id': TENANT, 'modules': ['erp.finance'], 'permissions': ['administration.purchases.read'],
+               'module_catalog': [
+                   {'code': 'erp.finance', 'name': 'Finanzas', 'kind': 'module', 'status': 'available'},
+                   {'code': 'erp.transport', 'name': 'Transporte', 'kind': 'module', 'status': 'not_acquired'}],
                'companies': [{'id': COMPANY, 'name': 'Empresa Demo'}]}
     fake = Api((200, {'spaces': [{'id': TENANT, 'name': 'Tu espacio'}], 'context': context}))
     assert spaces(CONFIG, CREDENTIAL, TENANT, client=fake.client())['context'] == context
     assert dict(fake.requests[0].url.params) == {'tenant_id': TENANT}
     for broken in ({**context, 'tenant_id': str(uuid4())}, {**context, 'modules': None},
+                   {**context, 'module_catalog': [{'code': 'erp.finance', 'name': 'Finanzas',
+                                                   'kind': 'module', 'status': 'invented'}]},
                    {**context, 'companies': [{'id': 'empresa', 'name': 'Empresa Demo'}]}, None):
         fake = Api((200, {'spaces': [], 'context': broken}))
         assert code_of(lambda: spaces(CONFIG, CREDENTIAL, TENANT, client=fake.client())) == 'erp_unavailable'

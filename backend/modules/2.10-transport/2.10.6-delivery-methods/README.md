@@ -16,5 +16,7 @@ precio declarativas. No cotiza todavía ni modifica Checkout.
 Permisos: `transport.delivery_methods.read/write`. Toda API revalida módulo,
 empresa y nodo en backend. Las escrituras usan idempotencia o versión optimista.
 
-Estado: candidato local pendiente de integración Database/Infrastructure, build,
-smoke autenticado y despliegue DEV.
+El listado normal excluye archivados. `GET ?status=ARCHIVED` ofrece la vista
+histórica y el detalle por ID sigue disponible. `POST /{id}/restore` exige
+versión y motivo, deja el método inactivo y no vuelve a publicar ninguna
+asignación tienda/nodo. Estado de despliegue y smoke se documentan por entrega.

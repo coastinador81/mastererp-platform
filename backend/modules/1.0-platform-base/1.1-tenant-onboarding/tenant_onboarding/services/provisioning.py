@@ -1,4 +1,5 @@
 from uuid import UUID
+from typing import Any
 
 from tenant_security.http import HttpError
 

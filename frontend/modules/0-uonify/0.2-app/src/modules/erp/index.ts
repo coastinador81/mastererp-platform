@@ -16,3 +16,4 @@
  */
 export { FINANCE_BASE_PATH, apartadoPath, purchasePath } from './model/paths';
 export { ErpConversationConnection } from './components/ErpConversationConnection';
+export { useMastererp } from './hooks/useMastererp';

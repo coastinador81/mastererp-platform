@@ -112,7 +112,7 @@ backend=(--network "$RED" --user 1000:1000 --read-only --cap-drop ALL --security
 ms() { echo $(( ($(date +%s%N) - $1) / 1000000 )); }
 
 # 3. Dependencias nativas que el arranque no importa (libcairo2, OCR y PDF): un import o un idioma que
-#    falte es un fallo de la imagen. pip check solo se anota: el lock está congelado y es el de DEV.
+#    falte es un fallo de la imagen. pip check solo se anota: si cambia requirements.lock, se revisa pip-check.txt.
 DEPENDENCIAS='import subprocess, sys
 import cairocffi, cairosvg, PIL.Image, pdfplumber, psycopg, pypdfium2, redis, redis.backoff, redis.retry, zxingcpp
 salida = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, check=True)
