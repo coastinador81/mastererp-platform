@@ -27,6 +27,21 @@ CLAVES = {'ok', 'evento', 'binarySha256', 'binaryShaMatches', 'filmcraftVersion'
           'procesos', 'cpuPart', 'cpus', 'memoryMb', 'tmpFreeBytes', 'tmpTotalBytes', 'devShm', 'glibc', 'python',
           'uid'}
 SIN_SALIDA = ('eperm', 'plazo', 'errno 101', 'errno 113')
+SIN_SALIDA6 = SIN_SALIDA + ('errno 97', 'errno 99')  # IPv6: además sin IPv6 en el kernel o sin dirección IPv6
+# El primer ping en Lambda dentro de la VPC sin salida (run 45524766594, 25-11): la sonda no salió por ninguna vía,
+# pero tcp6 dio errno 99 (la función no tiene dirección IPv6) y filmcraft-cli no se lanzó. Lo que imprimió la sonda,
+# su marca y lo que el recibo trajo de ella.
+MARCA_LAMBDA = 'UONIFY-GUARDIA aislamiento red-privada: prctl(PR_SET_NO_NEW_PRIVS) errno 1\n'
+CRUDO_25_11 = {'169.254.100.5 tcp': 'nxdomain', '169.254.100.5 udp': 'nxdomain', '169.254.169.253 tcp': 'nxdomain',
+               '169.254.169.253 udp': 'nxdomain'}
+SONDA_25_11 = {'environ': 'legible', 'pid1': 'errno 13', 'pid1Aws': [], 'tcp': 'plazo', 'tcp6': 'errno 99',
+               'dns': 'falla -2', 'crudo': CRUDO_25_11}
+RECIBO_25_11 = {'redHijo': {'tcp': 'plazo', 'tcp6': 'errno 99', 'dns': 'falla -2', 'dnsCrudo': CRUDO_25_11,
+                            'dnsResuelve': False, 'ms': 3199},
+                'credenciales': {'prctlDumpable': 'errno 1', 'environPadre': 'legible', 'environPid1': 'errno 13',
+                                 'clavesAwsPid1': [], 'aislamientoCredenciales':
+                                 'abierto (PR_SET_DUMPABLE errno 1; el hijo lee el environ del padre)'},
+                'aislamientoRed': 'red-privada', 'aislamientoDetalle': 'prctl(PR_SET_NO_NEW_PRIVS) errno 1'}
 
 
 class Base(unittest.TestCase):
@@ -160,12 +175,13 @@ class Ping(Base):
             return {'aislamientoRed': aislamiento,
                     'redHijo': {'tcp': 'plazo', 'tcp6': 'errno 101', 'dns': 'falla -2', 'dnsResuelve': False, **red}}
         bloqueo = self.handler.bloqueo
+        self.assertEqual((self.handler.TCP_SIN_SALIDA, self.handler.TCP6_SIN_SALIDA), (SIN_SALIDA, SIN_SALIDA6))
         for tcp in SIN_SALIDA:
-            for tcp6 in SIN_SALIDA:
+            for tcp6 in SIN_SALIDA6:
                 self.assertIsNone(bloqueo(datos(tcp=tcp, tcp6=tcp6)), (tcp, tcp6))
-        for tcp in ('conecta', 'rechazo', 'errno 13', 'errno 97', 'error OSError'):
+        for tcp in ('conecta', 'rechazo', 'errno 13', 'errno 97', 'errno 99', 'error OSError'):  # IPv4: 97 y 99 no
             self.assertEqual(bloqueo(datos(tcp=tcp)), f'el hijo tendría red (tcp {tcp}): falta la VPC sin salida')
-        for tcp6 in ('conecta', 'rechazo', 'errno 99', 'errno 97'):
+        for tcp6 in ('conecta', 'rechazo', 'errno 13', 'errno 111', 'error OSError'):
             self.assertEqual(bloqueo(datos(tcp6=tcp6)),
                              f'el hijo tendría red por IPv6 (tcp6 {tcp6}): falta la VPC sin salida')
         sin_dns = 'el hijo resolvería nombres (dns resuelve): falta el filtro DNS de la VPC'
@@ -216,6 +232,39 @@ class Ping(Base):
             datos = red(salida, 'UONIFY-GUARDIA sin filtro: prctl(PR_SET_SECCOMP) errno 22\n')
             self.assertEqual((datos['childNoNetwork'], datos['redHijo']['error']),
                              (False, 'sin filtro: prctl(PR_SET_SECCOMP) errno 22'), salida)
+
+    def ping_con(self, sonda):
+        """Ping como en Lambda, sin lanzar nada: la sonda imprime sonda y, si llega, filmcraft-cli --version contesta.
+        (respuesta, línea de log, veces que se lanzó un hijo)."""
+        salidas = iter([(0, 'sonda ' + json.dumps(sonda) + '\n', MARCA_LAMBDA, 3199),
+                        (0, 'filmcraft-cli 0.9.0\n', MARCA_LAMBDA, 40)])
+        with mock.patch.object(self.handler.exec_guard, 'lanzar', side_effect=lambda *_: next(salidas)) as lanzar, \
+                mock.patch.object(self.handler.exec_guard, 'blindar_padre', return_value='errno 1'):
+            respuesta, log = self.manejar(PING)
+        return respuesta, log, lanzar.call_count
+
+    def test_el_ping_del_25_11_daria_el_hijo_sin_red(self):  # la salida real de la sonda, con tcp6 errno 99
+        respuesta, log, lanzados = self.ping_con(SONDA_25_11)
+        self.assertEqual(lanzados, 2, 'la sonda y, con ella en verde, filmcraft-cli --version')
+        self.assertEqual((respuesta['ok'], respuesta['childNoNetwork'], log['ok'], log['childNoNetwork']),
+                         (True, True, True, True))
+        self.assertEqual({k: respuesta[k] for k in RECIBO_25_11}, RECIBO_25_11, 'la sonda dice lo mismo que en Lambda')
+        self.assertEqual((respuesta['filmcraftVersion'], respuesta['filmcraftExit'], respuesta['filmcraftError']),
+                         ('filmcraft-cli 0.9.0', 0, None))
+
+    def test_tcp6_con_errno_97_o_99_lanza_y_tcp_no(self):  # 97 y 99 solo cuentan como sin salida en IPv6
+        for tcp, tcp6 in (('plazo', 'errno 97'), ('plazo', 'errno 99'), ('errno 101', 'errno 97')):
+            with self.subTest(tcp=tcp, tcp6=tcp6):
+                respuesta, _, lanzados = self.ping_con({**SONDA_25_11, 'tcp': tcp, 'tcp6': tcp6})
+                self.assertEqual((lanzados, respuesta['ok'], respuesta['childNoNetwork'], respuesta['filmcraftExit']),
+                                 (2, True, True, 0))
+        for tcp in ('errno 99', 'errno 97'):
+            with self.subTest(tcp=tcp):
+                respuesta, log, lanzados = self.ping_con({**SONDA_25_11, 'tcp': tcp})
+                self.assertEqual((lanzados, respuesta['ok'], log['ok'], respuesta['childNoNetwork']),
+                                 (1, False, False, False), 'solo la sonda: filmcraft-cli no se lanza')
+                self.assertEqual((respuesta['filmcraftExit'], respuesta['filmcraftError']),
+                                 (None, f'no se lanza: el hijo tendría red (tcp {tcp}): falta la VPC sin salida'))
 
     def test_binario_cambiado_despues_de_arrancar(self):
         os.chmod(self.binario, 0o755)

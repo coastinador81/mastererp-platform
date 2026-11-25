@@ -15,11 +15,19 @@ un error de esquema sin lanzar nada.
   consultas DNS crudas (UDP y TCP, puerto 53, 1 s) a 169.254.169.253 y a cada nameserver de /etc/resolv.conf,
   y si lee el environ del padre y el de PID 1. Falla cerrado, y el motivo va al recibo: filmcraft-cli solo se
   lanza si los dos TCP dan EPERM (filtro), «plazo» (la VPC sin salida pierde el paquete) o sin ruta (errno 101
-  o 113) y, salvo con el filtro, si ningún DNS resuelve («el hijo resolvería nombres …»). childNoNetwork es
-  true solo con los dos TCP sin salida y ningún DNS que resuelva; el ok del ping y el del humo lo exigen.
+  o 113), el de IPv6 también sin IPv6 o sin dirección IPv6 (errno 97 o 99, TCP6_SIN_SALIDA), y, salvo con el
+  filtro, si ningún DNS resuelve («el hijo resolvería nombres …»). childNoNetwork es true solo con los dos TCP
+  sin salida y ningún DNS que resuelva; el ok del ping y el del humo lo exigen.
 - «credenciales» (ping y humo): PR_SET_DUMPABLE, si el hijo lee el environ del padre y los nombres de las claves
   AWS_ de /proc/1/environ, y «aislamientoCredenciales»: «cerrado» o «abierto (motivos)». En F2 es un dato que
-  no frena (sin red no hay por dónde sacarlas; decisión (c)); en F3, con salida a Google, bloqueará.
+  no frena (sin red no hay por dónde sacarlas; decisión (c)); en F3, con salida a Google, bloqueará. Como el
+  hijo podría copiar una credencial en su salida, tapar() pone «***» en su lugar antes de cada recorte de lo
+  que sale del hijo (log, --version, errores, sonda; driver.py no recorta nada), y manejar() lo repite sobre la
+  respuesta entera. Límites aceptados en F2 (Lambda niega PR_SET_DUMPABLE y un hijo hostil lee el environ del
+  padre): tapar() solo reconoce el valor literal y entero, y el hijo puede trocearlo o codificarlo; puede
+  escribir en la salida del handler por /proc/<ppid>/fd/1, que no pasa por tapar(), y hablar con la Runtime API
+  por loopback. La defensa de fondo, que el hijo no pueda leer las credenciales, es de F3. Hoy lo acotan el
+  binario fijado por su huella y el rol de ejecución casi sin permisos.
 - Ping y humo hacen una foto de los procesos de su uid antes de lanzar y, al cerrar, matan los nuevos que
   queden (también los que salieron de su sesión con setsid) y los anotan en «procesos».
 - ping: la huella, el «CPU part», la memoria, /tmp, /dev/shm, glibc, Python y el uid; como datos, la sonda, el
@@ -68,6 +76,17 @@ PLAZO_VERSION, PLAZO_SONDA, PLAZO_TCP, PLAZO_DNS = 10, 10, 3.0, 1.0
 # salida (el paquete se pierde: «plazo») o sin ruta (101 ENETUNREACH, 113 EHOSTUNREACH). Con «conecta», una
 # conexión rechazada u otra cosa no hay prueba de que el hijo no sale y no se lanza (decisión (c)).
 TCP_SIN_SALIDA = ('eperm', 'plazo', 'errno 101', 'errno 113')
+# La sonda IPv6 admite además errno 97 (EAFNOSUPPORT: el kernel no tiene IPv6 y ni siquiera se crea el socket) y
+# errno 99 (EADDRNOTAVAIL, como en el ping del 25-11 en la VPC). El 99 solo prueba que la función no tiene ninguna
+# dirección IPv6 de origen: no sale ninguna conexión normal. Un paquete con origen falso necesitaría además una
+# ruta IPv6, y la VPC sin IPv6 lo descarta; por eso medida/funcion.py exige Ipv6AllowedForDualStack false. Para
+# IPv4 no cuentan: la función sí tiene dirección IPv4, y ahí un 97 o un 99 sería un fallo raro, no la prueba de
+# que no sale.
+TCP6_SIN_SALIDA = TCP_SIN_SALIDA + ('errno 97', 'errno 99')
+# Credenciales del entorno del handler que no pueden llegar al recibo aunque el hijo las copie (lee el environ del
+# padre si la plataforma niega PR_SET_DUMPABLE): las AWS_* con KEY, SECRET o TOKEN en el nombre (AWS_ACCESS_KEY_ID,
+# AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN…) cuyo valor tenga 8 caracteres o más.
+CREDENCIAL, CREDENCIAL_MINIMO, TAPADO = ('KEY', 'SECRET', 'TOKEN'), 8, '***'
 SIN_DNS = 'el hijo resolvería nombres (dns resuelve): falta el filtro DNS de la VPC'
 LOG_LINEAS, LOG_ANCHO, LOG_COLA = 40, 300, 256 << 10
 FASES = ('red', 'entradas', 'montar', 'reabrir', 'exportar', 'cerrar', 'comprobar', 'limpiar')
@@ -110,12 +129,34 @@ def borrar(ruta):
         pass
 
 
+def tapar(dato):
+    """dato (un texto, o un dict, lista o tupla con textos, también en las claves) con «***» en lugar del valor de
+    cada credencial del entorno del handler (CREDENCIAL), primero las más largas. Va antes de cualquier recorte
+    de lo que sale del hijo: un valor cortado ya no se reconoce. Solo tapa el valor literal y entero (ver los
+    límites de F2 en el docstring del módulo)."""
+    valores = sorted({v for k, v in os.environ.items() if k.startswith('AWS_') and len(v) >= CREDENCIAL_MINIMO
+                      and any(x in k for x in CREDENCIAL)}, key=len, reverse=True)
+
+    def cambiar(x):
+        if isinstance(x, str):
+            for valor in valores:
+                x = x.replace(valor, TAPADO)
+            return x
+        if isinstance(x, dict):
+            return {cambiar(k): cambiar(v) for k, v in x.items()}
+        if isinstance(x, (list, tuple)):
+            return type(x)(cambiar(y) for y in x)
+        return x
+    return cambiar(dato)
+
+
 def version():
     try:
         codigo, salida, errores, tiempo = exec_guard.lanzar([BINARIO, '--version'], TRABAJO, PLAZO_VERSION)
     except OSError as error:  # ni el lanzador arrancó (p. ej., sin procesos libres): es un dato, no tumba el ping
         return {'filmcraftVersion': None, 'filmcraftExit': None, 'filmcraftMs': 0, 'aislamientoRed': None,
                 'filmcraftError': f'no se pudo lanzar: {type(error).__name__}'}
+    salida, errores = tapar(salida), tapar(errores)  # antes de los recortes de abajo
     modo, motivo = exec_guard.aislamiento(errores)[0], exec_guard.parada(errores)
     resto = '\n'.join(x for x in errores.splitlines() if not x.startswith(exec_guard.MARCA + ' ')).strip()
     datos = {'filmcraftVersion': None, 'filmcraftExit': codigo, 'filmcraftMs': tiempo, 'filmcraftError': None,
@@ -149,7 +190,8 @@ def credenciales(volcado, vistos):
 
 def red():
     """Sonda del hijo, por el guardián y con el padre sin volcado: redHijo (TCP, TCP6 y DNS), childNoNetwork
-    (los dos TCP en TCP_SIN_SALIDA y ningún DNS que resuelva), el aislamiento con su detalle y «credenciales»."""
+    (el TCP en TCP_SIN_SALIDA, el TCP6 en TCP6_SIN_SALIDA y ningún DNS que resuelva), el aislamiento con su
+    detalle y «credenciales»."""
     datos = {'childNoNetwork': False, 'aislamientoRed': None, 'aislamientoDetalle': None}
     volcado = exec_guard.blindar_padre()
     ajustes = {'nombre': SONDA_NOMBRE, 'v4': SONDA_DESTINO, 'v6': SONDA_DESTINO6, 'dns': SONDA_DNS,
@@ -161,6 +203,7 @@ def red():
     except OSError as error:
         return {**datos, 'redHijo': {'error': f'no se pudo lanzar: {type(error).__name__}'},
                 'credenciales': credenciales(volcado, {})}
+    salida, errores = tapar(salida), tapar(errores)  # antes de leerla y de sus recortes
     datos['aislamientoRed'], datos['aislamientoDetalle'] = exec_guard.aislamiento(errores)
     try:
         vistos = next((json.loads(x[6:]) for x in salida.splitlines() if x.startswith('sonda ')), {})
@@ -175,21 +218,22 @@ def red():
     resuelve = vistos['dns'] == 'resuelve' or 'resuelve' in crudo.values()
     datos['redHijo'] = {'tcp': vistos['tcp'], 'tcp6': vistos['tcp6'], 'dns': vistos['dns'], 'dnsCrudo': crudo,
                         'dnsResuelve': resuelve, 'ms': tiempo}
-    datos['childNoNetwork'] = vistos['tcp'] in TCP_SIN_SALIDA and vistos['tcp6'] in TCP_SIN_SALIDA and not resuelve
+    datos['childNoNetwork'] = vistos['tcp'] in TCP_SIN_SALIDA and vistos['tcp6'] in TCP6_SIN_SALIDA and not resuelve
     return datos
 
 
 def bloqueo(datos):
     """Por qué no se lanza filmcraft-cli tras la sonda (datos de red()), o None si prueba que el hijo no sale.
-    Falla cerrado (decisión (c)): sin sonda, con un TCP que no da TCP_SIN_SALIDA o, salvo con el filtro seccomp
-    (que deja resolver por AF_UNIX a un demonio local), con un DNS que resuelve."""
+    Falla cerrado (decisión (c)): sin sonda, con un TCP que no da TCP_SIN_SALIDA, un TCP6 que no da
+    TCP6_SIN_SALIDA o, salvo con el filtro seccomp (que deja resolver por AF_UNIX a un demonio local), con un DNS
+    que resuelve."""
     red_hijo = datos.get('redHijo') or {}
     tcp, tcp6 = red_hijo.get('tcp'), red_hijo.get('tcp6')
     if tcp is None or tcp6 is None:
         return f'sin sonda de red ({red_hijo.get("error")})'
     if tcp not in TCP_SIN_SALIDA:
         return f'el hijo tendría red (tcp {tcp}): falta la VPC sin salida'
-    if tcp6 not in TCP_SIN_SALIDA:
+    if tcp6 not in TCP6_SIN_SALIDA:
         return f'el hijo tendría red por IPv6 (tcp6 {tcp6}): falta la VPC sin salida'
     if red_hijo.get('dnsResuelve') is not False and datos.get('aislamientoRed') != 'seccomp':
         return SIN_DNS
@@ -290,24 +334,29 @@ def bytes_en(carpeta):
 
 
 def leer(ruta, desde_el_final):
-    """Bytes de un registro del hijo: los 4 KB del principio (marcas del guardián) o la cola de 256 KB."""
+    """Texto de un registro del hijo: los 4 KB del principio (marcas del guardián) o la cola de 256 KB, sin la línea
+    que corte ese límite (podría traer un trozo de credencial, que tapar() ya no reconoce)."""
     try:
         with open(ruta, 'rb') as fichero:
             if desde_el_final:
-                fichero.seek(max(0, os.fstat(fichero.fileno()).st_size - LOG_COLA))
-                return fichero.read().decode('utf-8', 'replace')
-            return fichero.read(4096).decode('utf-8', 'replace')
+                desde = max(0, os.fstat(fichero.fileno()).st_size - LOG_COLA)
+                fichero.seek(desde)
+                datos = fichero.read()
+                return (datos.partition(b'\n')[2] if desde else datos).decode('utf-8', 'replace')
+            datos = fichero.read(4097)
+            return (datos[:4096].rpartition(b'\n')[0] if len(datos) > 4096 else datos).decode('utf-8', 'replace')
     except OSError:
         return ''
 
 
 def log_hijo(rutas):
-    """Las últimas líneas de los registros del hijo, recortadas, sin marcas del guardián ni datos de imagen."""
+    """Las últimas líneas de los registros del hijo, tapadas (tapar, tras quitar los códigos ANSI y antes de
+    recortar), recortadas, sin marcas del guardián ni datos de imagen."""
     lineas = []
     for ruta in rutas:
         nombre = os.path.basename(ruta).rsplit('.', 1)[0]
         for linea in leer(ruta, True).splitlines():
-            linea = ''.join(c for c in ANSI.sub('', linea) if c.isprintable()).strip()
+            linea = tapar(''.join(c for c in ANSI.sub('', linea) if c.isprintable()).strip())
             if linea and not linea.startswith(exec_guard.MARCA + ' ') and not IMAGEN.search(linea):
                 lineas.append(f'{nombre}: {linea}'[:LOG_ANCHO])
     return lineas[-LOG_LINEAS:]
@@ -353,12 +402,12 @@ def humo():
             recibo['mp4'] = mp4_check.comprobar(os.path.join(TRABAJO, 'out', 'humo.mp4'))
             recibo['proyecto'] = proyecto(os.path.join(TRABAJO, 'out', 'humo.fcproj'))
             fases['comprobar'] = ms(t)
-    except Exception as error:  # el motor, el sistema o un dato inesperado: el texto va al recibo
-        recibo['fallos'].append(f'{type(error).__name__}: {error}'[:500])
+    except Exception as error:  # el motor, el sistema o un dato inesperado: el texto, entero, se tapa y se recorta
+        recibo['fallos'].append(tapar(f'{type(error).__name__}: {error}')[:500])
     finally:
         try:
             if logs:  # el aislamiento con el que corrió filmcraft-cli; sin él, se queda el de la sonda
-                cabeza = leer(logs[0], False)
+                cabeza = tapar(leer(logs[0], False))
                 recibo['aislamientoRed'], recibo['aislamientoDetalle'] = exec_guard.aislamiento(cabeza)
                 parada = exec_guard.parada(cabeza)
             recibo['hijo'] = {'salidas': datos.get('salidas'), 'finales': datos.get('finales'),
@@ -366,7 +415,7 @@ def humo():
                               'log': log_hijo(logs)}
             recibo['tmp'] = {'bytesPico': bytes_en(raiz)}
         except Exception as error:  # la evidencia no puede dejar sin limpiar: va al recibo y se sigue
-            recibo['fallos'].append(f'recibo incompleto: {type(error).__name__}: {error}'[:500])
+            recibo['fallos'].append(tapar(f'recibo incompleto: {type(error).__name__}: {error}')[:500])
         finally:  # siempre: matar lo que quede del hijo, borrar /tmp/craft y mirar qué queda en /tmp
             t = time.monotonic()
             recibo['procesos'] = exec_guard.limpiar_nuevos(procesos_antes)
@@ -417,7 +466,7 @@ def manejar(evento, contexto):
         print(json.dumps({'evento': None, 'ok': False, 'error': 'esquema'}))
         return {'ok': False, 'error': 'esquema',
                 'mensaje': 'Evento no admitido: solo existen {"evento": "ping"} y {"evento": "humo"}.'}
-    respuesta = EVENTOS[nombre]()
+    respuesta = tapar(EVENTOS[nombre]())  # también lo que llega sin recortar (driver, .fcproj, /tmp, procesos)
     linea = {'evento': nombre, 'ok': respuesta['ok'], 'binaryShaMatches': respuesta['binaryShaMatches'],
              'aislamientoRed': respuesta['aislamientoRed']}
     if nombre == 'ping':

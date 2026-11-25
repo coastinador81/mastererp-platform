@@ -2,7 +2,9 @@
 
 Sin AWS ni boto3: main() recibe el cliente. Comprueban el orden de las llamadas, la vuelta a 3.008 MB si la
 memoria pedida falla (con el texto del error en el recibo), la comprobación final del digest, la línea
-REPORT, la huella del ping, los datos que no lo deciden, el recibo para el artefacto, el despertar de una
+REPORT (la última que casa entera y trae el RequestId de la invocación: una línea REPORT falsa del hijo, con un
+valor, antes o después de la de Lambda, no llega al recibo; si ninguna casa, vacía y con un aviso que no es un
+fallo), la huella del ping, los datos que no lo deciden, el recibo para el artefacto, el despertar de una
 función Inactive, que unos argumentos que no valen no tocan nada y la puerta de red: ni ping ni humo sin VPC,
 sin subredes, con IPv6 de doble pila, sin State Active o sin LastUpdateStatus Successful, y «configurar» sin
 cambios. También que una respuesta por la vía red-privada sin childNoNetwork true es un fallo aunque traiga ok
@@ -27,8 +29,11 @@ FUNCION = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(FUNCION)
 DIGEST = 'sha256:' + 'ab' * 32
 IMAGEN = f'277352717693.dkr.ecr.eu-west-1.amazonaws.com/uonify-dev-montaje/motor@{DIGEST}'
-REPORT = ('REPORT RequestId: 0f0e\tDuration: 812.33 ms\tBilled Duration: 813 ms\tMemory Size: 3008 MB\t'
+# La invocación: su RequestId (el de la respuesta de Invoke) y su línea REPORT, con el formato de la del 25-11.
+PETICION, OTRA = '0f0e0d0c-0b0a-4908-8706-050403020100', '0f0e0d0c-0b0a-4908-8706-0504030201ff'
+REPORT = (f'REPORT RequestId: {PETICION}\tDuration: 812.33 ms\tBilled Duration: 813 ms\tMemory Size: 3008 MB\t'
           'Max Memory Used: 61 MB\tInit Duration: 402.71 ms')
+VALOR = 'clave/falsa+de=prueba-0123456789abcdef'  # lo que un hijo hostil querría sacar en una línea REPORT
 TOPE = "'MemorySize' value failed to satisfy constraint: Member must have value less than or equal to 3008"
 SHA = 'fbcc344b985c4330c63f2e967e2e3c7be160c13b68c3dfd0861932e9949559aa'
 # Respuestas del handler en la VPC sin salida (vía red-privada): la sonda no sale por TCP ni resuelve nombres.
@@ -71,10 +76,15 @@ class Espera:
 class LambdaFalsa:
     """Por defecto, la función ya está en la VPC, Active y con su última actualización en Successful."""
     def __init__(self, tope=None, estado='Active', carga=CARGA, error_funcion=None, resuelta=None, vpc=VPC,
-                 ultima='Successful', extra=None):
+                 ultima='Successful', extra=None, cola=None, meta=None):
         self.llamadas, self.tope, self.estado, self.carga = [], tope, estado, carga
         self.error_funcion, self.resuelta, self.vpc, self.ultima = error_funcion, resuelta, vpc, ultima
         self.extra = extra or {}
+        # La cola del log (LogResult) y ResponseMetadata, como los da boto3 (RequestId y la cabecera en minúsculas).
+        self.cola = f'START RequestId: {PETICION} Version: $LATEST\nEND RequestId: {PETICION}\n{REPORT}\t\n' \
+            if cola is None else cola
+        self.meta = {'RequestId': PETICION, 'HTTPStatusCode': 200, 'HTTPHeaders': {'x-amzn-requestid': PETICION}} \
+            if meta is None else meta
         self.memoria, self.timeout, self.tmp, self.imagen = 3008, 900, 2048, None
 
     def update_function_code(self, FunctionName, ImageUri):
@@ -107,8 +117,8 @@ class LambdaFalsa:
         if self.estado == 'Inactive':
             self.estado = 'Pending'
             raise RuntimeError('ResourceConflictException: la función está Inactive')
-        cola = base64.b64encode(f'START RequestId: 0f0e\nEND RequestId: 0f0e\n{REPORT}\t\n'.encode()).decode()
-        respuesta = {'StatusCode': 200, 'Payload': io.BytesIO(self.carga), 'LogResult': cola}
+        respuesta = {'StatusCode': 200, 'Payload': io.BytesIO(self.carga), 'ResponseMetadata': self.meta,
+                     'LogResult': base64.b64encode(self.cola.encode()).decode()}
         if self.error_funcion:
             respuesta['FunctionError'] = self.error_funcion
         return respuesta
@@ -212,6 +222,47 @@ class Funcion(unittest.TestCase):
         self.assertIn(f'RSS pico del hijo {300 << 20} bytes y 9 hilos; /tmp {2 << 20} bytes', resumen)
         self.assertIn(f'hijo sin red: sí ({RED})', resumen)
         self.assertIn('- Credenciales del rol frente al hijo (en F2 no frenan; en F3 bloquearán): **cerrado**', resumen)
+
+    def test_la_linea_report_real_casa_entera(self):  # la del ping del 25-11 (run 45524766594), en frío y en caliente
+        real = ('REPORT RequestId: 3755a9e3-3500-4273-9f9c-004afe57a274\tDuration: 3244.32 ms\tBilled Duration: 4180 '
+                'ms\tMemory Size: 3008 MB\tMax Memory Used: 108 MB\tInit Duration: 935.21 ms')
+        caliente = real.rsplit('\tInit Duration', 1)[0]
+        for linea in (real, caliente):
+            self.assertEqual(FUNCION.linea_report(f'{linea}\t\n', '3755a9e3-3500-4273-9f9c-004afe57a274'), linea)
+
+    def test_un_report_falso_del_hijo_no_llega_al_recibo(self):  # el hijo puede escribir en la salida del handler
+        cola = '\n'.join((f'START RequestId: {PETICION} Version: $LATEST',
+                          REPORT.replace('812.33', '1.00'),  # casa entera, pero la de Lambda va después
+                          f'REPORT RequestId: {PETICION}\t{VALOR}',  # falsa, con un valor, antes de la verdadera
+                          f'END RequestId: {PETICION}', REPORT + '\t',  # la de Lambda
+                          f'{REPORT}\t{VALOR}',  # falsa, con un valor, después: empieza igual pero no casa entera
+                          REPORT.replace('Used: 61', f'Used: {VALOR}'),  # falsa, con el valor en vez de un número
+                          REPORT.replace(PETICION, OTRA) + '\t', ''))  # casa entera, pero es de otra invocación
+        for accion, carga in (('ping', CARGA), ('humo', json.dumps(HUMO_BIEN).encode())):
+            with self.subTest(accion=accion):
+                codigo, recibo, resumen = self.correr(accion, lam=LambdaFalsa(carga=carga, cola=cola))
+                self.assertEqual((codigo, recibo['fallos'], recibo['report']), (0, [], REPORT))
+                self.assertNotIn('aviso', recibo)
+                self.assertIn(f'- REPORT: `{REPORT}`', resumen)
+                self.assertNotIn(VALOR, resumen, 'ni en el resumen ni en el recibo (va dentro, como en el artefacto)')
+        for meta in ({'RequestId': PETICION}, {'HTTPHeaders': {'x-amzn-requestid': PETICION}}):  # vale uno u otro
+            with self.subTest(meta=meta):
+                self.assertEqual(self.correr('ping', lam=LambdaFalsa(cola=cola, meta=meta))[1]['report'], REPORT)
+
+    def test_sin_report_de_esta_invocacion_queda_vacio_con_un_aviso(self):  # un aviso, no un fallo
+        casos = ((f'REPORT RequestId: {PETICION}\t{VALOR}\n{REPORT}\t{VALOR}\n', None, PETICION),  # ninguna entera
+                 (REPORT.replace(PETICION, OTRA) + '\t\n', None, PETICION),  # entera, pero de otra invocación
+                 (None, {'HTTPStatusCode': 200}, None))  # la respuesta de Invoke no trae el RequestId
+        for cola, meta, peticion in casos:
+            with self.subTest(peticion=peticion, cola=cola):
+                codigo, recibo, resumen = self.correr('ping', lam=LambdaFalsa(cola=cola, meta=meta))
+                self.assertEqual((codigo, recibo['fallos'], recibo['report']), (0, [], ''))
+                aviso = (f'ninguna línea REPORT de la cola casa entera con el formato de Lambda y el RequestId '
+                         f'{peticion} de esta invocación: report vacío')
+                self.assertEqual(recibo['aviso'], aviso)
+                self.assertIn(f'- Aviso: {aviso}\n', resumen)
+                self.assertIn('- REPORT: `vacío`\n', resumen)
+                self.assertNotIn(VALOR, resumen)
 
     def test_credenciales_abiertas_no_frenan_pero_se_ven(self):  # decisión (c): en F2 son un dato
         abiertas = {**CREDENCIALES, 'prctlDumpable': 'errno 1', 'environPadre': 'legible', 'environPid1': 'legible',
