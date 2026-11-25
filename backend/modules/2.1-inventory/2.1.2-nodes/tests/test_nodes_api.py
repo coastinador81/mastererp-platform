@@ -11,6 +11,13 @@ class NodesApiTests(unittest.TestCase):
         repo=Mock();repo.list.return_value=[];self.assertEqual(_request(event(),repo),(200,{'items':[]}))
     def test_configure_existing_branch(self):
         repo=Mock();repo.configure.return_value={'id':NODE};self.assertEqual(_request(event('PUT',NODE,{'accepts_orders':True}),repo)[0],200)
+    def test_configure_geocoded_location(self):
+        repo=Mock();repo.configure.return_value={'id':NODE};payload={'location':{'address':'Cartanal, Miranda','latitude':10.18,'longitude':-66.54}}
+        self.assertEqual(_request(event('PUT',NODE,payload),repo)[0],200)
+    def test_rejects_incomplete_location(self):
+        with self.assertRaises(HttpError) as raised:
+            _request(event('PUT',NODE,{'location':{'address':'Cartanal','latitude':10.18}}),Mock())
+        self.assertEqual(raised.exception.code,'invalid_location')
     def test_transition_contract(self):
         with self.assertRaises(HttpError):_request(event('POST',NODE,{'status':'ACTIVE'},f'/v1/companies/{COMPANY}/nodes/{NODE}/transitions'),Mock())
 if __name__=='__main__':unittest.main()

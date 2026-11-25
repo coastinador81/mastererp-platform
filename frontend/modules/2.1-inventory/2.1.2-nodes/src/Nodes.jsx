@@ -60,6 +60,12 @@ export default function Nodes({ runtime }) {
             daily_capacity: Number(f.get("capacity")),
             minimum_order: Number(f.get("minimum")),
             delivery_fee: Number(f.get("fee")),
+            location: {
+              ...(selected.location || {}),
+              address: String(f.get("address") || "").trim(),
+              latitude: Number(f.get("latitude")),
+              longitude: Number(f.get("longitude")),
+            },
           }),
         },
       );
@@ -145,6 +151,15 @@ export default function Nodes({ runtime }) {
                     defaultValue={selected.delivery_fee}
                   />
                 </label>
+                <fieldset className="node-location-fields">
+                  <legend>Ubicación para entregas</legend>
+                  <p>Se usa para calcular distancia y cobertura. Debe ser la ubicación real del nodo.</p>
+                  <label>Dirección<input name="address" required minLength="5" maxLength="500" defaultValue={selected.location?.address || ""}/></label>
+                  <div>
+                    <label>Latitud<input name="latitude" required type="number" min="-90" max="90" step="any" defaultValue={selected.location?.latitude ?? ""}/></label>
+                    <label>Longitud<input name="longitude" required type="number" min="-180" max="180" step="any" defaultValue={selected.location?.longitude ?? ""}/></label>
+                  </div>
+                </fieldset>
                 <div className="node-form-actions"><button type="reset" className="secondary">Descartar</button><button className="primary">Guardar cambios</button></div>
               </form>
             ) : <div><div className="node-form-heading"><div><small>UBICACIÓN OPERATIVA</small><h2>{selected.name}</h2></div><StatusBadge status={selected.status}>{readableStatus(selected.status)}</StatusBadge></div><dl className="node-summary"><div><dt>Acepta pedidos</dt><dd>{selected.accepts_orders ? "Sí" : "No"}</dd></div><div><dt>Cobertura</dt><dd>{selected.coverage_radius_km} km</dd></div><div><dt>Capacidad diaria</dt><dd>{selected.daily_capacity}</dd></div><div><dt>Pedido mínimo</dt><dd>{selected.minimum_order}</dd></div><div><dt>Tarifa de entrega</dt><dd>{selected.delivery_fee}</dd></div></dl></div>

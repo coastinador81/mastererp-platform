@@ -4,6 +4,18 @@ from tenant_security.auth import resolve_auth
 from tenant_security.http import HttpError,api_response,parse_body
 from .repository import NodesRepository
 
+def _validate_location(payload):
+    if 'location' not in payload:
+        return
+    location=payload['location']
+    latitude=location.get('latitude') if isinstance(location,dict) else None
+    longitude=location.get('longitude') if isinstance(location,dict) else None
+    address=location.get('address') if isinstance(location,dict) else None
+    if (not isinstance(location,dict) or not isinstance(address,str) or not 5<=len(address.strip())<=500
+            or isinstance(latitude,bool) or not isinstance(latitude,(int,float)) or not -90<=latitude<=90
+            or isinstance(longitude,bool) or not isinstance(longitude,(int,float)) or not -180<=longitude<=180):
+        raise HttpError(400,'A valid geocoded node location is required',code='invalid_location')
+
 def _header(event,name): return {k.lower():v for k,v in (event.get('headers') or {}).items()}.get(name.lower())
 def _claims(event):
     claims=event.get('requestContext',{}).get('authorizer',{}).get('jwt',{}).get('claims')
@@ -20,7 +32,9 @@ def _request(event,repo):
         if not 1<=limit<=100:raise HttpError(400,'Invalid limit',code='invalid_request')
         return 200,{'items':repo.list(company,query.get('status'),limit)}
     payload=parse_body(event)
-    if method=='PUT' and node:return 200,repo.configure(company,node,payload)
+    if method=='PUT' and node:
+        _validate_location(payload)
+        return 200,repo.configure(company,node,payload)
     if method=='POST' and node and http.get('path','').endswith('/transitions'):
         if not {'version','status','reason'}<=payload.keys():raise HttpError(400,'version, status and reason are required',code='invalid_request')
         return 200,repo.transition(company,node,payload)

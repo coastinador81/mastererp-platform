@@ -1,6 +1,7 @@
 import { authorizedIdentityFetch } from '../../../../../shared/auth/cognito.mjs';
 import { assertStorefrontContext, storefrontConfig } from './config';
 import { fetchWithTimeout } from './request-timeout.mjs';
+import { singleFlight } from './single-flight.mjs';
 import type { CartLine, CustomerAddress, CustomerOrder, CustomerPaymentMethod, CustomerProfile, DeliveryMethod, DeliveryQuote, PayerDetails, PaymentMethod, StorefrontCatalog } from './types';
 
 export type AssistantReply = {
@@ -26,23 +27,29 @@ export async function loadCatalog(nodeId?: string): Promise<StorefrontCatalog> {
 export async function loadDeliveryMethods(nodeId: string): Promise<DeliveryMethod[]> {
   assertStorefrontContext();
   const url = `${storefrontConfig.api}/v1/storefront/delivery-methods?domain=${encodeURIComponent(storefrontConfig.domain)}&node_id=${encodeURIComponent(nodeId)}`;
-  const response = await fetchWithTimeout(fetch, url, { headers: { 'X-Tenant-Id': storefrontConfig.tenant } });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error?.message || 'No se pudieron consultar las opciones de entrega.');
-  return (body.items || []) as DeliveryMethod[];
+  return singleFlight(`delivery-methods:${storefrontConfig.tenant}:${storefrontConfig.domain}:${nodeId}`, async () => {
+    const response = await fetchWithTimeout(fetch, url, { headers: { 'X-Tenant-Id': storefrontConfig.tenant } });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error?.message || 'No se pudieron consultar las opciones de entrega.');
+    return (body.items || []) as DeliveryMethod[];
+  });
 }
 
 export async function loadDeliveryQuote(nodeId: string, method: DeliveryMethod, subtotal: number, address: CustomerAddress | null): Promise<DeliveryQuote> {
   assertStorefrontContext();
-  const response = await fetchWithTimeout(fetch, `${storefrontConfig.api}/v1/storefront/delivery-quotes`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Tenant-Id': storefrontConfig.tenant },
-    body: JSON.stringify({ domain: storefrontConfig.domain, node_id: nodeId, method_id: method.id, subtotal,
-      delivery: method.type === 'PICKUP' ? {} : { address: address?.address, latitude: address?.latitude, longitude: address?.longitude } }),
+  const payload = { domain: storefrontConfig.domain, node_id: nodeId, method_id: method.id, subtotal,
+    delivery: method.type === 'PICKUP' ? {} : { address: address?.address, latitude: address?.latitude, longitude: address?.longitude } };
+  const key = `delivery-quote:${storefrontConfig.tenant}:${JSON.stringify(payload)}`;
+  return singleFlight(key, async () => {
+    const response = await fetchWithTimeout(fetch, `${storefrontConfig.api}/v1/storefront/delivery-quotes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Tenant-Id': storefrontConfig.tenant },
+      body: JSON.stringify(payload),
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error?.message || 'No se pudo calcular la entrega.');
+    return body as DeliveryQuote;
   });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error?.message || 'No se pudo calcular la entrega.');
-  return body as DeliveryQuote;
 }
 
 const assistantPath = process.env.EXPO_PUBLIC_STOREFRONT_ASSISTANT_PATH?.trim() || '';
