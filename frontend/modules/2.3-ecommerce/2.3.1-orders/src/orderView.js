@@ -13,7 +13,7 @@ export const NEXT = { PENDING: ['CONFIRMED', 'CANCELLED'], CONFIRMED: ['CANCELLE
 export const HANDOFF = {
   CONFIRMED: { title: 'Siguiente paso: iniciar la preparación', note: 'La preparación se inicia desde el módulo Preparación.', route: 'preparation', label: 'Ir a preparación', detail: true },
   PREPARING: { title: 'Pedido en preparación', note: 'Marca los productos y completa la preparación para dejarlo listo.', route: 'preparation', label: 'Continuar en preparación', detail: true },
-  READY: { title: 'Listo para despacho', note: 'Asígnalo a una ruta para enviarlo al cliente.', route: 'routes', label: 'Ir a rutas' },
+  READY: { title: 'Pedido listo para despacho', note: 'Envíalo a Despacho para organizar la ruta y asignar el repartidor.', route: 'routes', label: 'Enviar a despacho' },
   OUT_FOR_DELIVERY: { title: 'Pedido en camino', note: 'La entrega se registra desde la ruta asignada.', route: 'routes', label: 'Ver rutas' },
 };
 export function handoffFor(order){

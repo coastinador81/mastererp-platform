@@ -32,6 +32,7 @@ test('ready delivery continues to routes', () => {
   const entry = {stage: 'READY', order: {id: 'delivery-order', delivery_method_snapshot: {type: 'OWN_DELIVERY'}}};
   assert.equal(readyStep(entry).route, 'routes');
   assert.equal(readyStep(entry).detail, false);
+  assert.equal(readyStep(entry).label, 'Enviar a despacho');
 });
 
 test('ready external carrier waits for NEXUS and never routes internally', () => {

@@ -63,4 +63,5 @@ test('external carrier ready order never points to internal routes',()=>{
   assert.equal(handoff.label,null);
   assert.match(handoff.note,/NEXUS/);
   assert.equal(handoffFor({status:'READY',delivery_method_snapshot:{type:'OWN_DELIVERY'}}).route,'routes');
+  assert.equal(handoffFor({status:'READY',delivery_method_snapshot:{type:'OWN_DELIVERY'}}).label,'Enviar a despacho');
 });
