@@ -10,7 +10,7 @@ export type Product = {
   price: number;
   offer_price?: number;
   available: number;
-  attributes?: { _catalog?: { variants?: ProductVariant[]; original_presentation?: ProductVariant; presentation_group?: { key: string; name: string; label: string } } };
+  attributes?: { _catalog?: { variants?: ProductVariant[]; original_presentation?: ProductVariant; presentation_group?: { key: string; name: string; label: string; combination?: { primary: string; secondary?: string; options: { variant_key?: string; value: string; secondary_value?: string }[] } } } };
 };
 export type ProductVariant = { key: string; label?: string; sku?: string; price_delta?: number; image_url?: string | null; image_kind?: 'specific' | 'compatible_cover' | null; active?: boolean; values?: Record<string, string> };
 

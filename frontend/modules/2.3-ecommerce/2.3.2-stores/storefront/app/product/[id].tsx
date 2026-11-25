@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Screen } from '@/components/Screen';
 import { useStore } from '@/store/StoreProvider';
-import { checkoutPresentationVariant, presentationOptions, productPresentation } from '@/presentation-groups';
+import { checkoutPresentationVariant, groupCombinations, presentationOptions, productPresentation, selectGroupValue } from '@/presentation-groups';
 import { cartLinePrice, variantImageUrl } from '@/types';
 import { colors, radii, spacing } from '@/theme';
 import { useBrand } from '@/brand';
@@ -19,9 +19,14 @@ export default function ProductPage() {
   const [quantity, setQuantity] = useState(1);
   const [variantKey, setVariantKey] = useState('');
   const [presentationId, setPresentationId] = useState('');
+  const [combinationId, setCombinationId] = useState('');
   const entry = catalog?.products.find(item => item.id === id);
   const options = entry ? presentationOptions(catalog?.products || [], entry) : [];
-  const product = options.find(item => item.id === presentationId) || entry;
+  const config = entry && productPresentation(entry)?.combination;
+  const choices = config ? groupCombinations(options) : [];
+  const combination = choices.find(item => item.id === combinationId)
+    ?? choices.find(item => item.product.id === entry?.id) ?? choices[0];
+  const product = combination?.product || options.find(item => item.id === presentationId) || entry;
   if (!product) return <Screen><View style={styles.empty}><Text style={styles.title}>Producto no disponible</Text><Pressable onPress={() => router.replace('/catalog')}><Text style={styles.backLink}>Volver al catálogo</Text></Pressable></View></Screen>;
   const catalogVariants = product.attributes?._catalog?.variants || [];
   const variants = catalogVariants.filter(item => item.active !== false);
@@ -31,7 +36,9 @@ export default function ProductPage() {
   const maxQuantity = Math.max(1, product.available);
   const price = cartLinePrice({product});
   const presentation = productPresentation(product);
-  const selectedVariant = presentation ? checkoutPresentationVariant(product) : variants.find(item => item.key === variantKey);
+  const selectedVariant = combination ? combination.variant
+    : presentation ? checkoutPresentationVariant(product) : variants.find(item => item.key === variantKey);
+  const chooseCombination = (id: string) => {setCombinationId(id); setQuantity(1);};
   const originalSelected = Boolean(original && !selectedVariant);
   const onOffer = !selectedVariant && price < product.price;
   const finalPrice = cartLinePrice({product, variant: selectedVariant});
@@ -47,7 +54,27 @@ export default function ProductPage() {
           <Text style={styles.title}>{presentation?.name || product.name}</Text>
           <Text style={styles.description}>{product.description || 'Producto seleccionado y disponible para tu compra.'}</Text>
           <View style={styles.priceRow}><Text style={[styles.price,onOffer&&{color:brand.primaryDark}]}>{money(finalPrice)}</Text>{onOffer ? <Text style={styles.originalPrice}>{money(product.price)}</Text> : null}</View>
-          {presentation && <View style={styles.variants}>
+          {config && combination && choices.length > 1 && <View style={styles.variants}>
+            <Text style={styles.variantTitle}>{config.primary}</Text>
+            <View style={styles.variantOptions}>{[...new Set(choices.map(item => item.value))].map(value => {
+              const selected = value === combination.value;
+              return <Pressable key={value} accessibilityRole="radio" accessibilityState={{selected}}
+                style={[styles.variantOption, selected && {borderColor: brand.primary, backgroundColor: brand.primarySoft}]}
+                onPress={() => {const choice = selectGroupValue(choices, value, combination.secondaryValue); if (choice) chooseCombination(choice.id);}}>
+                <Text style={styles.variantText}>{value}</Text>
+              </Pressable>;
+            })}</View>
+            {config.secondary && <>
+              <Text style={styles.variantTitle}>{config.secondary}</Text>
+              <View style={styles.variantOptions}>{choices.filter(item => item.value === combination.value).map(item => {
+                const selected = item.id === combination.id;
+                return <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{selected}}
+                  style={[styles.variantOption, selected && {borderColor: brand.primary, backgroundColor: brand.primarySoft}]}
+                  onPress={() => chooseCombination(item.id)}><Text style={styles.variantText}>{item.secondaryValue}</Text></Pressable>;
+              })}</View>
+            </>}
+          </View>}
+          {presentation && !config && <View style={styles.variants}>
             <Text style={styles.variantTitle}>Contenido neto</Text>
             <View style={styles.variantOptions}>{options.map(option => {
               const selected = option.id === product.id;

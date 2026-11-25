@@ -205,6 +205,11 @@ export default function CatalogEditorPage({definition, route, record, writable, 
           />
         </CatalogFormSection>}
         {key === 'variants' && <CatalogFormSection title="Variantes" description="Crea las presentaciones vendibles del producto a partir de atributos como color, talla, peso o sabor.">
+          {catalogAttributes.presentation_group?.combination && <aside className="cat-full cat-info-block">
+            <strong>{catalogAttributes.presentation_group.name}</strong>
+            <p>Opciones de esta ficha: {catalogAttributes.presentation_group.combination.options.map(option =>
+              [option.value, option.secondary_value].filter(Boolean).join(' · ')).join(', ')}</p>
+          </aside>}
           <section className="cat-full cat-variant-builder"><div className="cat-variant-builder-heading"><div><span className="cat-step">1</span><div><h3>Elige los atributos</h3><p>Selecciona uno o más atributos para combinar sus valores.</p></div></div><span>{catalogAttributes.attribute_codes.length} {catalogAttributes.attribute_codes.length === 1 ? 'atributo seleccionado' : 'atributos seleccionados'}</span></div><CatalogAttributePicker attributeOptions={variantAttributeOptions} selectedCodes={catalogAttributes.attribute_codes} disabled={disabled} onToggle={toggleVariantAttribute}/><div className="cat-builder-actions"><details className="cat-preset-panel" open={!attributeOptions.length}><summary>Añadir atributos al catálogo</summary><p>Usa una plantilla y luego ajusta sus valores desde Atributos.</p><div className="cat-attribute-presets">{canCreateAttributes && variantPresets.map(preset => {const exists = attributeOptions.some(attribute => attribute.code === preset.code); return <button type="button" key={preset.code} disabled={busy || exists} onClick={() => prepareVariantAttribute(preset)}>{exists ? `${preset.name} disponible` : `Usar ${preset.name}`}</button>;})}<a className="cat-detail-link" href={catalogHref('attributes', null, 'new')}>Crear personalizado</a></div></details></div><VariantGeneration
             key={JSON.stringify([catalogAttributes.attribute_codes, catalogAttributes.variants.map(row => row.key)])}
             codes={catalogAttributes.attribute_codes} definitions={variantAttributeOptions} variants={catalogAttributes.variants}
