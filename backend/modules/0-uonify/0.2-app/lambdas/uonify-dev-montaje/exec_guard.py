@@ -11,8 +11,9 @@ con LANZADOR, que en el hijo y antes del execve:
   niega con EPERM, como Lambda (prctl errno 1 en el ping del 24-11), lanza igual: «aislamiento red-privada»,
   y la red del hijo la quita la VPC sin salida de la función (decisión (c), D-MONTAJE-F2-ARRANQUE-20261124).
   El lanzador no comprueba esa red: handler.py lanza antes la sonda del hijo y, si no prueba que no sale por
-  TCP, no lanza filmcraft-cli. Con otro errno, o fuera de Linux aarch64, no lanza nada (código 97); si el
-  filtro no corta la red, tampoco (98); si no puede poner un límite, tampoco (95);
+  TCP (IPv4 e IPv6) ni resuelve nombres por DNS, no lanza filmcraft-cli. Con otro errno, o fuera de Linux
+  aarch64, no lanza nada (código 97); si el filtro no corta la red, tampoco (98); si no puede poner un límite,
+  tampoco (95);
 - hace execve con una lista blanca de entorno: sin AWS_* ni AWS_LAMBDA_RUNTIME_API, modo OFFLINE y HOME,
   XDG_*, FILMCRAFT_DATA_DIR y TMPDIR bajo <trabajo>/tmp (en Lambda, /tmp/craft/work/tmp).
   Ojo: quitar la variable no quita la ruta. En la vía «red-privada» la Runtime API de Lambda (127.0.0.1:9001)

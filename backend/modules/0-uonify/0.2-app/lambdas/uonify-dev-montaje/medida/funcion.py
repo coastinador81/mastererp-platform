@@ -16,15 +16,19 @@ Uso, en el job medida de uonify-montaje-medida.yml, con las credenciales de uoni
   Inactive que ya está en la VPC se despierta con {"evento": "despertar"}: Lambda la rechaza y la pasa a
   Pending, y el handler, si llegara, contesta «esquema» sin lanzar nada. Tras esperar a Active se vuelve a leer
   y pasa la misma puerta. Después, invocación síncrona de {"evento": "ping"} o {"evento": "humo"} con LogType
-  Tail, que trae la línea REPORT (Init Duration y Max Memory Used). Keepalive TCP real: tcp_keepalive=True pone
-  SO_KEEPALIVE en el socket y el job baja antes los tiempos del kernel a 60 s, para que un NAT no corte una
-  espera larga; read_timeout 1.900 s (más que el Timeout de la función), connect_timeout 10 y un solo intento:
-  nada se repite solo. El recibo dice qué imagen corre la función (si un despliegue la devolvió a otro digest, el
-  humo daría «esquema») y su red. Sale bien si la función responde ok con la huella fbcc344b… (el ok del handler
-  exige además el hijo sin red; el del humo, también el MP4, la reapertura, las salidas en 0 y la limpieza
-  verificada) y, por su cuenta, añade un fallo si la respuesta viene por la vía «red-privada» sin childNoNetwork
-  true. El CPU part, la memoria, la versión y el aislamiento son datos; las credenciales del rol frente al hijo
-  («credenciales»), también, en una línea propia del resumen: en F2 no frenan y en F3 bloquearán.
+  Tail, que trae la línea REPORT (Init Duration y Max Memory Used). El «report» del recibo es la ÚLTIMA línea de
+  esa cola que casa entera con el formato de REPORT y lleva el RequestId de esta invocación (el de la respuesta
+  de Invoke): el hijo puede escribir en la salida del handler, que va a la misma cola, y una línea «REPORT …»
+  suya no llega al recibo. Si ninguna casa, report vacío y un aviso, que no es un fallo. Keepalive TCP real:
+  tcp_keepalive=True pone SO_KEEPALIVE en el socket y el job baja antes los tiempos del kernel a 60 s, para que
+  un NAT no corte una espera larga; read_timeout 1.900 s (más que el Timeout de la función), connect_timeout 10
+  y un solo intento: nada se repite solo. El recibo dice qué imagen corre la función (si un despliegue la
+  devolvió a otro digest, el humo daría «esquema») y su red. Sale bien si la función responde ok con la huella
+  fbcc344b… (el ok del handler exige además el hijo sin red; el del humo, también el MP4, la reapertura, las
+  salidas en 0 y la limpieza verificada) y, por su cuenta, añade un fallo si la respuesta viene por la vía
+  «red-privada» sin childNoNetwork true. El CPU part, la memoria, la versión y el aislamiento son datos; las
+  credenciales del rol frente al hijo («credenciales»), también, en una línea propia del resumen: en F2 no
+  frenan y en F3 bloquearán.
 Imprime el recibo en JSON, lo deja en GITHUB_STEP_SUMMARY y, si la variable RECIBO trae una ruta, también
 allí, para el artefacto del run. Sale con 0 si todo está bien, 1 si algo falla (el motivo va en el recibo) y
 2 si los argumentos no valen. boto3 solo se importa al crear el cliente: las pruebas pasan uno falso.
@@ -52,6 +56,13 @@ INVOCACIONES = ('ping', 'humo')
 DESPERTAR = 'despertar'
 SIN_RED = 'la función no está en la red privada sin salida: no se lanza'
 DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
+# La línea REPORT de Lambda (formato de texto), entera. En el ping del 25-11 (run 45524766594) fue «REPORT
+# RequestId: <uuid>\tDuration: 3244.32 ms\tBilled Duration: 4180 ms\tMemory Size: 3008 MB\tMax Memory Used:
+# 108 MB\tInit Duration: 935.21 ms», con un tabulador al final; Init Duration solo sale en un arranque en frío.
+REPORT = re.compile(r'REPORT RequestId: (?P<id>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})'
+                    r'\tDuration: [0-9]{1,7}\.[0-9]{2} ms\tBilled Duration: [0-9]{1,7} ms'
+                    r'\tMemory Size: [0-9]{3,5} MB\tMax Memory Used: [0-9]{1,5} MB'
+                    r'(?:\tInit Duration: [0-9]{1,7}\.[0-9]{2} ms)?\t?')
 USO = ('uso: python3 -I funcion.py configurar sha256:<digest> <memoria de 3008 a 10240>\n'
        '     python3 -I funcion.py ping\n'
        '     python3 -I funcion.py humo')
@@ -129,6 +140,15 @@ def motivos_red(vista, estado='Active'):
     ) if mal]
 
 
+def linea_report(cola, peticion):
+    """La ÚLTIMA línea de la cola del log que casa entera con REPORT y lleva el RequestId peticion, sin el tabulador
+    final, o '' si ninguna. Una línea «REPORT …» que el hijo escriba en la salida del handler no llega al recibo:
+    si no casa entera (lleva algo más que números) o trae otro RequestId, no cuenta, y si casa, la de Lambda va
+    después (se escribe al acabar la invocación)."""
+    casan = [x.rstrip('\t') for x in cola.splitlines() if (m := REPORT.fullmatch(x)) and m['id'] == peticion]
+    return casan[-1] if casan else ''
+
+
 def invocar(lam, accion):
     datos = lam.get_function(FunctionName=FUNCION)
     conf = datos.get('Configuration') or {}
@@ -157,9 +177,13 @@ def invocar(lam, accion):
     except ValueError:
         cuerpo = carga.decode('utf-8', 'replace')[:4000]
     cola = base64.b64decode(respuesta.get('LogResult') or '').decode('utf-8', 'replace')
+    meta = respuesta.get('ResponseMetadata') or {}  # el RequestId de esta invocación: el de la respuesta de Invoke
+    peticion = meta.get('RequestId') or (meta.get('HTTPHeaders') or {}).get('x-amzn-requestid')
     recibo.update(statusCode=respuesta.get('StatusCode'), functionError=respuesta.get('FunctionError'),
-                  respuesta=cuerpo,
-                  report=next((x.strip() for x in cola.splitlines() if x.startswith('REPORT RequestId:')), None))
+                  respuesta=cuerpo, report=linea_report(cola, peticion))
+    if not recibo['report']:  # un dato que falta, no un fallo
+        recibo['aviso'] = (f'ninguna línea REPORT de la cola casa entera con el formato de Lambda y el RequestId '
+                           f'{peticion} de esta invocación: report vacío')
     bien = (recibo['statusCode'] == 200 and not recibo['functionError'] and isinstance(cuerpo, dict)
             and cuerpo.get('ok') is True and cuerpo.get('binaryShaMatches') is True
             and cuerpo.get('binarySha256') == SHA256_BINARIO)
@@ -177,6 +201,8 @@ def resumen(recibo):
     lineas += [f'- Falla: {texto}' for texto in recibo['fallos']] or ['- Sin fallos']
     if recibo.get('nota'):
         lineas.append(f'- Nota: {recibo["nota"]}')
+    if recibo.get('aviso'):
+        lineas.append(f'- Aviso: {recibo["aviso"]}')
     if recibo['accion'] == 'configurar' and 'funcion' in recibo:
         lineas.append(f'- Memoria pedida: {recibo["memoriaPedida"]} MB; error al ponerla: '
                       f'`{recibo["errorMemoria"] or "ninguno"}`')
@@ -186,7 +212,7 @@ def resumen(recibo):
         lineas.append(f'- Red de la función: VpcId `{vista["VpcId"]}`, subredes `{vista["SubnetIds"]}`; State '
                       f'{vista["State"]}, LastUpdateStatus {vista["LastUpdateStatus"]}')
     if recibo['accion'] in INVOCACIONES and 'statusCode' in recibo:
-        lineas.append(f'- REPORT: `{recibo["report"] or "no vino en la cola del log"}`')
+        lineas.append(f'- REPORT: `{recibo["report"] or "vacío"}`')
         lineas.append(f'- Imagen que corre la función: `{recibo.get("imagen")}`')
         c = r.get('credenciales') if isinstance(r.get('credenciales'), dict) else {}
         lineas.append(f'- Credenciales del rol frente al hijo (en F2 no frenan; en F3 bloquearán): '

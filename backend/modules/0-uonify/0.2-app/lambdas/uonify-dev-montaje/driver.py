@@ -13,6 +13,8 @@ file.exportMedia en H.264 sin aceleración) y en dos procesos, como ART-02: el p
 --project, comprueba que sigue ahí la secuencia y exporta sin esperar (wait=false): sigue el trabajo con
 jobs.list y lo cancela con jobs.cancel si vence el plazo. Rechaza la exportación si offlineMedia no está
 vacío. Mientras, mide el pico de RSS (VmHWM) y de hilos de cada proceso con la función que le pasen.
+Los errores (ErrorMcp) llevan entero lo que contestó el hijo, sin recortarlo: el hijo podría copiar ahí una
+credencial, y un valor cortado ya no se reconoce. El handler lo tapa (tapar) y solo después lo recorta a 500.
 """
 import json
 import os
@@ -82,13 +84,13 @@ class Mcp:
             except ValueError:
                 mensaje = None
             if not isinstance(mensaje, dict):
-                raise ErrorMcp(f'{etiqueta}: salida que no es JSON-RPC: {crudo[:200]!r}')
+                raise ErrorMcp(f'{etiqueta}: salida que no es JSON-RPC: {crudo!r}')
             if 'method' in mensaje and 'id' in mensaje:  # petición del servidor: no hay nada que ofrecerle
                 self.enviar({'jsonrpc': '2.0', 'id': mensaje['id'],
                              'error': {'code': -32601, 'message': 'método no admitido por el cliente'}})
             elif mensaje.get('id') == numero:
                 if 'error' in mensaje:
-                    raise ErrorMcp(f'{etiqueta}: {json.dumps(mensaje["error"], ensure_ascii=False)[:300]}')
+                    raise ErrorMcp(f'{etiqueta}: {json.dumps(mensaje["error"], ensure_ascii=False)}')
                 resultado = mensaje.get('result')
                 return resultado if isinstance(resultado, dict) else {}
 
@@ -103,7 +105,7 @@ class Mcp:
         except ValueError:
             valor = textos
         if resultado.get('isError') or (isinstance(valor, dict) and valor.get('errors')):
-            raise ErrorMcp(f'{etiqueta}: {json.dumps(valor, ensure_ascii=False)[:300]}')
+            raise ErrorMcp(f'{etiqueta}: {json.dumps(valor, ensure_ascii=False)}')
         return valor
 
     def comando(self, identificador, params=None, plazo=None):
@@ -195,7 +197,7 @@ def montar(abrir, cerrar, vista, recibo, medir=lambda pid: {}, plazo=PLAZO_PETIC
         mcp = Mcp(proceso, plazo)
         abierto = mcp.herramienta('project_inspect')
         exigir(isinstance(abierto, dict) and abierto.get('activeSequence') is not None,
-               f'project_inspect tras reabrir no tiene secuencia activa: {str(abierto)[:200]}')
+               f'project_inspect tras reabrir no tiene secuencia activa: {abierto}')
         secuencia(mcp.herramienta('sequence_inspect'), 'al reabrir')
         recibo['projectReopened'] = True
         recibo['fases']['reabrir'] = round((time.monotonic() - inicio) * 1000)
@@ -204,7 +206,7 @@ def montar(abrir, cerrar, vista, recibo, medir=lambda pid: {}, plazo=PLAZO_PETIC
                                                     'height': ALTO, 'fps': FPS, 'audio': True,
                                                     'hardwareEncoding': 'off', 'wait': False})
         trabajo = arranque.get('job') if isinstance(arranque, dict) else None
-        exigir(trabajo is not None, f'file.exportMedia no dio un trabajo: {str(arranque)[:200]}')
+        exigir(trabajo is not None, f'file.exportMedia no dio un trabajo: {arranque}')
         if arranque.get('offlineMedia'):
             mcp.comando('jobs.cancel', {'job': trabajo})
             raise ErrorMcp(f'file.exportMedia: offlineMedia no está vacío ({len(arranque["offlineMedia"])})')
@@ -214,9 +216,9 @@ def montar(abrir, cerrar, vista, recibo, medir=lambda pid: {}, plazo=PLAZO_PETIC
         recibo['exportacion'] = {'job': trabajo, 'frames': resultado.get('frames'), 'bytes': resultado.get('bytes'),
                                  'renderFps': resultado.get('render_fps'), 'segundos': resultado.get('seconds'),
                                  'estado': registro.get('status'), 'error': resultado.get('error')}
-        exigir(not resultado.get('error'), f'file.exportMedia acabó con error: {str(resultado.get("error"))[:200]}')
-        exigir(recibo['offlineMedia'] == [], f'file.exportMedia: offlineMedia no está vacío: '
-                                             f'{str(recibo["offlineMedia"])[:200]}')
+        exigir(not resultado.get('error'), f'file.exportMedia acabó con error: {resultado.get("error")}')
+        exigir(recibo['offlineMedia'] == [],
+               f'file.exportMedia: offlineMedia no está vacío: {recibo["offlineMedia"]}')
         recibo['completed'] = True
         recibo['fases']['exportar'] = round((time.monotonic() - inicio) * 1000)
         anotar(proceso)
