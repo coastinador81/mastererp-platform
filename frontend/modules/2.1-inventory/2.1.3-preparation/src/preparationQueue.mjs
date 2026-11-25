@@ -28,6 +28,16 @@ export function stageOf(order, preparation) {
 
 export const stageLabel = stage => STAGES[stage] || STAGES.NOT_STARTED;
 
+export const isPickup = entry => entry?.order?.delivery_method_snapshot?.type === 'PICKUP';
+
+export function readyStep(entry) {
+  return isPickup(entry)
+    ? { title: 'Listo para retirar', description: 'El pedido espera al cliente en el punto de retiro. Confirma la entrega desde el pedido; no requiere ruta ni repartidor.', route: 'orders', label: 'Confirmar retiro', detail: true }
+    : { title: 'Listo para despacho', description: 'Asigna el pedido a una ruta para enviarlo al cliente.', route: 'routes', label: 'Ir a rutas', detail: false };
+}
+
+export const stageLabelFor = entry => entry?.stage === 'READY' && isPickup(entry) ? ['Listo para retirar', 'success'] : stageLabel(entry?.stage);
+
 export function progressOf(entry) {
   if (entry.stage === 'READY') return 100;
   if (!entry.preparation || !entry.items.length) return 0;
