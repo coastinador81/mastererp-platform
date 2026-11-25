@@ -1,15 +1,16 @@
-# Uonify · motor de montaje FilmCraft en Lambda (F2, pasos 4 y 6 del plan magro; D-MONTAJE-F2-ARRANQUE-20261124).
+# Uonify · motor de montaje FilmCraft en Lambda (F2, pasos 4 a 8 del plan magro; D-MONTAJE-F2-ARRANQUE-20261124).
 # En cada PR a dev y cada push a dev que tocan lambdas/uonify-dev-montaje/ de 0.2-app, el Dockerfile de la API (su
 # base es la del motor), ci/comprobaciones.py o este fichero: pruebas sin AWS en arm64 e imagen arm64 con FilmCraft
 # 0.9.0 comprobado por huella (decisión 4), con las comprobaciones automáticas que sustituyen a la radiografía de
-# REA (manifiesto, binario, arranque sin red e inventario) y su ficha. Solo en un push a dev de la cuenta uonify
-# sube git-<sha> a uonify-dev-montaje/motor con el rol uonify-dev-gha-montaje. Ese push registra además el
+# REA (manifiesto, binario, arranque sin red, humo e inventario) y su ficha. Solo en un push a dev de la cuenta
+# uonify sube git-<sha> a uonify-dev-montaje/motor con el rol uonify-dev-gha-montaje. Ese push registra además el
 # workflow, que el disparo a mano necesita: GitHub solo lo admite con el fichero en main o tras un primer run.
 # A mano (solo la cuenta uonify y en dev): «configurar» pone un digest y la memoria en la función de pruebas
-# uonify-dev-montaje-medida, y «ping» la invoca; el recibo queda como artefacto. Nada toca la api, la base ni el
-# producto. Reglas como en uonify-backend-ci.yml: acciones fijadas por SHA, persist-credentials: false, timeouts,
-# datos del evento solo por env:, permissions: {} e id-token solo en los jobs que asumen el rol (imagen y
-# medida). La lógica vive en lambdas/uonify-dev-montaje/ci/; detalle en el README de backend 0.2-app.
+# uonify-dev-montaje-medida, «ping» la invoca y «humo» le pide su primer montaje sintético; el recibo queda como
+# artefacto. Nada toca la api, la base ni el producto. Reglas como en uonify-backend-ci.yml: acciones fijadas por
+# SHA, persist-credentials: false, timeouts, datos del evento solo por env:, permissions: {} e id-token solo en
+# los jobs que asumen el rol (imagen y medida). La lógica vive en lambdas/uonify-dev-montaje/ci/; detalle en el
+# README de backend 0.2-app.
 # ⚠ El nombre de este fichero es parte de la confianza de uonify-dev-gha-montaje (job_workflow_ref exacto).
 name: Uonify · motor de montaje
 
@@ -31,10 +32,10 @@ on:
   workflow_dispatch:
     inputs:
       accion:
-        description: 'ping (invoca la función de pruebas) o configurar (le pone un digest y la memoria)'
+        description: 'ping (invoca la función de pruebas), humo (su primer montaje sintético) o configurar (le pone un digest y la memoria)'
         required: true
         type: choice
-        options: [ping, configurar]
+        options: [ping, humo, configurar]
       digest:
         description: 'Solo con configurar: sha256:<64 hex> de uonify-dev-montaje/motor (resumen de un push a dev)'
         required: false
@@ -120,7 +121,7 @@ jobs:
           persist-credentials: false
 
       # El contexto sale de los objetos de git, nunca del árbol de trabajo, y la base tiene que ser la de la API.
-      - name: Contexto del build desde git (el Dockerfile y los 4 ficheros que copia) y misma base que la API
+      - name: Contexto del build desde git (el Dockerfile y los 7 ficheros que copia) y misma base que la API
         id: contexto
         timeout-minutes: 3
         run: |
@@ -130,10 +131,10 @@ jobs:
           ctx="$RUNNER_TEMP/contexto"
           mkdir -p "$ctx" "$RUNNER_TEMP/ficha"
           git -c tar.umask=0022 archive --format=tar "HEAD:$MOTOR" Dockerfile NOTICE descargar_filmcraft.py handler.py \
-            requirements.txt | tar -x -C "$ctx"
+            exec_guard.py driver.py mp4_check.py requirements.txt | tar -x -C "$ctx"
           raros=$(find "$ctx" -mindepth 1 \( -type f ! -perm 0644 \) -o \( -type d ! -perm 0755 \) -o \( ! -type f ! -type d \))
           [ -z "$raros" ] || { echo "$raros"; echo "::error::El contexto tiene entradas que no son ficheros 0644 ni carpetas 0755"; exit 1; }
-          [ "$(find "$ctx" -type f | wc -l)" -eq 5 ] || { echo "::error::El contexto no tiene exactamente 5 ficheros"; exit 1; }
+          [ "$(find "$ctx" -type f | wc -l)" -eq 8 ] || { echo "::error::El contexto no tiene exactamente 8 ficheros"; exit 1; }
           base=$(sed -n 's/^FROM \([^ ]*\).*$/\1/p' "$ctx/Dockerfile" | sort -u)
           api=$(git show "HEAD:$B0/Dockerfile" | sed -n 's/^FROM \([^ ]*\).*$/\1/p')
           [[ "$base" =~ ^docker\.io/library/python:3\.12-slim@sha256:[0-9a-f]{64}$ && "$base" == "$api" ]] \
@@ -186,7 +187,8 @@ jobs:
             grep -E '(Paquete|bin/filmcraft-cli|licencias/[A-Za-z.-]+): ' "$log" | sed -E 's/^#[0-9]+ [0-9.]+ /  - /' | head -n 8 || true
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Desde aquí cada comprobación corre aunque falle la anterior; la subida a ECR exige todas en verde.
+      # Desde aquí cada comprobación corre aunque falle la anterior; la subida a ECR exige todas en verde menos el
+      # humo, que es un dato de la ficha (continue-on-error).
       - name: Un solo manifiesto arm64 con Id = Digest, menos de 25.400 bytes y la config de arranque (ctr)
         if: (success() || failure()) && steps.build.outcome == 'success'
         timeout-minutes: 3
@@ -209,6 +211,20 @@ jobs:
         env:
           IMAGEN: ${{ steps.build.outputs.id }}
         run: bash "$MOTOR/ci/arranque.sh" "$IMAGEN" "$RUNNER_TEMP/ficha/arranque" >> "$GITHUB_STEP_SUMMARY"
+
+      # El humo real (paso 8): con el FilmCraft de la imagen, el handler monta 4 s sintéticos, guarda, reabre y
+      # exporta, en un docker parecido a Lambda (sin red ni /dev/shm, 2 CPU, 3.008 MB y un perfil seccomp que no
+      # deja poner el filtro del hijo, como Lambda). Si el driver no casa, el paso sale en rojo con su recibo en la
+      # ficha, pero no frena la subida: una incógnita de FilmCraft (salir con 0 al cerrar su entrada, rutas /work,
+      # /dev/shm) no impide probar en Lambda el ping con el guardián nuevo. El humo que decide es el de Lambda.
+      - name: Humo sin red · montaje sintético de 4 s (1280×720, 24 fps) con el FilmCraft de la imagen (dato)
+        id: humo
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+        run: bash "$MOTOR/ci/humo.sh" "$IMAGEN" "$RUNNER_TEMP/ficha/humo" >> "$GITHUB_STEP_SUMMARY"
 
       # Sin arrancar nada: docker cp saca el binario y lo leen readelf y objdump del runner (F0.4, A1).
       - name: Binario fuera de la imagen · readelf -d, objdump -T y -d (GLIBC_ más alto, SVE, i8mm, bf16 y HWCAP)
@@ -278,20 +294,25 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
-      - name: Resumen (ECR y ficha)
+      # El humo de docker no frena ECR (continue-on-error), así que su resultado (outcome, antes de dejarlo pasar)
+      # queda aquí a la vista, y más si la imagen subió: antes de «configurar» ese digest, mirar su ficha.
+      - name: Resumen (ECR, humo y ficha)
         if: always() && steps.build.outcome != 'skipped'
         timeout-minutes: 1
         env:
           ECR: ${{ steps.ecr.outputs.digest }}
           FICHA: ${{ steps.ficha.outputs.artifact-digest }}
+          HUMO: ${{ steps.humo.outcome }}
         run: |
           {
-            [ -n "${ECR:-}" ] || echo "- ECR: nada subido (solo en un push a dev de la cuenta uonify, con todo en verde)."
+            [ -n "${ECR:-}" ] || echo "- ECR: nada subido (solo en un push a dev de la cuenta uonify, con todo en verde menos el humo, que es un dato)."
+            echo "- Humo de docker (dato que no frena ECR): ${HUMO:-sin correr}${ECR:+; la imagen subida a ECR es $ECR}"
+            [ -z "${ECR:-}" ] || [ "${HUMO:-}" = success ] || echo "- ⚠ La imagen subió a ECR sin el humo de docker en verde: mirar su ficha antes de «configurar» ese digest."
             echo "- Ficha uonify-montaje-ficha (90 días), sha256 del zip: ${FICHA:-sin subir}. Se baja con: gh run download $GITHUB_RUN_ID -n uonify-montaje-ficha"
           } >> "$GITHUB_STEP_SUMMARY"
 
   medida:
-    name: Función de pruebas uonify-dev-montaje-medida · configurar o ping (a mano, cuenta uonify)
+    name: Función de pruebas uonify-dev-montaje-medida · configurar, ping o humo (a mano, cuenta uonify)
     # Solo a mano, en dev, desde este repo y con la cuenta uonify (actor y quien lo lanza); la confianza del rol
     # exige además este fichero en refs/heads/dev.
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && github.repository_id == '1434968316' && github.actor_id == '201381683' && github.triggering_actor == 'uonify'
@@ -321,12 +342,12 @@ jobs:
         run: |
           set -euo pipefail
           case "$ACCION" in
-            ping) [ -z "$DIGEST" ] || { echo "::error::«ping» no lleva digest"; exit 1; } ;;
+            ping|humo) [ -z "$DIGEST" ] || { echo "::error::«ping» y «humo» no llevan digest"; exit 1; } ;;
             configurar)
               [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::digest: sha256:<64 hex>"; exit 1; }
               [[ "$MEMORIA" =~ ^[0-9]{4,5}$ ]] && (( 10#$MEMORIA >= 3008 && 10#$MEMORIA <= 10240 )) \
                 || { echo "::error::memoria: MB de 3008 a 10240"; exit 1; } ;;
-            *) echo "::error::accion: ping o configurar"; exit 1 ;;
+            *) echo "::error::accion: ping, humo o configurar"; exit 1 ;;
           esac
           echo "Acción: $ACCION"
 
@@ -369,8 +390,8 @@ jobs:
           retry-max-attempts: 3
 
       # medida/funcion.py: configurar (update-function-code, espera y memoria, Timeout 1.800 y /tmp 10.240; si la
-      # memoria falla, el texto del error y 3.008) o ping (síncrono, LogType Tail, un intento). Recibo en el resumen
-      # y, con la línea REPORT, en RECIBO, que sube el paso siguiente.
+      # memoria falla, el texto del error y 3.008), ping o humo (síncronos, LogType Tail, un intento). Recibo en el
+      # resumen y, con la línea REPORT, en RECIBO, que sube el paso siguiente.
       - name: Acción sobre uonify-dev-montaje-medida
         id: accion
         timeout-minutes: 40
@@ -386,7 +407,7 @@ jobs:
           if [ "$ACCION" = configurar ]; then
             "$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/funcion.py" configurar "$DIGEST" "$MEMORIA"
           else
-            "$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/funcion.py" ping
+            "$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/funcion.py" "$ACCION"
           fi
 
       - name: Recibo al artefacto uonify-montaje-medida-recibo (90 días)

@@ -1,90 +1,78 @@
-"""Uonify · motor de montaje: handler de la Lambda de pruebas uonify-dev-montaje-medida (F2, paso 4).
+"""Uonify · motor de montaje: handler de la Lambda de pruebas uonify-dev-montaje-medida (F2, pasos 4, 7 y 8).
 
-Solo existe el evento {"evento": "ping"}, que no monta nada. Lo lanza la CI con el rol uonify-dev-gha-montaje
-(uonify-montaje-medida.yml, acción «ping»); nada de la api, la base ni el producto llama aquí.
-- Al arrancar (import), calcula el sha256 de filmcraft-cli: si no es el de la decisión 4 (fbcc344b…), falla
-  y la función no arranca.
-- El ping devuelve un JSON pequeño: la huella del binario, el «CPU part» de /proc/cpuinfo, la memoria de la
-  función, /tmp, /dev/shm, glibc, Python y, como datos, la versión de filmcraft-cli (lanzada con el entorno
-  vacío, como env -i, sin red y con un plazo de 10 s). Cualquier otro evento devuelve un error de esquema sin
-  lanzar nada.
-- «ok» solo depende del esquema y de la huella (hecho_cuando del paso 6). La versión y el filtro del hijo son
-  datos del recibo y nunca lo deciden: que Lambda admita el filtro es la incógnita del paso 7, y un SIGILL se
-  mira en el humo (paso 8). La prueba con docker del job imagen sí exige que el hijo arranque sin red.
-- Sin red para el hijo: un filtro seccomp (aarch64) le niega todo socket que no sea AF_UNIX y io_uring, que
-  abriría sockets sin pasar por socket(). Antes de ejecutar el binario, el lanzador comprueba que un socket
-  AF_INET da EPERM; si la plataforma no admite el filtro, no lanza nada y el ping lo dice. El guardián
-  completo del hijo (límites, afinidad y sin acceso al padre) es exec_guard, en el paso 7.
+Solo dos eventos: {"evento": "ping"} y {"evento": "humo"}. Los lanza la CI con el rol uonify-dev-gha-montaje
+(uonify-montaje-medida.yml); nada de la api, la base ni el producto llama aquí. Cualquier otro evento devuelve
+un error de esquema sin lanzar nada.
+- Al arrancar (import), calcula el sha256 de filmcraft-cli: si no es el de la decisión 4 (fbcc344b…), falla y
+  la función no arranca. Si la huella cambia después, ningún evento lanza nada.
+- Todo proceso hijo sale del guardián (exec_guard.py): lista blanca de entorno, modo OFFLINE, HOME y XDG bajo
+  /tmp, límites, plazo, limpieza de su sesión, el padre sin volcado (PR_SET_DUMPABLE = 0) y, si la plataforma
+  lo deja, un filtro seccomp sin red. Si no lo deja (Lambda), lanza igual y «aislamientoRed» dice
+  «red-privada»: la red del hijo la quita la VPC. La Runtime API de Lambda sigue al alcance del hijo por
+  loopback (127.0.0.1:9001): la VPC no la corta (ver exec_guard.py).
+- Antes de filmcraft-cli, ping y humo lanzan por el guardián la sonda del hijo (exec_guard.SONDA), en hilos y
+  con un plazo duro de 10 s: TCP a una IP pública por IPv4 y por IPv6 (3 s), el nombre por getaddrinfo y
+  consultas DNS crudas (UDP y TCP, puerto 53, 1 s) a 169.254.169.253 y a cada nameserver de /etc/resolv.conf,
+  y si lee el environ del padre y el de PID 1. Falla cerrado, y el motivo va al recibo: filmcraft-cli solo se
+  lanza si los dos TCP dan EPERM (filtro), «plazo» (la VPC sin salida pierde el paquete) o sin ruta (errno 101
+  o 113) y, salvo con el filtro, si ningún DNS resuelve («el hijo resolvería nombres …»). childNoNetwork es
+  true solo con los dos TCP sin salida y ningún DNS que resuelva; el ok del ping y el del humo lo exigen.
+- «credenciales» (ping y humo): PR_SET_DUMPABLE, si el hijo lee el environ del padre y los nombres de las claves
+  AWS_ de /proc/1/environ, y «aislamientoCredenciales»: «cerrado» o «abierto (motivos)». En F2 es un dato que
+  no frena (sin red no hay por dónde sacarlas; decisión (c)); en F3, con salida a Google, bloqueará.
+- Ping y humo hacen una foto de los procesos de su uid antes de lanzar y, al cerrar, matan los nuevos que
+  queden (también los que salieron de su sesión con setsid) y los anotan en «procesos».
+- ping: la huella, el «CPU part», la memoria, /tmp, /dev/shm, glibc, Python y el uid; como datos, la sonda, el
+  aislamiento y la versión de filmcraft-cli (plazo de 10 s). «ok» exige la huella y childNoNetwork true.
+- humo: el primer montaje sintético, sin entradas de fuera. Genera en /tmp/craft/work/inputs un PNG de
+  1280×720 (barras de color, con zlib) y un WAV de 4 s (tono de 1 kHz), y driver.py monta 4 s a 24 fps,
+  guarda, reabre y exporta /work/out/humo.mp4 (/work es el enlace de la imagen a /tmp/craft/work). Después,
+  mp4_check.py comprueba el MP4 (avc1, 1280×720, 96±1 muestras, 4 s a 24 fps) y se mira que el .fcproj solo
+  guarde rutas /work. Devuelve la sonda, las fases en ms, los picos de RSS y de hilos del hijo, cómo acabó
+  cada proceso (por su entrada, SIGTERM o SIGKILL), el uso de /tmp, el resultado de mp4_check y el log del
+  hijo recortado y sin datos de imagen. Limpia /tmp/craft al empezar y al acabar (en un finally propio, pase
+  lo que pase con el recibo), y verifica que no quedan procesos ni ficheros nuevos en /tmp: cleanupVerified,
+  que su ok exige.
 Una línea de log por invocación, sin rutas ni contenido del evento.
 """
+import array
 import hashlib
 import json
+import math
 import os
 import platform
+import re
 import shutil
 import struct
-import subprocess
 import sys
 import time
+import wave
+import zlib
+
+import driver
+import exec_guard
+import mp4_check
 
 BINARIO = '/opt/filmcraft/bin/filmcraft-cli'
 SHA256_BINARIO = 'fbcc344b985c4330c63f2e967e2e3c7be160c13b68c3dfd0861932e9949559aa'
-PLAZO_VERSION = 10
-MARCA = 'UONIFY-GUARDIA'
-PING = {'evento': 'ping'}
-
-
-def _bpf(codigo, si, no, k):
-    return struct.pack('<HBBI', codigo, si, no, k)
-
-
-# cBPF sobre seccomp_data (nr en el byte 0, arch en el 4 y args[0] en el 16); los saltos cuentan desde la
-# instrucción siguiente. Números de llamada de aarch64: socket 198, io_uring_setup…io_uring_register 425-427.
-FILTRO = b''.join((
-    _bpf(0x20, 0, 0, 4),           # 0  A = arquitectura
-    _bpf(0x15, 1, 0, 0xC00000B7),  # 1  AUDIT_ARCH_AARCH64 → 3
-    _bpf(0x06, 0, 0, 0x80000000),  # 2  otra arquitectura: SECCOMP_RET_KILL_PROCESS
-    _bpf(0x20, 0, 0, 0),           # 3  A = número de llamada
-    _bpf(0x15, 0, 3, 198),         # 4  socket → 5; si no, → 8
-    _bpf(0x20, 0, 0, 16),          # 5  A = dominio (32 bits bajos de args[0])
-    _bpf(0x15, 4, 0, 1),           # 6  AF_UNIX → 11
-    _bpf(0x06, 0, 0, 0x00050001),  # 7  SECCOMP_RET_ERRNO | EPERM
-    _bpf(0x35, 0, 2, 425),         # 8  ≥ io_uring_setup → 9; si no, → 11
-    _bpf(0x25, 1, 0, 427),         # 9  > io_uring_register → 11
-    _bpf(0x06, 0, 0, 0x00050001),  # 10 EPERM
-    _bpf(0x06, 0, 0, 0x7FFF0000),  # 11 SECCOMP_RET_ALLOW
-))
-
-# Corre con el entorno vacío (python3 -I -S): pone no_new_privs y el filtro, comprueba que un socket AF_INET
-# da EPERM y hace execve del binario con el entorno vacío (Python añade LC_CTYPE al arrancar con el locale C).
-# Si algo falla, lo dice con la marca y no ejecuta nada: 97 sin filtro, 98 con red y 96 si execve falla.
-LANZADOR = r'''
-import ctypes, os, socket, sys
-def para(motivo, codigo):
-    sys.stderr.write("UONIFY-GUARDIA " + motivo + "\n"); sys.stderr.flush(); os._exit(codigo)
-if sys.platform != "linux" or os.uname().machine != "aarch64":
-    para("sin filtro: plataforma %s %s" % (sys.platform, os.uname().machine), 97)
-filtro = bytes.fromhex(sys.argv[1])
-copia = ctypes.create_string_buffer(filtro, len(filtro))
-class Programa(ctypes.Structure):
-    _fields_ = [("len", ctypes.c_ushort), ("filter", ctypes.c_void_p)]
-programa = Programa(len(filtro) // 8, ctypes.addressof(copia))
-libc = ctypes.CDLL(None, use_errno=True)
-libc.prctl.argtypes = [ctypes.c_int] + [ctypes.c_ulong] * 4
-if libc.prctl(38, 1, 0, 0, 0) or libc.prctl(22, 2, ctypes.addressof(programa), 0, 0):
-    para("sin filtro: prctl errno %d" % ctypes.get_errno(), 97)
-try:
-    socket.socket(socket.AF_INET, socket.SOCK_DGRAM).close()
-except PermissionError:
-    pass
-else:
-    para("el filtro no bloquea la red", 98)
-sys.stderr.write("UONIFY-GUARDIA red-bloqueada\n"); sys.stderr.flush()
-try:
-    os.execve(sys.argv[2], sys.argv[2:], {})
-except OSError as error:
-    para("no se pudo ejecutar el binario: errno %d" % error.errno, 96)
-'''
+TRABAJO = '/tmp/craft/work'
+VISTA = '/work'
+SONDA_NOMBRE = 'example.com'
+SONDA_DESTINO = ('1.1.1.1', 443)
+SONDA_DESTINO6 = ('2606:4700:4700::1111', 443)
+SONDA_DNS = ('169.254.169.253',)
+SONDA_RESOLV = '/etc/resolv.conf'
+SONDA_PUERTO_DNS = 53
+PLAZO_VERSION, PLAZO_SONDA, PLAZO_TCP, PLAZO_DNS = 10, 10, 3.0, 1.0
+# Lo que cada sonda TCP (IPv4 e IPv6) tiene que dar para lanzar filmcraft-cli: el filtro (EPERM), la VPC sin
+# salida (el paquete se pierde: «plazo») o sin ruta (101 ENETUNREACH, 113 EHOSTUNREACH). Con «conecta», una
+# conexión rechazada u otra cosa no hay prueba de que el hijo no sale y no se lanza (decisión (c)).
+TCP_SIN_SALIDA = ('eperm', 'plazo', 'errno 101', 'errno 113')
+SIN_DNS = 'el hijo resolvería nombres (dns resuelve): falta el filtro DNS de la VPC'
+LOG_LINEAS, LOG_ANCHO, LOG_COLA = 40, 300, 256 << 10
+FASES = ('red', 'entradas', 'montar', 'reabrir', 'exportar', 'cerrar', 'comprobar', 'limpiar')
+ANSI = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]')
+IMAGEN = re.compile(r'[A-Za-z0-9+/=]{120,}|data:image/|iVBORw0KGgo')
 
 
 def huella(ruta):
@@ -103,37 +91,39 @@ def comprobar_binario():
     return leida
 
 
-def lanzar(orden, plazo=PLAZO_VERSION):
-    """(código o None, salida, errores, ms) de orden con el entorno vacío, el filtro y un plazo."""
-    inicio = time.monotonic()
+def ms(desde):
+    return round((time.monotonic() - desde) * 1000)
+
+
+def limpiar_tmp():
+    """Borra /tmp/craft entero (la carpeta de trabajo, sus registros y lo que dejara un run anterior)."""
+    shutil.rmtree(os.path.dirname(TRABAJO), ignore_errors=True)
+
+
+def borrar(ruta):
     try:
-        hecho = subprocess.run([sys.executable, '-I', '-S', '-c', LANZADOR, FILTRO.hex(), *orden], env={},
-                               stdin=subprocess.DEVNULL, capture_output=True, timeout=plazo)
-        codigo, salida, errores = hecho.returncode, hecho.stdout, hecho.stderr
-    except subprocess.TimeoutExpired as agotado:
-        codigo, salida, errores = None, agotado.stdout or b'', agotado.stderr or b''
-    ms = round((time.monotonic() - inicio) * 1000)
-    return codigo, salida.decode('utf-8', 'replace'), errores.decode('utf-8', 'replace'), ms
+        if os.path.isdir(ruta) and not os.path.islink(ruta):
+            shutil.rmtree(ruta)
+        else:
+            os.remove(ruta)
+    except OSError:
+        pass
 
 
 def version():
     try:
-        codigo, salida, errores, ms = lanzar([BINARIO, '--version'])
+        codigo, salida, errores, tiempo = exec_guard.lanzar([BINARIO, '--version'], TRABAJO, PLAZO_VERSION)
     except OSError as error:  # ni el lanzador arrancó (p. ej., sin procesos libres): es un dato, no tumba el ping
-        return {'filmcraftVersion': None, 'filmcraftExit': None, 'filmcraftMs': 0, 'childNoNetwork': False,
+        return {'filmcraftVersion': None, 'filmcraftExit': None, 'filmcraftMs': 0, 'aislamientoRed': None,
                 'filmcraftError': f'no se pudo lanzar: {type(error).__name__}'}
-    lineas = errores.splitlines()
-    sin_red = f'{MARCA} red-bloqueada' in lineas
-    guardia = [x[len(MARCA) + 1:] for x in lineas if x.startswith(MARCA + ' ') and x != f'{MARCA} red-bloqueada']
-    resto = '\n'.join(x for x in lineas if not x.startswith(MARCA + ' ')).strip()
-    datos = {'filmcraftVersion': None, 'filmcraftExit': codigo, 'filmcraftMs': ms, 'filmcraftError': None,
-             'childNoNetwork': sin_red}
+    modo, motivo = exec_guard.aislamiento(errores)[0], exec_guard.parada(errores)
+    resto = '\n'.join(x for x in errores.splitlines() if not x.startswith(exec_guard.MARCA + ' ')).strip()
+    datos = {'filmcraftVersion': None, 'filmcraftExit': codigo, 'filmcraftMs': tiempo, 'filmcraftError': None,
+             'aislamientoRed': modo}
     if codigo is None:
         datos['filmcraftError'] = f'plazo de {PLAZO_VERSION} s agotado'
-    elif guardia:
-        datos['filmcraftError'] = guardia[-1]
-    elif not sin_red:
-        datos['filmcraftError'] = resto[-300:] or f'el lanzador salió con {codigo}'
+    elif motivo or modo is None:
+        datos['filmcraftError'] = motivo or resto[-300:] or f'el lanzador salió con {codigo}'
     elif codigo < 0:
         datos['filmcraftError'] = f'filmcraft-cli murió con la señal {-codigo}'
     elif codigo != 0 or not salida.strip():
@@ -141,6 +131,69 @@ def version():
     else:
         datos['filmcraftVersion'] = salida.strip()[:200]
     return datos
+
+
+def credenciales(volcado, vistos):
+    """Bloque «credenciales» del recibo: lo que el hijo podría leer de las claves AWS_ del rol (solo nombres)."""
+    padre, pid1 = vistos.get('environ'), vistos.get('pid1')
+    claves = [str(x)[:64] for x in vistos.get('pid1Aws') or []][:20]
+    motivos = [texto for texto, mal in (
+        (f'PR_SET_DUMPABLE {volcado}', volcado != 'puesto'),
+        ('sin sonda del hijo', padre is None),
+        ('el hijo lee el environ del padre', padre == 'legible'),
+        ('/proc/1/environ trae ' + ', '.join(claves), bool(claves)),
+    ) if mal]
+    return {'prctlDumpable': volcado, 'environPadre': padre, 'environPid1': pid1, 'clavesAwsPid1': claves,
+            'aislamientoCredenciales': f'abierto ({"; ".join(motivos)})' if motivos else 'cerrado'}
+
+
+def red():
+    """Sonda del hijo, por el guardián y con el padre sin volcado: redHijo (TCP, TCP6 y DNS), childNoNetwork
+    (los dos TCP en TCP_SIN_SALIDA y ningún DNS que resuelva), el aislamiento con su detalle y «credenciales»."""
+    datos = {'childNoNetwork': False, 'aislamientoRed': None, 'aislamientoDetalle': None}
+    volcado = exec_guard.blindar_padre()
+    ajustes = {'nombre': SONDA_NOMBRE, 'v4': SONDA_DESTINO, 'v6': SONDA_DESTINO6, 'dns': SONDA_DNS,
+               'resolv': SONDA_RESOLV, 'puertoDns': SONDA_PUERTO_DNS, 'pid1': '/proc/1/environ', 'plazoTcp': PLAZO_TCP,
+               'plazoDns': PLAZO_DNS, 'plazoTotal': PLAZO_TCP + 1}
+    orden = [sys.executable, '-I', '-S', '-c', exec_guard.SONDA, json.dumps(ajustes)]
+    try:
+        codigo, salida, errores, tiempo = exec_guard.lanzar(orden, TRABAJO, PLAZO_SONDA)
+    except OSError as error:
+        return {**datos, 'redHijo': {'error': f'no se pudo lanzar: {type(error).__name__}'},
+                'credenciales': credenciales(volcado, {})}
+    datos['aislamientoRed'], datos['aislamientoDetalle'] = exec_guard.aislamiento(errores)
+    try:
+        vistos = next((json.loads(x[6:]) for x in salida.splitlines() if x.startswith('sonda ')), {})
+    except ValueError:
+        vistos = {}
+    vistos = vistos if isinstance(vistos, dict) else {}
+    datos['credenciales'] = credenciales(volcado, vistos)
+    if not all(isinstance(vistos.get(x), str) for x in ('tcp', 'tcp6', 'dns')):
+        motivo = exec_guard.parada(errores) or f'la sonda salió con {codigo}'
+        return {**datos, 'redHijo': {'error': motivo, 'ms': tiempo}}
+    crudo = {str(k): str(v) for k, v in vistos.get('crudo').items()} if isinstance(vistos.get('crudo'), dict) else {}
+    resuelve = vistos['dns'] == 'resuelve' or 'resuelve' in crudo.values()
+    datos['redHijo'] = {'tcp': vistos['tcp'], 'tcp6': vistos['tcp6'], 'dns': vistos['dns'], 'dnsCrudo': crudo,
+                        'dnsResuelve': resuelve, 'ms': tiempo}
+    datos['childNoNetwork'] = vistos['tcp'] in TCP_SIN_SALIDA and vistos['tcp6'] in TCP_SIN_SALIDA and not resuelve
+    return datos
+
+
+def bloqueo(datos):
+    """Por qué no se lanza filmcraft-cli tras la sonda (datos de red()), o None si prueba que el hijo no sale.
+    Falla cerrado (decisión (c)): sin sonda, con un TCP que no da TCP_SIN_SALIDA o, salvo con el filtro seccomp
+    (que deja resolver por AF_UNIX a un demonio local), con un DNS que resuelve."""
+    red_hijo = datos.get('redHijo') or {}
+    tcp, tcp6 = red_hijo.get('tcp'), red_hijo.get('tcp6')
+    if tcp is None or tcp6 is None:
+        return f'sin sonda de red ({red_hijo.get("error")})'
+    if tcp not in TCP_SIN_SALIDA:
+        return f'el hijo tendría red (tcp {tcp}): falta la VPC sin salida'
+    if tcp6 not in TCP_SIN_SALIDA:
+        return f'el hijo tendría red por IPv6 (tcp6 {tcp6}): falta la VPC sin salida'
+    if red_hijo.get('dnsResuelve') is not False and datos.get('aislamientoRed') != 'seccomp':
+        return SIN_DNS
+    return None
 
 
 def cpu_part(ruta='/proc/cpuinfo'):
@@ -169,24 +222,209 @@ def ping():
     actual = huella(BINARIO)
     respuesta = {'ok': False, 'evento': 'ping', 'binarySha256': actual, 'binaryShaMatches': actual == SHA256_BINARIO}
     if respuesta['binaryShaMatches']:
-        respuesta.update(version())
+        antes = exec_guard.foto()
+        limpiar_tmp()
+        try:
+            respuesta.update(red())  # primero la sonda: sin prueba de que el hijo no sale, no se lanza el binario
+            motivo = bloqueo(respuesta)
+            respuesta.update(version() if motivo is None else {
+                'filmcraftVersion': None, 'filmcraftExit': None, 'filmcraftMs': 0,
+                'filmcraftError': f'no se lanza: {motivo}'})
+        finally:
+            respuesta['procesos'] = exec_guard.limpiar_nuevos(antes)
+            limpiar_tmp()
     else:
-        respuesta.update(filmcraftVersion=None, filmcraftExit=None, filmcraftMs=0, childNoNetwork=False,
-                         filmcraftError='huella distinta: no se lanza')
+        respuesta.update(filmcraftVersion=None, filmcraftExit=None, filmcraftMs=0, aislamientoRed=None,
+                         aislamientoDetalle=None, filmcraftError='huella distinta: no se lanza', childNoNetwork=False,
+                         redHijo=None, credenciales=None, procesos=None)
     respuesta.update(entorno())
-    respuesta['ok'] = respuesta['binaryShaMatches']  # la versión y el filtro del hijo no lo deciden
+    # La huella y el hijo sin red; la versión, el aislamiento y las credenciales son datos (en F2).
+    respuesta['ok'] = respuesta['binaryShaMatches'] and respuesta['childNoNetwork'] is True
     return respuesta
+
+
+def png(ruta, ancho=1280, alto=720):
+    """PNG RGB de 8 barras verticales de color, comprimido con zlib (ancho múltiplo de 8)."""
+    barras = (b'\xeb\xeb\xeb', b'\xeb\xeb\x10', b'\x10\xeb\xeb', b'\x10\xeb\x10',
+              b'\xeb\x10\xeb', b'\xeb\x10\x10', b'\x10\x10\xeb', b'\x10\x10\x10')
+    fila = b'\x00' + b''.join(color * (ancho // len(barras)) for color in barras)
+
+    def trozo(tipo, datos):
+        return struct.pack('>I', len(datos)) + tipo + datos + struct.pack('>I', zlib.crc32(tipo + datos))
+    with open(ruta, 'wb') as fichero:
+        fichero.write(b'\x89PNG\r\n\x1a\n' + trozo(b'IHDR', struct.pack('>IIBBBBB', ancho, alto, 8, 2, 0, 0, 0))
+                      + trozo(b'IDAT', zlib.compress(fila * alto)) + trozo(b'IEND', b''))
+
+
+def wav(ruta, segundos=4):
+    """WAV mono de 16 bits a 48 kHz con un tono de 1 kHz a −20 dBFS (48 muestras por periodo)."""
+    periodo = array.array('h', (round(3277 * math.sin(2 * math.pi * n / 48)) for n in range(48)))
+    if sys.byteorder != 'little':
+        periodo.byteswap()
+    with wave.open(ruta, 'wb') as salida:
+        salida.setnchannels(1)
+        salida.setsampwidth(2)
+        salida.setframerate(48000)
+        salida.writeframes(periodo.tobytes() * (segundos * 1000))
+
+
+def proyecto(ruta):
+    """Rutas absolutas que guarda el .fcproj (JSON de FilmCraft) y si todas van por /work, no por /tmp."""
+    with open(ruta, encoding='utf-8') as fichero:
+        texto = fichero.read()
+    rutas = sorted(set(re.findall(r'"(/[^"]*)"', texto)))
+    return {'bytes': len(texto.encode()), 'rutas': rutas[:20],
+            'soloWork': bool(rutas) and all(x.startswith(VISTA + '/') for x in rutas)}
+
+
+def bytes_en(carpeta):
+    """Bytes de los ficheros bajo carpeta, sin seguir enlaces (un enlace roto cuenta lo suyo, no falla)."""
+    total = 0
+    for raiz, _, ficheros in os.walk(carpeta):
+        for nombre in ficheros:
+            try:
+                total += os.lstat(os.path.join(raiz, nombre)).st_size
+            except OSError:
+                continue
+    return total
+
+
+def leer(ruta, desde_el_final):
+    """Bytes de un registro del hijo: los 4 KB del principio (marcas del guardián) o la cola de 256 KB."""
+    try:
+        with open(ruta, 'rb') as fichero:
+            if desde_el_final:
+                fichero.seek(max(0, os.fstat(fichero.fileno()).st_size - LOG_COLA))
+                return fichero.read().decode('utf-8', 'replace')
+            return fichero.read(4096).decode('utf-8', 'replace')
+    except OSError:
+        return ''
+
+
+def log_hijo(rutas):
+    """Las últimas líneas de los registros del hijo, recortadas, sin marcas del guardián ni datos de imagen."""
+    lineas = []
+    for ruta in rutas:
+        nombre = os.path.basename(ruta).rsplit('.', 1)[0]
+        for linea in leer(ruta, True).splitlines():
+            linea = ''.join(c for c in ANSI.sub('', linea) if c.isprintable()).strip()
+            if linea and not linea.startswith(exec_guard.MARCA + ' ') and not IMAGEN.search(linea):
+                lineas.append(f'{nombre}: {linea}'[:LOG_ANCHO])
+    return lineas[-LOG_LINEAS:]
+
+
+def humo():
+    inicio = time.monotonic()
+    actual = huella(BINARIO)
+    recibo = {'ok': False, 'evento': 'humo', 'binarySha256': actual, 'binaryShaMatches': actual == SHA256_BINARIO,
+              'aislamientoRed': None, 'aislamientoDetalle': None, 'childNoNetwork': False, 'redHijo': None,
+              'credenciales': None, 'procesos': None, 'fallos': []}
+    if not recibo['binaryShaMatches']:
+        recibo['fallos'].append('huella distinta: no se lanza')
+        recibo.update(entorno())
+        return recibo
+    raiz = os.path.dirname(TRABAJO)
+    base = os.path.dirname(raiz)
+    antes, procesos_antes = set(os.listdir(base)), exec_guard.foto()
+    fases, datos, logs, parada = {}, {}, [], None
+
+    def abrir(extra, nombre):
+        logs.append(os.path.join(raiz, 'registro', nombre + '.log'))
+        with open(logs[-1], 'wb') as log:
+            return exec_guard.abrir([BINARIO, 'mcp', *extra], TRABAJO, log)
+    limpiar_tmp()
+    try:
+        t = time.monotonic()
+        recibo.update(red())  # primero la sonda: sin prueba de que el hijo no sale, no se lanza el binario
+        fases['red'] = ms(t)
+        motivo = bloqueo(recibo)
+        if motivo:
+            recibo['fallos'].append(f'no se lanza filmcraft-cli: {motivo}')
+        else:
+            t = time.monotonic()
+            for carpeta in (os.path.join(TRABAJO, 'inputs'), os.path.join(TRABAJO, 'out'),
+                            os.path.join(raiz, 'registro')):
+                os.makedirs(carpeta)
+            png(os.path.join(TRABAJO, 'inputs', 'fondo.png'))
+            wav(os.path.join(TRABAJO, 'inputs', 'tono.wav'))
+            fases['entradas'] = ms(t)
+            driver.montar(abrir, exec_guard.cerrar, VISTA, datos, exec_guard.estado)
+            t = time.monotonic()
+            recibo['mp4'] = mp4_check.comprobar(os.path.join(TRABAJO, 'out', 'humo.mp4'))
+            recibo['proyecto'] = proyecto(os.path.join(TRABAJO, 'out', 'humo.fcproj'))
+            fases['comprobar'] = ms(t)
+    except Exception as error:  # el motor, el sistema o un dato inesperado: el texto va al recibo
+        recibo['fallos'].append(f'{type(error).__name__}: {error}'[:500])
+    finally:
+        try:
+            if logs:  # el aislamiento con el que corrió filmcraft-cli; sin él, se queda el de la sonda
+                cabeza = leer(logs[0], False)
+                recibo['aislamientoRed'], recibo['aislamientoDetalle'] = exec_guard.aislamiento(cabeza)
+                parada = exec_guard.parada(cabeza)
+            recibo['hijo'] = {'salidas': datos.get('salidas'), 'finales': datos.get('finales'),
+                              'rssPicoBytes': datos.get('rssPicoBytes'), 'hilosPico': datos.get('hilosPico'),
+                              'log': log_hijo(logs)}
+            recibo['tmp'] = {'bytesPico': bytes_en(raiz)}
+        except Exception as error:  # la evidencia no puede dejar sin limpiar: va al recibo y se sigue
+            recibo['fallos'].append(f'recibo incompleto: {type(error).__name__}: {error}'[:500])
+        finally:  # siempre: matar lo que quede del hijo, borrar /tmp/craft y mirar qué queda en /tmp
+            t = time.monotonic()
+            recibo['procesos'] = exec_guard.limpiar_nuevos(procesos_antes)
+            limpiar_tmp()
+            ajenos = sorted(set(os.listdir(base)) - antes)
+            for nombre in ajenos:  # lo que el hijo dejó en /tmp fuera de /tmp/craft: se anota y se borra
+                borrar(os.path.join(base, nombre))
+            recibo.setdefault('tmp', {}).update(ajenos=ajenos[:10], quedan=sorted(set(os.listdir(base)) - antes)[:10])
+            fases['limpiar'] = ms(t)
+    fases.update(datos.get('fases') or {})
+    recibo['fases'] = {x: fases[x] for x in FASES if x in fases}
+    recibo['fases']['total'] = ms(inicio)
+    limpias = datos.get('limpias')  # None: filmcraft-cli no llegó a lanzarse (la sesión de la sonda la limpia lanzar)
+    sesiones = limpias is None or (bool(limpias) and all(x is True for x in limpias))
+    quedan = None if recibo['procesos'] is None else recibo['procesos']['quedan']  # None: sin /proc, sin verificar
+    recibo['cleanupVerified'] = (sesiones and quedan == [] and not os.path.exists(raiz)
+                                 and not recibo['tmp']['quedan'])
+    for clave in ('secuencia', 'projectReopened', 'completed', 'offlineMedia', 'exportacion'):
+        recibo[clave] = datos.get(clave)
+    if parada:
+        recibo['fallos'].append(f'el guardián no lanzó filmcraft-cli: {parada}')
+    if not recibo['fallos']:
+        mp4, guardado, salidas = recibo.get('mp4') or {}, recibo.get('proyecto') or {}, datos.get('salidas')
+        recibo['fallos'] = [texto for texto, mal in (
+            (f'el hijo no está sin red (childNoNetwork {recibo["childNoNetwork"]}): {recibo["redHijo"]}',
+             recibo['childNoNetwork'] is not True),
+            (f'filmcraft-cli no acabó con 0 en sus dos procesos: {salidas} (cómo acabaron: {datos.get("finales")})',
+             salidas != [0, 0]),
+            ('el MP4 no pasa mp4_check: ' + '; '.join(mp4.get('fallos') or []), mp4.get('ok') is not True),
+            (f'el .fcproj guarda rutas fuera de {VISTA}: {guardado.get("rutas")}',
+             guardado.get('soloWork') is not True),
+        ) if mal]
+    if not recibo['cleanupVerified']:
+        recibo['fallos'].append(f'limpieza sin verificar: sesiones {limpias}, procesos que quedan '
+                                f'{"sin /proc" if quedan is None else quedan}, restos en /tmp {recibo["tmp"]["quedan"]}')
+    recibo.update(entorno())
+    recibo['ok'] = not recibo['fallos']
+    return recibo
+
+
+EVENTOS = {'ping': ping, 'humo': humo}
 
 
 def manejar(evento, contexto):
     """Punto de entrada de Lambda (CMD handler.manejar)."""
-    if not isinstance(evento, dict) or evento != PING:
+    nombre = evento.get('evento') if isinstance(evento, dict) else None
+    if not isinstance(nombre, str) or nombre not in EVENTOS or evento != {'evento': nombre}:
         print(json.dumps({'evento': None, 'ok': False, 'error': 'esquema'}))
         return {'ok': False, 'error': 'esquema',
-                'mensaje': 'Evento no admitido: en este paso solo existe {"evento": "ping"}.'}
-    respuesta = ping()
-    print(json.dumps({'evento': 'ping', 'ok': respuesta['ok'], 'binaryShaMatches': respuesta['binaryShaMatches'],
-                      'filmcraftExit': respuesta['filmcraftExit'], 'childNoNetwork': respuesta['childNoNetwork']}))
+                'mensaje': 'Evento no admitido: solo existen {"evento": "ping"} y {"evento": "humo"}.'}
+    respuesta = EVENTOS[nombre]()
+    linea = {'evento': nombre, 'ok': respuesta['ok'], 'binaryShaMatches': respuesta['binaryShaMatches'],
+             'aislamientoRed': respuesta['aislamientoRed']}
+    if nombre == 'ping':
+        linea.update(filmcraftExit=respuesta['filmcraftExit'], childNoNetwork=respuesta['childNoNetwork'])
+    else:
+        linea.update(mp4Ok=(respuesta.get('mp4') or {}).get('ok') is True, ms=respuesta.get('fases', {}).get('total'))
+    print(json.dumps(linea))
     return respuesta
 
 

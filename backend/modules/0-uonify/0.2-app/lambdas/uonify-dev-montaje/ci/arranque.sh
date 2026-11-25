@@ -8,7 +8,8 @@ set -euo pipefail
 [ $# -eq 2 ] || { echo "uso: bash arranque.sh <imagen> <carpeta de la ficha>" >&2; exit 2; }
 imagen=$1 f=$2 ci=$(dirname "$0")
 mkdir -p "$f"
-aislado=(--rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges)
+# /tmp con exec, como el de Lambda (docker pone noexec si no se le dice): la CI no es más estricta que Lambda.
+aislado=(--rm --network none --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges)
 correr() {  # correr <nombre> <opciones, imagen y argumentos>: salida, errores y código, a la carpeta
   local nombre=$1 codigo=0
   shift
