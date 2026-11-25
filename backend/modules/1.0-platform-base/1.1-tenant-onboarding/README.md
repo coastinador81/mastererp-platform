@@ -38,6 +38,11 @@ foundation, resource sets, entitlements y etapas permitidas. No contiene
 credenciales, no resuelve conexiones NEXUS y no ejecuta AWS; Infrastructure la
 consume para inventariar y preparar un change set revisable.
 
+`operation=deployment.supersede` reemplaza de forma explícita un plan aprobado
+solo cuando sus runs siguen en cola y sus bindings continúan planificados.
+Conserva aprobaciones y recibos históricos, marca el plan/run/binding anterior
+como supersedido y nunca toca recursos activos ni infraestructura AWS.
+
 Empaquetado SAM: incluir dependencia editable `backend/shared/tenant-security` en el artefacto o capa Lambda.
 
 ## Contrato y estado de esta capa

@@ -92,3 +92,82 @@ def prepare_run(conn, auth, tenant_id: UUID, payload: dict[str, Any]) -> dict[st
         (tenant_id, auth.user_id, row["id"], json.dumps({"mode": mode, "plan_sha256": receipt["plan_sha256"]})),
     )
     return {"deployment_run": row, "idempotent": False}
+
+
+def supersede_plan(conn, auth, tenant_id: UUID, payload: dict[str, Any]) -> dict[str, Any]:
+    try:
+        plan_id = UUID(str(payload["plan_id"]))
+    except (KeyError, ValueError, TypeError, AttributeError):
+        raise HttpError(400, "Invalid plan id", code="invalid_request") from None
+    version = payload.get("version")
+    reason = str(payload.get("reason", "")).strip()
+    if type(version) is not int or version < 1 or not 3 <= len(reason) <= 1000:
+        raise HttpError(400, "Invalid supersession request", code="invalid_request")
+    plan = conn.execute(
+        """SELECT id,installation_id,manifest,status,version FROM plataforma.deployment_plans
+        WHERE tenant_id=%s AND id=%s FOR UPDATE""",
+        (tenant_id, plan_id),
+    ).fetchone()
+    if not plan:
+        raise HttpError(404, "Plan not found", code="plan_not_found")
+    if plan["status"] == "SUPERSEDED":
+        return {"plan": plan, "idempotent": True}
+    if plan["status"] != "APPROVED" or plan["version"] != version:
+        raise HttpError(409, "Plan version or state conflict", code="plan_conflict")
+    runs = conn.execute(
+        "SELECT id,status FROM plataforma.deployment_runs WHERE tenant_id=%s AND plan_id=%s FOR UPDATE",
+        (tenant_id, plan_id),
+    ).fetchall()
+    if any(run["status"] != "QUEUED" for run in runs):
+        raise HttpError(409, "Only queued runs can be superseded", code="deployment_run_conflict")
+    company_ids = [UUID(company["ref"]) for company in plan["manifest"]["companies"]]
+    resource_refs = [item["ref"] for item in plan["manifest"]["resource_sets"]]
+    bindings = conn.execute(
+        """SELECT b.id,b.status,b.resource_set_id FROM plataforma.company_resource_bindings b
+        JOIN plataforma.resource_sets r ON r.id=b.resource_set_id AND r.tenant_id=b.tenant_id
+        WHERE b.tenant_id=%s AND b.installation_id=%s AND b.company_id=ANY(%s)
+        AND r.resource_ref=ANY(%s) FOR UPDATE OF b,r""",
+        (tenant_id, plan["installation_id"], company_ids, resource_refs),
+    ).fetchall()
+    if any(binding["status"] != "PLANNED" for binding in bindings):
+        raise HttpError(409, "Only planned bindings can be superseded", code="binding_conflict")
+    conn.execute(
+        """UPDATE plataforma.deployment_runs SET status='SUPERSEDED',error_code='plan_superseded',
+        receipt=jsonb_set(receipt,'{steps}',COALESCE(receipt->'steps','[]'::jsonb) || %s::jsonb)
+        WHERE tenant_id=%s AND plan_id=%s AND status='QUEUED'""",
+        (json.dumps([{"code": "PLAN_SUPERSEDED", "status": "SUCCEEDED", "reason": reason}]),
+         tenant_id, plan_id),
+    )
+    resource_ids = [binding["resource_set_id"] for binding in bindings]
+    if bindings:
+        conn.execute(
+            """UPDATE plataforma.company_resource_bindings SET status='SUPERSEDED',ended_at=now(),version=version+1
+            WHERE tenant_id=%s AND id=ANY(%s) AND status='PLANNED'""",
+            (tenant_id, [binding["id"] for binding in bindings]),
+        )
+    if resource_ids:
+        conn.execute(
+            """UPDATE plataforma.resource_sets SET status='DECOMMISSIONED',version=version+1
+            WHERE tenant_id=%s AND id=ANY(%s) AND status='PLANNED'""",
+            (tenant_id, resource_ids),
+        )
+    updated = conn.execute(
+        """UPDATE plataforma.deployment_plans SET status='SUPERSEDED',version=version+1
+        WHERE tenant_id=%s AND id=%s AND status='APPROVED' AND version=%s
+        RETURNING id,installation_id,manifest_sha256,status,version""",
+        (tenant_id, plan_id, version),
+    ).fetchone()
+    if not updated:
+        raise HttpError(409, "Plan version or state conflict", code="plan_conflict")
+    conn.execute(
+        """UPDATE plataforma.customer_installations SET status='ACTION_REQUIRED',version=version+1
+        WHERE tenant_id=%s AND id=%s""",
+        (tenant_id, plan["installation_id"]),
+    )
+    conn.execute(
+        """INSERT INTO auditoria.events(tenant_id,actor_user_id,module_code,entity_type,entity_id,
+        action,correlation_id,metadata) VALUES(%s,%s,'1.1-tenant-onboarding','deployment_plan',%s,
+        'deployment.plan.superseded',NULLIF(current_setting('app.correlation_id',true),'')::uuid,%s::jsonb)""",
+        (tenant_id, auth.user_id, plan_id, json.dumps({"reason": reason, "previous_version": version})),
+    )
+    return {"plan": updated, "idempotent": False}

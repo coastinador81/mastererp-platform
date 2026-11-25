@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 
 from tenant_security.http import HttpError
-from tenant_onboarding.services.deployment_execution import prepare_run
+from tenant_onboarding.services.deployment_execution import prepare_run, supersede_plan
 
 from test_deployment_control import Result
 
@@ -52,3 +52,43 @@ def test_prepare_run_rejects_secret_shaped_or_extra_target_fields():
     with pytest.raises(HttpError) as failure:
         prepare_run(MagicMock(), SimpleNamespace(user_id=uuid4()), uuid4(), payload)
     assert failure.value.code == "invalid_deployment_target"
+
+
+def test_supersede_plan_only_retires_queued_and_planned_records():
+    tenant, plan_id, installation, actor, run_id, binding_id, resource_id = (uuid4() for _ in range(7))
+    company_id = uuid4()
+    value = json.loads((FIXTURES / "tumandaito-relational-installation.json").read_text())
+    value["companies"][0]["ref"] = str(company_id)
+    conn = MagicMock()
+    conn.execute.side_effect = [
+        Result({"id": plan_id, "installation_id": installation, "manifest": value,
+                "status": "APPROVED", "version": 2}),
+        Result(rows=[{"id": run_id, "status": "QUEUED"}]),
+        Result(rows=[{"id": binding_id, "status": "PLANNED", "resource_set_id": resource_id}]),
+        Result(), Result(), Result(),
+        Result({"id": plan_id, "installation_id": installation, "manifest_sha256": "a" * 64,
+                "status": "SUPERSEDED", "version": 3}),
+        Result(), Result(),
+    ]
+    result = supersede_plan(conn, SimpleNamespace(user_id=actor), tenant,
+                            {"plan_id": str(plan_id), "version": 2,
+                             "reason": "Replace dedicated isolation with the observed pooled topology"})
+    assert result["plan"]["status"] == "SUPERSEDED"
+    statements = " ".join(call.args[0] for call in conn.execute.call_args_list)
+    assert "status='SUPERSEDED'" in statements
+    assert "status='DECOMMISSIONED'" in statements
+    assert "cloudformation" not in statements.lower()
+
+
+def test_supersede_plan_rejects_a_started_run():
+    tenant, plan_id, installation = uuid4(), uuid4(), uuid4()
+    conn = MagicMock()
+    conn.execute.side_effect = [
+        Result({"id": plan_id, "installation_id": installation, "manifest": {},
+                "status": "APPROVED", "version": 2}),
+        Result(rows=[{"id": uuid4(), "status": "PROVISIONING"}]),
+    ]
+    with pytest.raises(HttpError) as failure:
+        supersede_plan(conn, SimpleNamespace(user_id=uuid4()), tenant,
+                       {"plan_id": str(plan_id), "version": 2, "reason": "Topology correction"})
+    assert failure.value.code == "deployment_run_conflict"

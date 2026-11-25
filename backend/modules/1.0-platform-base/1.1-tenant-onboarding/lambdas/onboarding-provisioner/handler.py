@@ -6,7 +6,7 @@ from tenant_security.db import db_connection
 from tenant_security.http import HttpError, api_response, parse_body
 
 from tenant_onboarding.services.provisioning import provision_tenant
-from tenant_onboarding.services.deployment_execution import prepare_run
+from tenant_onboarding.services.deployment_execution import prepare_run, supersede_plan
 
 LOGGER = logging.getLogger(__name__)
 
@@ -23,6 +23,8 @@ def lambda_handler(event, context):
                 resolve_tenant_for_request(auth, scoped, tenant_id)
                 if payload.get("operation") == "deployment.prepare":
                     result = prepare_run(scoped, auth, tenant_id, payload)
+                elif payload.get("operation") == "deployment.supersede":
+                    result = supersede_plan(scoped, auth, tenant_id, payload)
                 else:
                     result = provision_tenant(scoped, auth, tenant_id, idempotency_key=idempotency_key)
         return api_response(200, result)
