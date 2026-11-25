@@ -207,4 +207,6 @@ def public_status(connection, user, listing=None):
             'companies': list(listing.get('companies', ())),
             'companyId': str(row['company_id']) if row['company_id'] else None,
             **({'modules': list(listing['modules']), 'permissions': list(listing['permissions'])}
-               if 'modules' in listing and 'permissions' in listing else {})}
+               if 'modules' in listing and 'permissions' in listing else {}),
+            **({'moduleCatalog': list(listing['module_catalog'])}
+               if 'module_catalog' in listing else {})}

@@ -28,6 +28,7 @@ TIMEOUT = 8.0  # Por intento: la Lambda corta a los 15 s y el turno de Uony dura
 MAX_LIMIT = 25  # Registros por página para Uony y las pantallas (la API admite hasta 100).
 QUERY_CHARS = 120  # q de ventas (handler de ventas: máximo 120, sin caracteres de control).
 MAX_BYTES = 4_000_000
+MODULE_STATUSES = frozenset(('available', 'not_acquired', 'provisioning', 'suspended'))
 RETRY_PAUSE = (0.2, 0.5)  # Segundos antes del único reintento, con variación.
 PURCHASE_CLASSES = {'compras': 'solicitud_compra', 'ordenes': 'orden_compra', 'facturas': 'factura_proveedor'}
 PARTY_KINDS = ('proveedores', 'clientes')
@@ -87,9 +88,12 @@ def spaces(config, credential_or_token, tenant_id: str | None = None, *, client:
     found, context = body.get('spaces'), body.get('context')
     if not _named(found) or tenant_id is not None and not _context(context, params['tenant_id']):
         raise _invalid('spaces')
-    return {'spaces': _names(found), 'context': None if tenant_id is None else {
+    result = {'spaces': _names(found), 'context': None if tenant_id is None else {
         'tenant_id': params['tenant_id'], 'modules': list(context['modules']),
         'permissions': list(context['permissions']), 'companies': _names(context['companies'])}}
+    if result['context'] is not None and 'module_catalog' in context:
+        result['context']['module_catalog'] = [dict(item) for item in context['module_catalog']]
+    return result
 
 
 def list_records(config, credential: ErpCredential, kind: str, after: str | None = None, limit: int = 10,
@@ -287,7 +291,12 @@ def _names(values):
 
 
 def _context(context, tenant):
+    catalog = context.get('module_catalog') if isinstance(context, dict) else None
     return (isinstance(context, dict) and uuid_text(context.get('tenant_id')) == tenant
             and isinstance(context.get('modules'), list) and all(map(_str, context['modules']))
             and isinstance(context.get('permissions'), list) and all(map(_str, context['permissions']))
+            and (catalog is None or isinstance(catalog, list) and all(
+                isinstance(item, dict) and set(item) == {'code', 'name', 'kind', 'status'}
+                and _str(item['code']) and _str(item['name']) and _str(item['kind'])
+                and item['status'] in MODULE_STATUSES for item in catalog))
             and _named(context.get('companies')))

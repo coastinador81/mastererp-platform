@@ -1,12 +1,13 @@
 import '../styles/live-services.css';
 import { USE_MOCKS } from '@/shared/api/config';
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useMastererp } from '@/modules/erp';
 import { closeServices, openWorkspacePage, selectService } from '../hooks/actions';
 import { useUiStore } from '../hooks/uiStore';
 import { useDismissOnPointerDown } from '../hooks/useDismiss';
 import { useWorkspaceRoute } from '../hooks/useWorkspaceRoute';
 import { servicesMenuRight } from '../model/placement';
-import { SERVICE_CATALOG, WORKSPACE_PATH, type ServiceId } from '../model/services';
+import { serviceCatalogForModules, WORKSPACE_PATH, type ServiceId } from '../model/services';
 
 /**
  * Menú de servicios de Uonify (lanzador del espacio). La lista, el orden y los
@@ -22,6 +23,14 @@ export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObjec
   const { service: active } = useWorkspaceRoute();
   const menu = useRef<HTMLElement>(null);
   const [right, setRight] = useState<number | undefined>(undefined);
+  const connectionStatus = useMastererp(state => state.status);
+  const moduleCatalog = useMastererp(state => state.moduleCatalog);
+  const checkModules = useMastererp(state => state.check);
+  const catalog = serviceCatalogForModules(moduleCatalog);
+
+  useEffect(() => {
+    if (open && connectionStatus === 'idle') void checkModules();
+  }, [checkModules, connectionStatus, open]);
 
   useDismissOnPointerDown(open, [menu, trigger], () => closeServices());
 
@@ -56,14 +65,18 @@ export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObjec
       </div>
       {preparing && <p className="services-preparation-note">Termina de preparar tu cuenta para utilizar estas herramientas.</p>}
       <div className="services-grid">
-        {SERVICE_CATALOG.map(entry => {
-          if (entry.status === 'soon') return (
-            <button key={entry.id} type="button" className="is-coming" disabled aria-disabled="true" title="Próximamente">
-              <img src={entry.iconSrc} alt="" />
-              <span>{entry.name}</span>
-              <small className="coming-tag">Próximamente</small>
-            </button>
-          );
+        {catalog.map(entry => {
+          if (entry.status !== 'active') {
+            const labels = { soon: 'Próximamente', unavailable: 'No incluido', provisioning: 'Preparando', suspended: 'Suspendido' } as const;
+            const label = labels[entry.status];
+            return (
+              <button key={entry.id} type="button" className="is-coming" disabled aria-disabled="true" title={label}>
+                <img src={entry.iconSrc} alt="" />
+                <span>{entry.name}</span>
+                <small className="coming-tag">{label}</small>
+              </button>
+            );
+          }
           if (entry.id === 'estudio') return (
             <button key="estudio" type="button" data-service="estudio" onClick={openEstudio}>
               <img src={entry.iconSrc} alt="" />

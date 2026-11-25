@@ -13,6 +13,7 @@ interface MastererpState {
   tenant: string;
   context: SpaceContext | null;
   company: string;
+  moduleCatalog?: LiveStatus['moduleCatalog'];
   check: () => Promise<void>;
   selectTenant: (tenant: string) => Promise<void>;
   selectCompany: (company: string) => void;
@@ -22,9 +23,9 @@ interface MastererpState {
 const MODULE = 'erp.finance';
 const READ_PERMISSIONS = ['administration.parties.read', 'administration.purchases.read', 'administration.read'];
 
-type Patch = Partial<Pick<MastererpState, 'status' | 'message' | 'spaces' | 'tenant' | 'context' | 'company'>>;
+type Patch = Partial<Pick<MastererpState, 'status' | 'message' | 'spaces' | 'tenant' | 'context' | 'company' | 'moduleCatalog'>>;
 
-const EMPTY = { spaces: [], tenant: '', context: null, company: '' };
+const EMPTY = { spaces: [], tenant: '', context: null, company: '', moduleCatalog: undefined };
 
 /**
  * Estado que devuelve el servidor de Uonify (custodia la cuenta del ERP, como Drive), con los
@@ -43,10 +44,10 @@ function fromLive(live: LiveStatus): Patch {
   const companies = (live.companies ?? []).filter(company => typeof company?.id === 'string' && typeof company?.name === 'string');
   // Si el servidor no trae los permisos, el menú no los adivina: deja abrir y la API decide (403 → «Acceso denegado.»).
   const context: SpaceContext = { tenant_id: tenant, modules: live.modules ?? [MODULE], permissions: live.permissions ?? READ_PERMISSIONS, companies };
-  if (live.modules && !live.modules.includes(MODULE)) return { spaces, tenant, context, company: '', status: 'no-access', message: 'No tienes acceso a Finanzas en este espacio.' };
-  if (!companies.length) return { spaces, tenant, context, company: '', status: 'no-access', message: 'No hay empresas activas autorizadas para este módulo.' };
+  if (live.modules && !live.modules.includes(MODULE)) return { spaces, tenant, context, company: '', moduleCatalog: live.moduleCatalog, status: 'no-access', message: 'No tienes acceso a Finanzas en este espacio.' };
+  if (!companies.length) return { spaces, tenant, context, company: '', moduleCatalog: live.moduleCatalog, status: 'no-access', message: 'No hay empresas activas autorizadas para este módulo.' };
   const company = live.companyId ?? '';
-  return { spaces, tenant, context, company, status: 'connected', message: company ? null : 'Selecciona una empresa para trabajar con Finanzas.' };
+  return { spaces, tenant, context, company, moduleCatalog: live.moduleCatalog, status: 'connected', message: company ? null : 'Selecciona una empresa para trabajar con Finanzas.' };
 }
 
 const failure = (error: unknown): Patch =>

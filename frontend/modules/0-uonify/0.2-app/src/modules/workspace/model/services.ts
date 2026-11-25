@@ -69,7 +69,7 @@ export function serviceIcon(service: ServiceId): string {
 }
 
 /** Estado de un servicio en el catálogo: disponible o «Próximamente». */
-export type ServiceCatalogStatus = 'active' | 'soon';
+export type ServiceCatalogStatus = 'active' | 'soon' | 'unavailable' | 'provisioning' | 'suspended';
 /** Id del catálogo: un servicio del espacio o «estudio» (acceso directo al chat, sin vista de módulo). */
 export type CatalogServiceId = ServiceId | 'estudio';
 
@@ -79,6 +79,11 @@ export interface ServiceCatalogEntry {
   /** Ruta del icono en public/assets/product-icons. */
   iconSrc: string;
   status: ServiceCatalogStatus;
+}
+
+export interface EffectiveModuleEntry {
+  code: string;
+  status: 'available' | 'not_acquired' | 'provisioning' | 'suspended';
 }
 
 /** Icono de una entrada del catálogo (Estudio tiene icono propio y no es un ServiceId del espacio). */
@@ -103,6 +108,31 @@ export const SERVICE_CATALOG: ServiceCatalogEntry[] = [...ACTIVE_CATALOG, ...SOO
   iconSrc: catalogIconSrc(id),
   status: ACTIVE_CATALOG.includes(id) ? 'active' : 'soon',
 }));
+
+const SERVICE_MODULES: Partial<Record<CatalogServiceId, readonly string[]>> = {
+  producto: ['erp.catalog', 'digital_sales.product_content', 'digital_sales.marketplaces', 'digital_sales.ecommerce'],
+  erp: ['erp.'],
+  logistica: ['erp.transport', 'erp.operations', 'digital_sales.ecommerce'],
+  estudio: ['video.creation'],
+};
+
+/**
+ * Adapta el catálogo comercial de Plataforma Base a los servicios existentes de
+ * Uonify. Sin contexto conserva el catálogo heredado; con contexto nunca inventa
+ * una adquisición. Los servicios nativos de Uonify no dependen de un módulo ERP.
+ */
+export function serviceCatalogForModules(modules?: readonly EffectiveModuleEntry[]): ServiceCatalogEntry[] {
+  if (!modules) return SERVICE_CATALOG;
+  return SERVICE_CATALOG.map(entry => {
+    const codes = SERVICE_MODULES[entry.id];
+    if (!codes) return entry;
+    const matches = modules.filter(module => codes.some(code => code.endsWith('.') ? module.code.startsWith(code) : module.code === code));
+    const status: ServiceCatalogStatus = matches.some(module => module.status === 'available') ? 'active'
+      : matches.some(module => module.status === 'provisioning') ? 'provisioning'
+        : matches.some(module => module.status === 'suspended') ? 'suspended' : 'unavailable';
+    return { ...entry, status };
+  });
+}
 
 /** Ruta de un servicio y su vista (equivale a `selectService(service, view)` del PROTO). */
 export function servicePath(service: ServiceId | null, view: string = DEFAULT_VIEW): string {
