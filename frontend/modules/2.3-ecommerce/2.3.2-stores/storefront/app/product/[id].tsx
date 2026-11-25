@@ -25,12 +25,14 @@ export default function ProductPage() {
   if (!product) return <Screen><View style={styles.empty}><Text style={styles.title}>Producto no disponible</Text><Pressable onPress={() => router.replace('/catalog')}><Text style={styles.backLink}>Volver al catálogo</Text></Pressable></View></Screen>;
   const catalogVariants = product.attributes?._catalog?.variants || [];
   const variants = catalogVariants.filter(item => item.active !== false);
-  const requiresVariant = catalogVariants.length > 0;
+  const original = product.attributes?._catalog?.original_presentation;
+  const requiresVariant = !original && catalogVariants.length > 0;
   const available = product.available > 0 && (!requiresVariant || variants.length > 0);
   const maxQuantity = Math.max(1, product.available);
   const price = cartLinePrice({product});
   const presentation = productPresentation(product);
   const selectedVariant = presentation ? checkoutPresentationVariant(product) : variants.find(item => item.key === variantKey);
+  const originalSelected = Boolean(original && !selectedVariant);
   const onOffer = !selectedVariant && price < product.price;
   const finalPrice = cartLinePrice({product, variant: selectedVariant});
   const imageUrl = variantImageUrl({product, variant: selectedVariant});
@@ -57,7 +59,10 @@ export default function ProductPage() {
               </Pressable>;
             })}</View>
           </View>}
-          {!presentation && variants.length > 0 ? <View style={styles.variants}><Text style={styles.variantTitle}>Elige una combinación</Text><View style={styles.variantOptions}>{variants.map(item => <Pressable key={item.key} style={[styles.variantOption,variantKey===item.key&&{borderColor:brand.primary,backgroundColor:brand.primarySoft}]} onPress={()=>setVariantKey(item.key)} accessibilityRole="radio" accessibilityState={{selected:variantKey===item.key}}><Text style={[styles.variantText,variantKey===item.key&&{color:brand.primaryDark}]}>{item.label || Object.values(item.values || {}).join(' / ') || item.sku || 'Combinación'}</Text>{item.price_delta ? <Text style={styles.variantDelta}>{item.price_delta>0?'+':''}{money(item.price_delta)}</Text>:null}</Pressable>)}</View></View> : null}
+          {!presentation && variants.length > 0 ? <View style={styles.variants}><Text style={styles.variantTitle}>Elige una combinación</Text><View style={styles.variantOptions}>{original && <Pressable style={[styles.variantOption, originalSelected && {borderColor: brand.primary, backgroundColor: brand.primarySoft}]}
+              accessibilityRole="radio" accessibilityState={{selected: originalSelected}}
+              onPress={() => setVariantKey('')}><Text style={styles.variantText}>{original.label || 'Original'}</Text></Pressable>}
+            {variants.map(item => <Pressable key={item.key} style={[styles.variantOption,variantKey===item.key&&{borderColor:brand.primary,backgroundColor:brand.primarySoft}]} onPress={()=>setVariantKey(item.key)} accessibilityRole="radio" accessibilityState={{selected:variantKey===item.key}}><Text style={[styles.variantText,variantKey===item.key&&{color:brand.primaryDark}]}>{item.label || Object.values(item.values || {}).join(' / ') || item.sku || 'Combinación'}</Text>{item.price_delta ? <Text style={styles.variantDelta}>{item.price_delta>0?'+':''}{money(item.price_delta)}</Text>:null}</Pressable>)}</View></View> : null}
           <View style={styles.quantityRow}><Text style={styles.quantityLabel}>Cantidad</Text><View style={styles.stepper}><Pressable style={styles.stepButton} disabled={quantity <= 1} onPress={() => setQuantity(value => Math.max(1, value - 1))} accessibilityLabel="Disminuir cantidad"><Ionicons name="remove" size={18} color={quantity <= 1 ? colors.line : colors.ink} /></Pressable><Text style={styles.quantity}>{quantity}</Text><Pressable style={styles.stepButton} disabled={!available || quantity >= maxQuantity} onPress={() => setQuantity(value => Math.min(maxQuantity, value + 1))} accessibilityLabel="Aumentar cantidad"><Ionicons name="add" size={18} color={!available || quantity >= maxQuantity ? colors.line : colors.ink} /></Pressable></View></View>
           <Pressable style={[styles.add,{backgroundColor:brand.primary},(!available || (requiresVariant&&!selectedVariant)) && styles.disabled]} disabled={!available || (requiresVariant&&!selectedVariant)} onPress={() => { add(product, quantity, selectedVariant); router.push('/cart'); }}><Ionicons name="bag-add-outline" size={22} color={colors.surface} /><Text style={styles.addText}>{!available ? 'Producto agotado' : requiresVariant&&!selectedVariant ? 'Selecciona una combinación' : `Agregar ${quantity} al carrito`}</Text></Pressable>
           <View style={styles.trust}><Ionicons name="shield-checkmark-outline" size={22} color={brand.primary} /><View style={styles.trustCopy}><Text style={styles.trustTitle}>Compra protegida por MasterERP</Text><Text style={styles.trustText}>El precio y el inventario se validan nuevamente al crear tu pedido.</Text></View></View>

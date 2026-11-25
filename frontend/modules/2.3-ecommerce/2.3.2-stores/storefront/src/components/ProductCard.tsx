@@ -19,7 +19,7 @@ export function ProductCard({ product, width, featured = false }: { product: Pro
   const [selectedKey, setSelectedKey] = useState('');
   const catalogVariants = product.attributes?._catalog?.variants || [];
   const variants = catalogVariants.filter(variant => variant.active !== false);
-  const available = product.available > 0 && (!catalogVariants.length || variants.length > 0);
+  const available = product.available > 0 && (!catalogVariants.length || variants.length > 0 || Boolean(product.attributes?._catalog?.original_presentation));
   const price = cartLinePrice({product});
   const onOffer = price < product.price;
   const discount = onOffer ? Math.round((1 - price / product.price) * 100) : 0;
@@ -27,7 +27,7 @@ export function ProductCard({ product, width, featured = false }: { product: Pro
   const selectedImage = variantImageUrl({product, variant: selectedVariant});
   const presentation = productPresentation(product);
   const quickAdd = () => {
-    if (presentation) router.push(`/product/${product.id}`);
+    if (presentation || product.attributes?._catalog?.original_presentation) router.push(`/product/${product.id}`);
     else if (variants.length) setVariantsOpen(true);
     else add(product);
   };

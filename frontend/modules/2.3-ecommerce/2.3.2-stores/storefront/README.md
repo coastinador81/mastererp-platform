@@ -95,3 +95,7 @@ endpoint, el agente ni su infraestructura estén implementados o desplegados.
 Al seleccionar una variante, la ficha, la compra rápida y el carrito muestran
 su imagen asociada o el icono neutro. El precio de una variante sigue el precio
 base más su ajuste, como en el checkout canónico.
+
+Una ficha con original_presentation ofrece el producto original y sus alternativas.
+El original usa el precio base y puede comprarse sin enviar una clave de variante.
+Las alternativas conservan su clave y el checkout admite la clave histórica del original.
