@@ -74,6 +74,19 @@ def test_idempotent_approved_plan_reconciles_installation_without_provisioning()
     assert update.count("::char(64)") == 3
 
 
+def test_installation_detail_exposes_plans_and_deployment_runs():
+    tenant, installation, plan_id, run_id = (uuid4() for _ in range(4))
+    conn = MagicMock()
+    conn.execute.side_effect = [
+        Result({"id": installation, "status": "PLANNING"}), Result(rows=[]), Result(rows=[]),
+        Result(rows=[{"id": plan_id, "status": "APPROVED"}]),
+        Result(rows=[{"id": run_id, "plan_id": plan_id, "status": "QUEUED"}]),
+    ]
+    result = deployments.get_installation(conn, auth(), tenant, installation)
+    assert result["plans"][0]["status"] == "APPROVED"
+    assert result["deployment_runs"][0]["status"] == "QUEUED"
+
+
 def test_create_plan_rejects_sensitive_manifest_before_database_access():
     value = manifest()
     value["secret"] = "forbidden"

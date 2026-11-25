@@ -6,6 +6,7 @@ from tenant_security.db import db_connection
 from tenant_security.http import HttpError, api_response, parse_body
 
 from tenant_onboarding.services.provisioning import provision_tenant
+from tenant_onboarding.services.deployment_execution import prepare_run
 
 LOGGER = logging.getLogger(__name__)
 
@@ -20,7 +21,10 @@ def lambda_handler(event, context):
             auth = resolve_auth(event, conn)
             with db_connection(user_id=auth.user_id, tenant_id=tenant_id) as scoped:
                 resolve_tenant_for_request(auth, scoped, tenant_id)
-                result = provision_tenant(scoped, auth, tenant_id, idempotency_key=idempotency_key)
+                if payload.get("operation") == "deployment.prepare":
+                    result = prepare_run(scoped, auth, tenant_id, payload)
+                else:
+                    result = provision_tenant(scoped, auth, tenant_id, idempotency_key=idempotency_key)
         return api_response(200, result)
     except HttpError as exc:
         return api_response(exc.status, {"error": exc.message, "code": exc.code})

@@ -104,7 +104,15 @@ def get_installation(conn, auth, tenant_id: UUID, installation_id: UUID) -> dict
         ORDER BY plan_version DESC""",
         (tenant_id, installation_id),
     ).fetchall()
-    return {"installation": installation, "resource_sets": resource_sets, "bindings": bindings, "plans": plans}
+    runs = conn.execute(
+        """SELECT r.id,r.plan_id,r.attempt,r.status,r.operation_mode,r.plan_sha256,
+        r.receipt,r.error_code,r.started_at,r.finished_at,r.created_at,r.updated_at
+        FROM plataforma.deployment_runs r JOIN plataforma.deployment_plans p ON p.id=r.plan_id
+        WHERE r.tenant_id=%s AND p.installation_id=%s ORDER BY r.created_at DESC""",
+        (tenant_id, installation_id),
+    ).fetchall()
+    return {"installation": installation, "resource_sets": resource_sets, "bindings": bindings,
+            "plans": plans, "deployment_runs": runs}
 
 
 def create_assessment(conn, auth, tenant_id: UUID, installation_id: UUID, payload: dict[str, Any]) -> dict[str, Any]:
