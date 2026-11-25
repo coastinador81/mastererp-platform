@@ -135,7 +135,8 @@ class Arranque(Base):
 
     def preparar(self, **cambios):
         ping = {'ok': True, 'binarySha256': SHA, 'binaryShaMatches': True, 'filmcraftVersion': VERSION,
-                'filmcraftExit': 0, 'childNoNetwork': True, 'uid': 10001, **cambios.pop('ping', {})}
+                'filmcraftExit': 0, 'childNoNetwork': True, 'aislamientoRed': 'seccomp', 'uid': 10001,
+                **cambios.pop('ping', {})}
         datos = {'awslambdaric': '2.0.12', 'runtimeClient': True, 'ping': ping, 'log': ['{"evento": "ping"}'],
                  'work': {'enlace': True, 'destino': '/tmp/craft/work', 'uid': 0}, **cambios}
         self.escribir('version', 0, VERSION + '\n')
@@ -157,6 +158,7 @@ class Arranque(Base):
                  '/work no es un enlace de root': {'work': {'error': 'FileNotFoundError'}},
                  'el ping no salió bien': {'ping': {'ok': False}},
                  'el hijo no se lanzó sin red': {'ping': {'childNoNetwork': False}},
+                 'el hijo no tuvo el filtro seccomp': {'ping': {'aislamientoRed': 'red-privada'}},
                  'misma versión': {'ping': {'filmcraftVersion': 'otra'}},
                  'usuario de la imagen': {'ping': {'uid': 0}},
                  'una sola línea de log': {'log': []}}
@@ -302,7 +304,7 @@ class Binario(Base):
 
 
 class EnImagen(Base):
-    def preparar(self, runtime_client=True, handler='return {"ok": True, "evento": evento["evento"]}'):
+    def preparar(self, runtime_client=True, handler='return {"ok": True, "evento": evento["evento"]}', argumentos=()):
         stubs, workdir = self.sim / 'stubs', self.sim / 'motor'
         (stubs / 'awslambdaric').mkdir(parents=True)
         workdir.mkdir()
@@ -320,8 +322,8 @@ class EnImagen(Base):
         self.assertEqual(fuente.count("WORKDIR = '/opt/uonify/motor'\n"), 1)
         fuente = fuente.replace("WORKDIR = '/opt/uonify/motor'\n", f'WORKDIR = {str(workdir)!r}\n')
         programa = f'import sys\nsys.path.insert(0, {str(stubs)!r})\n' + fuente
-        hecho = subprocess.run([sys.executable, '-I', '-B', '-'], input=programa, capture_output=True, text=True,
-                               timeout=60)
+        hecho = subprocess.run([sys.executable, '-I', '-B', '-', *argumentos], input=programa, capture_output=True,
+                               text=True, timeout=60)
         self.assertEqual(hecho.returncode, 0, hecho.stderr)
         self.assertEqual(len(hecho.stdout.splitlines()), 1, 'una sola línea JSON')
         return json.loads(hecho.stdout)
@@ -331,6 +333,11 @@ class EnImagen(Base):
         self.assertEqual((datos['awslambdaric'], datos['runtimeClient']), ('2.0.12', True))
         self.assertEqual((datos['ping'], datos['log']), ({'ok': True, 'evento': 'ping'}, ['{"evento": "ping"}']))
         self.assertIn('work', datos)
+
+    def test_en_imagen_con_el_evento_humo(self):  # como lo lanza ci/humo.sh
+        datos = self.preparar(argumentos=('humo',))
+        self.assertEqual(datos['humo'], {'ok': True, 'evento': 'humo'})
+        self.assertNotIn('ping', datos)
 
     def test_sin_runtime_client_y_handler_que_falla(self):
         datos = self.preparar(runtime_client=False, handler='raise RuntimeError("HUELLA DISTINTA")')

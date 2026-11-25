@@ -1,0 +1,181 @@
+"""filmcraft-cli simulado para las pruebas del humo: --version y un servidor MCP por stdio, sin red.
+
+Responde con las formas que dio FilmCraft 0.9.0 en ART-02 (linux-probe/linux-results.json y
+linux-cancel-results.json): file.newSequence → {"sequence"}, media_import → {"errors", "items"},
+timeline.place → {"clips"}, sequence_inspect (durationFrames y settings), file.saveAs (escribe un .fcproj JSON
+con las rutas de los medios), project_inspect (con --project lo lee), file.exportMedia con wait=false →
+{"job"}, jobs.list y jobs.cancel. Al exportar escribe un MP4 de verdad (mp4_sintetico.py) con los fotogramas de
+la secuencia. Escribe en stderr una línea normal y otra con una imagen en base64, que no debe llegar al recibo.
+Sale con 0 al cerrarse su entrada. La configuración (escribir(…, **config)) cambia su conducta para probar
+fallos: offline, offline_final (offlineMedia solo en jobs.list), sin_activa (project_inspect sin secuencia
+activa), error_export, colgado, codec, ruta_tmp, pide (una petición al cliente antes de initialize), basura
+(una línea que no es JSON), suelto (un fichero fuera de su HOME), escapa (un nieto que sale de su sesión con
+setsid() y deja su pid en esa ruta), enlace (un enlace roto en su HOME), muere_en y cuelga_en (una herramienta)
+y salida (código al acabar).
+"""
+import hashlib
+import json
+import pathlib
+import sys
+import tempfile
+
+AQUI = pathlib.Path(__file__).resolve().parent
+
+CUERPO = r'''
+TICKS = 254016000000
+argumentos = sys.argv[1:]
+if argumentos == ['--version']:
+    print('filmcraft-cli 0.9.0')
+    sys.exit(0)
+if argumentos[:1] != ['mcp']:
+    sys.stderr.write('uso: filmcraft-cli mcp [--project <ruta>]\n')
+    sys.exit(2)
+sys.stderr.write('2026-11-24T00:00:00Z INFO filmcraft_automation: servidor MCP por stdio\n')
+sys.stderr.write('\x1b[2mDEBUG\x1b[0m render: data:image/png;base64,iVBORw0KGgo' + 'A' * 300 + '\n')
+sys.stderr.flush()
+proyecto = argumentos[2] if argumentos[1:2] == ['--project'] else None
+estado = {'items': {}, 'clips': [], 'secuencia': None, 'siguiente': 5, 'trabajos': {}}
+if proyecto:
+    with open(proyecto, encoding='utf-8') as fichero:
+        guardado = json.load(fichero)['simulado']
+    estado.update(guardado, items={int(k): v for k, v in guardado['items'].items()})
+if CONFIG.get('basura'):
+    print('esto no es JSON-RPC', flush=True)
+if CONFIG.get('suelto'):  # un fichero fuera de su HOME (<base>/craft/work/tmp), en <base>, como /tmp
+    open(os.path.join(os.environ['HOME'], '..', '..', '..', 'suelto-%d.tmp' % os.getpid()), 'w').close()
+if CONFIG.get('escapa') and not proyecto:  # un nieto en otra sesión (setsid), que la limpieza de la sesión no ve
+    import subprocess
+    nieto = subprocess.Popen(['/bin/sleep', '300'], start_new_session=True, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with open(CONFIG['escapa'], 'w') as fichero:
+        fichero.write(str(nieto.pid))
+if CONFIG.get('enlace') and not proyecto:  # como el SingletonLock de Chromium: un enlace que no lleva a nada
+    os.symlink('host-12345', os.path.join(os.environ['HOME'], 'SingletonLock'))
+
+
+def enviar(mensaje):
+    sys.stdout.write(json.dumps(mensaje) + '\n')
+    sys.stdout.flush()
+
+
+def texto(valor, error=False):
+    return {'content': [{'type': 'text', 'text': json.dumps(valor)}], 'isError': error}
+
+
+def nuevo():
+    estado['siguiente'] += 1
+    return estado['siguiente'] - 1
+
+
+def secuencia():
+    s = estado['secuencia']
+    fin = max([c['start'] + c['duration'] for c in estado['clips']] or [0])
+    return {'id': s['id'], 'name': s['name'], 'duration': fin, 'durationFrames': round(fin * s['fps'] / TICKS),
+            'settings': {'width': s['width'], 'height': s['height'], 'frame_rate': {'num': s['fps'], 'den': 1}}}
+
+
+def comando(ident, p):
+    if ident == 'file.newSequence':
+        estado['secuencia'] = {'id': nuevo(), 'name': p['name'], 'width': p['width'], 'height': p['height'],
+                               'fps': p['fps']}
+        return texto({'sequence': estado['secuencia']['id']})
+    if ident == 'timeline.place':
+        if p.get('item') not in estado['items']:
+            return texto(['item desconocido'], True)
+        clip = {'clip': nuevo(), 'item': p['item'], 'track': p['track'], 'start': round(p['seconds'] * TICKS),
+                'duration': p['duration']}
+        estado['clips'].append(clip)
+        return texto({'clips': [clip['clip']]})
+    if ident == 'file.saveAs':
+        datos = {'format': 'filmcraft.project', 'generator': 'FilmCraft 0.9.0 (simulado)',
+                 'project': {'items': {str(k): {'path': v} for k, v in estado['items'].items()}},
+                 'simulado': {k: estado[k] for k in ('items', 'clips', 'secuencia', 'siguiente')}}
+        if CONFIG.get('ruta_tmp'):
+            datos['project']['scratch'] = '/tmp/craft/work/out/previews'
+        crudo = json.dumps(datos)
+        with open(p['path'], 'w', encoding='utf-8') as fichero:
+            fichero.write(crudo)
+        return texto({'backup': None, 'bytes': len(crudo), 'ms': 1.0, 'path': p['path']})
+    if ident == 'file.exportMedia':
+        trabajo = len(estado['trabajos']) + 1
+        if CONFIG.get('offline'):
+            faltan = ['/work/inputs/fondo.png']
+            estado['trabajos'][trabajo] = {'id': trabajo, 'finished': False, 'offlineMedia': faltan, 'result': None}
+            return texto({'job': trabajo, 'offlineMedia': faltan})
+        fotogramas = secuencia()['durationFrames']
+        with open(p['path'], 'wb') as fichero:
+            fichero.write(construir(p['width'], p['height'], round(p['fps']), fotogramas,
+                                    CONFIG.get('codec', 'avc1').encode()))
+        resultado = {'bytes': 1000, 'frames': fotogramas, 'path': p['path'], 'render_fps': 90.0, 'seconds': 0.5}
+        if CONFIG.get('error_export'):
+            resultado = {'error': 'encoder failed'}
+        final = ['/work/inputs/tono.wav'] if CONFIG.get('offline_final') else []
+        estado['trabajos'][trabajo] = {'id': trabajo, 'finished': not CONFIG.get('colgado'), 'offlineMedia': final,
+                                       'result': resultado, 'status': 'Done in 0.5s', 'label': 'Export humo.mp4'}
+        return texto({'job': trabajo})
+    if ident == 'jobs.list':
+        return texto(list(estado['trabajos'].values()))
+    if ident == 'jobs.cancel':
+        estado['trabajos'][p['job']].update(finished=True, result={'error': 'cancelled'})
+        return texto({'cancelled': True})
+    return texto(['comando desconocido: ' + ident], True)
+
+
+def herramienta(nombre, argumentos):
+    if CONFIG.get('muere_en') == nombre:
+        sys.exit(3)
+    if CONFIG.get('cuelga_en') == nombre:
+        time.sleep(60)
+    if nombre == 'command_run':
+        return comando(argumentos['id'], argumentos.get('params') or {})
+    if nombre == 'media_import':
+        items, errores = [], []
+        for ruta in argumentos['paths']:
+            if os.path.isfile(ruta):
+                items.append(nuevo())
+                estado['items'][items[-1]] = ruta
+            else:
+                errores.append(ruta + ': No such file or directory (os error 2)')
+        return texto({'errors': errores, 'items': items})
+    if nombre == 'sequence_inspect':
+        return texto(secuencia() if estado['secuencia'] else None)
+    if nombre == 'project_inspect':
+        activa = estado['secuencia']['id'] if estado['secuencia'] and not CONFIG.get('sin_activa') else None
+        return texto({'activeSequence': activa, 'dirty': False, 'path': proyecto})
+    return texto(['herramienta desconocida: ' + nombre], True)
+
+
+pendiente = None
+for linea in sys.stdin:
+    mensaje = json.loads(linea)
+    if mensaje.get('id') == 'srv-1' and 'method' not in mensaje:  # el cliente contestó a la petición del servidor
+        enviar({'jsonrpc': '2.0', 'id': pendiente, 'result': {'protocolVersion': '2025-03-26',
+                                                               'serverInfo': {'name': 'filmcraft'}}})
+    elif 'id' not in mensaje or 'method' not in mensaje:
+        continue
+    elif mensaje['method'] == 'initialize' and CONFIG.get('pide'):
+        pendiente = mensaje['id']
+        enviar({'jsonrpc': '2.0', 'id': 'srv-1', 'method': 'roots/list', 'params': {}})
+    elif mensaje['method'] == 'initialize':
+        enviar({'jsonrpc': '2.0', 'id': mensaje['id'], 'result': {'protocolVersion': '2025-03-26',
+                                                                  'serverInfo': {'name': 'filmcraft'}}})
+    elif mensaje['method'] == 'tools/call':
+        llamada = mensaje['params']
+        enviar({'jsonrpc': '2.0', 'id': mensaje['id'],
+                'result': herramienta(llamada['name'], llamada.get('arguments') or {})})
+    else:
+        enviar({'jsonrpc': '2.0', 'id': mensaje['id'], 'error': {'code': -32601, 'message': 'no encontrado'}})
+sys.exit(CONFIG.get('salida', 0))
+'''
+
+
+def escribir(carpeta, **config):
+    """Escribe <carpeta>/bin-<algo>/filmcraft-cli (0555, nueva en cada llamada y con el intérprete de las pruebas)
+    y devuelve (ruta, sha256)."""
+    pathlib.Path(carpeta).mkdir(parents=True, exist_ok=True)
+    ruta = pathlib.Path(tempfile.mkdtemp(prefix='bin-', dir=carpeta)) / 'filmcraft-cli'
+    mp4 = (AQUI / 'mp4_sintetico.py').read_text(encoding='utf-8')
+    ruta.write_text(f'#!{sys.executable} -I\nimport json, os, sys, time\nCONFIG = json.loads({json.dumps(config)!r})\n'
+                    + mp4 + CUERPO, encoding='utf-8')
+    ruta.chmod(0o555)
+    return ruta, hashlib.sha256(ruta.read_bytes()).hexdigest()

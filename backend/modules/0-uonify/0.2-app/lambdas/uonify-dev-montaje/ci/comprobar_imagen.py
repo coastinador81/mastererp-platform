@@ -8,6 +8,9 @@ que_cae_del_plan_viejo[3]). Ninguna corre nada de la imagen: leen lo que el work
   arranque <carpeta>: lo que dejaron, con docker --network none, filmcraft-cli --version y --help, el
     --version con LD_DEBUG=libs y ci/en_imagen.py (awslambdaric con su runtime_client nativo, el enlace
     /work y el ping del handler); cada uno en <nombre>.out, .err y .codigo;
+  humo <carpeta>: lo que dejó ci/humo.sh (F2, paso 8): el humo del handler, que tiene que salir bien y por
+    la vía de Lambda («red-privada»), con el hijo sin TCP ni DNS (docker --network none), con las credenciales
+    aisladas («cerrado») y con una sola línea de log; sin recibo, también deja su línea en el resumen;
   inventario <dpkg.txt> <pip.txt>: los paquetes de Debian (dpkg-query -W) y de pip (pip list --format=freeze).
 Imprime el resumen en Markdown (para GITHUB_STEP_SUMMARY) y cada fallo como ::error:: en stderr. Sale con 1
 si algo falla y con 2 si los argumentos no valen. Solo biblioteca estándar.
@@ -110,6 +113,8 @@ def arranque(carpeta):
         (f'el ping no salió bien ({datos.get("pingError")})',
          r.get('ok') is not True or r.get('binaryShaMatches') is not True),
         ('el hijo no se lanzó sin red', r.get('childNoNetwork') is not True or r.get('filmcraftExit') != 0),
+        (f'el hijo no tuvo el filtro seccomp en docker (aislamiento {r.get("aislamientoRed")})',
+         r.get('aislamientoRed') != 'seccomp'),
         ('el ping no da la misma versión que --version', r.get('filmcraftVersion') != version[:200]),
         ('el handler no corre con el usuario de la imagen', r.get('uid') != UID),
         ('el handler no dejó una sola línea de log', len(datos.get('log') or []) != 1),
@@ -118,6 +123,38 @@ def arranque(carpeta):
                    f'{"sí" if datos.get("runtimeClient") else "no"} (lo que importa Lambda al arrancar); '
                    f'/work → `{work.get("destino")}` (uid {work.get("uid")})')
     resumen.append('- Ping del handler en la imagen (sin red):\n\n~~~json\n' + json.dumps(r, indent=2) + '\n~~~\n')
+    return fallos, resumen
+
+
+def humo(carpeta):
+    codigo, salida, errores = leer(carpeta, 'humo')
+    try:
+        datos = json.loads(salida.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        datos = {}
+    r = datos.get('humo') if isinstance(datos, dict) else None
+    if codigo != 0 or not isinstance(r, dict):
+        motivo = (datos.get('humoError') if isinstance(datos, dict) else None) or errores.strip()[-300:]
+        return ([f'ci/en_imagen.py humo salió con {codigo} sin su recibo: {motivo}'],
+                [f'- Humo en la imagen: MAL, sin recibo (código {codigo}): `{motivo or "sin texto"}`'])
+    v, sonda = (r.get('mp4') or {}).get('video') or {}, r.get('redHijo') or {}
+    credenciales = r.get('credenciales') if isinstance(r.get('credenciales'), dict) else {}
+    fallos = [texto for texto, mal in (
+        ('el humo no salió bien: ' + '; '.join(map(str, r.get('fallos') or ['sin motivo']))[:1500],
+         r.get('ok') is not True),
+        (f'el humo no fue por la vía de Lambda: aislamiento {r.get("aislamientoRed")} y se espera red-privada',
+         r.get('aislamientoRed') != 'red-privada'),
+        (f'el hijo del humo tenía red en docker --network none: {sonda}', r.get('childNoNetwork') is not True),
+        (f'el hijo del humo no tiene las credenciales aisladas: {credenciales}',
+         credenciales.get('aislamientoCredenciales') != 'cerrado'),
+        ('el handler no dejó una sola línea de log', len(datos.get('log') or []) != 1),
+    ) if mal]
+    resumen = [f'- Humo en la imagen (docker como Lambda: sin red ni /dev/shm, 2 CPU, 3.008 MB, uid 10001 y sin '
+               f'filtro seccomp): {"bien" if r.get("ok") is True else "MAL"}; MP4 {v.get("codec")} '
+               f'{v.get("ancho")}×{v.get("alto")}, {v.get("muestras")} muestras y {v.get("segundos")} s; fases en ms '
+               f'{r.get("fases")}; sonda del hijo {sonda}; credenciales '
+               f'{credenciales.get("aislamientoCredenciales")}',
+               '\n~~~json\n' + json.dumps(r, indent=2, ensure_ascii=False) + '\n~~~\n']
     return fallos, resumen
 
 
@@ -136,14 +173,14 @@ def inventario(ruta_dpkg, ruta_pip):
     return fallos, resumen
 
 
-ORDENES = {'manifiesto': (manifiesto, 3), 'arranque': (arranque, 1), 'inventario': (inventario, 2)}
+ORDENES = {'manifiesto': (manifiesto, 3), 'arranque': (arranque, 1), 'humo': (humo, 1), 'inventario': (inventario, 2)}
 
 
 def main(argv):
     orden = ORDENES.get(argv[1] if len(argv) > 1 else '')
     if not orden or len(argv) != 2 + orden[1]:
         print('uso: comprobar_imagen.py manifiesto <id> <manifiesto.json> <config.json> | arranque <carpeta> | '
-              'inventario <dpkg.txt> <pip.txt>', file=sys.stderr)
+              'humo <carpeta> | inventario <dpkg.txt> <pip.txt>', file=sys.stderr)
         return 2
     fallos, resumen = orden[0](*argv[2:])
     for texto in fallos:

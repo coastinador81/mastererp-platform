@@ -1,11 +1,12 @@
-"""Corre DENTRO de la imagen del motor, sin red, en el job imagen de uonify-montaje-medida.yml (F2, paso 4).
+"""Corre DENTRO de la imagen del motor, sin red, en el job imagen de uonify-montaje-medida.yml (F2, pasos 4 y 8).
 
-  docker run -i --network none … --entrypoint /usr/local/bin/python3 <imagen> -I -B - < ci/en_imagen.py
+  docker run -i --network none … --entrypoint /usr/local/bin/python3 <imagen> -I -B - [humo] < ci/en_imagen.py
 
 No entra en la imagen: llega por stdin. Ensaya lo que hace Lambda al arrancar la función, sin llegar a su
 Runtime API: importa awslambdaric y su extensión nativa runtime_client (si no carga, awslambdaric la deja en
 None sin avisar y la función no arrancaría en Lambda), mira el enlace /work → /tmp/craft/work y lanza el
-ping del handler, como lo haría awslambdaric desde el WORKDIR. Imprime una sola línea JSON, que comprueba
+evento del handler (ping, o humo si se pide con el argumento; lo usa ci/humo.sh), como lo haría awslambdaric
+desde el WORKDIR. Imprime una sola línea JSON, con la respuesta bajo el nombre del evento, que comprueba
 ci/comprobar_imagen.py con el python3 del runner. Solo biblioteca estándar y lo que lleva la imagen.
 """
 import contextlib
@@ -16,6 +17,7 @@ import stat
 import sys
 
 WORKDIR = '/opt/uonify/motor'
+EVENTO = sys.argv[1] if len(sys.argv) > 1 else 'ping'
 
 datos = {}
 try:
@@ -36,8 +38,8 @@ log = io.StringIO()
 try:
     with contextlib.redirect_stdout(log):
         import handler
-        datos['ping'] = handler.manejar({'evento': 'ping'}, None)
+        datos[EVENTO] = handler.manejar({'evento': EVENTO}, None)
 except Exception as error:
-    datos['pingError'] = f'{type(error).__name__}: {error}'[:300]
+    datos[EVENTO + 'Error'] = f'{type(error).__name__}: {error}'[:300]
 datos['log'] = log.getvalue().splitlines()
 print(json.dumps(datos))

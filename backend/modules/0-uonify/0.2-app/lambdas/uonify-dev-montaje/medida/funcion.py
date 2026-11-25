@@ -1,18 +1,30 @@
-"""Acciones de la CI sobre la Lambda de pruebas uonify-dev-montaje-medida (F2, pasos 4 y 6 del plan magro).
+"""Acciones de la CI sobre la Lambda de pruebas uonify-dev-montaje-medida (F2, pasos 4, 6 y 8 del plan magro).
 
 Uso, en el job medida de uonify-montaje-medida.yml, con las credenciales de uonify-dev-gha-montaje:
   python3 -I funcion.py configurar sha256:<digest> <memoria en MB, de 3008 a 10240>
   python3 -I funcion.py ping
+  python3 -I funcion.py humo
 - configurar: update-function-code con uonify-dev-montaje/motor@<digest> y espera; después, la memoria
   pedida, un Timeout de 1.800 s y /tmp de 10.240 MB. Si la memoria falla (la cuenta puede tener un tope),
   apunta el texto del error y deja 3.008. Al final exige que la función corra ese digest, en arm64.
-- ping: invocación síncrona de {"evento": "ping"} con LogType Tail, que trae la línea REPORT (Init Duration y
-  Max Memory Used). Keepalive TCP real: Config(tcp_keepalive=True) pone SO_KEEPALIVE en el socket y el job
-  baja antes los tiempos del kernel a 60 s, para que un NAT no corte una espera larga; read_timeout 1.900 s
-  (más que el Timeout de la función), connect_timeout 10 y un solo intento: nada se repite solo. Si la
-  función está Inactive, una primera invocación la despierta (se espera que falle) y se espera a Active.
-  Sale bien si la función responde ok con la huella fbcc344b… (hecho_cuando del paso 6). El CPU part, la
-  memoria, la versión de filmcraft-cli y si el hijo quedó sin red se anotan como datos y no lo deciden.
+- ping y humo lanzan FilmCraft. Antes, GetFunction, y no se invoca si la función no tiene VpcConfig.VpcId o
+  subredes, si su VpcConfig.Ipv6AllowedForDualStack es true (el hijo podría salir por IPv6), si su State no es
+  Active o si su LastUpdateStatus no es Successful: con InProgress o Failed, Lambda sigue invocando con la
+  configuración anterior aunque GetFunction ya enseñe la VPC nueva (functions-states.html).
+  Entonces sale con 1 y el recibo dice «la función no está en la red privada sin salida: no se lanza …». La CI
+  no lee EC2: que esa red no tiene salida lo prueba la sonda del handler antes de lanzar FilmCraft. Una función
+  Inactive que ya está en la VPC se despierta con {"evento": "despertar"}: Lambda la rechaza y la pasa a
+  Pending, y el handler, si llegara, contesta «esquema» sin lanzar nada. Tras esperar a Active se vuelve a leer
+  y pasa la misma puerta. Después, invocación síncrona de {"evento": "ping"} o {"evento": "humo"} con LogType
+  Tail, que trae la línea REPORT (Init Duration y Max Memory Used). Keepalive TCP real: tcp_keepalive=True pone
+  SO_KEEPALIVE en el socket y el job baja antes los tiempos del kernel a 60 s, para que un NAT no corte una
+  espera larga; read_timeout 1.900 s (más que el Timeout de la función), connect_timeout 10 y un solo intento:
+  nada se repite solo. El recibo dice qué imagen corre la función (si un despliegue la devolvió a otro digest, el
+  humo daría «esquema») y su red. Sale bien si la función responde ok con la huella fbcc344b… (el ok del handler
+  exige además el hijo sin red; el del humo, también el MP4, la reapertura, las salidas en 0 y la limpieza
+  verificada) y, por su cuenta, añade un fallo si la respuesta viene por la vía «red-privada» sin childNoNetwork
+  true. El CPU part, la memoria, la versión y el aislamiento son datos; las credenciales del rol frente al hijo
+  («credenciales»), también, en una línea propia del resumen: en F2 no frenan y en F3 bloquearán.
 Imprime el recibo en JSON, lo deja en GITHUB_STEP_SUMMARY y, si la variable RECIBO trae una ruta, también
 allí, para el artefacto del run. Sale con 0 si todo está bien, 1 si algo falla (el motivo va en el recibo) y
 2 si los argumentos no valen. boto3 solo se importa al crear el cliente: las pruebas pasan uno falso.
@@ -35,10 +47,18 @@ ESPERA = {'Delay': 5, 'MaxAttempts': 120}
 NOTA_ECR = ('Si Lambda no puede leer la imagen con los permisos de la CI, el arreglo es una sentencia en la '
             'política del repo uonify-dev-montaje/motor para lambda.amazonaws.com, sin Resource (PR de '
             'infrastructure, una sola vez); antes, el dueño mira aws ecr get-repository-policy.')
-EVENTO = json.dumps({'evento': 'ping'}).encode()
+INVOCACIONES = ('ping', 'humo')
+# Evento para despertar una función Inactive: no es ping ni humo, y el handler lo rechaza sin lanzar nada.
+DESPERTAR = 'despertar'
+SIN_RED = 'la función no está en la red privada sin salida: no se lanza'
 DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
 USO = ('uso: python3 -I funcion.py configurar sha256:<digest> <memoria de 3008 a 10240>\n'
-       '     python3 -I funcion.py ping')
+       '     python3 -I funcion.py ping\n'
+       '     python3 -I funcion.py humo')
+
+
+def evento(accion):
+    return json.dumps({'evento': accion}).encode()
 
 
 def cliente():
@@ -86,18 +106,50 @@ def configurar(lam, digest, memoria):
     return recibo
 
 
-def ping(lam):
-    recibo = {'accion': 'ping', 'estadoInicial': lam.get_function_configuration(FunctionName=FUNCION).get('State')}
-    if recibo['estadoInicial'] == 'Inactive':
+def red(conf):
+    """La red y el estado de la función según GetFunction: lo que mira la puerta y lo que va al recibo."""
+    vpc = conf.get('VpcConfig') if isinstance(conf.get('VpcConfig'), dict) else {}
+    return {'VpcId': vpc.get('VpcId'), 'SubnetIds': vpc.get('SubnetIds'),
+            'Ipv6AllowedForDualStack': vpc.get('Ipv6AllowedForDualStack'), 'State': conf.get('State'),
+            'LastUpdateStatus': conf.get('LastUpdateStatus'),
+            'motivos': {x: str(conf[x])[:300] for x in ('StateReason', 'LastUpdateStatusReason') if conf.get(x)}}
+
+
+def motivos_red(vista, estado='Active'):
+    """Por qué no se invoca con ping o humo ([] si se puede): sin VPC o sin subredes, con IPv6 de doble pila, State
+    distinto de estado o LastUpdateStatus distinto de Successful."""
+    vpc_id, subredes = vista['VpcId'], vista['SubnetIds']
+    return [texto for texto, mal in (
+        ('sin VpcConfig.VpcId', not (isinstance(vpc_id, str) and vpc_id.strip())),
+        ('sin VpcConfig.SubnetIds', not (isinstance(subredes, list) and subredes
+                                         and all(isinstance(x, str) and x.strip() for x in subredes))),
+        ('VpcConfig.Ipv6AllowedForDualStack es true', vista['Ipv6AllowedForDualStack'] is True),
+        (f'State {vista["State"]} y no {estado}', vista['State'] != estado),
+        (f'LastUpdateStatus {vista["LastUpdateStatus"]} y no Successful', vista['LastUpdateStatus'] != 'Successful'),
+    ) if mal]
+
+
+def invocar(lam, accion):
+    datos = lam.get_function(FunctionName=FUNCION)
+    conf = datos.get('Configuration') or {}
+    recibo = {'accion': accion, 'estadoInicial': conf.get('State')}
+    if conf.get('State') == 'Inactive' and not motivos_red(red(conf), 'Inactive'):
         try:
-            lam.invoke(FunctionName=FUNCION, Payload=EVENTO)
+            lam.invoke(FunctionName=FUNCION, Payload=evento(DESPERTAR))
             recibo['despertar'] = 'respondió'
         except Exception as error:  # se espera: una función Inactive falla y pasa a Pending
             recibo['despertar'] = type(error).__name__
-    if recibo['estadoInicial'] != 'Active':
         esperar(lam, 'function_active_v2')
+        datos = lam.get_function(FunctionName=FUNCION)  # la puerta mira cómo quedó tras despertar
+        conf = datos.get('Configuration') or {}
+    recibo.update(imagen=(datos.get('Code') or {}).get('ResolvedImageUri'), red=red(conf))
+    motivos = motivos_red(recibo['red'])
+    if motivos:  # ni ping ni humo: no consta que corrieran en la red privada sin salida
+        recibo['fallos'] = [f'{SIN_RED} «{accion}» ({"; ".join(motivos)})']
+        return recibo
     inicio = time.monotonic()
-    respuesta = lam.invoke(FunctionName=FUNCION, InvocationType='RequestResponse', LogType='Tail', Payload=EVENTO)
+    respuesta = lam.invoke(FunctionName=FUNCION, InvocationType='RequestResponse', LogType='Tail',
+                           Payload=evento(accion))
     recibo['segundos'] = round(time.monotonic() - inicio, 3)
     carga = respuesta['Payload'].read()
     try:
@@ -111,8 +163,12 @@ def ping(lam):
     bien = (recibo['statusCode'] == 200 and not recibo['functionError'] and isinstance(cuerpo, dict)
             and cuerpo.get('ok') is True and cuerpo.get('binaryShaMatches') is True
             and cuerpo.get('binarySha256') == SHA256_BINARIO)
-    recibo['fallos'] = [] if bien else ['la función no devolvió un ping correcto con la huella fbcc344b… '
+    recibo['fallos'] = [] if bien else [f'la función no devolvió un {accion} correcto con la huella fbcc344b… '
                                         '(ver la respuesta)']
+    if isinstance(cuerpo, dict) and cuerpo.get('aislamientoRed') == 'red-privada' \
+            and cuerpo.get('childNoNetwork') is not True:  # aunque una imagen vieja diera ok
+        recibo['fallos'].append(f'«{accion}» por la vía red-privada sin childNoNetwork true: el hijo podría tener red '
+                                f'({str(cuerpo.get("redHijo"))[:400]})')
     return recibo
 
 
@@ -124,20 +180,39 @@ def resumen(recibo):
     if recibo['accion'] == 'configurar' and 'funcion' in recibo:
         lineas.append(f'- Memoria pedida: {recibo["memoriaPedida"]} MB; error al ponerla: '
                       f'`{recibo["errorMemoria"] or "ninguno"}`')
-    if recibo['accion'] == 'ping' and 'statusCode' in recibo:
+    r = recibo['respuesta'] if isinstance(recibo.get('respuesta'), dict) else {}
+    if recibo['accion'] in INVOCACIONES and 'red' in recibo:
+        vista = recibo['red']
+        lineas.append(f'- Red de la función: VpcId `{vista["VpcId"]}`, subredes `{vista["SubnetIds"]}`; State '
+                      f'{vista["State"]}, LastUpdateStatus {vista["LastUpdateStatus"]}')
+    if recibo['accion'] in INVOCACIONES and 'statusCode' in recibo:
         lineas.append(f'- REPORT: `{recibo["report"] or "no vino en la cola del log"}`')
-        r = recibo['respuesta'] if isinstance(recibo['respuesta'], dict) else {}
+        lineas.append(f'- Imagen que corre la función: `{recibo.get("imagen")}`')
+        c = r.get('credenciales') if isinstance(r.get('credenciales'), dict) else {}
+        lineas.append(f'- Credenciales del rol frente al hijo (en F2 no frenan; en F3 bloquearán): '
+                      f'**{c.get("aislamientoCredenciales", "sin dato")}**; PR_SET_DUMPABLE {c.get("prctlDumpable")}, '
+                      f'environ del padre {c.get("environPadre")}, /proc/1/environ {c.get("environPid1")} con claves '
+                      f'AWS_ {", ".join(map(str, c.get("clavesAwsPid1") or [])) or "ninguna"}')
+    if recibo['accion'] == 'ping' and 'statusCode' in recibo:
         lineas.append(f'- Datos, que no deciden el ping: CPU part {r.get("cpuPart")}, {r.get("cpus")} CPU, '
                       f'{r.get("memoryMb")} MB, {r.get("glibc")}; filmcraft-cli --version: '
-                      f'`{r.get("filmcraftVersion") or r.get("filmcraftError")}`; hijo sin red (seccomp): '
-                      f'{"sí" if r.get("childNoNetwork") is True else "no"}')
+                      f'`{r.get("filmcraftVersion") or r.get("filmcraftError")}`; aislamiento del hijo: '
+                      f'{r.get("aislamientoRed")}; hijo sin red: {"sí" if r.get("childNoNetwork") is True else "no"} '
+                      f'({r.get("redHijo")})')
+    if recibo['accion'] == 'humo' and 'statusCode' in recibo:
+        v, hijo = ((r.get('mp4') or {}).get('video') or {}), (r.get('hijo') or {})
+        lineas.append(f'- Humo: MP4 {v.get("codec")} {v.get("ancho")}×{v.get("alto")}, {v.get("muestras")} muestras '
+                      f'y {v.get("segundos")} s; aislamiento {r.get("aislamientoRed")}; fases en ms {r.get("fases")}; '
+                      f'RSS pico del hijo {hijo.get("rssPicoBytes")} bytes y {hijo.get("hilosPico")} hilos; /tmp '
+                      f'{(r.get("tmp") or {}).get("bytesPico")} bytes; CPU part {r.get("cpuPart")}; hijo sin red: '
+                      f'{"sí" if r.get("childNoNetwork") is True else "no"} ({r.get("redHijo")})')
     lineas += ['', '~~~json', json.dumps(recibo, indent=2, ensure_ascii=False), '~~~', '']
     return '\n'.join(lineas) + '\n'
 
 
 def main(argv, lam=None):
     accion = argv[1] if len(argv) > 1 else ''
-    valido = (accion == 'ping' and len(argv) == 2) or (
+    valido = (accion in INVOCACIONES and len(argv) == 2) or (
         accion == 'configurar' and len(argv) == 4 and DIGEST.fullmatch(argv[2]) is not None
         and re.fullmatch(r'[0-9]{4,5}', argv[3]) is not None
         and MEMORIA_SEGURA <= int(argv[3]) <= MEMORIA_MAXIMA)
@@ -146,7 +221,7 @@ def main(argv, lam=None):
         return 2
     try:
         lam = lam or cliente()
-        recibo = configurar(lam, argv[2], int(argv[3])) if accion == 'configurar' else ping(lam)
+        recibo = configurar(lam, argv[2], int(argv[3])) if accion == 'configurar' else invocar(lam, accion)
     except Exception as error:  # AWS dice por qué: va al recibo y el paso queda en rojo
         recibo = {'accion': accion, 'fallos': [f'{type(error).__name__}: {error}'[:2000]]}
         if accion == 'configurar' and 'ecr' in str(error).lower():
