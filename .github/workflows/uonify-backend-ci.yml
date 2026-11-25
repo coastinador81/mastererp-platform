@@ -34,7 +34,7 @@ defaults:
 
 jobs:
   comprobaciones:
-    name: Comprobaciones del cambio (reglas comunes, congelación, ci/ y cuenta)
+    name: Comprobaciones del cambio (reglas comunes, ci/ y cuenta)
     # Un PR desde un fork no corre: gastaría minutos de pago de todo el equipo (riesgo 2 del diseño).
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
@@ -81,15 +81,15 @@ jobs:
           echo "Base: $base"
 
       # El cuerpo del PR lo lee el script del evento (GITHUB_EVENT_PATH): en env: quedaría impreso en el log.
-      - name: Reglas comunes (secciones 8 y 10), congelación desde el ancla y réplica de migrate()
+      - name: Reglas comunes (secciones 8 y 10) desde la base y el ancla, y réplica de migrate()
         timeout-minutes: 5
         env:
           BASE: ${{ steps.base.outputs.base }}
           # sha256 de app/database.py, la réplica de migrate() del puente (SHA256_REPLICA): si cambia uno, cambian los dos.
           SHA256_DATABASE: e301a663a72deac99617ec71dc4111e73fac7d1061b401bce9aed1a5f9a6d390
-          # dev el 21-11-2026 (741e221; app/, tests/, tools/ y requirements.lock, sin cambios desde el 10-11): congelación y
-          # escaneo commit a commit desde aquí; lo que entró sin un run en verde se vuelve a revisar. Moverla es un PR.
-          ANCLA: 741e221a26acb811147eeb116e7bb1b2e8157405
+          # dev el 25-11-2026 (8cb284f), revisado desde 741e221 con las reglas vigentes, sin errores; congelación levantada
+          # el 25-11 (F1.8 hecho el 24-11). Escaneo commit a commit desde aquí, también lo que entró sin un run en verde.
+          ANCLA: 8cb284fe9454923324f24752da4cc530a34f9e71
         run: python3 -I "$B0/ci/comprobaciones.py" "$BASE" "$B0/ci/excepciones-secretos.lst" "$SHA256_DATABASE" "$ANCLA"
 
       - name: migrations.lock bien formado

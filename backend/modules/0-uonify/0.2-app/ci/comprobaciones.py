@@ -21,17 +21,16 @@ desde la base y desde el ancla (lo que entró en dev sin un run en verde se vuel
  4. patrones de secreto en el árbol de HEAD y en las líneas que añade cada commit, salvo la lista
     cerrada de <excepciones> («ruta:línea:sha256 del texto de la línea»); solo se enseña fichero:línea;
  5. patrones de secreto en los mensajes de commit y en el cuerpo del PR;
- 6. congelación (README de 0.2-app, «Reglas»), desde el ancla: ningún cambio en app/, tests/, tools/ ni
-    requirements.lock, salvo cambiar solo la línea 6 de app/admin_set_password.py por el ejemplo con el
-    buzón genérico; y migrations.lock fija las 140 migraciones que corren en DEV;
- 7. app/database.py con otro sha256 que el de la réplica de migrate() del puente;
- 8. en el workflow: «${{» fuera de un valor de env:, if, group, cancel-in-progress, role-session-name,
+ 6. app/database.py con otro sha256 que el de la réplica de migrate() del puente;
+ 7. en el workflow: «${{» fuera de un valor de env:, if, group, cancel-in-progress, role-session-name,
     path o base, o dentro del valor de un run:; sin permissions: {} arriba; id-token fuera de los jobs
     migraciones e imagen (F1.5b) o un permiso de escritura; un disparador pull_request_target, workflow_run,
     workflow_call o *_dispatch.
 Aviso, sin parar: líneas añadidas con password, secret o token y correos fuera de los dominios
 reservados (fichero:línea), cada excepción nueva de <excepciones> (la revisa ciberseguridad) y un cambio
-de migrations.lock (REA revisa las migraciones nuevas).
+de migrations.lock (REA revisa las migraciones nuevas; su formato lo exige ci/migraciones.py lock).
+Sin congelación desde el 25-11-2026 (era «hasta cerrar F1.8», hecho el 24-11): un cambio en app/, tests/,
+tools/ o requirements.lock pasa por estas mismas reglas, y migrations.lock ya no fija las 140 de DEV.
 """
 import hashlib
 import json
@@ -45,15 +44,6 @@ os.environ['GIT_ATTR_SOURCE'] = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 B0 = 'backend/modules/0-uonify/0.2-app'
 WORKFLOW = '.github/workflows/uonify-backend-ci.yml'
 ALCANCE = (B0, WORKFLOW)
-CONGELADO = tuple(f'{B0}/{p}' for p in ('app', 'tests', 'tools', 'requirements.lock'))
-EXCEPCION_LINEA_6 = f'{B0}/app/admin_set_password.py'
-# El ejemplo de uso con el buzón genérico de app/admin_setup.py:7 (README de 0.2-app, Pendientes); el correo
-# se monta al vuelo para que el aviso de correos no salte en este fichero.
-LINEA_6 = '    python -m app.admin_set_password --email persona' + '@uonify.com'
-# Las 140 migraciones que corren en DEV (hasta 143_erp_connections.sql): hasta cerrar F1.8, migrations.lock
-# solo puede cambiar de commit a otro con el mismo conjunto. Se quitan en un PR propio con la congelación.
-LOCK_DEV = {'ficheros': '140', 'ultima': '143_erp_connections.sql',
-            'huella': 'd0d768cec2a4535e6a88f9a450558ded3b11263077a37ca2e484a7c8dedf153b'}
 EXCEPCIONES = f'{B0}/ci/excepciones-secretos.lst'
 BLOQUEO = re.compile(r'(^|/)[^/]+\.lock$')
 RARA = re.compile(r'["\\\x00-\x1f\x7f]')
@@ -227,28 +217,6 @@ def lista_commits(*desde):
     return vistos
 
 
-def congelacion(ancla, contenido, por_ruta):
-    partes = git('diff', '--name-status', '-z', '--no-renames', ancla, 'HEAD', '--', *CONGELADO).split(b'\0')
-    for letra, ruta in zip(partes[0::2], partes[1::2]):
-        letra, ruta = letra.decode('ascii'), ruta.decode('utf-8', 'replace')
-        cabeceras = [x for x in git('diff', '-U0', ancla, 'HEAD', '--', ruta).split(b'\n') if x.startswith(b'@@ ')]
-        nuevas = contenido.get(por_ruta.get(ruta, ''), b'').split(b'\n')
-        if ruta == EXCEPCION_LINEA_6 and letra == 'M' and len(cabeceras) == 1 \
-                and cabeceras[0].startswith(b'@@ -6 +6 @@') and len(nuevas) > 5 and nuevas[5] == LINEA_6.encode():
-            anota('notice', 'Cambio solo en la línea 6, por el ejemplo con el buzón genérico: la excepción de la '
-                            'regla de congelación', ruta)
-        else:
-            anota('error', 'Congelado hasta cerrar F1.8: ningún cambio en app/, tests/, tools/ ni requirements.lock '
-                           'desde el ancla (README de 0.2-app, «Reglas»)', ruta)
-    objeto = por_ruta.get(f'{B0}/migrations.lock')
-    if objeto:
-        texto = contenido.get(objeto, b'').decode('ascii', 'replace')
-        campos = dict(linea.split('=', 1) for linea in texto.splitlines() if '=' in linea)
-        if any(campos.get(clave) != valor for clave, valor in LOCK_DEV.items()):
-            anota('error', 'Congelado hasta cerrar F1.8: migrations.lock tiene que fijar las 140 migraciones de DEV '
-                           '(hasta 143_erp_connections.sql, huella d0d768cec2a4…)', f'{B0}/migrations.lock')
-
-
 def main():
     if len(sys.argv) != 5 or not re.fullmatch(r'[0-9a-f]{40}', sys.argv[1]) \
             or not re.fullmatch(r'[0-9a-f]{64}', sys.argv[3]) or not re.fullmatch(r'[0-9a-f]{40}', sys.argv[4]):
@@ -333,14 +301,12 @@ def main():
     correos = [c for c in CORREO.findall(textos) if not RESERVADO.search(c.lower())]
     if correos:
         anota('warning', f'{len(correos)} correos fuera de los dominios reservados en los mensajes o en el PR: revisarlos')
-    # 6. Congelación de app/, tests/, tools/, requirements.lock y las migraciones, desde el ancla.
-    congelacion(ancla, contenido, por_ruta)
-    # 7. app/database.py es la réplica de migrate() que fija el puente de database.
+    # 6. app/database.py es la réplica de migrate() que fija el puente de database.
     objeto = por_ruta.get(f'{B0}/app/database.py')
     if not objeto or hashlib.sha256(contenido.get(objeto, b'')).hexdigest() != sha_database:
         anota('error', 'app/database.py no tiene el sha256 de la réplica de migrate() del puente: se cambian los dos '
                        'el mismo día (README de database 0.2-app)', f'{B0}/app/database.py')
-    # 8. Expresiones, permisos y disparadores del workflow.
+    # 7. Expresiones, permisos y disparadores del workflow.
     if WORKFLOW in por_ruta:
         texto = contenido[por_ruta[WORKFLOW]].decode('utf-8', 'replace')
         for numero in expresiones_en_run(texto):
