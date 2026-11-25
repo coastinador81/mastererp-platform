@@ -10,6 +10,12 @@ Responsabilidad: alta de tenant, sesiones, módulos y aprovisionamiento idempote
 - `lambdas/*/` — puntos de entrada Lambda (`lambda_handler`).
 - `tests/` — unitarias + integración (`MASTERERP_TEST_DATABASE_URL`).
 
+El contrato `mastererp-installation-v1` vincula empresas a resource sets sin
+guardar secretos. `installation_manifest.py` valida referencias, perfiles,
+aislamiento y entitlements, y produce el SHA-256 canónico que debe ligarse a la
+aprobación antes de provisionar. Las fixtures Portugal/TuMandadito son pilotos
+de conformidad; no son constantes de runtime ni acreditan despliegue.
+
 Empaquetado SAM: incluir dependencia editable `backend/shared/tenant-security` en el artefacto o capa Lambda.
 
 ## Contrato y estado de esta capa
