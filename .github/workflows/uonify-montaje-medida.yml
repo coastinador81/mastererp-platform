@@ -1,8 +1,8 @@
-# Uonify · motor de montaje FilmCraft en Lambda (F2, pasos 4 a 8 del plan magro; D-MONTAJE-F2-ARRANQUE-20261124).
+# Uonify · motor de montaje FilmCraft en Lambda (F2, pasos 4 a 9 del plan magro; D-MONTAJE-F2-ARRANQUE-20261124).
 # En cada PR a dev y cada push a dev que tocan lambdas/uonify-dev-montaje/ de 0.2-app, el Dockerfile de la API (su
 # base es la del motor), ci/comprobaciones.py o este fichero: pruebas sin AWS en arm64 e imagen arm64 con FilmCraft
 # 0.9.0 comprobado por huella (decisión 4), con las comprobaciones automáticas que sustituyen a la radiografía de
-# REA (manifiesto, binario, arranque sin red, humo e inventario) y su ficha. Solo en un push a dev de la cuenta
+# REA (manifiesto, binario, arranque sin red, humo, ensayo e inventario) y su ficha. Solo en un push a dev de la cuenta
 # uonify sube git-<sha> a uonify-dev-montaje/motor con el rol uonify-dev-gha-montaje. Ese push registra además el
 # workflow, que el disparo a mano necesita: GitHub solo lo admite con el fichero en main o tras un primer run.
 # A mano (solo la cuenta uonify y en dev): «configurar» pone un digest y la memoria en la función de pruebas
@@ -121,7 +121,7 @@ jobs:
           persist-credentials: false
 
       # El contexto sale de los objetos de git, nunca del árbol de trabajo, y la base tiene que ser la de la API.
-      - name: Contexto del build desde git (el Dockerfile y los 8 ficheros que copia) y misma base que la API
+      - name: Contexto del build desde git (el Dockerfile y los 12 ficheros que copia) y misma base que la API
         id: contexto
         timeout-minutes: 3
         run: |
@@ -131,10 +131,11 @@ jobs:
           ctx="$RUNNER_TEMP/contexto"
           mkdir -p "$ctx" "$RUNNER_TEMP/ficha"
           git -c tar.umask=0022 archive --format=tar "HEAD:$MOTOR" Dockerfile NOTICE descargar_filmcraft.py handler.py \
-            exec_guard.py driver.py mp4_check.py sonda.py requirements.txt | tar -x -C "$ctx"
+            exec_guard.py driver.py mp4_check.py sonda.py montaje.py contrato.py transporte.py tapa.py requirements.txt \
+            | tar -x -C "$ctx"
           raros=$(find "$ctx" -mindepth 1 \( -type f ! -perm 0644 \) -o \( -type d ! -perm 0755 \) -o \( ! -type f ! -type d \))
           [ -z "$raros" ] || { echo "$raros"; echo "::error::El contexto tiene entradas que no son ficheros 0644 ni carpetas 0755"; exit 1; }
-          [ "$(find "$ctx" -type f | wc -l)" -eq 9 ] || { echo "::error::El contexto no tiene exactamente 9 ficheros"; exit 1; }
+          [ "$(find "$ctx" -type f | wc -l)" -eq 13 ] || { echo "::error::El contexto no tiene exactamente 13 ficheros"; exit 1; }
           base=$(sed -n 's/^FROM \([^ ]*\).*$/\1/p' "$ctx/Dockerfile" | sort -u)
           api=$(git show "HEAD:$B0/Dockerfile" | sed -n 's/^FROM \([^ ]*\).*$/\1/p')
           [[ "$base" =~ ^docker\.io/library/python:3\.12-slim@sha256:[0-9a-f]{64}$ && "$base" == "$api" ]] \
@@ -188,7 +189,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       # Desde aquí cada comprobación corre aunque falle la anterior; la subida a ECR exige todas en verde menos el
-      # humo, que es un dato de la ficha (continue-on-error).
+      # humo y el ensayo, que son datos de la ficha (continue-on-error).
       - name: Un solo manifiesto arm64 con Id = Digest, menos de 25.400 bytes y la config de arranque (ctr)
         if: (success() || failure()) && steps.build.outcome == 'success'
         timeout-minutes: 3
@@ -225,6 +226,18 @@ jobs:
         env:
           IMAGEN: ${{ steps.build.outputs.id }}
         run: bash "$MOTOR/ci/humo.sh" "$IMAGEN" "$RUNNER_TEMP/ficha/humo" >> "$GITHUB_STEP_SUMMARY"
+
+      # El ensayo del evento «montaje» (paso 9, I3b), en el mismo docker que el humo: ci/ensayo.py entra por stdin y
+      # monta 4 s (1280×720, 24 fps) de un PNG y un WAV que sirve desde ficheros un cubo local (HTTP por loopback);
+      # ese cubo solo lo inyecta el script, nunca el evento ni el entorno. Como el humo, es un dato que no frena ECR.
+      - name: Ensayo sin red · evento «montaje» de 4 s con el FilmCraft de la imagen y un cubo de ficheros (dato)
+        id: ensayo
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+        run: bash "$MOTOR/ci/ensayo.sh" "$IMAGEN" "$RUNNER_TEMP/ficha/ensayo" >> "$GITHUB_STEP_SUMMARY"
 
       # Sin arrancar nada: docker cp saca el binario y lo leen readelf y objdump del runner (F0.4, A1).
       - name: Binario fuera de la imagen · readelf -d, objdump -T y -d (GLIBC_ más alto, SVE, i8mm, bf16 y HWCAP)
@@ -294,20 +307,23 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
-      # El humo de docker no frena ECR (continue-on-error), así que su resultado (outcome, antes de dejarlo pasar)
-      # queda aquí a la vista, y más si la imagen subió: antes de «configurar» ese digest, mirar su ficha.
-      - name: Resumen (ECR, humo y ficha)
+      # El humo y el ensayo de docker no frenan ECR (continue-on-error), así que su resultado (outcome, antes de
+      # dejarlo pasar) queda aquí a la vista, y más si la imagen subió: antes de «configurar» ese digest, mirar su ficha.
+      - name: Resumen (ECR, humo, ensayo y ficha)
         if: always() && steps.build.outcome != 'skipped'
         timeout-minutes: 1
         env:
           ECR: ${{ steps.ecr.outputs.digest }}
           FICHA: ${{ steps.ficha.outputs.artifact-digest }}
           HUMO: ${{ steps.humo.outcome }}
+          ENSAYO: ${{ steps.ensayo.outcome }}
         run: |
           {
-            [ -n "${ECR:-}" ] || echo "- ECR: nada subido (solo en un push a dev de la cuenta uonify, con todo en verde menos el humo, que es un dato)."
+            [ -n "${ECR:-}" ] || echo "- ECR: nada subido (solo en un push a dev de la cuenta uonify, con todo en verde menos el humo y el ensayo, que son datos)."
             echo "- Humo de docker (dato que no frena ECR): ${HUMO:-sin correr}${ECR:+; la imagen subida a ECR es $ECR}"
+            echo "- Ensayo del evento «montaje» en docker (dato que no frena ECR): ${ENSAYO:-sin correr}"
             [ -z "${ECR:-}" ] || [ "${HUMO:-}" = success ] || echo "- ⚠ La imagen subió a ECR sin el humo de docker en verde: mirar su ficha antes de «configurar» ese digest."
+            [ -z "${ECR:-}" ] || [ "${ENSAYO:-}" = success ] || echo "- ⚠ La imagen subió a ECR sin el ensayo de docker en verde: mirar su ficha antes de «configurar» ese digest."
             echo "- Ficha uonify-montaje-ficha (90 días), sha256 del zip: ${FICHA:-sin subir}. Se baja con: gh run download $GITHUB_RUN_ID -n uonify-montaje-ficha"
           } >> "$GITHUB_STEP_SUMMARY"
 

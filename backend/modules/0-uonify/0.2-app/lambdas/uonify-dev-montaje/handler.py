@@ -1,8 +1,9 @@
-"""Uonify · motor de montaje: handler de la Lambda de pruebas uonify-dev-montaje-medida (F2, pasos 4, 7 y 8).
+"""Uonify · motor de montaje: handler de la Lambda de pruebas uonify-dev-montaje-medida (F2, pasos 4, 7, 8 y 9).
 
-Solo dos eventos: {"evento": "ping"} y {"evento": "humo"}. Los lanza la CI con el rol uonify-dev-gha-montaje
-(uonify-montaje-medida.yml); nada de la api, la base ni el producto llama aquí. Cualquier otro evento devuelve
-un error de esquema sin lanzar nada.
+Tres eventos: {"evento": "ping"}, {"evento": "humo"} y el evento «montaje», que se despacha a montaje.py con las
+constantes y funciones de este módulo (su esquema es contrato.py; si no lo cumple, «rechazado» sin lanzar nada).
+Los lanza la CI con el rol uonify-dev-gha-montaje (uonify-montaje-medida.yml); nada de la api, la base ni el
+producto llama aquí. Cualquier otro evento devuelve un error de esquema sin lanzar nada.
 - Al arrancar (import), calcula el sha256 de filmcraft-cli: si no es el de la decisión 4 (fbcc344b…), falla y
   la función no arranca. Si la huella cambia después, ningún evento lanza nada.
 - Todo proceso hijo sale del guardián (exec_guard.py): lista blanca de entorno, modo OFFLINE, HOME y XDG bajo
@@ -21,17 +22,19 @@ un error de esquema sin lanzar nada.
 - «credenciales» (ping y humo): PR_SET_DUMPABLE, si el hijo lee el environ del padre y los nombres de las claves
   AWS_ de /proc/1/environ, y «aislamientoCredenciales»: «cerrado» o «abierto (motivos)». En F2 es un dato que
   no frena (sin red no hay por dónde sacarlas; decisión (c)); en F3, con salida a Google, bloqueará. Como el
-  hijo podría copiar una credencial en su salida, tapar() pone «***» en su lugar antes de cada recorte de lo
-  que sale del hijo (log, --version, errores, sonda; driver.py no recorta nada), y manejar() lo repite sobre la
-  respuesta entera. Límites aceptados en F2 (Lambda niega PR_SET_DUMPABLE y un hijo hostil lee el environ del
-  padre): tapar() solo reconoce el valor literal y entero, y el hijo puede trocearlo o codificarlo; puede
-  escribir en la salida del handler por /proc/<ppid>/fd/1, que no pasa por tapar(), y hablar con la Runtime API
-  por loopback. La defensa de fondo, que el hijo no pueda leer las credenciales, es de F3. Hoy lo acotan el
-  binario fijado por su huella y el rol de ejecución casi sin permisos.
-- Ping y humo hacen una foto de los procesos de su uid antes de lanzar y, al cerrar, matan los nuevos que
-  queden (también los que salieron de su sesión con setsid) y los anotan en «procesos».
+  hijo podría copiar una credencial en su salida, tapar() (tapa.py; en un «montaje», también sus URL firmadas)
+  pone «***» en su lugar antes de cada recorte de lo que sale del hijo (log, --version, errores, sonda;
+  driver.py no recorta nada), y manejar() lo repite sobre la respuesta entera. Límites aceptados en F2 (Lambda
+  niega PR_SET_DUMPABLE y un hijo hostil lee el environ del padre): tapar() solo reconoce el valor literal y
+  entero, y el hijo puede trocearlo o codificarlo; puede escribir en la salida del handler por
+  /proc/<ppid>/fd/1, que no pasa por tapar(), y hablar con la Runtime API por loopback. La defensa de fondo,
+  que el hijo no pueda leer las credenciales, es de F3. Hoy lo acotan el binario fijado por su huella y el rol
+  de ejecución casi sin permisos.
+- Ping, humo y montaje hacen una foto de los procesos de su uid antes de lanzar y, al cerrar, matan los nuevos
+  que queden (también los que salieron de su sesión con setsid) y los anotan en «procesos».
 - ping: la huella, el «CPU part», la memoria, /tmp, /dev/shm, glibc, Python y el uid; como datos, la sonda, el
-  aislamiento y la versión de filmcraft-cli (plazo de 10 s). «ok» exige la huella y childNoNetwork true.
+  aislamiento, la versión de filmcraft-cli (plazo de 10 s) y «afinidad»: si la plataforma deja usar
+  sched_setaffinity (SUPUESTO de E2). «ok» exige la huella y childNoNetwork true.
 - humo: el primer montaje sintético, sin entradas de fuera. Genera en /tmp/craft/work/inputs un PNG de
   1280×720 (barras de color, con zlib) y un WAV de 4 s (tono de 1 kHz), y driver.py monta 4 s a 24 fps,
   guarda, reabre y exporta /work/out/humo.mp4 (/work es el enlace de la imagen a /tmp/craft/work). Después,
@@ -54,13 +57,16 @@ import shutil
 import struct
 import sys
 import time
+import types
 import wave
 import zlib
 
 import driver
 import exec_guard
+import montaje
 import mp4_check
 import sonda
+from tapa import tapar
 
 BINARIO = '/opt/filmcraft/bin/filmcraft-cli'
 SHA256_BINARIO = 'fbcc344b985c4330c63f2e967e2e3c7be160c13b68c3dfd0861932e9949559aa'
@@ -84,10 +90,6 @@ TCP_SIN_SALIDA = ('eperm', 'plazo', 'errno 101', 'errno 113')
 # IPv4 no cuentan: la función sí tiene dirección IPv4, y ahí un 97 o un 99 sería un fallo raro, no la prueba de
 # que no sale.
 TCP6_SIN_SALIDA = TCP_SIN_SALIDA + ('errno 97', 'errno 99')
-# Credenciales del entorno del handler que no pueden llegar al recibo aunque el hijo las copie (lee el environ del
-# padre si la plataforma niega PR_SET_DUMPABLE): las AWS_* con KEY, SECRET o TOKEN en el nombre (AWS_ACCESS_KEY_ID,
-# AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN…) cuyo valor tenga 8 caracteres o más.
-CREDENCIAL, CREDENCIAL_MINIMO, TAPADO = ('KEY', 'SECRET', 'TOKEN'), 8, '***'
 SIN_DNS = 'el hijo resolvería nombres (dns resuelve): falta el filtro DNS de la VPC'
 LOG_LINEAS, LOG_ANCHO, LOG_COLA = 40, 300, 256 << 10
 FASES = ('red', 'entradas', 'montar', 'reabrir', 'exportar', 'cerrar', 'comprobar', 'limpiar')
@@ -128,27 +130,6 @@ def borrar(ruta):
             os.remove(ruta)
     except OSError:
         pass
-
-
-def tapar(dato):
-    """dato (un texto, o un dict, lista o tupla con textos, también en las claves) con «***» en lugar del valor de
-    cada credencial del entorno del handler (CREDENCIAL), primero las más largas. Va antes de cualquier recorte
-    de lo que sale del hijo: un valor cortado ya no se reconoce. Solo tapa el valor literal y entero (ver los
-    límites de F2 en el docstring del módulo)."""
-    valores = sorted({v for k, v in os.environ.items() if k.startswith('AWS_') and len(v) >= CREDENCIAL_MINIMO
-                      and any(x in k for x in CREDENCIAL)}, key=len, reverse=True)
-
-    def cambiar(x):
-        if isinstance(x, str):
-            for valor in valores:
-                x = x.replace(valor, TAPADO)
-            return x
-        if isinstance(x, dict):
-            return {cambiar(k): cambiar(v) for k, v in x.items()}
-        if isinstance(x, (list, tuple)):
-            return type(x)(cambiar(y) for y in x)
-        return x
-    return cambiar(dato)
 
 
 def version():
@@ -263,6 +244,19 @@ def entorno():
             'glibc': glibc, 'python': platform.python_version(), 'uid': os.getuid()}
 
 
+def afinidad():
+    """Si la plataforma deja usar sched_setaffinity, que pone el lanzador con «nucleos» (SUPUESTO para E2): «admite»
+    o «errno N»; None sin la llamada (fuera de Linux). Se prueba en el handler con los núcleos que ya tiene, así que
+    no cambia nada; un filtro seccomp no ve la máscara, así que lo que se prueba es la llamada."""
+    if not hasattr(os, 'sched_setaffinity'):
+        return None
+    try:
+        os.sched_setaffinity(0, os.sched_getaffinity(0))
+    except OSError as error:
+        return f'errno {error.errno}'
+    return 'admite'
+
+
 def ping():
     actual = huella(BINARIO)
     respuesta = {'ok': False, 'evento': 'ping', 'binarySha256': actual, 'binaryShaMatches': actual == SHA256_BINARIO}
@@ -282,8 +276,8 @@ def ping():
         respuesta.update(filmcraftVersion=None, filmcraftExit=None, filmcraftMs=0, aislamientoRed=None,
                          aislamientoDetalle=None, filmcraftError='huella distinta: no se lanza', childNoNetwork=False,
                          redHijo=None, credenciales=None, procesos=None)
-    respuesta.update(entorno())
-    # La huella y el hijo sin red; la versión, el aislamiento y las credenciales son datos (en F2).
+    respuesta.update(entorno(), afinidad=afinidad())
+    # La huella y el hijo sin red; la versión, el aislamiento, las credenciales y la afinidad son datos (en F2).
     respuesta['ok'] = respuesta['binaryShaMatches'] and respuesta['childNoNetwork'] is True
     return respuesta
 
@@ -461,12 +455,16 @@ EVENTOS = {'ping': ping, 'humo': humo}
 
 
 def manejar(evento, contexto):
-    """Punto de entrada de Lambda (CMD handler.manejar)."""
+    """Punto de entrada de Lambda (CMD handler.manejar). El «montaje» va a montaje.py con este módulo (sin import
+    circular); su recibo, su esquema y su línea de log son suyos."""
+    frio = montaje.arranque()  # en cada evento: solo el primero de este entorno de ejecución es un arranque en frío
     nombre = evento.get('evento') if isinstance(evento, dict) else None
+    if nombre == 'montaje':
+        return montaje.manejar(evento, contexto, types.SimpleNamespace(**globals()), frio)
     if not isinstance(nombre, str) or nombre not in EVENTOS or evento != {'evento': nombre}:
         print(json.dumps({'evento': None, 'ok': False, 'error': 'esquema'}))
         return {'ok': False, 'error': 'esquema',
-                'mensaje': 'Evento no admitido: solo existen {"evento": "ping"} y {"evento": "humo"}.'}
+                'mensaje': 'Evento no admitido: solo existen {"evento": "ping"}, {"evento": "humo"} y el «montaje».'}
     respuesta = tapar(EVENTOS[nombre]())  # también lo que llega sin recortar (driver, .fcproj, /tmp, procesos)
     linea = {'evento': nombre, 'ok': respuesta['ok'], 'binaryShaMatches': respuesta['binaryShaMatches'],
              'aislamientoRed': respuesta['aislamientoRed']}

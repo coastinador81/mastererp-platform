@@ -3,16 +3,20 @@
 ci/humo.sh con bash y un docker falso (las banderas parecidas a Lambda, /tmp ejecutable y el perfil seccomp
 que niega poner otro filtro), comprobar_imagen.py humo con salidas de ejemplo (también la sonda del hijo, las
 credenciales y la línea del resumen cuando no hay recibo), que el Dockerfile, el contexto del build del
-workflow y los import del handler hablan de los mismos ficheros del motor, y que el humo de la CI es un dato que
-no frena la subida a ECR pero queda en el resumen final del run.
+workflow y los import del handler hablan de los mismos ficheros del motor (desde I3b, también montaje.py,
+contrato.py, transporte.py y tapa.py, que solo importan la biblioteca estándar y entre ellos), y que el humo y el
+ensayo de la CI son datos que no frenan la subida a ECR pero quedan en el resumen final del run.
 """
+import ast
 import json
 import re
+import sys
 import unittest
 
 from test_ci import AQUI, CI, COMPROBAR, FLUJO, Base, falso
 
-MODULOS = ('handler.py', 'exec_guard.py', 'driver.py', 'mp4_check.py', 'sonda.py')
+MODULOS = ('handler.py', 'exec_guard.py', 'driver.py', 'mp4_check.py', 'sonda.py', 'montaje.py', 'contrato.py',
+           'transporte.py', 'tapa.py')
 BANDERAS = ('--network none', '--ipc none', '--read-only', '--cap-drop ALL', '--security-opt no-new-privileges',
             '--cpus 2', '--memory 3008m', '--memory-swap 3008m', '--pids-limit 1024',
             '--entrypoint /usr/local/bin/python3')
@@ -119,21 +123,38 @@ class Coherencia(unittest.TestCase):
         self.assertEqual(sorted(ficheros), sorted(['Dockerfile', 'NOTICE', 'descargar_filmcraft.py', 'requirements.txt',
                                                    *MODULOS]))
         self.assertIn(f'-eq {len(ficheros)} ]', flujo)
+        self.assertEqual(len(ficheros), 13, 'el Dockerfile y los 12 ficheros que copia')
         fuente = (AQUI / 'handler.py').read_text(encoding='utf-8')
-        self.assertEqual(re.findall(r'^import (driver|exec_guard|mp4_check|sonda)$', fuente, re.M),
-                         ['driver', 'exec_guard', 'mp4_check', 'sonda'])
+        self.assertEqual(re.findall(r'^import (driver|exec_guard|montaje|mp4_check|sonda)$', fuente, re.M),
+                         ['driver', 'exec_guard', 'montaje', 'mp4_check', 'sonda'])
+        self.assertEqual(re.findall(r'^from (\w+) import (\w+)$', fuente, re.M), [('tapa', 'tapar')])
         self.assertIn('bash "$MOTOR/ci/humo.sh" "$IMAGEN" "$RUNNER_TEMP/ficha/humo"', flujo)
         self.assertIn('options: [ping, humo, configurar]', flujo)
         pasos = flujo.split('\n      - name: ')
-        humo = [x for x in pasos if 'ci/humo.sh' in x]
-        self.assertEqual(len(humo), 1)
-        self.assertIn('\n        continue-on-error: true\n', humo[0], 'el humo de la CI es un dato: no frena ECR')
-        self.assertIn('\n        id: humo\n', humo[0])
-        self.assertEqual(flujo.count('\n        continue-on-error:'), 1, 'ningún otro paso deja pasar un fallo')
-        resumen = [x for x in pasos if x.startswith('Resumen (ECR, humo y ficha)')]
+        for script, ident in (('humo.sh', 'humo'), ('ensayo.sh', 'ensayo')):
+            paso = [x for x in pasos if f'ci/{script}' in x]
+            self.assertEqual(len(paso), 1, script)
+            self.assertIn('\n        continue-on-error: true\n', paso[0], f'{ident}: un dato que no frena ECR')
+            self.assertIn(f'\n        id: {ident}\n', paso[0])
+            self.assertIn(f'bash "$MOTOR/ci/{script}" "$IMAGEN" "$RUNNER_TEMP/ficha/{ident}"', paso[0])
+        self.assertEqual(flujo.count('\n        continue-on-error:'), 2, 'ningún otro paso deja pasar un fallo')
+        resumen = [x for x in pasos if x.startswith('Resumen (ECR, humo, ensayo y ficha)')]
         self.assertEqual(len(resumen), 1, 'el resumen final del job imagen')
         self.assertIn('\n          HUMO: ${{ steps.humo.outcome }}\n', resumen[0])
+        self.assertIn('\n          ENSAYO: ${{ steps.ensayo.outcome }}\n', resumen[0])
         self.assertIn('echo "- Humo de docker (dato que no frena ECR): ${HUMO:-sin correr}', resumen[0])
+        self.assertIn('echo "- Ensayo del evento «montaje» en docker (dato que no frena ECR): ${ENSAYO:-sin correr}"',
+                      resumen[0])
+
+    def test_los_modulos_de_la_imagen_solo_importan_la_biblioteca_estandar_y_entre_ellos(self):
+        propios = {x[:-3] for x in MODULOS}
+        for modulo in MODULOS:
+            arbol = ast.parse((AQUI / modulo).read_text(encoding='utf-8'))
+            nombres = {a.name.split('.')[0] for n in ast.walk(arbol) if isinstance(n, ast.Import) for a in n.names}
+            nombres |= {n.module.split('.')[0] for n in ast.walk(arbol) if isinstance(n, ast.ImportFrom)}
+            with self.subTest(modulo=modulo):
+                self.assertEqual(nombres - propios - set(sys.stdlib_module_names), set())
+                self.assertNotIn('handler', nombres, 'nadie importa el handler: sin import circular')
 
 
 if __name__ == '__main__':
