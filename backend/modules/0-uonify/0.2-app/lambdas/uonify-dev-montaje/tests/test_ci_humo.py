@@ -12,7 +12,7 @@ import unittest
 
 from test_ci import AQUI, CI, COMPROBAR, FLUJO, Base, falso
 
-MODULOS = ('handler.py', 'exec_guard.py', 'driver.py', 'mp4_check.py')
+MODULOS = ('handler.py', 'exec_guard.py', 'driver.py', 'mp4_check.py', 'sonda.py')
 BANDERAS = ('--network none', '--ipc none', '--read-only', '--cap-drop ALL', '--security-opt no-new-privileges',
             '--cpus 2', '--memory 3008m', '--memory-swap 3008m', '--pids-limit 1024',
             '--entrypoint /usr/local/bin/python3')
@@ -120,8 +120,8 @@ class Coherencia(unittest.TestCase):
                                                    *MODULOS]))
         self.assertIn(f'-eq {len(ficheros)} ]', flujo)
         fuente = (AQUI / 'handler.py').read_text(encoding='utf-8')
-        self.assertEqual(re.findall(r'^import (driver|exec_guard|mp4_check)$', fuente, re.M),
-                         ['driver', 'exec_guard', 'mp4_check'])
+        self.assertEqual(re.findall(r'^import (driver|exec_guard|mp4_check|sonda)$', fuente, re.M),
+                         ['driver', 'exec_guard', 'mp4_check', 'sonda'])
         self.assertIn('bash "$MOTOR/ci/humo.sh" "$IMAGEN" "$RUNNER_TEMP/ficha/humo"', flujo)
         self.assertIn('options: [ping, humo, configurar]', flujo)
         pasos = flujo.split('\n      - name: ')

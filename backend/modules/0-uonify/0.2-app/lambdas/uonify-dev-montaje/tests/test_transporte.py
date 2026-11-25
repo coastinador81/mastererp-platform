@@ -434,13 +434,14 @@ class Tls(Base):
         shutil.rmtree(cls.claves, True)
 
     def por_la_imagen(self, servidor, confiar):
-        """Como en la imagen (conectar=None), pero el TCP va a este servidor y, si confiar, con su CA."""
-        llamadas, original = [], socket.create_connection
+        """Como en la imagen (conectar=None), pero el DNS da este servidor (sin preguntar fuera) y, si confiar, con
+        su CA."""
+        llamadas, original = [], socket.getaddrinfo
 
-        def a_local(direccion, timeout=None, *_, **__):
-            llamadas.append(direccion)
-            return original(('127.0.0.1', servidor.puerto), timeout)
-        parches = [mock.patch.object(socket, 'create_connection', a_local)]
+        def a_local(host, puerto, *argumentos, **opciones):
+            llamadas.append((host, puerto))
+            return original('127.0.0.1', servidor.puerto, *argumentos, **opciones)
+        parches = [mock.patch.object(socket, 'getaddrinfo', a_local)]
         if confiar:
             parches.append(mock.patch.object(transporte, 'contexto_tls', lambda: self.confianza))
         for parche in parches:

@@ -74,7 +74,7 @@ class Arranque(Base):
         self.assertIn(('bin/filmcraft-cli', 0o555), descarga.EXTRAER.values())
         receta = (AQUI / 'Dockerfile').read_text(encoding='utf-8')
         self.assertIn('COPY --from=filmcraft /salida/ /opt/filmcraft/\n', receta)
-        self.assertIn('COPY handler.py exec_guard.py driver.py mp4_check.py ./\n', receta)
+        self.assertIn('COPY handler.py exec_guard.py driver.py mp4_check.py sonda.py ./\n', receta)
         self.assertIn('CMD ["handler.manejar"]\n', receta)
         self.assertIn('&& ln -s /tmp/craft/work /work \\\n', receta, '/work, enlace de root a /tmp/craft/work')
         self.assertLess(receta.index('ln -s /tmp/craft/work /work'), receta.index('USER 10001:10001'))
@@ -212,7 +212,7 @@ class Ping(Base):
                 datos = self.handler.red()
             orden, trabajo, plazo = lanzar.call_args[0]
             self.assertEqual((orden[1:5], orden[4], trabajo, plazo),
-                             (['-I', '-S', '-c', self.handler.exec_guard.SONDA], self.handler.exec_guard.SONDA,
+                             (['-I', '-S', '-c', self.handler.sonda.SONDA], self.handler.sonda.SONDA,
                               self.handler.TRABAJO, 10), 'la sonda, por el guardián y con 10 s de plazo duro')
             ajustes = json.loads(orden[5])
             self.assertEqual({k: ajustes[k] for k in ('pid1', 'plazoTcp', 'plazoDns', 'plazoTotal', 'v4', 'puertoDns')},

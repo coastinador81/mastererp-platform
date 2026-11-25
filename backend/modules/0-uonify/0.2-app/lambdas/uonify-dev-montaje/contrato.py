@@ -23,7 +23,8 @@ Ninguna ruta sale de /work: las de media_import son las de inputs, y saveAs y ex
 adaptador. Como mucho, 2.000 comandos.
 URL: solo https, el puerto 443 o ninguno, ASCII visible, sin usuario, contraseña, fragmento, @ ni barra
 invertida, y el host EXACTO de HOSTS, una lista fija en el código que el evento no cambia. En el host
-regional, solo el cubo de pruebas (estilo ruta). Ningún error lleva valores del evento: solo el campo y la
+regional, solo el cubo de pruebas (estilo ruta). La ruta, antes de «?», lleva una clave no vacía y ningún
+segmento vacío, «.» ni «..» (tampoco con %2e). Ningún error lleva valores del evento: solo el campo y la
 regla, así que nunca copia una URL firmada. Los errores salen sin excepciones encadenadas.
 """
 import hashlib
@@ -78,6 +79,7 @@ UUID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 SHA = re.compile(r'[0-9a-f]{64}')
 NOMBRE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
 VISIBLE = re.compile(r'[\x21-\x7e]+')
+PUNTO = re.compile(r'%2[eE]')
 
 
 class ErrorContrato(ValueError):
@@ -172,8 +174,15 @@ def partes_url(url, donde='url'):
     if not barra:
         _falla(donde, 'no tiene ruta')
     ruta = '/' + resto
-    if host == HOST_REGIONAL and not ruta.startswith(f'/{CUBO}/'):
-        _falla(donde, 'en el host regional, solo el cubo de pruebas')
+    segmentos = ruta.partition('?')[0].split('/')[1:]
+    if host == HOST_REGIONAL:
+        if segmentos[:1] != [CUBO]:
+            _falla(donde, 'en el host regional, solo el cubo de pruebas')
+        segmentos = segmentos[1:]
+    if not ''.join(segmentos):
+        _falla(donde, 'sin clave en la ruta')
+    if any(PUNTO.sub('.', x) in ('', '.', '..') for x in segmentos):
+        _falla(donde, 'segmento vacío, «.» o «..» en la ruta')
     return host, ruta
 
 
