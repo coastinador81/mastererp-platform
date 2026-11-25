@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { productPresentation } from '../presentation-groups';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -24,7 +25,12 @@ export function ProductCard({ product, width, featured = false }: { product: Pro
   const discount = onOffer ? Math.round((1 - price / product.price) * 100) : 0;
   const selectedVariant = variants.find(variant => variant.key === selectedKey);
   const selectedImage = variantImageUrl({product, variant: selectedVariant});
-  const quickAdd = () => variants.length ? setVariantsOpen(true) : add(product);
+  const presentation = productPresentation(product);
+  const quickAdd = () => {
+    if (presentation) router.push(`/product/${product.id}`);
+    else if (variants.length) setVariantsOpen(true);
+    else add(product);
+  };
   const addVariant = () => {
     if (!available || !selectedVariant) return;
     add(product, 1, selectedVariant);
@@ -38,14 +44,14 @@ export function ProductCard({ product, width, featured = false }: { product: Pro
         {onOffer ? <View style={styles.offer}><Text style={[styles.offerText,{color:brand.primaryDark}]}>{discount > 0 ? `-${discount}%` : 'Oferta'}</Text></View> : null}
         <Pressable
           style={[styles.add,{backgroundColor:brand.primary},!available && styles.disabled]}
-          disabled={!available}
+          disabled={!available && !presentation}
           onPress={event => { event.stopPropagation(); quickAdd(); }}
           accessibilityLabel={variants.length ? `Elegir combinación de ${product.name}` : `Agregar ${product.name}`}
         ><Ionicons name={variants.length ? 'options-outline' : 'add'} size={21} color={colors.surface} /></Pressable>
       </View>
       <View style={[styles.copy, featured && styles.featuredCopy]}>
         <View style={styles.meta}><View style={styles.availability}><View style={[styles.dot, !available && styles.dotUnavailable]} /><Text style={[styles.availabilityText, !available && styles.unavailableText]}>{available ? 'Disponible' : 'Agotado'}</Text></View>{product.brand_ref ? <Text style={[styles.brand,{color:brand.primaryDark}]} numberOfLines={1}>{product.brand_ref}</Text> : null}</View>
-        <Text style={[styles.name, featured && styles.featuredName]} numberOfLines={2}>{product.name}</Text>
+        <Text style={[styles.name, featured && styles.featuredName]} numberOfLines={2}>{presentation?.name || product.name}</Text>
         <View style={styles.bottom}>
           <Text style={styles.price}>{money(price)}</Text>
           {onOffer ? <Text style={styles.oldPrice}>{money(product.price)}</Text> : null}

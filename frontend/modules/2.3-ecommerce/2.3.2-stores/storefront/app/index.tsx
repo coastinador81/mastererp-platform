@@ -1,3 +1,4 @@
+import { uniqueProductPresentations } from '@/presentation-groups';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -33,7 +34,7 @@ export default function HomePage() {
   }, [authenticated]);
   const cardWidth = width < 520 ? 270 : 300;
   const offers = catalog?.products.filter(product => product.offer_price != null && product.offer_price < product.price) || [];
-  const showcase = offers.length ? offers.slice(0, 4) : catalog?.products.slice(0, 4) || [];
+  const showcase = uniqueProductPresentations(offers.length ? offers : catalog?.products || []).slice(0, 4);
   const search = () => router.push({ pathname: '/catalog', params: query.trim() ? { q: query.trim() } : undefined });
   if (loading) return <Screen><AppLoading title="Cargando productos…" detail="Consultando precios y disponibilidad." /></Screen>;
   if (!catalog) return <Screen><View style={styles.loadError}><Ionicons name="cloud-offline-outline" size={34} color={colors.danger} /><Text style={styles.error}>{error || 'No se pudo abrir la tienda.'}</Text><Pressable style={[styles.retry,{backgroundColor:brand.primary}]} onPress={() => void refreshCatalog()}><Text style={styles.retryText}>Reintentar</Text></Pressable></View></Screen>;
