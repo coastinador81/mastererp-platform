@@ -71,6 +71,7 @@ def test_idempotent_approved_plan_reconciles_installation_without_provisioning()
     assert result["idempotent"] is True
     update = conn.execute.call_args_list[1].args[0]
     assert "customer_installations" in update and "PROVISIONING" not in update
+    assert update.count("::char(64)") == 3
 
 
 def test_create_plan_rejects_sensitive_manifest_before_database_access():

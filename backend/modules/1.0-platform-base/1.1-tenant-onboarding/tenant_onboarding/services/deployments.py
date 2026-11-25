@@ -39,9 +39,9 @@ def _audit(conn, auth, tenant_id, entity_type, entity_id, action, metadata=None)
 def _installation_state(conn, tenant_id, installation_id, status, manifest_sha256=None):
     return conn.execute(
         """UPDATE plataforma.customer_installations SET status=%s,
-        manifest_sha256=COALESCE(%s,manifest_sha256),version=version+1
-        WHERE tenant_id=%s AND id=%s AND (status<>%s OR (%s IS NOT NULL AND
-        manifest_sha256 IS DISTINCT FROM %s)) RETURNING id,status,version,manifest_sha256""",
+        manifest_sha256=COALESCE(%s::char(64),manifest_sha256),version=version+1
+        WHERE tenant_id=%s AND id=%s AND (status<>%s OR (%s::char(64) IS NOT NULL AND
+        manifest_sha256 IS DISTINCT FROM %s::char(64))) RETURNING id,status,version,manifest_sha256""",
         (status, manifest_sha256, tenant_id, installation_id, status, manifest_sha256, manifest_sha256),
     ).fetchone()
 

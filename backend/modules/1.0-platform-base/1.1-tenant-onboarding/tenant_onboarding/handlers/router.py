@@ -63,6 +63,10 @@ def handle_admin_request(event, *, invoke_provisioner=False):
         result="denied" if error.status in (401,403) else "failed"
         return api_response(error.status,{"error":error.message,"code":error.code})
     except psycopg.Error as error:
+        LOGGER.warning(
+            "database operation failed sqlstate=%s constraint=%s table=%s",
+            error.sqlstate, error.diag.constraint_name, error.diag.table_name,
+        )
         code=403 if error.sqlstate=='42501' else 409 if error.sqlstate in ('23505','23503','23514','40001') else 503
         result="denied" if code==403 else "failed"
         return api_response(code,{"error":"Operation denied" if code==403 else "Operation unavailable","code":"onboarding_operation_failed"})
