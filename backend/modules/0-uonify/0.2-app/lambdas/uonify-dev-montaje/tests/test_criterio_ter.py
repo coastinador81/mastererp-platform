@@ -1,6 +1,7 @@
 """Pruebas de I1a-ter (F2) sobre medida/criterio.py y medida/audio.py, sin ffmpeg: las tres bajas de puerta de
 I1a-bis que aprobó revision-videos (artifacts/montaje-lambda-20261118/veredictos/F2-audio-gates-revision-videos.json,
-«bajas_i1a_ter»), cada una con su prueba; todas fallan con el código de I1a-bis.
+«bajas_i1a_ter»), cada una con su prueba; las pruebas de cada baja fallan con I1a-bis; la del valle no monótono de
+verdad es de regresión.
 - AU-7 («monótono» sobre el ruido): «monótono» se mira sobre los niveles recortados al suelo, max(nivel, suelo); el
   orden de las ventanas bajo el suelo, que es el ruido del AAC (30-45 dB por debajo), no cuenta. Pasan un hueco seco
   con ruido bajo el suelo y un valle con sus ventanas bajo el suelo desordenadas; siguen fallando una subida por
@@ -44,15 +45,18 @@ def valle(monotono, n, ventanas=None):
 class MonotonoSobreElSuelo(unittest.TestCase):
     def test_el_orden_de_las_ventanas_bajo_el_suelo_no_cuenta(self):
         esperado = [-21.01, -27.01]  # el suelo, −37,01; el valle, por debajo de −28,01
-        for bajo, motivo in (([-50.0, -40.0, -50.0], 'baja y sube, todo bajo el suelo: antes, «no monótono»'),
-                             ([-71.3, -66.8, -78.2, -69.5], 'el ruido del AAC, desordenado, 30-40 dB bajo el suelo')):
+        piso = min(esperado) - audio.HUECO_DB
+        for bajo, monotono, motivo in (
+                ([-50.0, -40.0, -50.0], True, 'baja y sube, todo bajo el suelo: antes, «no monótono»'),
+                ([-71.3, -66.8, -78.2, -69.5], True, 'el ruido del AAC, desordenado, 30-40 dB bajo el suelo'),
+                ([-50.0, piso - 0.9, piso - 0.2, -50.0], True, 'una subida de 0,7 dB, toda bajo el suelo, no cuenta'),
+                ([-50.0, -35.0, -50.0], False, 'una subida de 2 dB por encima del suelo sí cuenta'),
+                ([-50.0, piso + 0.6, -50.0], False, 'y una de 0,6 dB por encima, entre dos ventanas bajo el suelo'),
+                ([-50.0, piso + 0.4, piso + 0.8, piso + 1.2, -60.0], False,
+                 'el fondo es la primera ventana en el suelo, no la más honda: tras él sube 1,2 dB de 0,4 en 0,4')):
             niveles = [-21.0] * 10 + [-30.0, -34.0] + bajo + [-33.0, -29.0] + [-27.0] * 10
             bien, resumen = audio.banda(niveles, esperado)
-            self.assertEqual((bien, resumen['valle']), (True, valle(True, len(bajo))), motivo)
-        niveles = [-21.0] * 10 + [-30.0, -34.0, -50.0, -35.0, -50.0, -33.0, -29.0] + [-27.0] * 10
-        bien, resumen = audio.banda(niveles, esperado)
-        self.assertEqual((bien, resumen['valle']), (False, valle(False, 3)),
-                         'una subida de 2 dB por encima del suelo sí cuenta')
+            self.assertEqual((bien, resumen['valle']), (monotono, valle(monotono, len(bajo))), motivo)
 
     def test_un_hueco_seco_con_ruido_bajo_el_suelo(self):
         # 4 ms de hueco (192 muestras) en el corte, con ruido: 1 ms a ±1, 2 ms a ±8 y 1 ms a ±1. Sus 3 ventanas (unos
@@ -86,6 +90,12 @@ class FinDelPeorCanal(unittest.TestCase):
             self.assertEqual((d['clipMs'][2], d['finMs'], d['canales'][peor]['finMs'], d['canales'][otro]['finMs']),
                              (-39.0, 68.0, 68.0, -9.0), peor)
             self.assertEqual(medido(v, 'AU-9'), d, 'el dato de la puerta')
+        # Y en negativo: 30 ms antes en el corte 2, L a −38 ms y R a +39. En el clip manda R (+39); al final, L acaba a
+        # −68 ms y R a 9: el peor es L, por su valor absoluto (con el mayor con signo, 9, AU-9 pasaría).
+        v = criterio.veredicto('A2', con([8.0, 15.97], (1, 1, 1 - 0.038 / 8), (1, 1, 1 + 0.039 / 8)))
+        d = v['datos']['derivaAV']
+        self.assertEqual((v['fallan'], d['clipMs'][2], d['finMs'], d['canales']['L']['finMs'],
+                          d['canales']['R']['finMs']), (['AU-9'], 39.0, -68.0, -68.0, 9.0), 'en negativo')
         for cortes, esperado, motivo in (([8.0, 16.0], [], 'sin desfase en el corte 2: L a +38 y R a −39 ms'),
                                          ([8.0, 16.0036], [], '41,6 ms en L (en el clip manda R): por debajo'),
                                          ([8.0, 16.0037], ['AU-9'], '41,7 ms en L: por encima de 1 fotograma')):
