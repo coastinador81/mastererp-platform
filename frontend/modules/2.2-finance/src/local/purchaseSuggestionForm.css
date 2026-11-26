@@ -1,0 +1,24 @@
+.finance-app .purchase-suggestion-create{min-width:0;width:100%}
+.finance-app .suggestion-create-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.finance-app .suggestion-create-fields label{display:flex;flex-direction:column;gap:8px;min-width:0}
+.finance-app .suggestion-create-fields small{font-size:12px;color:var(--finance-muted);line-height:1.5}
+.finance-app .suggestion-create-fields .suggestion-create-full{grid-column:1/-1}
+.finance-app .suggestion-create-fields :is(input,select,textarea){box-sizing:border-box;border:1px solid var(--finance-border,#e8edf3);border-radius:10px;background:var(--finance-surface,#fff);color:var(--finance-text,#4b5563);font:inherit}
+.finance-app .suggestion-create-fields textarea{resize:vertical;min-height:112px}
+.finance-app .suggestion-create-fields :is(input,select,textarea):focus-visible{outline:2px solid var(--finance-primary,#096bdc);outline-offset:2px}
+.finance-app .suggestion-create-actions{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+.finance-app .suggestion-create-fields p{margin:8px 0}
+@media(max-width:640px){.finance-app .suggestion-create-fields{grid-template-columns:minmax(0,1fr);gap:16px}.finance-app .purchase-suggestion-create .supplier-create-wizard{padding:16px}.finance-app .suggestion-create-actions>button{flex:1}}
+
+.finance-app .suggestion-create-fields select:disabled{cursor:not-allowed;background:var(--uon-theme-raised,#f4f7fb)}
+
+.finance-app .suggestion-products-step{min-width:0;display:grid;gap:20px}
+.finance-app .suggestion-products-step>label{display:grid;gap:8px;max-width:560px}
+.finance-app .suggestion-products-step select{font:inherit;color:var(--finance-text);background:var(--finance-surface);border:1px solid var(--finance-border);border-radius:10px;min-height:44px}
+.finance-app .suggestion-products-step input[type=number]{width:140px;max-width:100%}
+.finance-app .suggestion-products-step input[type=checkbox]{width:18px;height:18px;accent-color:var(--finance-primary)}
+.finance-app .suggestion-totals{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--finance-border);border-radius:12px;background:var(--uon-theme-raised,#f4f7fb);color:var(--finance-text)}
+.finance-app .suggestion-totals strong{font-size:20px;font-weight:500}
+.finance-app .suggestion-totals small{color:var(--finance-muted)}
+
+.finance-app .purchase-summary .table-scroll input[type=number]{box-sizing:border-box;min-width:100px;max-width:160px;padding:10px;border:1px solid var(--finance-border);border-radius:8px;color:var(--finance-text);background:var(--finance-surface)}

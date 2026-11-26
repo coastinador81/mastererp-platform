@@ -15,6 +15,9 @@ KINDS = {'solicitudes': 'solicitud_compra', 'ordenes': 'orden_compra', 'facturas
 
 
 def handle(event, context):
+    if event.get("rawPath", "").startswith("/v1/administration/compras/sugerencias"):
+        from purchase_suggestions import handle as suggestions_handle
+        return suggestions_handle(event, context)
     correlation = str(uuid4())
     actor = tenant = company = None
     operation = 'administration.purchase.read'

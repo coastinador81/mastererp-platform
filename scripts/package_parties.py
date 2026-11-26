@@ -24,6 +24,7 @@ def main():
             files['parties.py'] = ROOT/'backend/modules/2.2-finance/2.2.1-administration/shared/parties.py'
         if cap == 'compras':
             files['purchases.py'] = ROOT/'backend/modules/2.2-finance/2.2.1-administration/shared/purchases.py'
+            files['purchase_suggestions.py'] = ROOT/'backend/modules/2.2-finance/2.2.1-administration/shared/purchase_suggestions.py'
         shared = ROOT/'backend/shared/tenant-security/tenant_security'
         files.update({'tenant_security/'+p.name: p for p in shared.glob('*') if p.suffix in ('.py', '.pem')})
         allowed = {'pg8000', 'scramp', 'asn1crypto', 'dateutil', 'six.py'}
