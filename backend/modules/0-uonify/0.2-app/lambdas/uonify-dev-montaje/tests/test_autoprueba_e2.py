@@ -311,6 +311,21 @@ class ColorConocido(unittest.TestCase):
             with self.subTest(cambio=nombre):
                 self.assertFalse(self.conocido(**cambio)['bien'])
 
+    def test_da_el_centroide_de_cada_fuente(self):
+        self.assertEqual(self.conocido()['centroidesFuente'], [None] * 3, 'sin el fichero, None')
+        with tempfile.TemporaryDirectory() as d:
+            fuentes = [os.path.join(d, f'clip{n}.mp4') for n in (1, 2, 3)]
+            for n, f in enumerate(fuentes, 1):
+                pathlib.Path(f).write_bytes(b'v' * n)
+            centros = {(fuentes[0], 1): (95.80104, 218.61226), (fuentes[2], 9): (1.0, 2.0)}  # el 3, de otros bytes
+            with mock.patch.dict(e2.criterio.CENTROIDES, centros), \
+                    mock.patch.object(e2, 'extremos', lambda f, c: copy.deepcopy(EXTREMOS)), \
+                    mock.patch.object(e2, 'desplazar', lambda f, p, destino: pathlib.Path(destino).write_bytes(b'x')), \
+                    mock.patch.object(e2, 'color', color_falso([])):
+                r = e2.color_conocido(fuentes, copy.deepcopy(COLOR_REF), d)
+        self.assertEqual(r['centroidesFuente'], [[95.801, 218.6123], None, None], 'por ruta y bytes, a 4 decimales')
+        self.assertTrue(r['bien'], 'un dato sin puerta')
+
 
 class Correr(unittest.TestCase):
     def correr(self, a2=None, fallos=(), deterministas=True, fallan=None, identidad=e2.IDENTIDAD, referencia=REF,

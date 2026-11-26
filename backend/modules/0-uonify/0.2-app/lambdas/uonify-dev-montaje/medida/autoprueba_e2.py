@@ -288,7 +288,11 @@ def color_conocido(fuentes, referencia, carpeta):
                         and dato.get('pararAntesDeB1') is bool(motivo)})
         t = time.monotonic()
     ref = {k: (referencia or {}).get(k) for k in REFERENCIA_COLOR}
-    return {'extremos': limites, 'recortan': malos, 'exactitud': EXACTITUD, 'identidad': identidad,
+    # Un dato, sin puerta: el centroide (U, V) de cada fuente en esta máquina (el de criterio.medir_video, por ruta y
+    # bytes), para comparar las fuentes de x64 y arm64 (los vectores de 1080p no son los mismos bytes en las dos).
+    centros = [criterio.CENTROIDES.get((f, os.path.getsize(f))) if os.path.exists(f) else None for f in fuentes]
+    return {'centroidesFuente': [None if c is None else [round(x, 4) for x in c] for c in centros],
+            'extremos': limites, 'recortan': malos, 'exactitud': EXACTITUD, 'identidad': identidad,
             'salidas': salidas, 'referencia': {**ref, 'esperado': REFERENCIA_COLOR, 'bien': ref == REFERENCIA_COLOR},
             'tiempos': tiempos, 'bien': (not malos and identidad['bien'] and all(s['bien'] for s in salidas)
                                          and ref == REFERENCIA_COLOR)}
@@ -387,7 +391,8 @@ def lineas_color(informe):
               '- Respuesta conocida del modelo de color (fijada antes de correr; por el camino del criterio, '
               f'criterio.medir_video): extremos de U y V de las fuentes {c["extremos"]}, recortan '
               f'{c["recortan"] or "ninguno"}; exactitud {c["exactitud"]} (sin pérdida); R1-ref, casan ninguno y PARAR: '
-              f'{"sí" if c["referencia"]["bien"] else "**NO**"}', '',
+              f'{"sí" if c["referencia"]["bien"] else "**NO**"}',
+              f'- Centroides (U, V) de las fuentes en esta máquina (dato sin puerta): {c.get("centroidesFuente")}', '',
               '| Salida | (a, b) de cada clip | (ΔU, ΔV) medidos, en crudo | Casan | Decisión | Casa |',
               '|---|---|---|---|---|---|', f'| identidad (concat -c copy) | (0, 0), exacto | {celdas(c["identidad"])}']
     lineas += [f'| {s["modelo"]} (lutyuv, x264 -qp 0) | {"; ".join(f"({a:+d}, {b:+d})" for a, b in s["pares"])} | '
