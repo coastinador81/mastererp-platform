@@ -5,7 +5,9 @@ veredicto.criterio llama a herramienta.sh sin ninguna credencial AWS_* en su ent
 A2; lineas lo pone en el resumen. caso.juzgar baja el .fcproj, pasa el criterio con el MP4 bajado y lo hace puerta
 donde el catálogo lo dice (A1 y A2) y dato en C0. caso.main da el criterio de verdad a correr. Desde I1b-1a, la
 frontera de un caso de E2 (datos.frontera) llega al recibo (compacto) y al resumen en una línea propia, bajo la del
-veredicto, que no cambia; sin frontera (A2), ninguna línea la nombra.
+veredicto, que no cambia; sin frontera (A2), ninguna línea la nombra. Y el modelo de color de la Decisión B
+(datos.modeloColor) llega al recibo y al resumen en su línea, bajo la de la Frontera: «PARAR antes de B1 (motivo)» o
+«sigue a B1», casan y el (ΔU, ΔV) y la dispersión de cada clip; el veredicto, los fallos y lo demás, iguales.
 """
 import contextlib
 import hashlib
@@ -29,6 +31,17 @@ import veredicto  # noqa: E402
 
 TICKS = veredicto.TICKS
 LINEA_FRONTERA = f'  - Frontera (dato sin puerta; no cambia el veredicto): {FRONTERA_1080P}'
+# Un modelo de color que PARA por BT.601 (los números son de ejemplo; la forma, la de modelo_color.medir) y su línea.
+COLOR = {'clips': [{'delta': [10.02, -7.38], 'n': 192, 'dispersion': {'rms': 1.7, 'max': 4.1}},
+                   {'delta': [-4.25, 0.81], 'n': 192, 'dispersion': {'rms': 1.81, 'max': 4.4}},
+                   {'delta': [-11.49, 7.41], 'n': 191, 'dispersion': {'rms': 1.86, 'max': 4.52}}],
+         'tolerancia': 2.5, 'modelos': {'BT.709': {'distancias': [8.13, 10.25, 6.52], 'casa': False},
+                                        'BT.709+curva': {'distancias': [8.43, 9.54, 5.87], 'casa': False},
+                                        'BT.601': {'distancias': [0.03, 0.05, 0.02], 'casa': True}},
+         'casan': ['BT.601'], 'pararAntesDeB1': True, 'motivo': 'casa con BT.601'}
+LINEA_COLOR = ('  - Modelo de color (Decisión B; dato sin puerta, no cambia el veredicto): **PARAR antes de B1** (casa '
+               'con BT.601); casan: BT.601; (ΔU, ΔV) y dispersión rms/máx de cada clip: clip1 (+10.02, -7.38) '
+               '1.70/4.10 (n 192); clip2 (-4.25, +0.81) 1.81/4.40 (n 192); clip3 (-11.49, +7.41) 1.86/4.52 (n 191)')
 
 
 def fcproj(enlazado=True):
@@ -109,6 +122,28 @@ class Runner(unittest.TestCase):
                 self.assertEqual(veredicto.lineas({'criterio': compacto}), [sin[0], LINEA_FRONTERA, *sin[1:]],
                                  'una línea propia bajo la del veredicto, y lo demás igual que sin ella')
 
+    def test_modelo_color_en_el_recibo_y_en_su_linea(self):
+        sigue = {**COLOR, 'casan': ['BT.709', 'BT.709+curva'], 'pararAntesDeB1': False, 'motivo': ''}
+        pasa = {**VEREDICTO, 'veredicto': 'PASA', 'fallan': []}
+        for dato, decision in ((COLOR, '**PARAR antes de B1** (casa con BT.601); casan: BT.601; '),
+                               (sigue, '**sigue a B1**; casan: BT.709, BT.709+curva; '),
+                               (None, 'sin medir: **PARAR antes de B1** (sin el dato no se decide)')):
+            for v in (VEREDICTO, pasa):
+                with self.subTest(decision=decision, veredicto=v['veredicto']):
+                    datos = {**v['datos'], 'frontera': FRONTERA_1080P}
+                    compacto = veredicto.compacto({**v, 'caso': 'R1', 'datos': {**datos, 'modeloColor': dato}})
+                    self.assertEqual((compacto['veredicto'], compacto['fallan'], compacto['datos']['modeloColor']),
+                                     (v['veredicto'], v['fallan'], dato), 'en el recibo, sin cambiar el veredicto')
+                    sin = veredicto.lineas({'criterio': veredicto.compacto({**v, 'caso': 'R1', 'datos': datos})})
+                    con = veredicto.lineas({'criterio': compacto})
+                    self.assertEqual((con[:2], con[3:]), ([sin[0], LINEA_FRONTERA], sin[2:]),
+                                     'una línea propia bajo la de la Frontera, y lo demás igual que sin ella')
+                    self.assertTrue(con[2].startswith('  - Modelo de color (Decisión B; dato sin puerta, no cambia el '
+                                                      'veredicto): ' + decision), con[2])
+        compacto = veredicto.compacto({**VEREDICTO, 'caso': 'R1',
+                                       'datos': {**VEREDICTO['datos'], 'modeloColor': COLOR}})
+        self.assertEqual(veredicto.lineas({'criterio': compacto})[1], LINEA_COLOR, 'sin frontera, bajo el veredicto')
+
     def test_pistas(self):
         pistas = veredicto.pistas(fcproj(enlazado=False), {}, 24.0)['pistas']
         self.assertEqual([(p['pista'], len(p['clips'])) for p in pistas],
@@ -188,6 +223,17 @@ class Juzgar(unittest.TestCase):
                          (FRONTERA_1080P, ['el criterio falla en CI-4']), 'en el recibo y sin cambiar el veredicto')
         recibo.update(caso='R1', descripcion='x', estado='completed', montaje={})
         self.assertIn('**FALLA** en CI-4\n' + LINEA_FRONTERA + '\n', caso.resumen(recibo))
+
+    def test_el_modelo_de_color_no_cambia_los_fallos(self):
+        pasa = {**VEREDICTO, 'caso': 'R1', 'veredicto': 'PASA', 'fallan': [], 'datos': {**VEREDICTO['datos'],
+                                                                                         'modeloColor': COLOR}}
+        recibo, _, _ = self.juzgar('R1', pasa)
+        self.assertEqual((recibo['fallos'], recibo['avisos'], recibo['criterio']['datos']['modeloColor']),
+                         ([], [], COLOR), 'PARAR antes de B1 es un dato: ni fallo ni aviso')
+        recibo.update(caso='R1', descripcion='x', estado='completed', montaje={})
+        self.assertIn('**PASA**\n' + LINEA_COLOR + '\n', caso.resumen(recibo))
+        recibo, _, _ = self.juzgar('R1', {**pasa, 'veredicto': 'FALLA', 'fallan': ['CI-4']})
+        self.assertEqual((recibo['fallos'], recibo['avisos']), (['el criterio falla en CI-4'], []))
 
     def test_main_da_el_criterio_de_verdad(self):
         vistos = {}

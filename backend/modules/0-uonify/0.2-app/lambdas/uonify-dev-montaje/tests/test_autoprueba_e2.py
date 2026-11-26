@@ -16,6 +16,14 @@ de uonify-montaje-herramienta.yml, en x64.
   ffmpeg 7.1.5 con entradas idénticas (la salida grabada de test_criterio_e2); unir() une las fuentes por stream
   copy, sin recodificar; casa solo con la identidad exacta y R1-ref finita (PSNR finito en todo y SSIM All < 1); y
   su dato de R1-ref (SSIM All, PSNR medio y el peor) es el de esa calidad, tal cual.
+- La respuesta conocida del modelo de color (Decisión B), fijada antes: CORRIMIENTOS (el (a, b) de cada clip, el
+  entero más cercano a su predicción, distinto por clip, con el casan y la parada que da el prerregistro), EXACTITUD
+  0,01 (sin pérdida: x264 -qp 0) y R1-ref, casan [] y PARAR; recortan() ve cada corrimiento que saldría de [0, 255]
+  (y ninguno con los extremos de las fuentes de R1); desplazar() hace lutyuv por clip en su orden y x264 sin pérdida,
+  sin audio; color_conocido() casa solo si ningún corrimiento recorta, la identidad da (0, 0) EXACTO, cada salida,
+  medida en SU fichero (y borrada después), su (a, b) a 0,01 o menos, casan justo su modelo y su parada, y R1-ref,
+  casan [] y PARAR; y correr() toma el de R1-ref de SU evaluación (las de 1088 y del negro traen otro), y su resumen
+  lo pone junto a R1-ref, con la tabla de la respuesta conocida.
 - La previsión de E6 sale de lo medido y cabe holgada en el plazo del paso del job lienzos.
 - No importa la autoprueba de A2 (autoprueba.py), que es de I1a-ter.
 """
@@ -33,7 +41,7 @@ import unittest
 from unittest import mock
 
 from apoyo import AQUI
-from test_casos_e2 import FRONTERA_1080P
+from test_casos_e2 import FRONTERA_1080P, PREDICHOS
 from test_ci_caso import pasos
 from test_criterio_e2 import CALIDAD, IDENTICOS
 from test_herramienta import HERRAMIENTA, trabajo
@@ -41,6 +49,8 @@ from test_herramienta import HERRAMIENTA, trabajo
 if str(AQUI / 'medida') not in sys.path:
     sys.path.insert(0, str(AQUI / 'medida'))
 import autoprueba_e2 as e2  # noqa: E402
+import casos  # noqa: E402
+import modelo_color  # noqa: E402
 import sondas  # noqa: E402
 
 E1 = ('9efa2f2fcb6b139f3b1ca59ca1dd3db2d7ad042a89e88322e3ecc95e2812cdd8',
@@ -50,16 +60,44 @@ REF = sondas.leer_calidad(CALIDAD)  # una salida recodificada frente a sus fuent
 OTRA = {'ssim': dict.fromkeys(('Y', 'U', 'V', 'All'), 0.9),  # otra finita, distinta de REF
         'psnr': dict.fromkeys(('y', 'u', 'v', 'media', 'peor', 'mejor'), 30.0)}
 FUENTES = ['/v/clip1.mp4', '/v/clip2.mp4', '/v/clip3.mp4']
+EXTREMOS = [{'U': [50, 145], 'V': [176, 255]}, {'U': [24, 111], 'V': [6, 95]},  # los de las fuentes de R1 (arm64,
+            {'U': [170, 255], 'V': [70, 157]}]                                  # 26-11, signalstats a su tamaño)
+
+
+def dato_de(crudos):
+    """Un modelo de color como el de criterio (modelo_color.casar con el prerregistro de R1) para unos Δ en crudo."""
+    return {'clips': [{'delta': [round(u, 2), round(v, 2)], 'n': 192, 'dispersion': {'rms': 1.7, 'max': 4.1}}
+                      for u, v in crudos], 'tolerancia': 2.5, **modelo_color.casar(crudos, casos.MODELO_COLOR['R1'])}
+
+
+COLOR_REF = dato_de([(0.01, -0.02), (0.0, 0.01), (-0.01, 0.0)])  # R1-ref: x264, no pasa por FilmCraft
+COLOR_709 = dato_de(list(PREDICHOS['BT.709']))  # otro, el de otro lienzo (casa con BT.709 y sigue)
 
 
 def valor(argv, opcion):
     return argv[argv.index(opcion) + 1]
 
 
-def veredicto(fallan, calidad=REF):
+def veredicto(fallan, calidad=REF, color=COLOR_REF):
     return {'veredicto': 'FALLA' if fallan else 'PASA', 'fallan': list(fallan),
-            'datos': {'level': 41, 'calidad': calidad, 'frontera': FRONTERA_1080P},
+            'datos': {'level': 41, 'calidad': calidad, 'frontera': FRONTERA_1080P, 'modeloColor': color},
             'ci': [{'id': x, 'medido': {}} for x in ('CI-2', 'CI-7', 'CI-8', 'AU-4')]}
+
+
+def color_falso(vistos, identidad=None, desvio=(0, 0), cambiado=None, signo=1):
+    """El color() de la autoprueba, falso: la identidad, (0, 0) (o identidad); cada salida color-<n>.mp4, signo·(a, b)
+    de CORRIMIENTOS[n] más desvio (o el de CORRIMIENTOS[cambiado], como si se midiera otro fichero). Anota cada ruta y
+    si el fichero estaba."""
+    def color(ruta, fuentes, carpeta):
+        nombre = os.path.basename(ruta)
+        vistos.append((nombre, os.path.exists(ruta)))
+        if nombre == e2.IDENTIDAD_MP4:
+            crudo = [[0.0, 0.0]] * 3 if identidad is None else identidad
+        else:
+            n = int(nombre[len('color-'):-len('.mp4')]) if cambiado is None else cambiado
+            crudo = [[signo * a + desvio[0], signo * b + desvio[1]] for a, b in e2.CORRIMIENTOS[n][1]]
+        return {'dato': None if None in crudo else dato_de(crudo), 'crudo': crudo}
+    return color
 
 
 class Fijado(unittest.TestCase):
@@ -198,14 +236,92 @@ class Piezas(unittest.TestCase):
                 self.assertEqual(conocida(e2.IDENTIDAD, referencia), (True, False, False))
 
 
+class ColorConocido(unittest.TestCase):
+    def test_fijado_antes_de_correr(self):
+        self.assertEqual(list(e2.CORRIMIENTOS), [
+            ('BT.709', ((3, -11), (4, 7), (-14, 2)), ['BT.709'], ''),
+            ('BT.709+curva', ((2, -8), (2, 8), (-11, 2)), ['BT.709+curva'], ''),
+            ('BT.601', ((10, -7), (-4, 1), (-12, 7)), ['BT.601'], 'casa con BT.601')])
+        for modelo, pares, casan, motivo in e2.CORRIMIENTOS:
+            with self.subTest(modelo=modelo):
+                self.assertEqual([(round(u), round(v)) for u, v in PREDICHOS[modelo]], list(pares),
+                                 'el entero más cercano a la predicción (en un empate, el par)')
+                self.assertEqual(len(set(pares)), 3, 'distintos por clip')
+                dato = modelo_color.casar(pares, casos.MODELO_COLOR['R1'])
+                self.assertEqual((dato['casan'], dato['motivo'], dato['pararAntesDeB1']), (casan, motivo, bool(motivo)))
+        self.assertEqual((e2.EXACTITUD, e2.REFERENCIA_COLOR),
+                         (0.01, {'casan': [], 'pararAntesDeB1': True, 'motivo': 'no casa con ninguno'}))
+        self.assertEqual((valor(e2.SIN_PERDIDA, '-c:v'), valor(e2.SIN_PERDIDA, '-qp')), ('libx264', '0'), 'sin pérdida')
+        cerca = modelo_color.casar([(0.01, -0.02), (0.0, 0.01), (-0.01, 0.0)], casos.MODELO_COLOR['R1'])
+        self.assertEqual(cerca['casan'], [], 'R1-ref, cerca de (0, 0): no casa con ninguno')
+
+    def test_recortan(self):
+        self.assertEqual(e2.recortan(EXTREMOS), [], 'las fuentes de R1: V del clip 1 y U del clip 3 solo bajan')
+        for (k, plano, i, cifra), esperado in (((0, 'U', 1, 245), []), ((0, 'U', 1, 246), [('BT.601', 1)]),
+                                               ((0, 'V', 0, 11), []), ((0, 'V', 0, 10), [('BT.709', 1)]),
+                                               ((1, 'V', 1, 247), []), ((1, 'V', 1, 248), [('BT.709+curva', 2)]),
+                                               ((2, 'U', 0, 14), []), ((2, 'U', 0, 13), [('BT.709', 3)])):
+            limites = copy.deepcopy(EXTREMOS)
+            limites[k][plano][i] = cifra
+            with self.subTest(clip=k + 1, plano=plano, cifra=cifra):
+                self.assertEqual(e2.recortan(limites), esperado)
+
+    def test_desplazar_sin_perdida(self):
+        with mock.patch.object(e2.subprocess, 'run') as correr:
+            e2.desplazar(FUENTES, e2.CORRIMIENTOS[0][1], '/t/color-0.mp4')
+        argv = correr.call_args.args[0]
+        self.assertEqual(valor(argv, '-filter_complex'),
+                         "[0:v]lutyuv=u='val+3':v='val-11'[c0];[1:v]lutyuv=u='val+4':v='val+7'[c1];"
+                         f"[2:v]lutyuv=u='val-14':v='val+2'[c2];[c0][c1][c2]concat=n=3:v=1:a=0,{e2.COLOR}[v]")
+        self.assertEqual(argv[argv.index('-filter_complex') - 6:argv.index('-filter_complex')],
+                         ['-i', FUENTES[0], '-i', FUENTES[1], '-i', FUENTES[2]])
+        self.assertEqual(argv[argv.index('-map'):argv.index('-map') + 2 + len(e2.SIN_PERDIDA)],
+                         ['-map', '[v]', *e2.SIN_PERDIDA])
+        self.assertEqual((argv[-1], argv.count('-map'), correr.call_args.kwargs),
+                         ('/t/color-0.mp4', 1, {'check': True}), 'solo el vídeo, sin audio')
+
+    def conocido(self, extremos=EXTREMOS, referencia=COLOR_REF, **falso):
+        vistos = []
+        with tempfile.TemporaryDirectory() as carpeta, \
+                mock.patch.object(e2, 'extremos', lambda fuentes, c: copy.deepcopy(extremos)), \
+                mock.patch.object(e2, 'desplazar', lambda f, p, destino: pathlib.Path(destino).write_bytes(b'x' * 7)), \
+                mock.patch.object(e2, 'color', color_falso(vistos, **falso)):
+            r = e2.color_conocido(FUENTES, copy.deepcopy(referencia), carpeta)
+            self.vistos, self.quedan = vistos, sorted(os.listdir(carpeta))
+        return r
+
+    def test_casa_solo_con_todo_lo_fijado(self):
+        r = self.conocido()
+        self.assertTrue(r['bien'])
+        self.assertEqual(self.vistos, [('identidad.mp4', False), ('color-0.mp4', True), ('color-1.mp4', True),
+                                       ('color-2.mp4', True)], 'cada salida, medida en SU fichero')
+        self.assertEqual(self.quedan, [], 'y borrada después')
+        self.assertEqual([(s['modelo'], s['dato']['casan'], s['dato']['motivo'], s['bytes'], s['bien'])
+                          for s in r['salidas']],
+                         [('BT.709', ['BT.709'], '', 7, True), ('BT.709+curva', ['BT.709+curva'], '', 7, True),
+                          ('BT.601', ['BT.601'], 'casa con BT.601', 7, True)])
+        self.assertEqual((r['recortan'], r['identidad']['bien'], r['referencia']['bien']), ([], True, True))
+        self.assertTrue(self.conocido(desvio=(0.009, 0))['bien'], 'a 0,01 o menos')
+        for nombre, cambio in (('identidad no exacta', {'identidad': [[0.0, 1e-12], [0.0, 0.0], [0.0, 0.0]]}),
+                               ('identidad sin un clip', {'identidad': [[0.0, 0.0], None, [0.0, 0.0]]}),
+                               ('Δ a más de 0,01', {'desvio': (0.011, 0)}), ('Δ con el signo al revés', {'signo': -1}),
+                               ('otra salida medida', {'cambiado': 0}), ('recorta', {'extremos': [
+                                   {'U': [50, 246], 'V': [176, 255]}, *EXTREMOS[1:]]}),
+                               ('R1-ref casa', {'referencia': COLOR_709}), ('R1-ref sin medir', {'referencia': None})):
+            with self.subTest(cambio=nombre):
+                self.assertFalse(self.conocido(**cambio)['bien'])
+
+
 class Correr(unittest.TestCase):
-    def correr(self, a2=None, fallos=(), deterministas=True, fallan=None, identidad=e2.IDENTIDAD, referencia=REF):
+    def correr(self, a2=None, fallos=(), deterministas=True, fallan=None, identidad=e2.IDENTIDAD, referencia=REF,
+               color_ref=COLOR_REF):
         manifiesto = {'ffmpeg': 'ffmpeg version x', 'lienzo': {'level': '4.0'}, 'clips': [
             {'nombre': f'clip{n}', 'fichero': f'clip{n}.mp4', 'bytes': 1, 'sha256': 'a' * 64, 'ms': 1} for n in (1, 2, 3)]}
         hechos = iter(fallan or [x[3] for x in e2.LIENZOS])
         # Una calidad por caso, en el orden de LIENZOS (trabajadores=1): a R1-ref, referencia; al de 1088, None, como
         # da ffmpeg (otro lienzo); y al del negro, OTRA. Así el dato de R1-ref del resumen solo sale de su calidad.
-        calidades = iter([referencia, None, OTRA])
+        # Igual con el modelo de color: el de R1-ref, color_ref; el de los otros dos, COLOR_709 (casa y sigue).
+        calidades, colores = iter([referencia, None, OTRA]), iter([color_ref, COLOR_709, COLOR_709])
         with tempfile.TemporaryDirectory() as carpeta, contextlib.ExitStack() as pila:
             pila.enter_context(mock.patch.object(e2.vectores, 'generar', lambda caso, c: manifiesto))
             pila.enter_context(mock.patch.object(e2, 'comprobar_vector', lambda r, c, caso: list(fallos)))
@@ -213,10 +329,13 @@ class Correr(unittest.TestCase):
             pila.enter_context(mock.patch.object(e2, 'a2_en_x64', lambda c: a2 or {'aplica': False, 'maquina': 'aarch64',
                                                                                     'iguales': None, 'motivo': 'x'}))
             pila.enter_context(mock.patch.object(e2, 'montar', lambda *a: None))
-            pila.enter_context(mock.patch.object(e2.criterio, 'evaluar',
-                                                 lambda *a, **k: veredicto(next(hechos), next(calidades))))
+            pila.enter_context(mock.patch.object(e2.criterio, 'evaluar', lambda *a, **k: veredicto(
+                next(hechos), next(calidades), next(colores))))
             pila.enter_context(mock.patch.object(e2, 'unir', lambda fuentes, destino: None))
             pila.enter_context(mock.patch.object(e2.sondas, 'calidad', lambda mp4, fuentes: copy.deepcopy(identidad)))
+            pila.enter_context(mock.patch.object(e2, 'extremos', lambda fuentes, c: copy.deepcopy(EXTREMOS)))
+            pila.enter_context(mock.patch.object(e2, 'desplazar', lambda f, p, d: pathlib.Path(d).write_bytes(b'x')))
+            pila.enter_context(mock.patch.object(e2, 'color', color_falso([])))
             informe = e2.correr('lienzos', carpeta, trabajadores=1)
             self.guardado = json.loads(pathlib.Path(carpeta, e2.INFORME).read_text(encoding='utf-8'))
             return informe
@@ -238,10 +357,27 @@ class Correr(unittest.TestCase):
         self.assertIn('\n- Respuesta conocida de la sonda de calidad (fijada antes de correr): la identidad (las 3 '
                       'fuentes por concat -c copy, sin recodificar) da SSIM All 1.0 y PSNR medio inf, exactos (1 e inf '
                       'en todo); R1-ref, SSIM All 0.978328 y PSNR medio 40.187118, finita\n', texto)
+        # El modelo de color: el de R1-ref sale de SU evaluación (las otras dos traen COLOR_709) y va junto a ella.
+        self.assertEqual((informe['modeloColor']['bien'], self.guardado['modeloColor']['referencia']['casan']),
+                         (True, []))
+        self.assertIn('modeloColor', informe['tiempos'])
+        self.assertIn(' finita\n- Modelo de color de R1-ref (Decisión B; dato sin puerta, no cambia el veredicto; no '
+                      'pasa por FilmCraft, así que lo esperado es no casar con ninguno y PARAR): **PARAR antes de B1** '
+                      '(no casa con ninguno); casan: ninguno; (ΔU, ΔV) y dispersión rms/máx de cada clip: clip1 '
+                      '(+0.01, -0.02) 1.70/4.10 (n 192); ', texto)
+        self.assertIn('; exactitud 0.01 (sin pérdida); R1-ref, casan ninguno y PARAR: sí\n', texto)
+        self.assertIn('\n| identidad (concat -c copy) | (0, 0), exacto | (+0.0000, +0.0000); (+0.0000, +0.0000); '
+                      '(+0.0000, +0.0000) | ninguno | PARAR (no casa con ninguno) | sí |\n', texto)
+        self.assertIn('\n| BT.709 (lutyuv, x264 -qp 0) | (+3, -11); (+4, +7); (-14, +2) | (+3.0000, -11.0000); '
+                      '(+4.0000, +7.0000); (-14.0000, +2.0000) | BT.709 | sigue a B1 | sí |\n', texto)
+        self.assertTrue(texto.endswith('\n| BT.601 (lutyuv, x264 -qp 0) | (+10, -7); (-4, +1); (-12, +7) | (+10.0000, '
+                                       '-7.0000); (-4.0000, +1.0000); (-12.0000, +7.0000) | BT.601 | PARAR (casa con '
+                                       'BT.601) | sí |\n'), texto[-300:])
         for cambio in ({'a2': {'aplica': True, 'maquina': 'x86_64', 'iguales': False, 'medidos': {}}},
                        {'fallos': ['level: 31 en vez de 40']}, {'deterministas': False},
                        {'fallan': [(), ('CI-2',), ('CI-7',)]}, {'identidad': REF}, {'identidad': None},
-                       {'referencia': e2.IDENTIDAD}, {'referencia': None}):
+                       {'referencia': e2.IDENTIDAD}, {'referencia': None}, {'color_ref': COLOR_709},
+                       {'color_ref': None}):
             with self.subTest(cambio=cambio):
                 informe = self.correr(**cambio)
                 self.assertFalse(informe['bien'])
@@ -249,6 +385,9 @@ class Correr(unittest.TestCase):
                 if 'identidad' in cambio or 'referencia' in cambio:
                     self.assertFalse(informe['respuestaConocida']['bien'])
                     self.assertIn('**NO**', e2.resumen(informe).split('- Respuesta conocida')[1])
+                if 'color_ref' in cambio:
+                    self.assertFalse(informe['modeloColor']['referencia']['bien'])
+                    self.assertIn('R1-ref, casan ninguno y PARAR: **NO**\n', e2.resumen(informe))
         # Lo que se lee en un fallo: lo medido de la identidad y de R1-ref, cada etiqueta por lo suyo.
         self.assertIn('da SSIM All 0.978328 y PSNR medio 40.187118, **NO** exactos; R1-ref, SSIM All 0.978328 y PSNR '
                       'medio 40.187118, finita\n', e2.resumen(self.correr(identidad=REF)))
@@ -273,6 +412,8 @@ class Prevision(unittest.TestCase):
         self.assertEqual(p['respuestaConocida'], round(576 * 0.05 * (1 - 0.21 + 0.21 * 2.25) * 0.2) + 1,
                          'una pasada de SSIM y PSNR a 1080p y 1 s de unir')
         self.assertEqual(e2.prevision('A2', 1)['porEvaluacion'], round(576 * 0.05 * 1.2), '720p: lo del job medida')
+        self.assertEqual(p['modeloColor'], 3 + (1 + 3) * 3 + 3 * 14,
+                         'los extremos, 4 medidas (la identidad y 3 salidas) y 3 salidas sin pérdida en x64')
         paso = [x for x in pasos(trabajo(HERRAMIENTA.read_text(encoding='utf-8'), 'lienzos'))
                 if 'autoprueba-e2 lienzos' in x][0]
         plazo = int(re.search(r'\n        timeout-minutes: ([0-9]+)\n', paso).group(1))

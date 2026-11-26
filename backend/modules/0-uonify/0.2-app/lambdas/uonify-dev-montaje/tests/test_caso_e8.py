@@ -6,20 +6,33 @@ punta y los falsos de test_caso.py (sin AWS ni red), y un criterio falso que mir
   firmada del caso y otra http:// cualquiera sale tapado («***» y «<url>») en RECIBO y en el resumen;
 - al acabar, el final sustituye al provisional en RECIBO y en el resumen (lo de antes en el resumen se queda);
 - si el paso muere mientras corre el criterio, queda el provisional;
-- si el provisional no se puede escribir, el criterio corre igual y el recibo lo avisa.
+- si el provisional no se puede escribir, el criterio corre igual y el recibo lo avisa;
+- (Decisión B) en R1 y R1n2, de punta a punta, el provisional (lo que ve el criterio al lanzarse) y el final llevan
+  el prerregistro del modelo de color (prerregistroColor: los tripletes, la tolerancia, la regla, la parada y el
+  convenio de casos.MODELO_COLOR), y nada más cambia; en C0, A1 y A2, el recibo tiene las claves de 47a91fd.
 """
 import contextlib
 import io
 import json
 import os
 import pathlib
+import shutil
+import tempfile
 import unittest
 from unittest import mock
 
 from test_caso import RUN, Base, LambdaMontaje, caso
+from test_documento_a import vectores_falsos
+
+import casos  # noqa: E402  (medida/ ya está en sys.path: test_caso)
 
 PASA = {'caso': 'C0', 'veredicto': 'PASA', 'puerta': False, 'fallan': [], 'avisoEntrega': [], 'ci': [], 'datos': {},
         'esperado': {}}
+# Las claves del recibo en 47a91fd, antes de la Decisión B: las mismas en C0, A1, A2, R1 y R1n2.
+CLAVES = {'accion', 'avisos', 'caso', 'corte', 'criterio', 'descripcion', 'estado', 'fallos', 'invocacion', 'montaje',
+          'mp4Runner', 'ok', 'pistas', 'prefijo', 'reciboCubo', 'report', 'reportCampos', 'subidaEntradas'}
+PROVISIONAL, FINAL = CLAVES | {'provisional'}, CLAVES | {'cancelacion'}
+CON_PRERREGISTRO = ('R1', 'R1n2')
 
 
 class Muerto(BaseException):
@@ -40,7 +53,7 @@ class ReciboAntesDelCriterio(Base):
                             pathlib.Path(self.resumen_en).read_text(encoding='utf-8')))
         return PASA
 
-    def correr(self, criterio, previo=''):
+    def correr(self, criterio, previo='', nombre='C0', carpeta=None):
         pathlib.Path(self.resumen_en).write_text(previo, encoding='utf-8')
         salida = io.StringIO()
         variables = {**RUN, 'RECIBO': self.recibo_en, 'GITHUB_STEP_SUMMARY': self.resumen_en}
@@ -49,8 +62,19 @@ class ReciboAntesDelCriterio(Base):
         with mock.patch.dict(os.environ, variables), contextlib.redirect_stdout(salida), \
                 mock.patch.object(caso.signal, 'signal'), \
                 mock.patch.object(caso.funcion, 'SHA256_BINARIO', self.handler.SHA256_BINARIO):
-            codigo = caso.main(['caso.py', 'correr', 'C0', self.caso], clientes)
+            codigo = caso.main(['caso.py', 'correr', nombre, carpeta or self.caso], clientes)
         return codigo, salida.getvalue()
+
+    def carpeta_de(self, nombre):
+        """La carpeta del caso: la de C0 (Base) o una nueva con los vectores falsos de test_documento_a y plan.json."""
+        if nombre == 'C0':
+            return self.caso
+        carpeta = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, carpeta, True)
+        vectores_falsos(carpeta, nombre)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(caso.main(['caso.py', 'preparar', nombre, carpeta]), 0)
+        return carpeta
 
     def leer(self):
         return (json.loads(pathlib.Path(self.recibo_en).read_text(encoding='utf-8')),
@@ -125,6 +149,27 @@ class ReciboAntesDelCriterio(Base):
         self.assertEqual((codigo, final['criterio']['veredicto']), (0, 'PASA'))
         self.assertIn('el recibo provisional no se escribió: OSError: sin sitio en el disco', final['avisos'])
         self.assertEqual(self.leer()[1].count('### Caso C0'), 1)
+
+    def test_prerregistro_del_modelo_de_color_antes_del_criterio(self):
+        """Decisión B: en R1 y R1n2, el prerregistro va en el provisional, antes de correr el criterio, y en el final;
+        en C0, A1 y A2, nada cambia."""
+        esperado = json.loads(json.dumps(casos.MODELO_COLOR['R1']))
+        self.assertEqual(esperado['modelos']['BT.601'], [[10.0, -7.4], [-4.3, 0.8], [-11.5, 7.4]])
+        for nombre in ('C0', 'A1', 'A2', 'R1', 'R1n2'):
+            with self.subTest(caso=nombre):
+                codigo, salida = self.correr(self.criterio, nombre=nombre, carpeta=self.carpeta_de(nombre))
+                (provisional, resumen), (final, _) = self.vistos[-1], self.leer()
+                self.assertEqual((codigo, final, provisional['provisional'], provisional['caso']),
+                                 (0, json.loads(salida), True, nombre))
+                extra = {'prerregistroColor'} if nombre in CON_PRERREGISTRO else set()
+                self.assertEqual((set(provisional), set(final)), (PROVISIONAL | extra, FINAL | extra),
+                                 'nada más cambia')
+                if extra:
+                    self.assertEqual((provisional['prerregistroColor'], final['prerregistroColor']),
+                                     (esperado, esperado))
+                    self.assertIn('"prerregistroColor"', resumen, 'también en el resumen provisional')
+                else:
+                    self.assertNotIn('prerregistroColor', resumen)
 
     def test_sin_criterio_no_hay_provisional(self):
         llamadas = []

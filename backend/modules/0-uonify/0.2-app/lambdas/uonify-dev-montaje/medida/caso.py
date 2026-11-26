@@ -25,6 +25,8 @@ correr, en este orden:
    donde el catálogo lo dice (A1, A2, R1 y R1n2: un FALLA es un fallo del caso); en C0, un dato. (I1b-1a, E8)
    Justo antes de lanzarlo, RECIBO y el resumen se escriben ya, provisionales (ok false y el criterio «sin
    acabar»): si el paso vence mientras corre, el artefacto no se queda sin recibo. Al acabar, el final los sustituye.
+   (Decisión B) En R1 y R1n2, el recibo lleva desde que se crea el prerregistro del modelo de color
+   (prerregistroColor: casos.MODELO_COLOR), así que va en el provisional, antes de correr el criterio, y en el final.
 Ante SIGINT o SIGTERM (se cancela el run; el paso hace exec de este proceso) escribe la marca «cancelar» desde un
 hilo, con otro cliente, y sigue: la Lambda la mira cada 2 s, para y devuelve su recibo. Si aún no invocó, ya no
 invoca.
@@ -49,6 +51,7 @@ for _ruta in (os.path.dirname(AQUI), AQUI):  # con -I, ni medida/ ni el motor es
     if _ruta not in sys.path:
         sys.path.insert(0, _ruta)
 
+import casos  # noqa: E402
 import contrato  # noqa: E402
 import cubo  # noqa: E402
 import documento  # noqa: E402
@@ -83,6 +86,13 @@ def reloj():
 
 def dormir(segundos):
     time.sleep(segundos)
+
+
+def prerregistro(caso):
+    """Decisión B: en los casos con prerregistro (casos.MODELO_COLOR: R1 y R1n2), {'prerregistroColor': los tripletes,
+    la tolerancia, la regla, la parada y el convenio}, que va al recibo antes de correr; en los demás, {}."""
+    color = casos.MODELO_COLOR.get(caso)
+    return {'prerregistroColor': color} if color else {}
 
 
 def identificadores(base):
@@ -294,7 +304,7 @@ def correr(caso, carpeta, c, estado, pila):
     base = cubo.prefijo(caso)
     estado['marca'] = base + cubo.MARCA
     recibo = {'accion': 'caso', 'caso': caso, 'descripcion': documento.CASOS[caso]['descripcion'], 'prefijo': base,
-              'ok': False, 'estado': None, 'fallos': [], 'avisos': [], 'corte': None}
+              'ok': False, 'estado': None, 'fallos': [], 'avisos': [], 'corte': None, **prerregistro(caso)}
     inv = invocar(c, plan, base, carpeta, estado, pila, recibo)
     recibo['fallos'] = (inv.get('fallos') or []) + recibo['fallos']
     montaje = None

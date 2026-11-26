@@ -14,9 +14,17 @@
 - La frontera (visto con condiciones de revision-videos), un dato sin puerta de cada caso de E2, en casos.FRONTERAS
   (aparte del catálogo cerrado): R1 y R1n2 llevan la de 1080p, copiada aquí a mano; A1, A2 y C0 no la llevan, y ni
   su definición ni lo esperado de ningún caso la incluyen (las huellas de arriba no la ven: por eso esta prueba).
+- El prerregistro de la Decisión B (casos.MODELO_COLOR, también aparte del catálogo): R1 y R1n2 llevan el mismo, con
+  los tripletes (ΔU, ΔV) del CEO copiados aquí a mano (PREDICHOS, en el orden clip1 rojo, clip2 lima y clip3 azul), la
+  tolerancia 2,5, la regla conjuntiva, la parada (BT.601 o ninguno; se lleva a revision-videos, con su doble motivo:
+  F6 y los márgenes de la Decisión A, C6) y el convenio (salida − fuente); A1, A2 y C0 no.
+  La propiedad que valida la tolerancia: en cada clip, BT.601 dista más de 2 × 2,5 de los dos BT.709 (ningún punto
+  casa a la vez con 601 y con un 709), y los dos BT.709, menos (pueden casar los dos). Las huellas de R1 y R1n2 de
+  47a91fd (catálogo, esperado, tramos y el ffmpeg de cada vector) no cambian.
 """
 import hashlib
 import json
+import math
 import re
 import shutil
 import sys
@@ -60,6 +68,20 @@ ARGV_720P = ['2d64cc6e0acee5b29a1a7a96e621623c04a431021ebecb337beae1a9313aed2d',
 FRONTERA_1080P = ('capacidad estructural a 20 Mbps (exportMedia por defecto); nunca «apto para entrega»: la entrega '
                   'a 1080p exige la fuente de Veo a 1080p (puerta del Consultor); el bitrate y el preset de entrega, '
                   'F3')
+# sha256 de R1 y R1n2 en 47a91fd (antes de la Decisión B): catálogo, esperado, tramos y el ffmpeg de cada vector.
+ANTES_1080P = {'R1': {'catalogo': 'e5d12d977974b639d2dfe1a61eb81324b8abf73d22c839a93a53b50981bd1f7b',
+                      'esperado': 'f92df48a37e4d17e676adb5d8a1a55e9e62c81d4f80dd234b46c61ec21cbec27',
+                      'tramos': '7baee2731a85f4c77ba0408230742c919b1db835e25fb0e3796f33e26142cb50'},
+               'R1n2': {'catalogo': '781b57e50c4e9c43cc90f8cf0d24f5ab47351013c1bd94f8c29357c9a28cd187',
+                        'esperado': 'f36a98f8bb681c26810a203a370ac0d3f45e7aa9940ba63466bb6e90ab7ebb68',
+                        'tramos': '7baee2731a85f4c77ba0408230742c919b1db835e25fb0e3796f33e26142cb50'}}
+ARGV_1080P = ['d63707e55912ba6676a639ede776ecd540291399c64f77fdfc526578d136cd58',
+              '98168a089e8a86dad9ec51a9193a9c7f67eafdcf0ec51299c96caa6c4ea3c5ac',
+              'ad51364eab263a980b16a9011b13a109fd6b658360fe56a3b932c2e954628408']
+# Los tripletes (ΔU, ΔV) predichos por el CEO (F2-e2-i1b-revision-videos.json, delta_uv_modelo_color_e2a), a mano.
+PREDICHOS = {'BT.709': ((2.9, -11.3), (3.5, 7.4), (-14.5, 1.6)),
+             'BT.709+curva': ((1.6, -7.9), (2.3, 7.7), (-10.7, 1.6)),
+             'BT.601': ((10.0, -7.4), (-4.3, 0.8), (-11.5, 7.4))}
 
 
 def huella(valor):
@@ -172,6 +194,60 @@ class CasosE2(unittest.TestCase):
         for caso in casos.CASOS:
             self.assertNotIn('frontera', casos.CASOS[caso], 'aparte del catálogo cerrado')
             self.assertNotIn('frontera', casos.esperado(caso), 'un dato, no lo esperado de una puerta')
+
+
+class ModeloColor(unittest.TestCase):
+    """El prerregistro de la Decisión B, en git antes de correr."""
+
+    def test_prerregistro_solo_en_r1_y_r1n2(self):
+        self.assertEqual(list(casos.MODELO_COLOR), ['R1', 'R1n2'])
+        for caso in ('C0', 'A1', 'A2'):
+            self.assertNotIn(caso, casos.MODELO_COLOR, f'{caso} no lo lleva')
+        r1 = casos.MODELO_COLOR['R1']
+        self.assertEqual(casos.MODELO_COLOR['R1n2'], r1, 'los mismos 3 clips, las mismas predicciones')
+        self.assertEqual(r1['modelos'], PREDICHOS)
+        self.assertEqual(list(r1['modelos']), ['BT.709', 'BT.709+curva', 'BT.601'])
+        self.assertEqual(set(r1), {'convenio', 'modelos', 'curva', 'tolerancia', 'regla', 'paraCon', 'parada'})
+        self.assertEqual((r1['tolerancia'], r1['paraCon']), (2.5, 'BT.601'))
+        for clave, frase in (('convenio', 'de la salida etiquetados con él menos el centroide de su fuente'),
+                             ('convenio', 'clip1 rojo, clip2 lima y clip3 azul'), ('regla', 'conjuntiva'),
+                             ('regla', 'sus 3 clips quedan a la tolerancia o menos (≤'), ('curva', 'BT.1886'),
+                             ('curva', 'OETF sRGB'),
+                             ('parada', 'PARAR antes de B1 si casa BT.601 o si no casa ninguno'),
+                             ('parada', 'los dos BT.709 pueden casar a la vez, y eso no para'),
+                             ('parada', 'ninguno, y llevarlo a revision-videos;'),
+                             ('parada', 'Doble motivo: (i) la fidelidad de color de F6 saldría mal'),
+                             ('parada', '(una fuente BT.709 decodificada como BT.601 corre los tonos)'),
+                             ('parada', 'y (ii) se anulan los márgenes BT.709 de la Decisión A'),
+                             ('parada', 'que se re-derivan (C6)')):
+            self.assertIn(frase, r1[clave], clave)
+        self.assertEqual([c['tinte'] for c in casos.CASOS['R1']['vectores']], ['red@0.35', 'lime@0.35', 'blue@0.35'],
+                         'el orden de los tripletes es el de los clips')
+        for caso in casos.CASOS:
+            self.assertFalse({'modelos', 'tolerancia', 'prerregistroColor'} & (set(casos.CASOS[caso])
+                                                                              | set(casos.esperado(caso))), caso)
+
+    def test_la_tolerancia_separa_bt601_de_los_dos_bt709(self):
+        modelos, tolerancia = casos.MODELO_COLOR['R1']['modelos'], casos.MODELO_COLOR['R1']['tolerancia']
+        self.assertEqual([[round(math.dist(modelos['BT.601'][k], modelos[x][k]), 1) for x in ('BT.709', 'BT.709+curva')]
+                          for k in range(3)], [[8.1, 8.4], [10.2, 9.5], [6.5, 5.9]], 'rojo, lima y azul')
+        for k in range(3):
+            for x in ('BT.709', 'BT.709+curva'):
+                self.assertGreater(math.dist(modelos['BT.601'][k], modelos[x][k]), 2 * tolerancia,
+                                   'ningún punto casa a la vez con BT.601 y con un BT.709')
+            self.assertLess(math.dist(modelos['BT.709'][k], modelos['BT.709+curva'][k]), 2 * tolerancia,
+                            'los dos BT.709 pueden casar a la vez')
+
+    def test_r1_y_r1n2_no_cambian(self):
+        for caso, antes in ANTES_1080P.items():
+            with self.subTest(caso=caso):
+                datos = casos.CASOS[caso]
+                num, den = datos['fps']
+                self.assertEqual({'catalogo': huella(datos), 'esperado': huella(casos.esperado(caso)),
+                                  'tramos': huella(casos.tramos_de_audio(caso))}, antes)
+                self.assertEqual([huella(vectores.comando(c, i, datos['ancho'], datos['alto'], num, den,
+                                                          '/caso/vectores/x.mp4'))
+                                  for i, c in enumerate(datos['vectores'])], ARGV_1080P)
 
 
 if __name__ == '__main__':

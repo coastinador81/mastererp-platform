@@ -16,6 +16,11 @@
 - La frontera (visto con condiciones de revision-videos): criterio la copia tal cual de casos.FRONTERAS a
   datos.frontera (R1 y R1n2, la de 1080p; otro caso de E2, su propio texto) y A1, A2 y C0 no la llevan. El
   veredicto, las que fallan, cada puerta y el resto de datos son los mismos con ella y sin ella, en PASA y en FALLA.
+- El modelo de color (Decisión B): medir_video lo da en R1 y R1n2, con los mismos cuadros, etiquetas y centroides que
+  desvioCroma (salida − fuente, con su signo; el módulo del Δ en crudo, redondeado, ES el desvioCroma de cada clip) y
+  datos() lo copia (None si no se midió; el Δ en crudo, deltaCrudo, no sale); A1, A2 y C0 no lo llevan. El
+  veredicto, las que fallan, cada puerta y el resto de datos son los mismos con él y sin él, PARE o siga, en PASA y
+  en FALLA.
 """
 import copy
 import json
@@ -30,11 +35,13 @@ from unittest import mock
 from apoyo import AQUI
 from test_casos_e2 import FRONTERA_1080P
 from test_criterio import SondasFalsas, buenas, fallan, probe
+from test_modelo_color import FUENTES, MODELOS, fotogramas
 
 if str(AQUI / 'medida') not in sys.path:
     sys.path.insert(0, str(AQUI / 'medida'))
 import casos  # noqa: E402
 import criterio  # noqa: E402
+import modelo_color  # noqa: E402
 import sondas  # noqa: E402
 
 # Grabado de ffmpeg 7.1.5 en la herramienta (26-11): dos clips montados frente a sus fuentes, y un clip frente a sí.
@@ -167,6 +174,84 @@ class Frontera(unittest.TestCase):
                 self.assertEqual({k: v for k, v in con_ella.items() if k != 'datos'},
                                  {k: v for k, v in sin_ella.items() if k != 'datos'})
                 self.assertEqual({k: v for k, v in con_ella['datos'].items() if k != 'frontera'}, sin_ella['datos'])
+
+
+class SondasR1(SondasFalsas):
+    """Las falsas de A2 (las fuentes en TINTES y la salida a (+1, −1) de ellas) con el lienzo de R1."""
+
+    def probe(self, mp4):
+        return probe(576, '24.000000', v_width=1920, v_height=1080), None
+
+    def calidad(self, mp4, fuentes):
+        return None
+
+
+def medir_con(caso, s):
+    with tempfile.TemporaryDirectory() as carpeta:
+        mp4 = os.path.join(carpeta, 'final.mp4')
+        pathlib.Path(mp4).write_bytes(b'mp4')
+        fuentes = [os.path.join(carpeta, f'clip{n}.mp4') for n in (1, 2, 3)]
+        for fuente in fuentes:
+            pathlib.Path(fuente).write_bytes(fuente.encode())
+        criterio.CENTROIDES.clear()
+        return criterio.medir(caso, mp4, fuentes, carpeta, s)
+
+
+class ModeloColor(unittest.TestCase):
+    def test_r1_y_r1n2_lo_llevan_y_a2_no(self):
+        predichos = casos.MODELO_COLOR['R1']['modelos']
+        for caso in ('R1', 'R1n2'):
+            with self.subTest(caso=caso):
+                m = medir_con(caso, SondasR1())
+                color = m['video']['modeloColor']
+                self.assertEqual(color['clips'], [{'delta': [1.0, -1.0], 'n': 192,
+                                                   'dispersion': {'rms': 0.0, 'max': 0.0}}] * 3, 'salida − fuente')
+                self.assertEqual({k: x['distancias'] for k, x in color['modelos'].items()},
+                                 {k: [round(math.dist((1, -1), p), 2) for p in v] for k, v in predichos.items()})
+                self.assertEqual((color['casan'], color['pararAntesDeB1'], color['motivo']),
+                                 ([], True, 'no casa con ninguno'))
+                v = criterio.veredicto(caso, m)
+                self.assertEqual((v['veredicto'], v['fallan'], v['datos']['modeloColor']), ('PASA', [], color))
+                self.assertNotIn('deltaCrudo', v['datos'], 'el Δ en crudo no sale del criterio')
+        m = medir_con('A2', SondasFalsas())
+        self.assertFalse({'modeloColor', 'deltaCrudo'} & set(m['video']), 'A2 no lo lleva')
+        self.assertNotIn('modeloColor', criterio.veredicto('A2', m)['datos'])
+        self.assertIsNone(criterio.veredicto('R1', buenas_r1())['datos']['modeloColor'], 'sin medir: None')
+
+    def test_su_modulo_es_el_desvio_de_croma(self):
+        class Varias(SondasR1):
+            def estadisticas(self, ruta, trabajo, nombre='croma'):
+                if nombre.startswith('fuente'):
+                    return super().estadisticas(ruta, trabajo, nombre)
+                return [{'pts': i / 24, 'UAVG': self.TINTES[i // 192][0] + 1.37 + 0.011 * (i % 7),
+                         'VAVG': self.TINTES[i // 192][1] - 2.11 * (i // 192 + 1) + 0.013 * (i % 5)}
+                        for i in range(576)]
+        video = medir_con('R1', Varias())['video']
+        self.assertEqual(len(set(video['desvioCroma'])), 3, 'un desvío distinto en cada clip')
+        for k in range(3):
+            self.assertEqual(round(math.hypot(*video['deltaCrudo'][k]), 2), video['desvioCroma'][k], k)
+            self.assertLessEqual(abs(math.hypot(*video['modeloColor']['clips'][k]['delta']) - video['desvioCroma'][k]),
+                                 0.01, k)
+            self.assertGreater(video['modeloColor']['clips'][k]['dispersion']['max'], 0, k)
+
+    def test_no_cambia_el_veredicto(self):
+        def dato(deltas):
+            return modelo_color.medir(*fotogramas(deltas), FUENTES, casos.MODELO_COLOR['R1'])[1]
+        colores = (dato(MODELOS['BT.601']), dato([(0, 0)] * 3), dato(MODELOS['BT.709']))
+        self.assertEqual([(c['pararAntesDeB1'], c['motivo']) for c in colores],
+                         [(True, 'casa con BT.601'), (True, 'no casa con ninguno'), (False, '')])
+        for m, esperado in ((buenas_r1(), ('PASA', [])), (buenas_r1(v_height=1088), ('FALLA', ['CI-2']))):
+            sin = criterio.veredicto('R1', copy.deepcopy(m))
+            self.assertIsNone(sin['datos']['modeloColor'])
+            for color in colores:
+                with self.subTest(esperado=esperado, motivo=color['motivo']):
+                    con = copy.deepcopy(m)
+                    con['video']['modeloColor'] = color
+                    con = criterio.veredicto('R1', con)
+                    self.assertEqual((con['veredicto'], con['fallan']), esperado)
+                    self.assertEqual({k: v for k, v in con.items() if k != 'datos'},
+                                     {k: v for k, v in sin.items() if k != 'datos'})
+                    self.assertEqual(con['datos'], {**sin['datos'], 'modeloColor': color})
 
 
 class Sonda(unittest.TestCase):

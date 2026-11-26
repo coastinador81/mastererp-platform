@@ -42,7 +42,11 @@ Desde I1b-1a (E2: R1 y R1n2 a 1080p; CI-2 toma el lienzo del caso y CI-6 sigue e
   pesimistas: un dato con asterisco; el juicio perceptual es de F6;
 - frontera: lo que vale lo que mide el caso, copiada tal cual de casos.FRONTERAS (solo los casos de E2: en R1 y
   R1n2, capacidad estructural a 20 Mbps, nunca «apto para entrega»; A1, A2 y C0 no la llevan). No cambia el
-  veredicto.
+  veredicto;
+- modeloColor (Decisión B, solo los casos con prerregistro en casos.MODELO_COLOR: R1 y R1n2): con los mismos cuadros,
+  etiquetas y centroides que desvioCroma, el (ΔU, ΔV) firmado de cada clip (salida − fuente; su módulo es su
+  desvioCroma), n y su dispersión, la distancia de cada clip a cada modelo y si casa, casan y pararAntesDeB1 con su
+  motivo (modelo_color.py). Sin puerta: no cambia el veredicto (None si no se pudo medir).
 Uso (en la herramienta): python3 -I -B criterio.py <caso> <carpeta del caso> [mp4]: lee plan.json para las
 fuentes y vectores/manifiesto.json, si está, para el bitrate de entrada; imprime el veredicto en JSON y sale con 0
 (PASA), 1 (FALLA) o 2 (argumentos).
@@ -61,6 +65,7 @@ if AQUI not in sys.path:  # con -I, medida/ no está en sys.path
 
 import audio  # noqa: E402
 import casos  # noqa: E402
+import modelo_color  # noqa: E402
 import sondas  # noqa: E402
 
 CENTROIDES = {}  # (ruta, bytes) de cada fuente: su tinte medio, que no cambia entre evaluaciones
@@ -143,6 +148,17 @@ def tinte(cuadros, etiquetas, centroides):
     umbral = radio_tinte(centroides)
     return {'desvioCroma': desvios, 'radioTinte': round(umbral, 2),
             'margenTinte': None if peor is None else round(umbral - peor, 2)}
+
+
+def color(caso, cuadros, etiquetas, centroides):
+    """Decisión B, solo en los casos con prerregistro (casos.MODELO_COLOR), con lo mismo que tinte(): {'modeloColor':
+    el dato de modelo_color.medir, 'deltaCrudo': los (ΔU, ΔV) sin redondear (para la exactitud de la respuesta
+    conocida de la autoprueba de E2; datos() no lo copia)}. En los demás casos, {}."""
+    prerregistro = casos.MODELO_COLOR.get(caso)
+    if not prerregistro:
+        return {}
+    crudos, dato = modelo_color.medir(cuadros, etiquetas, centroides, prerregistro)
+    return {'modeloColor': dato, 'deltaCrudo': [None if d is None else list(d) for d in crudos]}
 
 
 def corte_video(etiquetas, k, cerca, radio=24):
@@ -229,7 +245,7 @@ def medir_video(e, mp4, fuentes, trabajo, s):
             'cortes': [instante(cuadros, corte_video(etiquetas, k, b), ritmo) for k, (_, b) in enumerate(e['cortes'])],
             'fronteras': [[clip(a), clip(b)] for a, b in e['cortes']],
             'tramos': tramos(etiquetas), 'sinClip': sum(1 for x in etiquetas if x is None),
-            **tinte(cuadros, etiquetas, centroides)}
+            **tinte(cuadros, etiquetas, centroides), **color(e['caso'], cuadros, etiquetas, centroides)}
 
 
 def juzgar(e, m):
@@ -337,7 +353,8 @@ def bitrates(v, e, entrada):
 
 def datos(m, e):
     """Lo que no es puerta: se anota para revision-videos (F5). De los tags del formato, solo sus claves; en los casos
-    de E2, también su frontera (casos.FRONTERAS), tal cual."""
+    de E2, también su frontera (casos.FRONTERAS), tal cual, y en los que tienen prerregistro (casos.MODELO_COLOR), el
+    modelo de color (None si no se midió)."""
     p = m.get('probe') or {}
     pistas = p.get('streams') or []
     v = next((x for x in pistas if x.get('codec_type') == 'video'), {})
@@ -362,6 +379,7 @@ def datos(m, e):
             'bitrateSalida': salida, 'bitrateEntrada': entrada,
             **{k: video.get(k) for k in ('desvioCroma', 'radioTinte', 'margenTinte')},
             'calidad': {**m['calidad'], 'nota': ASTERISCO} if m.get('calidad') else None,
+            **({'modeloColor': video.get('modeloColor')} if e['caso'] in casos.MODELO_COLOR else {}),
             **({'frontera': frontera} if frontera else {})}
 
 

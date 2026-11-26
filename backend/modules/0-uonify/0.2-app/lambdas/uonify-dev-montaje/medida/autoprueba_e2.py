@@ -12,16 +12,22 @@ depende del lienzo; prueba lo que cambia con él. Lleva sus propias funciones: n
    -bitexact. Tiene que PASAR, evaluada como R1, y da lo que tarda el criterio a 1080p (el ensayo del job medida)
    y los datos nuevos: bitrate y bits por píxel, desvío de croma, margen del tinte, SSIM y PSNR, y su frontera
    (casos.FRONTERAS: capacidad estructural a 20 Mbps, nunca «apto para entrega»; un dato sin puerta, que el informe
-   y el resumen ponen junto a R1-ref).
+   y el resumen ponen junto a R1-ref), y su modelo de color (Decisión B; un dato sin puerta, también junto a R1-ref).
 4. La respuesta conocida de la sonda de calidad (sondas.calidad; condición del visto de revision-videos), fijada
    antes de correr: la identidad, las 3 fuentes unidas por stream copy (el demuxer concat y -c copy, sin
    recodificar: los mismos fotogramas decodificados), da SSIM 1 y PSNR inf exactos (IDENTIDAD); y R1-ref, con la
    misma sonda en su evaluación, PSNR finito y SSIM All < 1 (su valor, un dato). Así la sonda, que no es puerta,
    tiene una respuesta conocida en cada corrida.
-5. Cada defecto FALLA justo en su conjunto, fijado antes de correr nada (E5): «1920×1088 sin recorte» → {CI-2}, el
+5. La respuesta conocida del modelo de color (Decisión B; condición del visto de revision-videos), fijada antes de
+   correr y medida por el camino del criterio (criterio.medir_video, como R1): la identidad da Δ = (0, 0) EXACTO en
+   los 3 clips; cada fuente con su croma corrido en un (a, b) entero conocido (lutyuv, sin pérdida) da ese (a, b),
+   casa justo con su modelo y sigue o PARA como dice el prerregistro (CORRIMIENTOS: prueba el signo y el orden de
+   los clips de punta a punta); antes, ningún corrimiento recorta en 0 o 255 (los extremos de U y V de las
+   fuentes); y R1-ref (no pasa por FilmCraft) no casa con ninguno y PARA, lo esperado.
+6. Cada defecto FALLA justo en su conjunto, fijado antes de correr nada (E5): «1920×1088 sin recorte» → {CI-2}, el
    riesgo propio de 1080p (macrobloques de 16); y un fotograma negro justo en el corte (el 192, el primero del clip
    2) → {CI-7, CI-8} (E17: las dos puertas disparan juntas y ninguna se come la señal de la otra).
-6. Lo que tarda cada fase, con su previsión en el runner x64 (E6: prevision()).
+7. Lo que tarda cada fase, con su previsión en el runner x64 (E6: prevision()).
 Deja <carpeta>/autoprueba-e2.json e imprime el resumen en Markdown. Sale con 0 si todo casa, 1 si no y 2 si los
 argumentos no valen.
 Uso (en la herramienta): python3 -I -B autoprueba_e2.py lienzos <carpeta de trabajo>
@@ -34,6 +40,7 @@ import platform
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -42,6 +49,7 @@ if AQUI not in sys.path:  # con -I, medida/ no está en sys.path
 
 import casos  # noqa: E402
 import criterio  # noqa: E402
+import modelo_color  # noqa: E402
 import sondas  # noqa: E402
 import vectores  # noqa: E402
 
@@ -69,6 +77,19 @@ LIENZOS = (
 # exactos en cada plano, en la media y en el peor y el mejor fotograma (lo que da ffmpeg con entradas idénticas).
 IDENTIDAD = {'ssim': dict.fromkeys(('Y', 'U', 'V', 'All'), 1.0),
              'psnr': dict.fromkeys(('y', 'u', 'v', 'media', 'peor', 'mejor'), math.inf)}
+IDENTIDAD_MP4 = 'identidad.mp4'
+# La respuesta conocida del modelo de color (Decisión B), fijada antes de correr: por modelo, el (a, b) de cada clip,
+# el entero más cercano a su predicción (casos.MODELO_COLOR; en un empate, el par, como round()), y lo que tienen que
+# dar casan y el motivo de la parada. El Δ medido de cada clip tiene que ser su (a, b) a EXACTITUD o menos: es sin
+# pérdida (x264 -qp 0); lutyuv suma un entero sin recortar (recortan() lo comprueba antes), la escala a 160×90 de
+# sondas.estadisticas es lineal (la muestra escalada sale corrida en el mismo entero) y signalstats imprime 6 cifras.
+# La identidad (unir()), Δ = (0, 0) exacto; R1-ref, que no pasa por FilmCraft, REFERENCIA_COLOR.
+CORRIMIENTOS = (('BT.709', ((3, -11), (4, 7), (-14, 2)), ['BT.709'], ''),
+                ('BT.709+curva', ((2, -8), (2, 8), (-11, 2)), ['BT.709+curva'], ''),
+                ('BT.601', ((10, -7), (-4, 1), (-12, 7)), ['BT.601'], 'casa con BT.601'))
+EXACTITUD = 0.01
+REFERENCIA_COLOR = {'casan': [], 'pararAntesDeB1': True, 'motivo': 'no casa con ninguno'}
+SIN_PERDIDA = ['-c:v', 'libx264', '-qp', '0', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p']
 # E6: la previsión en el runner x64 de 2 vCPU, de lo medido. El criterio: 0,05 s por fotograma de 720p a 20 Mbps en
 # cada evaluación (A2 en el job medida de E1), con solo su parte de los píxeles (PARTE_PIXELES) escalada: a 20 Mbps
 # el resto (CABAC, audio, arranques) no cambia con el lienzo; más la pasada nueva de SSIM y PSNR (SSIM_PSNR, una
@@ -77,9 +98,13 @@ IDENTIDAD = {'ssim': dict.fromkeys(('Y', 'U', 'V', 'All'), 1.0),
 # MONTAR_X64 s por MP4 de 1080p. SUPUESTOS medidos el 26-11 en el Mac con 2 CPU, donde la evaluación de 720p tarda
 # 29,8 s (en el job medida, 28,8): PARTE_PIXELES (0,21), SSIM_PSNR (0,15 a 720p y 0,20 a 1080p) y MONTAR_X64 (11,8 s
 # en el Mac, por el ×2 de x64 frente al Mac en los vectores de A2). La respuesta conocida: una pasada sola de SSIM y
-# PSNR (SSIM_PSNR de una evaluación sin ella) y UNIR_X64 s de unir las fuentes por stream copy.
+# PSNR (SSIM_PSNR de una evaluación sin ella) y UNIR_X64 s de unir las fuentes por stream copy. El modelo de color
+# (medido el 26-11 en el Mac con 2 CPU: 34,4 s en total): EXTREMOS_X64 s de los extremos de U y V de las 3 fuentes
+# (3,0), MEDIR_COLOR_X64 s por medida (la identidad, 1,6; cada salida desplazada, 2,8-2,9) y DESPLAZAR_X64 s por
+# salida sin pérdida (7,0-7,1 en el Mac: el x264, por el ×2 de x64).
 SEGUNDOS_FOTOGRAMA, PARTE_PIXELES, SSIM_PSNR = 0.05, 0.21, 0.2
 CLIP_720P, MONTAR_X64, UNIR_X64 = 4.7, 24, 1
+EXTREMOS_X64, MEDIR_COLOR_X64, DESPLAZAR_X64 = 3, 3, 14
 
 
 def prevision(caso='R1', evaluaciones=len(LIENZOS)):
@@ -91,7 +116,9 @@ def prevision(caso='R1', evaluaciones=len(LIENZOS)):
     clip, clips = CLIP_720P * escala, len(d['vectores'])
     return {'vectores': round(clips * clip), 'comprobarVectores': round(clip + 5), 'a2X64': round(3 * CLIP_720P),
             'montar': len(LIENZOS) * MONTAR_X64, 'criterio': round(evaluaciones * evaluacion),
-            'respuestaConocida': round(medir * SSIM_PSNR) + UNIR_X64, 'porEvaluacion': round(evaluacion)}
+            'respuestaConocida': round(medir * SSIM_PSNR) + UNIR_X64,
+            'modeloColor': (EXTREMOS_X64 + (1 + len(CORRIMIENTOS)) * MEDIR_COLOR_X64
+                            + len(CORRIMIENTOS) * DESPLAZAR_X64), 'porEvaluacion': round(evaluacion)}
 
 
 def ffmpeg(*argumentos):
@@ -164,7 +191,8 @@ def probar(caso, ruta, fuentes, esperado, trabajo, entrada=None):
     return {'fallan': fallan, 'esperado': sorted(esperado, key=ORDEN.index), 'veredicto': resultado['veredicto'],
             'bien': set(fallan) == set(esperado), 'ms': round((time.monotonic() - inicio) * 1000),
             'datos': {k: d.get(k) for k in ('bitrateSalida', 'bitrateEntrada', 'desvioCroma', 'radioTinte',
-                                             'margenTinte', 'calidad', 'sinClip', 'ordenVideo', 'level', 'frontera')},
+                                             'margenTinte', 'calidad', 'sinClip', 'ordenVideo', 'level', 'frontera',
+                                             'modeloColor')},
             'medido': {x['id']: x['medido'] for x in resultado['ci'] if x['id'] in esperado or x['id'] in fallan
                        or x['id'] in ('CI-2', 'CI-6', 'CI-7', 'CI-8', 'AU-4')}}
 
@@ -182,7 +210,7 @@ def respuesta_conocida(fuentes, referencia, carpeta):
     """La sonda de calidad con su respuesta conocida: frente a la identidad (unir()), exactamente IDENTIDAD; y la de
     R1-ref (referencia: la calidad de su evaluación), finita: PSNR finito en todo y SSIM All < 1 (su valor, un
     dato)."""
-    ruta = os.path.join(carpeta, 'identidad.mp4')
+    ruta = os.path.join(carpeta, IDENTIDAD_MP4)
     unir(fuentes, ruta)
     identidad = sondas.calidad(ruta, fuentes)
     ssim, psnr = ((referencia or {}).get(k) or {} for k in ('ssim', 'psnr'))
@@ -191,6 +219,78 @@ def respuesta_conocida(fuentes, referencia, carpeta):
     return {'identidad': identidad, 'esperado': IDENTIDAD, 'exacta': identidad == IDENTIDAD,
             'referencia': {'ssimAll': ssim.get('All'), 'psnrMedia': psnr.get('media'), 'psnrPeor': psnr.get('peor')},
             'finita': finita, 'bien': identidad == IDENTIDAD and finita}
+
+
+def extremos(fuentes, carpeta):
+    """[{'U': [mínimo, máximo], 'V': [mínimo, máximo]}] de cada fuente, a su tamaño (signalstats en cada fotograma)."""
+    salida = []
+    for n, fuente in enumerate(fuentes):
+        ruta = os.path.join(carpeta, f'extremos{n}.txt')
+        ffmpeg('-i', fuente, '-map', '0:v:0', '-vf', f'signalstats,metadata=mode=print:file={ruta}', '-f', 'null', '-')
+        with open(ruta, encoding='utf-8') as fichero:
+            cuadros = sondas.leer_metadatos(fichero.read(), ('UMIN', 'UMAX', 'VMIN', 'VMAX'))
+        salida.append({p: [int(min(c[f'{p}MIN'] for c in cuadros)), int(max(c[f'{p}MAX'] for c in cuadros))]
+                       for p in 'UV'})
+    return salida
+
+
+def recortan(limites, corrimientos=CORRIMIENTOS):
+    """[(modelo, clip)] cuyo corrimiento sacaría de [0, 255] algún valor de U o V de su fuente (limites: extremos()):
+    lutyuv lo recortaría y el Δ ya no sería (a, b)."""
+    return [(modelo, k + 1) for modelo, pares, _, _ in corrimientos for k, ((a, b), x) in enumerate(zip(pares, limites))
+            if x['U'][0] + a < 0 or x['U'][1] + a > 255 or x['V'][0] + b < 0 or x['V'][1] + b > 255]
+
+
+def desplazar(fuentes, pares, destino):
+    """Las fuentes seguidas, cada una con su croma corrido en su (a, b) (lutyuv u=val+a:v=val+b), en H.264 sin pérdida
+    y sin audio, con el color de las demás (COLOR)."""
+    n = len(fuentes)
+    grafo = (''.join(f"[{i}:v]lutyuv=u='val{a:+d}':v='val{b:+d}'[c{i}];" for i, (a, b) in enumerate(pares))
+             + ''.join(f'[c{i}]' for i in range(n)) + f'concat=n={n}:v=1:a=0,{COLOR}[v]')
+    ffmpeg(*[x for f in fuentes for x in ('-i', f)], '-filter_complex', grafo, '-map', '[v]', *SIN_PERDIDA, *FIJO,
+           destino)
+
+
+def color(ruta, fuentes, carpeta):
+    """El modelo de color de ruta por el camino del criterio (criterio.medir_video como R1, en una carpeta suya):
+    {'dato': el de datos.modeloColor, 'crudo': los (ΔU, ΔV) de cada clip sin redondear}."""
+    with tempfile.TemporaryDirectory(dir=carpeta) as trabajo:
+        video = criterio.medir_video(casos.esperado('R1'), ruta, fuentes, trabajo, sondas)
+    return {'dato': video.get('modeloColor'), 'crudo': video.get('deltaCrudo')}
+
+
+def color_conocido(fuentes, referencia, carpeta):
+    """La respuesta conocida del modelo de color, fijada antes (CORRIMIENTOS, EXACTITUD y REFERENCIA_COLOR): ningún
+    corrimiento recorta; la identidad (IDENTIDAD_MP4, de respuesta_conocida()) da Δ = (0, 0) exacto en crudo; cada
+    salida desplazada, medida en SU fichero, su (a, b) a EXACTITUD o menos, casan justo su modelo y su parada; y R1-ref
+    (referencia: el modelo de color de SU evaluación), REFERENCIA_COLOR. Cada salida se borra tras medirla."""
+    t, tiempos = time.monotonic(), {}
+    limites = extremos(fuentes, carpeta)
+    malos = recortan(limites)
+    tiempos['extremos'], t = segundos(t), time.monotonic()
+    identidad = color(os.path.join(carpeta, IDENTIDAD_MP4), fuentes, carpeta)
+    identidad['bien'] = identidad['crudo'] == [[0.0, 0.0]] * len(fuentes)
+    tiempos['identidad'], t = segundos(t), time.monotonic()
+    salidas = []
+    for n, (modelo, pares, casan, motivo) in enumerate(CORRIMIENTOS):
+        ruta = os.path.join(carpeta, f'color-{n}.mp4')
+        desplazar(fuentes, pares, ruta)
+        hecho, bytes_, t = segundos(t), os.path.getsize(ruta), time.monotonic()
+        medido = color(ruta, fuentes, carpeta)
+        os.remove(ruta)  # solo hace falta su medida (y así el disco no suma las tres)
+        dato, crudo = medido['dato'] or {}, medido['crudo'] or []
+        cerca = len(crudo) == len(pares) and all(d is not None and math.dist(d, p) <= EXACTITUD
+                                                 for d, p in zip(crudo, pares))
+        salidas.append({'modelo': modelo, 'pares': pares, 'casanEsperado': casan, 'motivoEsperado': motivo,
+                        'bytes': bytes_, **medido, 'segundos': [hecho, segundos(t)],
+                        'bien': cerca and dato.get('casan') == casan and dato.get('motivo') == motivo
+                        and dato.get('pararAntesDeB1') is bool(motivo)})
+        t = time.monotonic()
+    ref = {k: (referencia or {}).get(k) for k in REFERENCIA_COLOR}
+    return {'extremos': limites, 'recortan': malos, 'exactitud': EXACTITUD, 'identidad': identidad,
+            'salidas': salidas, 'referencia': {**ref, 'esperado': REFERENCIA_COLOR, 'bien': ref == REFERENCIA_COLOR},
+            'tiempos': tiempos, 'bien': (not malos and identidad['bien'] and all(s['bien'] for s in salidas)
+                                         and ref == REFERENCIA_COLOR)}
 
 
 def segundos(desde):
@@ -222,13 +322,15 @@ def correr(bloque, carpeta, trabajadores=None):
         resultados = [{'nombre': h[0], 'caso': h[1], **f.result()} for h, f in zip(hechos, futuros)]
     tiempos['criterio'], t = segundos(t), time.monotonic()
     conocida = respuesta_conocida(fuentes, resultados[0]['datos'].get('calidad'), carpeta)  # LIENZOS[0]: R1-ref
-    tiempos['respuestaConocida'] = segundos(t)
+    tiempos['respuestaConocida'], t = segundos(t), time.monotonic()
+    color_ = color_conocido(fuentes, resultados[0]['datos'].get('modeloColor'), carpeta)  # LIENZOS[0]: R1-ref
+    tiempos['modeloColor'] = segundos(t)
     bien = (not any(lienzo['fallos'].values()) and lienzo['deterministas'] and a2['iguales'] is not False
-            and all(r['bien'] for r in resultados) and conocida['bien'])
+            and all(r['bien'] for r in resultados) and conocida['bien'] and color_['bien'])
     informe = {'bloque': bloque, 'ffmpeg': manifiesto['ffmpeg'], 'maquina': platform.machine(),
                'nucleos': os.cpu_count(), 'lienzo': manifiesto['lienzo'], 'vectores': manifiesto['clips'],
                'vectoresLienzo': lienzo, 'a2X64': a2, 'tiempos': tiempos, 'prevision': prevision(), 'bien': bien,
-               'casos': resultados, 'respuestaConocida': conocida}
+               'casos': resultados, 'respuestaConocida': conocida, 'modeloColor': color_}
     with open(os.path.join(carpeta, INFORME), 'w', encoding='utf-8') as fichero:
         json.dump(criterio.json_limpio(informe), fichero, ensure_ascii=False, indent=1, allow_nan=False)
     return informe
@@ -265,7 +367,31 @@ def resumen(informe):
                f'{"exactos (1 e inf en todo)" if c["exacta"] else "**NO** exactos"}; R1-ref, SSIM All '
                f'{referencia["ssimAll"]} y PSNR medio {referencia["psnrMedia"]}, '
                f'{"finita" if c["finita"] else "**NO** finita"}']
-    return '\n'.join(lineas) + '\n'
+    return '\n'.join(lineas + lineas_color(informe)) + '\n'
+
+
+def lineas_color(informe):
+    """El modelo de color en el resumen: el de R1-ref (un dato, junto a ella) y la tabla de su respuesta conocida."""
+    ref, c = informe['casos'][0]['datos'].get('modeloColor'), informe['modeloColor']  # LIENZOS[0]: R1-ref
+
+    def celdas(x):
+        dato = x['dato'] or {}
+        deltas = '; '.join('sin fotogramas' if d is None else f'({d[0]:+.4f}, {d[1]:+.4f})' for d in x['crudo'] or [])
+        decision = ((f'PARAR ({dato["motivo"]})' if dato.get('pararAntesDeB1') else 'sigue a B1') if dato
+                    else 'sin medir')
+        return (f'{deltas or "sin medir"} | {", ".join(dato.get("casan") or []) or "ninguno"} | {decision} | '
+                f'{"sí" if x["bien"] else "**NO**"} |')
+    lineas = ['- Modelo de color de R1-ref (Decisión B; dato sin puerta, no cambia el veredicto; no pasa por '
+              f'FilmCraft, así que lo esperado es no casar con ninguno y PARAR): {modelo_color.texto(ref)}',
+              '- Respuesta conocida del modelo de color (fijada antes de correr; por el camino del criterio, '
+              f'criterio.medir_video): extremos de U y V de las fuentes {c["extremos"]}, recortan '
+              f'{c["recortan"] or "ninguno"}; exactitud {c["exactitud"]} (sin pérdida); R1-ref, casan ninguno y PARAR: '
+              f'{"sí" if c["referencia"]["bien"] else "**NO**"}', '',
+              '| Salida | (a, b) de cada clip | (ΔU, ΔV) medidos, en crudo | Casan | Decisión | Casa |',
+              '|---|---|---|---|---|---|', f'| identidad (concat -c copy) | (0, 0), exacto | {celdas(c["identidad"])}']
+    lineas += [f'| {s["modelo"]} (lutyuv, x264 -qp 0) | {"; ".join(f"({a:+d}, {b:+d})" for a, b in s["pares"])} | '
+               f'{celdas(s)}' for s in c['salidas']]
+    return lineas
 
 
 def main(argv):

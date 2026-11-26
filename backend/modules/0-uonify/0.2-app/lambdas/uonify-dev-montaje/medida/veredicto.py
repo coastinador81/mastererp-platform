@@ -14,11 +14,20 @@ estándar; corre con el python del venv y nunca entra en la imagen del motor.
   duración en fotogramas y enlace). Es un dato: en A2 dice en qué pista cae el audio enlazado del place en V1.
   Nunca lanza.
 - lineas(recibo): las líneas del criterio y de las pistas para GITHUB_STEP_SUMMARY; la frontera de un caso de E2,
-  en una línea propia («Frontera») bajo la del veredicto, que no cambia.
+  en una línea propia («Frontera») bajo la del veredicto, que no cambia; y debajo, en los casos con el modelo de
+  color (Decisión B: R1 y R1n2), la suya: «PARAR antes de B1 (motivo)» o «sigue a B1», los modelos que casan y el
+  (ΔU, ΔV) y la dispersión de cada clip (modelo_color.texto). Un dato sin puerta: tampoco cambia el veredicto.
 """
 import json
 import os
 import subprocess
+import sys
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+if AQUI not in sys.path:  # con -I, medida/ no está en sys.path
+    sys.path.insert(0, AQUI)
+
+import modelo_color  # noqa: E402
 
 HERRAMIENTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'herramienta.sh')
 TICKS = 254_016_000_000
@@ -88,6 +97,9 @@ def lineas(recibo):
         frontera = (v.get('datos') or {}).get('frontera')
         if frontera:
             salida.append(f'  - Frontera (dato sin puerta; no cambia el veredicto): {frontera}')
+        if 'modeloColor' in (v.get('datos') or {}):
+            salida.append('  - Modelo de color (Decisión B; dato sin puerta, no cambia el veredicto): '
+                          + modelo_color.texto(v['datos']['modeloColor']))
         if v.get('avisoEntrega'):
             salida.append('  - Aviso de entrega (D-PROTECCIÓN, para F5/F6; no cambia el veredicto): ' + ', '.join(
                 f'{x.get("tag")} ({", ".join(x.get("reglas") or [])})' for x in v['avisoEntrega']))

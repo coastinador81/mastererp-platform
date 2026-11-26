@@ -29,6 +29,9 @@ Cada caso de E2 lleva su «frontera» en FRONTERAS (visto con condiciones de rev
 mide, un texto sin puerta que criterio.py copia a datos.frontera (al recibo, al resumen y al informe de la
 autoprueba de E2). Va aparte de CASOS, que es un catálogo cerrado (tests/test_casos.py fija sus claves); K1, B1 y R2
 llevarán la suya. R1 y R1n2: capacidad estructural a 20 Mbps, nunca «apto para entrega». A1, A2 y C0 no la llevan.
+Y R1 y R1n2 llevan en MODELO_COLOR (también aparte de CASOS) el prerregistro de la Decisión B: los (ΔU, ΔV)
+predichos de cada clip con los modelos BT.709, BT.709+curva y BT.601, la tolerancia, la regla, la parada antes de B1
+y el convenio (un dato sin puerta, que mide criterio.py con modelo_color.py y va al recibo antes de correr).
 """
 import math
 
@@ -102,6 +105,29 @@ FRONTERA_1080P = ('capacidad estructural a 20 Mbps (exportMedia por defecto); nu
                   'a 1080p exige la fuente de Veo a 1080p (puerta del Consultor); el bitrate y el preset de entrega, '
                   'F3')
 FRONTERAS = {'R1': FRONTERA_1080P, 'R1n2': FRONTERA_1080P}
+# Decisión B (visto con condiciones de revision-videos: delta_uv_modelo_color_e2a y e14_separabilidad_filmcraft C6): el
+# (ΔU, ΔV) FIRMADO de cada clip distingue el modelo de color de FilmCraft (RGBA8 sRGB recortado a [0, 255]). Un dato
+# sin puerta con regla de PARADA antes de B1, PRERREGISTRADO aquí y en el recibo provisional (E8) antes de correr:
+# los tripletes predichos por el CEO (en el orden de los clips: clip1 rojo, clip2 lima y clip3 azul), la tolerancia,
+# la regla, la parada y el convenio. criterio.py lo mide con modelo_color.py. Va aparte de CASOS, catálogo cerrado; R1
+# y R1n2 (los mismos 3 clips) llevan el mismo, y A1, A2 y C0 no lo llevan.
+MODELO_COLOR_R1 = {
+    'convenio': '(ΔU, ΔV) de un clip = el centroide (U, V) de los fotogramas de la salida etiquetados con él menos el '
+                'centroide de su fuente; los clips en su orden: clip1 rojo, clip2 lima y clip3 azul',
+    'modelos': {'BT.709': ((2.9, -11.3), (3.5, 7.4), (-14.5, 1.6)),
+                'BT.709+curva': ((1.6, -7.9), (2.3, 7.7), (-10.7, 1.6)),
+                'BT.601': ((10.0, -7.4), (-4.3, 0.8), (-11.5, 7.4))},
+    'curva': 'BT.709+curva: decodifica con BT.1886 y codifica con la OETF sRGB',
+    'tolerancia': 2.5,
+    'regla': 'conjuntiva: un modelo casa si sus 3 clips quedan a la tolerancia o menos (≤, distancia euclídea en U y V '
+             'entre el medido y el predicho)',
+    'paraCon': 'BT.601',
+    'parada': 'PARAR antes de B1 si casa BT.601 o si no casa ninguno, y llevarlo a revision-videos; los dos BT.709 '
+              'pueden casar a la vez, y eso no para. Doble motivo: (i) la fidelidad de color de F6 saldría mal (una '
+              'fuente BT.709 decodificada como BT.601 corre los tonos) y (ii) se anulan los márgenes BT.709 de la '
+              'Decisión A, que se re-derivan (C6)',
+}
+MODELO_COLOR = {'R1': MODELO_COLOR_R1, 'R1n2': MODELO_COLOR_R1}
 
 
 def fps(caso):

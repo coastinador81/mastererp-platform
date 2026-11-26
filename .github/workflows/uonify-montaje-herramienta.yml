@@ -184,7 +184,8 @@ jobs:
         timeout-minutes: 25
         run: bash "$MOTOR/medida/herramienta.sh" construir "$RUNNER_TEMP/herramienta" >> "$GITHUB_STEP_SUMMARY"
 
-      # E6: previsión en este runner, unos 4-5 min (vectores, A2, montar y 3 evaluaciones a 1080p); tiempos al informe.
+      # E6: previsión en este runner, unos 5-6 min (vectores, A2, montar, 3 evaluaciones a 1080p y las respuestas
+      # conocidas de calidad y del modelo de color); tiempos al informe.
       - name: Autoprueba de los lienzos (R1-ref y sus defectos a 1080p) y vectores de A2 en x64, sin red
         timeout-minutes: 30
         run: bash "$MOTOR/medida/herramienta.sh" autoprueba-e2 lienzos "$RUNNER_TEMP/autoprueba-e2" >> "$GITHUB_STEP_SUMMARY"
