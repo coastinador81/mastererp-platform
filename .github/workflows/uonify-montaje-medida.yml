@@ -6,8 +6,9 @@
 # uonify sube git-<sha> a uonify-dev-montaje/motor con el rol uonify-dev-gha-montaje. Ese push registra además el
 # workflow, que el disparo a mano necesita: GitHub solo lo admite con el fichero en main o tras un primer run.
 # A mano (solo la cuenta uonify y en dev): «configurar» pone un digest y la memoria en la función de pruebas
-# uonify-dev-montaje-medida, «ping» la invoca y «humo» le pide su primer montaje sintético; el recibo queda como
-# artefacto. Nada toca la api, la base ni el producto. Reglas como en uonify-backend-ci.yml: acciones fijadas por
+# uonify-dev-montaje-medida, «ping» la invoca, «humo» le pide su primer montaje sintético y «caso» (I4) le da un
+# montaje de S3 a S3 (medida/caso.py); el recibo queda como artefacto. Nada toca la api, la base ni el producto.
+# Reglas como en uonify-backend-ci.yml: acciones fijadas por
 # SHA, persist-credentials: false, timeouts, datos del evento solo por env:, permissions: {} e id-token solo en
 # los jobs que asumen el rol (imagen y medida). La lógica vive en lambdas/uonify-dev-montaje/ci/; detalle en el
 # README de backend 0.2-app.
@@ -32,10 +33,10 @@ on:
   workflow_dispatch:
     inputs:
       accion:
-        description: 'ping (invoca la función de pruebas), humo (su primer montaje sintético) o configurar (le pone un digest y la memoria)'
+        description: 'ping (invoca la función de pruebas), humo (su montaje sintético), configurar (digest y memoria) o caso (de S3 a S3)'
         required: true
         type: choice
-        options: [ping, humo, configurar]
+        options: [ping, humo, configurar, caso]
       digest:
         description: 'Solo con configurar: sha256:<64 hex> de uonify-dev-montaje/motor (resumen de un push a dev)'
         required: false
@@ -46,6 +47,11 @@ on:
         required: false
         type: string
         default: '10240'
+      caso:
+        description: 'Solo con caso: C0 (4 s a 1280×720 y 24 fps, un PNG en V1 y un WAV en A1)'
+        required: false
+        type: string
+        default: ''
 
 permissions: {}
 
@@ -65,7 +71,7 @@ jobs:
     # Un PR desde un fork no corre (minutos de pago del equipo); a mano solo corre el job medida.
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     env:
@@ -86,6 +92,15 @@ jobs:
       - name: Pruebas del handler, de la descarga, de medida/ y de ci/ (biblioteca estándar, sin red ni AWS)
         timeout-minutes: 5
         run: python3 -I -B -m unittest discover -s "$MOTOR/tests" -t "$MOTOR/tests" -v
+
+      # test_firma.py firma con botocore de verdad y credenciales falsas (sin AWS): aquí, en el venv de
+      # medida/requirements.txt fijado por hash; arriba, sin botocore, se salta.
+      - name: Firma de las URL con botocore fijado por hash (venv, credenciales falsas, sin AWS)
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          bash "$MOTOR/medida/venv.sh" "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -I -B -m unittest discover -s "$MOTOR/tests" -t "$MOTOR/tests" -p test_firma.py -v
 
       # ci/comprobaciones.py (CI del backend) ya revisa lambdas/, que está dentro de 0.2-app, pero no este fichero:
       # ci/reglas.py le aplica sus funciones (500 líneas, ninguna expresión dentro de run y su disciplina).
@@ -328,12 +343,13 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   medida:
-    name: Función de pruebas uonify-dev-montaje-medida · configurar, ping o humo (a mano, cuenta uonify)
+    name: Función de pruebas uonify-dev-montaje-medida · configurar, ping, humo o caso (a mano, cuenta uonify)
     # Solo a mano, en dev, desde este repo y con la cuenta uonify (actor y quien lo lanza); la confianza del rol
     # exige además este fichero en refs/heads/dev.
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && github.repository_id == '1434968316' && github.actor_id == '201381683' && github.triggering_actor == 'uonify'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Un caso: hasta 10 min de despertar, 30 de invocación (Timeout de la función) y la espera de recibo.json.
+    timeout-minutes: 75
     # Todos los runs tocan la misma función: uno detrás de otro. Se lanza uno y se espera a que acabe.
     concurrency:
       group: uonify-dev-montaje-medida
@@ -346,6 +362,7 @@ jobs:
       ACCION: ${{ inputs.accion }}
       DIGEST: ${{ inputs.digest }}
       MEMORIA: ${{ inputs.memoria }}
+      CASO: ${{ inputs.caso }}
       AWS_PAGER: ''
     steps:
       - name: Guarda · solo en un runner alojado por GitHub (más abajo hay sudo)
@@ -358,14 +375,16 @@ jobs:
         run: |
           set -euo pipefail
           case "$ACCION" in
-            ping|humo) [ -z "$DIGEST" ] || { echo "::error::«ping» y «humo» no llevan digest"; exit 1; } ;;
+            ping|humo) [ -z "$DIGEST$CASO" ] || { echo "::error::«ping» y «humo» no llevan digest ni caso"; exit 1; } ;;
             configurar)
+              [ -z "$CASO" ] || { echo "::error::«configurar» no lleva caso"; exit 1; }
               [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::digest: sha256:<64 hex>"; exit 1; }
               [[ "$MEMORIA" =~ ^[0-9]{4,5}$ ]] && (( 10#$MEMORIA >= 3008 && 10#$MEMORIA <= 10240 )) \
                 || { echo "::error::memoria: MB de 3008 a 10240"; exit 1; } ;;
-            *) echo "::error::accion: ping, humo o configurar"; exit 1 ;;
+            caso) [ -z "$DIGEST" ] && [[ "$CASO" =~ ^C0$ ]] || { echo "::error::caso: C0, sin digest"; exit 1; } ;;
+            *) echo "::error::accion: ping, humo, configurar o caso"; exit 1 ;;
           esac
-          echo "Acción: $ACCION"
+          echo "Acción: $ACCION${CASO:+ $CASO}"
 
       - name: Código del commit, sin credenciales guardadas
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -374,15 +393,16 @@ jobs:
           persist-credentials: false
 
       # boto3 y su cierre, fijados por hash en medida/requirements.txt, en un entorno aparte y antes de pedir las
-      # credenciales: solo ruedas (pip no ejecuta nada al instalar) y pip check.
+      # credenciales: solo ruedas (pip no ejecuta nada al instalar) y pip check (medida/venv.sh).
       - name: boto3 fijado por hash, en un entorno aparte
         timeout-minutes: 5
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --disable-pip-version-check --no-cache-dir --require-hashes \
-            --only-binary=:all: --no-deps -r "$MOTOR/medida/requirements.txt"
-          "$RUNNER_TEMP/venv/bin/pip" check
+        run: bash "$MOTOR/medida/venv.sh" "$RUNNER_TEMP/venv"
+
+      # Las entradas del caso (PNG y WAV generados en Python, sin red) y su plan, antes de las credenciales.
+      - name: Entradas del caso, antes de las credenciales
+        if: env.ACCION == 'caso'
+        timeout-minutes: 2
+        run: '"$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/caso.py" preparar "$CASO" "$RUNNER_TEMP/caso"'
 
       # Keepalive TCP real: boto3 pone SO_KEEPALIVE (tcp_keepalive=True) y el kernel manda la primera sonda a los
       # 60 s, no a las 2 h de serie, para que un NAT no corte una invocación síncrona larga.
@@ -406,11 +426,12 @@ jobs:
           retry-max-attempts: 3
 
       # medida/funcion.py: configurar (update-function-code, espera y memoria, Timeout 1.800 y /tmp 10.240; si la
-      # memoria falla, el texto del error y 3.008), ping o humo (síncronos, LogType Tail, un intento). Recibo en el
-      # resumen y, con la línea REPORT, en RECIBO, que sube el paso siguiente.
+      # memoria falla, el texto del error y 3.008), ping o humo (síncronos, LogType Tail, un intento). caso:
+      # medida/caso.py con exec, para que SIGINT y SIGTERM (cancelar el run) le lleguen y escriba la marca. Recibo en
+      # el resumen (estado, fases, MB/s, mp4_check y REPORT, sin URL) y en RECIBO, que sube el paso de abajo.
       - name: Acción sobre uonify-dev-montaje-medida
         id: accion
-        timeout-minutes: 40
+        timeout-minutes: 50
         env:
           RECIBO: ${{ runner.temp }}/medida/recibo.json
         run: |
@@ -420,11 +441,17 @@ jobs:
             arn:aws:sts::277352717693:assumed-role/uonify-dev-gha-montaje/*) echo "Identidad: $arn" ;;
             *) echo "::error::Identidad inesperada: $arn"; exit 1 ;;
           esac
-          if [ "$ACCION" = configurar ]; then
-            "$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/funcion.py" configurar "$DIGEST" "$MEMORIA"
-          else
-            "$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/funcion.py" "$ACCION"
-          fi
+          case "$ACCION" in
+            configurar) "$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/funcion.py" configurar "$DIGEST" "$MEMORIA" ;;
+            caso) exec "$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/caso.py" correr "$CASO" "$RUNNER_TEMP/caso" ;;
+            *) "$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/funcion.py" "$ACCION" ;;
+          esac
+
+      # Al cancelar el run, también aquí: la marca «cancelar» del caso (la Lambda la mira cada 2 s y para).
+      - name: Marca «cancelar» del caso (solo si se cancela el run)
+        if: cancelled() && env.ACCION == 'caso' && steps.credenciales.outcome == 'success'
+        timeout-minutes: 2
+        run: '"$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/caso.py" cancelar "$CASO"'
 
       - name: Recibo al artefacto uonify-montaje-medida-recibo (90 días)
         if: always() && steps.accion.outcome != 'skipped'

@@ -40,6 +40,7 @@ MARCA = 'UONIFY-GUARDIA aislamiento red-privada: prctl(PR_SET_NO_NEW_PRIVS) errn
 SONDA = {'environ': 'legible', 'pid1': 'errno 13', 'pid1Aws': [], 'tcp': 'plazo', 'tcp6': 'errno 99',
          'dns': 'falla -2', 'crudo': {'169.254.169.253 udp': 'nxdomain'}}
 ENTRADA, SALIDAS, CANCELAR = '/ensayo/entradas/', '/ensayo/salidas/', '/ensayo/marcas/cancelar'
+LIBRE = 1 << 40  # /tmp libre que ve el flujo: el de la máquina no cuenta (test_tmp_insuficiente pone el suyo)
 
 
 class Contexto:
@@ -64,6 +65,9 @@ class Base(unittest.TestCase):
         sin_red = mock.patch.object(transporte, 'conexion_https', side_effect=AssertionError('sin red en las pruebas'))
         sin_red.start()
         self.addCleanup(sin_red.stop)
+        libre = mock.patch.object(montaje, 'libre', return_value=LIBRE)  # el /tmp de la máquina no decide la prueba
+        libre.start()
+        self.addCleanup(libre.stop)
         self.abiertos, self.diario = [], os.path.join(self.fuera, 'diario.jsonl')
 
     def preparar(self, **config):
@@ -187,8 +191,9 @@ class Flujo(Base):
         self.preparar()
         self.cubo.estados.update({ENTRADA + 'imagen.png': [503], SALIDAS + 'final.mp4': [500]})
         respuesta, _ = self.montar()
-        self.assertEqual((respuesta['estado'], respuesta['entradas']['intentos'], respuesta['subidas']['mp4']['intentos'],
-                          respuesta['subidas']['proyecto']['intentos']), ('completed', 3, 2, 1))
+        subidas = respuesta['subidas']
+        self.assertEqual((respuesta['estado'], respuesta['entradas']['intentos'], subidas['mp4']['intentos'],
+                          subidas['proyecto']['intentos']), ('completed', 3, 2, 1))
         self.assertEqual((self.pedidas('GET', ENTRADA + 'imagen.png'), self.pedidas('PUT', SALIDAS + 'final.mp4')),
                          (2, 2))
         self.cubo.estados[ENTRADA + 'imagen.png'] = [503, 502]
@@ -300,7 +305,8 @@ class Flujo(Base):
     def test_un_hijo_que_copia_una_url_firmada_no_la_deja_en_nada(self):
         ev = self.preparar()
         url = ev['inputs'][0]['getUrl']
-        for eco in (url, url.partition('?')[2], ENSAYO.SESION, ENSAYO.FIRMA):  # la URL, su consulta, la sesión, la firma
+        # la URL, su consulta, la sesión y la firma
+        for eco in (url, url.partition('?')[2], ENSAYO.SESION, ENSAYO.FIRMA):
             with self.subTest(eco=eco[:20]):
                 self.preparar(eco=eco)
                 respuesta, _ = self.montar()  # montar() ya mira que nada lleva la URL ni la firma
@@ -317,7 +323,6 @@ class Flujo(Base):
         self.assertTrue(respuesta['fallos'][0].startswith('ErrorMcp: file.exportMedia: offlineMedia no está vacío: '),
                         respuesta['fallos'])
         self.assertTrue(respuesta['fallos'][0].endswith('***'), respuesta['fallos'][0])
-
 
     def test_criterios_tras_exportar(self):  # el MP4, el .fcproj y las salidas del hijo, antes de subir nada
         casos = {'codec': ('hvc1', 'el MP4 no pasa mp4_check: el vídeo es hvc1 y se espera avc1'),
@@ -369,6 +374,7 @@ class Flujo(Base):
         self.assertTrue(respuesta['fallos'][-1].startswith('limpieza sin verificar: sesiones [True, True], procesos '
                                                            f'que quedan [{pid}]'), respuesta['fallos'])
         self.assertFalse(self.recibo()['cleanupVerified'], 'el recibo subido ya lo dice')
+
 
 @unittest.skipUnless(LINUX_ARM, SOLO_ARM)
 class PorElGuardian(Base):

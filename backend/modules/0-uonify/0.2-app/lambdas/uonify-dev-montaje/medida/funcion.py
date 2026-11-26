@@ -32,6 +32,9 @@ Uso, en el job medida de uonify-montaje-medida.yml, con las credenciales de uoni
 Imprime el recibo en JSON, lo deja en GITHUB_STEP_SUMMARY y, si la variable RECIBO trae una ruta, también
 allí, para el artefacto del run. Sale con 0 si todo está bien, 1 si algo falla (el motivo va en el recibo) y
 2 si los argumentos no valen. boto3 solo se importa al crear el cliente: las pruebas pasan uno falso.
+Desde I4, caso.py usa invocar() con la carga del evento «montaje»: una función que se llama DESPUÉS de la
+puerta (ahí firma sus URL). La línea REPORT admite los campos finales opcionales de un fallo de la plataforma
+(Status y Error Type, p. ej. «Status: timeout»), y sus números y esos campos van al recibo («reportCampos»).
 """
 import base64
 import json
@@ -59,10 +62,18 @@ DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
 # La línea REPORT de Lambda (formato de texto), entera. En el ping del 25-11 (run 45524766594) fue «REPORT
 # RequestId: <uuid>\tDuration: 3244.32 ms\tBilled Duration: 4180 ms\tMemory Size: 3008 MB\tMax Memory Used:
 # 108 MB\tInit Duration: 935.21 ms», con un tabulador al final; Init Duration solo sale en un arranque en frío.
+# Si la plataforma corta la invocación, la línea acaba además en «Status: timeout», o en «Status: error» y
+# «Error Type: …» (p. ej., Runtime.OutOfMemory): campos opcionales, que se anotan.
 REPORT = re.compile(r'REPORT RequestId: (?P<id>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})'
-                    r'\tDuration: [0-9]{1,7}\.[0-9]{2} ms\tBilled Duration: [0-9]{1,7} ms'
-                    r'\tMemory Size: [0-9]{3,5} MB\tMax Memory Used: [0-9]{1,5} MB'
-                    r'(?:\tInit Duration: [0-9]{1,7}\.[0-9]{2} ms)?\t?')
+                    r'\tDuration: (?P<duracion>[0-9]{1,7}\.[0-9]{2}) ms'
+                    r'\tBilled Duration: (?P<facturado>[0-9]{1,7}) ms'
+                    r'\tMemory Size: (?P<memoria>[0-9]{3,5}) MB\tMax Memory Used: (?P<pico>[0-9]{1,5}) MB'
+                    r'(?:\tInit Duration: (?P<init>[0-9]{1,7}\.[0-9]{2}) ms)?'
+                    r'(?:\tStatus: (?P<status>success|error|failure|timeout)'
+                    r'(?:\tError Type: (?P<tipo>[A-Za-z][A-Za-z0-9._-]{0,99}))?)?\t?')
+CAMPOS_REPORT = (('duracion', 'duracionMs', float), ('facturado', 'facturadoMs', int), ('memoria', 'memoriaMb', int),
+                 ('pico', 'maxMemoryUsedMb', int), ('init', 'initMs', float), ('status', 'status', str),
+                 ('tipo', 'errorType', str))
 USO = ('uso: python3 -I funcion.py configurar sha256:<digest> <memoria de 3008 a 10240>\n'
        '     python3 -I funcion.py ping\n'
        '     python3 -I funcion.py humo')
@@ -149,10 +160,40 @@ def linea_report(cola, peticion):
     return casan[-1] if casan else ''
 
 
-def invocar(lam, accion):
+def campos_report(linea):
+    """Los números y los campos finales de una línea REPORT que casa entera ({} si no casa): duracionMs,
+    facturadoMs, memoriaMb, maxMemoryUsedMb, initMs (solo en frío), status y errorType (solo si la plataforma
+    cortó la invocación). Sin el valor, la clave va con None."""
+    casa = REPORT.fullmatch(linea or '')
+    if not casa:
+        return {}
+    return {clave: None if casa[grupo] is None else tipo(casa[grupo]) for grupo, clave, tipo in CAMPOS_REPORT}
+
+
+def fallos_respuesta(accion, codigo, error_funcion, cuerpo):
+    """[] si la función respondió bien a accion: 200, sin FunctionError, ok true y la huella fbcc344b…; y, por la
+    vía red-privada, childNoNetwork true (aunque una imagen vieja diera ok). caso.py lo usa también con el recibo
+    que lee del cubo tras un corte."""
+    bien = (codigo == 200 and not error_funcion and isinstance(cuerpo, dict) and cuerpo.get('ok') is True
+            and cuerpo.get('binaryShaMatches') is True and cuerpo.get('binarySha256') == SHA256_BINARIO)
+    fallos = [] if bien else [f'la función no devolvió un {accion} correcto con la huella fbcc344b… '
+                              '(ver la respuesta)']
+    if isinstance(cuerpo, dict) and cuerpo.get('aislamientoRed') == 'red-privada' \
+            and cuerpo.get('childNoNetwork') is not True:
+        fallos.append(f'«{accion}» por la vía red-privada sin childNoNetwork true: el hijo podría tener red '
+                      f'({str(cuerpo.get("redHijo"))[:400]})')
+    return fallos
+
+
+def invocar(lam, accion, carga=None, recibo=None):
+    """GetFunction, el despertar de una función Inactive, la puerta de red y la invocación síncrona de accion.
+    carga: los bytes del evento o una función que los da, que se llama solo si se pasa la puerta (caso.py firma
+    ahí sus URL); sin carga, {"evento": accion}. recibo: el dict que se rellena, para que quien llama conserve lo
+    que hay si invoke lanza (inicioMs, justo antes de invocar, dice que la invocación pudo empezar)."""
+    recibo = {} if recibo is None else recibo
     datos = lam.get_function(FunctionName=FUNCION)
     conf = datos.get('Configuration') or {}
-    recibo = {'accion': accion, 'estadoInicial': conf.get('State')}
+    recibo.update(accion=accion, estadoInicial=conf.get('State'))
     if conf.get('State') == 'Inactive' and not motivos_red(red(conf), 'Inactive'):
         try:
             lam.invoke(FunctionName=FUNCION, Payload=evento(DESPERTAR))
@@ -164,35 +205,34 @@ def invocar(lam, accion):
         conf = datos.get('Configuration') or {}
     recibo.update(imagen=(datos.get('Code') or {}).get('ResolvedImageUri'), red=red(conf))
     motivos = motivos_red(recibo['red'])
-    if motivos:  # ni ping ni humo: no consta que corrieran en la red privada sin salida
+    if motivos:  # ni ping ni humo ni montaje: no consta que corrieran en la red privada sin salida
         recibo['fallos'] = [f'{SIN_RED} «{accion}» ({"; ".join(motivos)})']
         return recibo
+    datos_evento = evento(accion) if carga is None else carga() if callable(carga) else carga
     inicio = time.monotonic()
+    recibo['inicioMs'] = round(time.time() * 1000)  # desde aquí, la invocación pudo empezar
     respuesta = lam.invoke(FunctionName=FUNCION, InvocationType='RequestResponse', LogType='Tail',
-                           Payload=evento(accion))
-    recibo['segundos'] = round(time.monotonic() - inicio, 3)
-    carga = respuesta['Payload'].read()
-    try:
-        cuerpo = json.loads(carga)
-    except ValueError:
-        cuerpo = carga.decode('utf-8', 'replace')[:4000]
-    cola = base64.b64decode(respuesta.get('LogResult') or '').decode('utf-8', 'replace')
+                           Payload=datos_evento)
     meta = respuesta.get('ResponseMetadata') or {}  # el RequestId de esta invocación: el de la respuesta de Invoke
     peticion = meta.get('RequestId') or (meta.get('HTTPHeaders') or {}).get('x-amzn-requestid')
     recibo.update(statusCode=respuesta.get('StatusCode'), functionError=respuesta.get('FunctionError'),
-                  respuesta=cuerpo, report=linea_report(cola, peticion))
+                  requestId=peticion)
+    try:  # el cuerpo se lee por la red: si se corta aquí, la función ya acabó y su RequestId está arriba
+        crudo = respuesta['Payload'].read()
+    except Exception as error:  # caso.py busca entonces recibo.json en el cubo
+        crudo, recibo['errorCuerpo'] = None, type(error).__name__
+    recibo['segundos'] = round(time.monotonic() - inicio, 3)
+    try:
+        cuerpo = None if crudo is None else json.loads(crudo)
+    except ValueError:
+        cuerpo = crudo.decode('utf-8', 'replace')[:4000]
+    cola = base64.b64decode(respuesta.get('LogResult') or '').decode('utf-8', 'replace')
+    recibo.update(respuesta=cuerpo, report=linea_report(cola, peticion))
+    recibo['reportCampos'] = campos_report(recibo['report'])
     if not recibo['report']:  # un dato que falta, no un fallo
         recibo['aviso'] = (f'ninguna línea REPORT de la cola casa entera con el formato de Lambda y el RequestId '
                            f'{peticion} de esta invocación: report vacío')
-    bien = (recibo['statusCode'] == 200 and not recibo['functionError'] and isinstance(cuerpo, dict)
-            and cuerpo.get('ok') is True and cuerpo.get('binaryShaMatches') is True
-            and cuerpo.get('binarySha256') == SHA256_BINARIO)
-    recibo['fallos'] = [] if bien else [f'la función no devolvió un {accion} correcto con la huella fbcc344b… '
-                                        '(ver la respuesta)']
-    if isinstance(cuerpo, dict) and cuerpo.get('aislamientoRed') == 'red-privada' \
-            and cuerpo.get('childNoNetwork') is not True:  # aunque una imagen vieja diera ok
-        recibo['fallos'].append(f'«{accion}» por la vía red-privada sin childNoNetwork true: el hijo podría tener red '
-                                f'({str(cuerpo.get("redHijo"))[:400]})')
+    recibo['fallos'] = fallos_respuesta(accion, recibo['statusCode'], recibo['functionError'], cuerpo)
     return recibo
 
 
