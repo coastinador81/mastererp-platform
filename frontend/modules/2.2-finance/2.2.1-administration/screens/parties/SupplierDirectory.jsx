@@ -19,8 +19,8 @@ export default function SupplierDirectory({data,workspace,base,navigate,reload,h
     <div className="table-scroll" aria-busy={working}><table className="suppliers-table"><thead><tr><th>Código</th><th>Nombre</th><th>Identificación fiscal</th><th>Correo</th><th>Teléfono</th></tr></thead><tbody>
       {!working&&!failed&&rows.map(row=><SupplierRow key={row.id} row={row} path={base+'/'+row.id} navigate={navigate}/>)}
     </tbody></table></div>
-    {!working&&!failed&&rows.length===0&&<p className="empty">{searching?'No se encontraron '+plural+' para esta búsqueda.':'No hay '+plural+' registrados en esta empresa.'}</p>}
-    <div className="pagination supplier-pagination"><span role="status">{working?'Buscando en '+plural+' de esta empresa…':failed?'Búsqueda no disponible.':count}</span><div className="supplier-page-controls">
+    {!working&&!failed&&rows.length===0&&<p className="empty">{searching?'No se encontraron '+plural+' para esta búsqueda.':'No hay '+plural+' registrados en este espacio.'}</p>}
+    <div className="pagination supplier-pagination"><span role="status">{working?'Buscando en '+plural+' del espacio…':failed?'Búsqueda no disponible.':count}</span><div className="supplier-page-controls">
       <button type="button" className="secondary" disabled={working||failed||!previous} onClick={()=>searching?setPage(value=>value-1):onPrevious()}>Anterior</button>
       <button type="button" className="secondary" disabled={working||failed||!next} onClick={()=>searching?setPage(value=>value+1):onNext()}>Siguiente</button>
     </div></div>
