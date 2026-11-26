@@ -167,6 +167,9 @@ class BajoElSuelo(unittest.TestCase):
             bien, resumen = audio.banda(niveles, esperado)
             self.assertEqual((bien, resumen['valle'][clave], resumen['valle']['bajoMs'] <= 5), (False, False, True),
                              motivo)
+            if clave == 'monotono':  # y solo por «monótono»: único, cerrado y 3 ms bajo el suelo
+                self.assertEqual(resumen['valle'], {'ventanas': 3, 'bajoMs': 3.0, 'unico': True, 'monotono': False,
+                                                    'cerrado': True}, motivo)
         rafaga = corte()
         rafaga[24000:24096] = array.array('h', (v * 10 for v in rafaga[24000:24096]))
         self.assertFalse(au7(rafaga)[0], 'una ráfaga de +20 dB en 2 ms, sobre el techo')
@@ -201,6 +204,9 @@ class BajoElSuelo(unittest.TestCase):
         self.assertEqual((x['unico'], x['monotono'], x['cerrado'], x['bajoMs']), (False, True, True, 35.0))
         self.assertFalse(audio.banda(rampa, [-21.01, -27.01])[0])
         self.assertFalse(audio.valle([-27.0] * 5 + [-50.0, -35.0, -50.0] + [-27.0] * 5, piso, debil)['monotono'])
+        self.assertEqual(audio.valle([-27.0] * 5 + [-50.0, -35.0, -50.0] + [-27.0] * 5, piso, debil),
+                         {'ventanas': 3, 'bajoMs': 3.0, 'unico': True, 'monotono': False, 'cerrado': True},
+                         'baja y sube: solo «monótono» (único, cerrado y 3 ms bajo el suelo)')
         self.assertFalse(audio.valle([-50.0] + [-27.0] * 5, piso, debil)['cerrado'])
 
     def test_tres_bordes_de_banda(self):

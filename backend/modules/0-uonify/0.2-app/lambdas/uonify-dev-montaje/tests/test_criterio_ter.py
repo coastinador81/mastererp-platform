@@ -1,7 +1,7 @@
-"""Pruebas de I1a-ter (F2) sobre medida/criterio.py y medida/audio.py, sin ffmpeg: las tres bajas de puerta de
-I1a-bis que aprobó revision-videos (artifacts/montaje-lambda-20261118/veredictos/F2-audio-gates-revision-videos.json,
-«bajas_i1a_ter»), cada una con su prueba; las pruebas de cada baja fallan con I1a-bis; la del valle no monótono de
-verdad es de regresión.
+"""Pruebas de I1a-ter (F2) sobre medida/criterio.py, medida/audio.py y medida/autoprueba.py, sin ffmpeg: las tres
+bajas de puerta de I1a-bis que aprobó revision-videos (artifacts/montaje-lambda-20261118/veredictos/
+F2-audio-gates-revision-videos.json, «bajas_i1a_ter»), cada una con su prueba (las de cada baja fallan con I1a-bis;
+la del valle no monótono de verdad es de regresión), y las condiciones de su visto en la autoprueba.
 - AU-7 («monótono» sobre el ruido): «monótono» se mira sobre los niveles recortados al suelo, max(nivel, suelo); el
   orden de las ventanas bajo el suelo, que es el ruido del AAC (30-45 dB por debajo), no cuenta. Pasan un hueco seco
   con ruido bajo el suelo y un valle con sus ventanas bajo el suelo desordenadas; siguen fallando una subida por
@@ -10,7 +10,10 @@ verdad es de regresión.
 - AU-9 (finMs del peor canal): al final del fichero, en cada canal, el desfase del último corte más lo que deriva ese
   canal en el último clip; la puerta juzga el peor y los dos van a los datos (canales). Con L y R en sentidos
   opuestos (sintético: un AAC estéreo tiene un solo reloj), el canal que no manda en el clip ya no se escapa.
-- AU-4 sin redondeo: compara el desfase crudo, como AU-9; el dato sigue a 0,1 ms.
+- AU-4 sin redondeo: compara el desfase crudo, como AU-9 (43,666 ms pasa; comparado a 0,01 ms, 43,67, fallaría); el
+  dato sigue a 0,1 ms. Su nombre dice 1 fotograma y 2 ms.
+- Los motivos de AU-7 en la autoprueba (casan_motivos y MOTIVOS): en el caso «cerrado», el corte 1 limpio y
+  «cerrado» en el corte 2, tolerando «monótono» y nada más; en el no monótono, exactamente «monótono» en los 2.
 La autoprueba (medida/autoprueba.py) hace lo mismo con ffmpeg de verdad, y además aísla «cerrado» en el corte 2.
 """
 import array
@@ -22,6 +25,7 @@ from apoyo import AQUI
 if str(AQUI / 'medida') not in sys.path:
     sys.path.insert(0, str(AQUI / 'medida'))
 import audio  # noqa: E402
+import autoprueba  # noqa: E402
 import criterio  # noqa: E402
 from test_criterio import buenas, tono  # noqa: E402
 from test_criterio_puertas import au7, con, medido  # noqa: E402
@@ -106,13 +110,55 @@ class FinDelPeorCanal(unittest.TestCase):
 class Au4SinRedondear(unittest.TestCase):
     def test_compara_el_desfase_crudo(self):
         # 1 fotograma y 2 ms son 43,667 ms. Con 43,62 y 43,66 ms crudos AU-4 pasa (con I1a-bis, 43,66 se redondeaba a
-        # 43,7 y fallaba); con 43,67, no. El dato sigue a 0,1 ms. AU-9 falla en los dos: al final queda ese desfase, más
-        # de 1 fotograma exacto.
-        for cortes, esperado in (([8.04362, 16.04366], ['AU-9']), ([8.04362, 16.04367], ['AU-4', 'AU-9'])):
+        # 43,7 y fallaba), y también con 43,666 (comparado a 0,01 ms, 43,67, fallaría); con 43,67, no. El dato sigue a
+        # 0,1 ms. AU-9 falla en todos: al final queda ese desfase, más de 1 fotograma exacto.
+        for cortes, esperado in (([8.04362, 16.04366], ['AU-9']), ([8.04362, 16.043666], ['AU-9']),
+                                 ([8.04362, 16.04367], ['AU-4', 'AU-9'])):
             m = buenas('A2')
             m['audio']['cortes'] = cortes
             v = criterio.veredicto('A2', m)
             self.assertEqual((v['fallan'], medido(v, 'AU-4')), (esperado, [0.0436, 0.0437]), cortes)
+        self.assertEqual(audio.NOMBRES['AU-4'], 'Sincronía A/V de 1 fotograma y 2 ms o menos (en cada corte)')
+
+
+class MotivosDeLaAutoprueba(unittest.TestCase):
+    """casan_motivos con MOTIVOS (por corte, los requeridos y los tolerados), en cada corte y canal (L y R)."""
+
+    def test_cerrado_el_corte_1_limpio_y_cerrado_en_el_2(self):
+        esperado, cerrado = autoprueba.MOTIVOS[autoprueba.CERRADO], ['cerrado']
+        for medidos, casa, motivo in (
+                ([[], [], cerrado, cerrado], True, 'lo que mide la autoprueba'),
+                ([[], [], ['cerrado', 'monotono'], ['cerrado', 'monotono']], True, 'y «monótono»: se tolera'),
+                ([[], [], ['cerrado', 'monotono'], cerrado], True, '«monótono» en un solo canal'),
+                ([[], [], ['monotono'], ['monotono']], False, '«monótono» solo: falta «cerrado»'),
+                ([[], [], cerrado, ['monotono']], False, 'falta «cerrado» en R'),
+                ([[], [], [], []], False, 'ningún motivo'),
+                ([], False, 'sin detalle'), ([[], []], False, 'un solo corte'),
+                ([[], [], cerrado, cerrado, [], []], False, 'tres cortes')):
+            self.assertEqual(autoprueba.casan_motivos(medidos, esperado), casa, motivo)
+        for otro in ('techo', 'unico', 'bajoMs', 'niveles'):  # en el corte 2, ningún otro motivo
+            for medidos in ([[], [], sorted(['cerrado', otro]), cerrado], [[], [], cerrado, sorted(['cerrado', otro])],
+                            [[], [], [otro], [otro]]):
+                self.assertFalse(autoprueba.casan_motivos(medidos, esperado), medidos)
+        for otro in ('monotono', 'cerrado', 'techo', 'unico', 'bajoMs', 'niveles'):  # el corte 1, limpio
+            for medidos in ([[otro], [], cerrado, cerrado], [[], [otro], cerrado, cerrado]):
+                self.assertFalse(autoprueba.casan_motivos(medidos, esperado), medidos)
+
+    def test_no_monotono_exactamente_monotono_en_los_2_cortes(self):
+        esperado, monotono = autoprueba.MOTIVOS[autoprueba.NO_MONOTONO], ['monotono']
+        for medidos, casa, motivo in (
+                ([monotono] * 4, True, 'lo que mide la autoprueba'),
+                ([monotono] * 3 + [['cerrado', 'monotono']], False, 'aquí no se tolera nada más'),
+                ([['bajoMs', 'monotono']] + [monotono] * 3, False, 'tampoco en el corte 1'),
+                ([monotono, monotono, [], []], False, 'falta en el corte 2'),
+                ([[], [], monotono, monotono], False, 'falta en el corte 1')):
+            self.assertEqual(autoprueba.casan_motivos(medidos, esperado), casa, motivo)
+
+    def test_el_informe_dice_lo_pedido(self):
+        self.assertEqual(autoprueba.pedido_motivos(autoprueba.MOTIVOS[autoprueba.CERRADO]),
+                         'corte 1: ninguno; corte 2: cerrado (tolera monotono)')
+        self.assertEqual(autoprueba.pedido_motivos(autoprueba.MOTIVOS[autoprueba.NO_MONOTONO]),
+                         'corte 1: monotono; corte 2: monotono')
 
 
 if __name__ == '__main__':

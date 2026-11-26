@@ -54,7 +54,7 @@ EPSILON = 1e-6  # el borde de cada umbral cuenta como dentro
 NOMBRES = {
     'AU-1': 'Sonoridad integrada por encima de −60 LUFS', 'AU-2': 'Pico verdadero finito',
     'AU-3': 'Nivel de cada clip igual al de su tono (±1 LU)',
-    'AU-4': 'Sincronía A/V de 1 fotograma o menos en cada corte', 'AU-5': 'Orden de los clips por su tono',
+    'AU-4': 'Sincronía A/V de 1 fotograma y 2 ms o menos (en cada corte)', 'AU-5': 'Orden de los clips por su tono',
     'AU-6': 'Silencio de la pista muda (−70 LUFS y pico de −80 dBFS o menos)',
     'AU-7': f'Sin huecos ni ráfagas en los cortes (bajo el suelo {BAJO_SUELO_MS:g} ms como mucho)',
     'AU-8': 'Sin clics de escalón ni de impulso en los cortes',

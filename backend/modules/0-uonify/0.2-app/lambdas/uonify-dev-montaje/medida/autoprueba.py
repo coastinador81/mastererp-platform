@@ -38,9 +38,9 @@ referencia buena y FALLA justo en sus puertas con cada defecto sintético, sobre
    el audio 2101 muestras tarde (43,77 ms: los desfases medidos, de unos 43,6 ms, pasan AU-4 sin redondear, y al
    final pasan de 1 fotograma; con I1a-bis, redondeados, fallaban también en AU-4) y el clip 3 con L a +25 ms y R a
    −25,9 ms y el audio 20 ms tarde (al final manda el peor canal, L, a unos 46 ms; con I1a-bis mandaba R y pasaba).
-   Y falla solo en AU-7, con el motivo exactamente «cerrado» en el corte 2 y ninguno en el 1, un valle sin cerrar
-   solo al empezar el clip 3 (990 Hz, sin aquel rizado): un hueco de 3 ms y −3 dB hasta 40 ms (−3 y no −2: margen
-   sobre el umbral del valle).
+   Y falla solo en AU-7, con el corte 1 limpio y «cerrado» en el 2 (tolera «monótono», a menos de 0,1 dB de
+   su margen ahí: ese filo no decide), un valle sin cerrar solo al empezar el clip 3 (990 Hz, sin aquel rizado): un
+   hueco de 3 ms y −3 dB hasta 40 ms (−3 y no −2: margen sobre el umbral del valle).
 Deja <carpeta>/autoprueba.json (cada caso: esperado, fallan, aviso, el motivo de AU-7 si se mira, bien y lo que
 tardó) e imprime el resumen en Markdown. Sale con 0 si todo casa, 1 si no y 2 si los argumentos no valen.
 Uso (en la herramienta): python3 -I -B autoprueba.py <carpeta de trabajo>
@@ -89,9 +89,12 @@ AVISO = '«FilmCraft 0.9.0» en los metadatos (solo el aviso de entrega: pasa)'
 VALORES = ('gs://uonify-x/y', 's3://uonify-x/y', 'FilmCraft 0.9.0')  # nunca en el veredicto
 NO_MONOTONO = 'valle no monótono en cada corte (−5 dB 3 ms, −2 dB 3 ms y hueco de 4,5 ms): solo por «monótono»'
 CERRADO = 'valle sin cerrar solo en el corte 2 (al empezar el clip 3: hueco de 3 ms y −3 dB hasta 40 ms)'
-# El motivo de AU-7 que tiene que verse en cada corte, en L y en R (motivos_au7): ((del corte 1, del corte 2), solo);
-# solo, exactamente esos; si no, al menos esos.
-MOTIVOS = {NO_MONOTONO: (({'monotono'}, {'monotono'}), True), CERRADO: ((set(), {'cerrado'}), True)}
+# El motivo de AU-7 que tiene que verse en cada corte, en L y en R (motivos_au7): por corte, (requeridos, tolerados);
+# en cada canal, todos los requeridos y, aparte, solo tolerados (casan_motivos). NO_MONOTONO, exactamente «monótono»
+# en los 2 cortes. CERRADO (revision-videos, I1a-ter): el corte 1 limpio y «cerrado» en el 2, tolerando «monótono»,
+# que ahí queda a menos de 0,1 dB de su margen: ese filo no decide si el caso vale.
+MOTIVOS = {NO_MONOTONO: (({'monotono'}, set()), ({'monotono'}, set())),
+           CERRADO: ((set(), set()), ({'cerrado'}, {'monotono'}))}
 
 
 def otro_audio(filtro):
@@ -353,6 +356,23 @@ def por_corte(motivos):
                      for k in range(0, len(motivos) - 1, 2)) or 'sin detalle'
 
 
+def casan_motivos(medidos, esperado):
+    """Si los motivos de AU-7 medidos (motivos_au7: los de cada corte, en L y en R, seguidos) casan con esperado
+    (MOTIVOS: por corte, (requeridos, tolerados)): en cada corte y canal, todos los requeridos y, aparte, solo
+    tolerados. Sin detalle o con otro número de cortes, no casan."""
+    return bool(medidos) and len(medidos) == 2 * len(esperado) and all(
+        requeridos <= set(m) <= requeridos | tolerados
+        for m, (requeridos, tolerados) in zip(medidos, [x for x in esperado for _ in 'LR']))
+
+
+def pedido_motivos(esperado):
+    """Lo que pide esperado (MOTIVOS) en cada corte, para el informe: «corte 1: ninguno; corte 2: cerrado (tolera
+    monotono)»."""
+    return '; '.join(f'corte {k}: {", ".join(sorted(requeridos)) or "ninguno"}'
+                     + (f' (tolera {", ".join(sorted(tolerados))})' if tolerados else '')
+                     for k, (requeridos, tolerados) in enumerate(esperado, 1))
+
+
 def probar(caso, ruta, fuentes, esperado, trabajo, aviso=False, motivo=None):
     """El veredicto de un caso frente a lo esperado: las puertas que fallan, el aviso de entrega (solo en AVISO), que
     ningún valor de VALORES salga en el veredicto y, si el caso lo pide (MOTIVOS), el motivo de AU-7 en cada corte,
@@ -363,12 +383,12 @@ def probar(caso, ruta, fuentes, esperado, trabajo, aviso=False, motivo=None):
     texto = json.dumps(criterio.json_limpio(resultado), ensure_ascii=False)
     fuga = [x for x in VALORES if x in texto]
     motivos = motivos_au7(resultado) if motivo else None
-    casa = motivo is None or (bool(motivos) and len(motivos) == 2 * len(motivo[0]) and all(
-        set(m) == motivo[0][i // 2] if motivo[1] else motivo[0][i // 2] <= set(m) for i, m in enumerate(motivos)))
+    casa = motivo is None or casan_motivos(motivos, motivo)
     return {'fallan': fallan, 'esperado': sorted(esperado, key=ORDEN.index), 'veredicto': resultado['veredicto'],
             'aviso': resultado['avisoEntrega'], 'fuga': fuga,
-            'motivoAU7': None if motivo is None else {'esperado': [sorted(x) for x in motivo[0]], 'solo': motivo[1],
-                                                      'medido': motivos},
+            'motivoAU7': None if motivo is None else {
+                'esperado': [{'requeridos': sorted(r), 'tolerados': sorted(t)} for r, t in motivo],
+                'pedido': pedido_motivos(motivo), 'medido': motivos},
             'bien': set(fallan) == set(esperado) and bool(resultado['avisoEntrega']) == aviso and not fuga and casa,
             'ms': round((time.monotonic() - inicio) * 1000),
             'datos': {k: resultado['datos'].get(k) for k in ('derivaAV', 'ordenVideo', 'sinClip', 'colaAac')},
@@ -450,8 +470,7 @@ def resumen(informe):
     for r in informe['casos']:
         aviso = ', '.join(f'{x["tag"]} ({", ".join(x["reglas"])})' for x in r['aviso']) or 'no'
         m = r.get('motivoAU7')
-        pedido = (f' (AU-7, en L y en R, {"exactamente" if m["solo"] else "al menos"}: ' + '; '.join(
-            f'corte {k}: {", ".join(x) or "ninguno"}' for k, x in enumerate(m['esperado'], 1)) + ')') if m else ''
+        pedido = f' (AU-7, en L y en R, exactamente: {m["pedido"]})' if m else ''
         visto = f' (AU-7: {por_corte(m["medido"] or [])})' if m else ''
         lineas.append(f'| {r["caso"]} | {r["nombre"]} | {", ".join(r["esperado"]) or "ninguna (PASA)"}{pedido} | '
                       f'{", ".join(r["fallan"]) or "ninguna (PASA)"}{visto} | {aviso} | '

@@ -164,6 +164,13 @@ class Envolvente(unittest.TestCase):
                 y['niveles'][canal][i] = {'techo': max(y['esperado']) + 3, 'techo+': max(y['esperado']) + 3.01,
                                           'piso': min(y['esperado']) - 10}.get(valor, valor)
             self.assertEqual(fallan('A2', m), [] if pasa else ['AU-7'], motivo)
+            if 'monótono' in motivo:  # y solo por eso: único, cerrado y 5 ms o menos bajo el suelo
+                au7 = next(x['medido'] for x in criterio.veredicto('A2', m)['ci'] if x['id'] == 'AU-7')
+                valle = au7[k][canal]['valle']
+                self.assertEqual((valle['monotono'], valle['unico'], valle['cerrado'], valle['bajoMs'] <= 5),
+                                 (False, True, True, True), motivo)
+                self.assertEqual([x[c]['valle'] for j, x in enumerate(au7) for c in 'LR' if (j, c) != (k, canal)],
+                                 [None] * 3, 'los otros cortes y canales, sin valle')
         for cambiar in (lambda m: m['audio']['ventanas'][0]['niveles'].update(L=None),  # se sale del audio
                         lambda m: m['audio']['ventanas'].pop(),  # falta un corte
                         lambda m: m['audio'].pop('ventanas')):
