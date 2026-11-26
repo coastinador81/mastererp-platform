@@ -17,7 +17,7 @@ import { useVoiceSubtitles } from '../hooks/voiceSubtitles';
 import { SERVICES } from '../model/services';
 import { playEnter } from '../model/motion';
 import { connectionActionsOf, type ConnectionProvider } from '../model/connectionActions';
-import { NEXUS_APPS } from '../model/nexusCatalog';
+import { NEXUS_APPS } from '../../../../../0.3-nexus/src/model/nexusCatalog';
 import { ConversationStarters } from './ConversationStarters';
 import { ConversationConnection } from './ConversationConnection';
 import { ConversationForm } from './ConversationForm';

@@ -1,4 +1,4 @@
-/** Conexiones con flujo propio en Uonify (Google Cloud, Drive, Blender y Amazon con su configuración real). */
+/** Catálogo canónico de NEXUS. Los consumidores aportan los adaptadores operativos disponibles. */
 export const NEXUS_APPS = [
   { id: 'cloud', name: 'Google Cloud', description: 'Gemini y Vertex AI para trabajar con Uony.', category: 'Inteligencia artificial', icon: 'google-cloud.png', available: true },
   { id: 'drive', name: 'Google Drive', description: 'Tus documentos, imágenes y archivos de producto.', category: 'Archivos y contenido', icon: 'google-drive.png', available: true },

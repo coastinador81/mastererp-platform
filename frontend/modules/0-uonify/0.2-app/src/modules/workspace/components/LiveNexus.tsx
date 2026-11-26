@@ -8,7 +8,7 @@ import { AmazonConnectionSettings, amazonReady, clearAmazonIntent, useAmazonConn
 import { BlenderConnectionSettings, useBlenderConnection } from '@/modules/blender';
 import { Dialog } from '@/shared/ui';
 import { useServiceStatus } from '../hooks/serviceStatus';
-import { NEXUS_APPS, NEXUS_CONNECTOR_ICONS, NEXUS_CONNECTORS, NEXUS_FEATURED_REQUEST, NEXUS_PLATFORMS, type NexusApp, type NexusConnector } from '../model/nexusCatalog';
+import { NEXUS_APPS, NEXUS_CONNECTOR_ICONS, NEXUS_CONNECTORS, NEXUS_FEATURED_REQUEST, NEXUS_PLATFORMS, type NexusApp, type NexusConnector } from '../../../../../0.3-nexus/src/model/nexusCatalog';
 import { NexusRequestPanel } from './nexus/NexusRequestPanel';
 import { useNexusRequests } from './nexus/nexusRequests';
 import '../styles/connection-center.css';

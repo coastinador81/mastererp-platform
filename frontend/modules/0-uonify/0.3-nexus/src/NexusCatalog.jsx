@@ -1,0 +1,54 @@
+import React, {useMemo, useState} from 'react';
+import {NEXUS_APPS, NEXUS_CONNECTORS, NEXUS_PLATFORMS} from './model/nexusCatalog.ts';
+
+const ACTIVE_IN_UONIFY = new Set(['cloud', 'drive', 'blender', 'amazon']);
+const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+
+function ConnectorDialog({item, onClose, canManage}) {
+  if (!item) return null;
+  const active = ACTIVE_IN_UONIFY.has(item.id);
+  return <div className="nexus-dialog-layer" role="presentation" onMouseDown={event => event.target === event.currentTarget && onClose()}>
+    <section className="nexus-dialog" role="dialog" aria-modal="true" aria-labelledby="nexus-dialog-title">
+      <header><span className="nexus-card-mark" aria-hidden="true">{item.name.slice(0, 2)}</span><h2 id="nexus-dialog-title">{item.name}</h2><button type="button" onClick={onClose} aria-label="Cerrar">×</button></header>
+      <p>{item.does || item.description}</p>
+      {item.uony?.length ? <><h3>Qué podrá hacer Uony</h3><ul>{item.uony.map(value => <li key={value}>{value}</li>)}</ul></> : null}
+      {item.permissions?.length ? <><h3>Permisos que controlarás</h3><ul>{item.permissions.map(value => <li key={value}>{value}</li>)}</ul></> : null}
+      {!canManage ? <p className="nexus-dialog-note">Puedes consultar la conexión, pero tu rol no permite administrarla.</p>
+        : active ? <a className="nexus-primary" href={`https://dev.uonify.com/espacio/nexus`}>Gestionar conexión actual</a>
+          : <p className="nexus-dialog-note">El conector está catalogado. Su activación operativa requiere el adaptador y la API de NEXUS; todavía no se guardarán credenciales.</p>}
+    </section>
+  </div>;
+}
+
+function Card({item, platform, onOpen}) {
+  return <li className="nexus-card"><button type="button" onClick={() => onOpen(item)} aria-label={`Ver ${item.name}`}>
+    <span className="nexus-card-mark" aria-hidden="true">{platform?.mark || item.name.slice(0, 1)}</span>
+    <span><strong>{item.name}</strong><small>{item.description}</small></span><i aria-hidden="true">›</i>
+  </button></li>;
+}
+
+export default function NexusCatalog({section, canManage}) {
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState(null);
+  const groups = useMemo(() => {
+    const query = normalize(search.trim());
+    const matches = item => !query || normalize(`${item.name} ${item.description} ${item.category || ''}`).includes(query);
+    const applicationItems = section === 'all' ? NEXUS_APPS.filter(matches) : [];
+    const connectorGroups = NEXUS_PLATFORMS.filter(platform => section === 'all' || section === platform.id).map(platform => ({
+      platform,
+      items: NEXUS_CONNECTORS.filter(item => item.platform === platform.id && matches(item)),
+    })).filter(group => group.items.length);
+    return {applicationItems, connectorGroups};
+  }, [search, section]);
+  const count = groups.applicationItems.length + groups.connectorGroups.reduce((total, group) => total + group.items.length, 0);
+  return <>
+    <header className="nexus-page-header"><div><p className="eyebrow">TUS HERRAMIENTAS, CONECTADAS</p><h1>NEXUS</h1><p>Conecta proveedores una vez y habilita sus capacidades en los módulos autorizados.</p></div>
+      <label className="nexus-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Buscar conexiones" placeholder="Buscar conexiones" value={search} onChange={event => setSearch(event.target.value)} /></label>
+    </header>
+    {!count ? <div className="nexus-empty" role="status"><h2>No encontramos esa conexión</h2><p>Prueba con otro nombre o consulta todas las secciones.</p></div> : null}
+    {groups.applicationItems.length ? <section className="nexus-group"><header><h2>Conexiones disponibles</h2><span>{groups.applicationItems.length}</span></header><ul>{groups.applicationItems.map(item => <Card key={item.id} item={item} onOpen={setSelected} />)}</ul></section> : null}
+    {groups.connectorGroups.map(({platform, items}) => <section className="nexus-group" key={platform.id}><header><div><h2>{platform.name}</h2><p>{platform.summary}</p></div><span>{items.length}</span></header><ul>{items.map(item => <Card key={item.id} item={item} platform={platform} onOpen={setSelected} />)}</ul></section>)}
+    <footer className="nexus-security">Tus permisos se validan por empresa. NEXUS no publica métodos en E-commerce ni Transporte automáticamente.</footer>
+    <ConnectorDialog item={selected} canManage={canManage} onClose={() => setSelected(null)} />
+  </>;
+}

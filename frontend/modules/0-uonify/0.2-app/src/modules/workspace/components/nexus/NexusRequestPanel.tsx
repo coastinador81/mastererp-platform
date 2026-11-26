@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, ShieldCheck, Sparkles } from 'lucide-react';
-import type { NexusRequestDetails } from '../../model/nexusCatalog';
+import type { NexusRequestDetails } from '../../../../../../0.3-nexus/src/model/nexusCatalog';
 import '../../styles/nexus-request.css';
 
 interface Props {

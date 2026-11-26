@@ -8,7 +8,7 @@ const SessionContext = createContext(null);
 export const useWorkspace = () => useContext(SessionContext);
 // dev.uonify.com es la entrada canónica; app-dev.uonify.com sigue como alias de transición (misma app, no standalone).
 const primaryOrigins = ['https://dev.uonify.com', 'https://app-dev.uonify.com'];
-const allowedOrigins = [...primaryOrigins, 'https://finanzas-dev.uonify.com', 'https://ecom-dev.uonify.com', 'https://transporte-dev.uonify.com'];
+const allowedOrigins = [...primaryOrigins, 'https://finanzas-dev.uonify.com', 'https://ecom-dev.uonify.com', 'https://transporte-dev.uonify.com', 'https://nexus-dev.uonify.com'];
 const loopbackHost = /^(localhost|127\.0\.0\.1|\[::1\])$/i;
 const viteLoopback = import.meta.env.DEV && loopbackHost.test(window.location.hostname);
 const browserOrigin = window.location.origin;

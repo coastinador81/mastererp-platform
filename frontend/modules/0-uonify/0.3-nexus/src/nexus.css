@@ -1,0 +1,36 @@
+.nexus-application{--nexus-blue:#096bdc;--nexus-border:#e3eaf3;--nexus-muted:#667085}
+.nexus-application .integrated-content{background:#f6f8fc}
+.nexus-navigation{display:flex;flex-direction:column;gap:4px}
+.nexus-navigation>a{display:flex;align-items:center;gap:11px;min-height:42px;padding:8px 12px;border-radius:9px;color:#4b5563;text-decoration:none;font-size:14px}
+.nexus-navigation>a:hover,.nexus-navigation>a[aria-current=page]{background:#eff6ff;color:#0758b3}
+.nexus-nav-mark{display:grid;place-items:center;width:26px;height:26px;border:1px solid #d8e2f0;border-radius:8px;background:#fff;font-size:11px;color:#3473cf}
+.nexus-page-header{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:28px}
+.nexus-page-header h1,.nexus-welcome h1{margin:3px 0 7px;color:#374151;font-size:32px;font-weight:500}
+.nexus-page-header p,.nexus-welcome p{margin:0;color:var(--nexus-muted);line-height:1.55}
+.nexus-page-header .eyebrow,.nexus-welcome .eyebrow{color:#096bdc;font-size:11px;font-weight:600;letter-spacing:.12em}
+.nexus-search{display:flex;align-items:center;gap:8px;min-width:280px;padding:9px 12px;border:1px solid #d8e2f0;border-radius:10px;background:#fff;color:#667085}
+.nexus-search:focus-within{outline:2px solid #3b82f6;outline-offset:2px}
+.nexus-search input{width:100%;border:0;outline:0;background:transparent;color:#374151;font:inherit}
+.nexus-group{margin-bottom:25px}
+.nexus-group>header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:11px}
+.nexus-group>header h2{margin:0;color:#374151;font-size:18px;font-weight:500}
+.nexus-group>header p{margin:4px 0 0;color:var(--nexus-muted);font-size:13px}
+.nexus-group>header>span{min-width:28px;padding:3px 8px;border-radius:999px;background:#eaf2fd;color:#0758b3;text-align:center;font-size:12px}
+.nexus-group>ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0;padding:0;list-style:none}
+.nexus-card{min-width:0}
+.nexus-card>button{display:flex;align-items:center;gap:13px;width:100%;min-height:88px;padding:15px;border:1px solid var(--nexus-border);border-radius:14px;background:#fff;color:#374151;text-align:left;cursor:pointer}
+.nexus-card>button:hover{border-color:#b9d4f3;background:#fbfdff}.nexus-card>button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
+.nexus-card-mark{display:grid;place-items:center;flex:0 0 42px;height:42px;border-radius:12px;background:#edf4ff;color:#3473cf;font-size:12px;font-weight:600;text-transform:uppercase}
+.nexus-card button>span:nth-child(2){display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
+.nexus-card strong{font-size:14px;font-weight:500}.nexus-card small{overflow:hidden;color:var(--nexus-muted);font-size:12px;line-height:1.45;text-overflow:ellipsis}
+.nexus-card i{color:#8a98aa;font-size:24px;font-style:normal}
+.nexus-security,.nexus-empty{padding:18px;border:1px solid var(--nexus-border);border-radius:12px;background:#fff;color:var(--nexus-muted);font-size:13px}
+.nexus-empty h2{margin:0 0 5px;color:#374151;font-size:18px;font-weight:500}.nexus-empty p{margin:0}
+.nexus-welcome{max-width:720px;padding:48px 0}.nexus-welcome button{margin-top:20px}
+.nexus-dialog-layer{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:20px;background:#17203366}
+.nexus-dialog{width:min(620px,100%);max-height:calc(100dvh - 40px);overflow:auto;padding:24px;border-radius:18px;background:#fff;box-shadow:0 24px 70px #17203333}
+.nexus-dialog>header{display:flex;align-items:center;gap:13px}.nexus-dialog h2{flex:1;margin:0;color:#374151;font-size:21px;font-weight:500}.nexus-dialog>header button{border:0;background:transparent;color:#667085;font-size:28px;cursor:pointer}
+.nexus-dialog h3{margin:20px 0 8px;color:#374151;font-size:14px;font-weight:500}.nexus-dialog p,.nexus-dialog li{color:#5d6878;font-size:13px;line-height:1.6}.nexus-dialog ul{padding-left:20px}
+.nexus-dialog-note{padding:12px;border-radius:9px;background:#f4f7fb}.nexus-primary{display:inline-flex;margin-top:8px;padding:10px 14px;border-radius:8px;background:#096bdc;color:#fff;text-decoration:none}
+@media(max-width:800px){.nexus-page-header{flex-direction:column}.nexus-search{width:100%;min-width:0}.nexus-group>ul{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.nexus-card>button{transition:none}}

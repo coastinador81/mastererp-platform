@@ -1,22 +1,22 @@
 # Nexus (0.3)
 
-Objetivo: centro transversal de integraciones y proveedores (WhatsApp, correo, voz, SMS, sistemas externos). El Centro de Agentes consume conexiones gestionadas aquí; Nexus no sustituye permisos ni credenciales de cada aplicación.
+Objetivo: aplicación transversal de integraciones y proveedores (mensajería, productividad, IA, pagos, envíos y sistemas externos). Los módulos consumen conexiones gestionadas aquí; NEXUS no sustituye sus permisos ni sus reglas de negocio.
 
 ## Superficie canónica
 
-La única interfaz operativa de NEXUS vive en Uonify, ruta `/espacio/nexus`, actualmente compuesta en `frontend/modules/0-uonify/0.2-app`. Esta carpeta `0.3-nexus` conserva el ownership funcional, documentación y, progresivamente, contratos/adaptadores extraíbles; no mantiene una segunda aplicación.
+El código canónico de NEXUS vive en esta carpeta. `https://nexus-dev.uonify.com` es su aplicación directa DEV y `/espacio/nexus` conserva durante la transición una vista integrada que importa el mismo catálogo desde `0.3-nexus`; no existe un segundo catálogo.
 
-Infrastructure (`mastererp-infrastructure/modules/0-uonify/0.3-nexus`) conserva temporalmente DNS, certificado y CloudFront para compatibilidad. `https://nexus-dev.uonify.com/` redirige a `https://dev.uonify.com/espacio/nexus`; no publica HTML, CSS o JS propios.
+Infrastructure (`mastererp-infrastructure/modules/0-uonify/0.3-nexus`) conserva DNS, certificado, bucket, CloudFront y rol de publicación. La retirada de la redirección actual requiere change set revisado y publicación del artefacto antes de habilitar la entrada directa.
 
 ## Estado actual (DEV)
 
-- Interfaz canónica: `https://dev.uonify.com/espacio/nexus`.
-- Entrada histórica: `https://nexus-dev.uonify.com/`, redirección sin tokens ni parámetros sensibles.
-- Los conectores reales o parciales existentes se conservan en Uonify; cada proveedor debe documentar por separado si está implementado, probado localmente, probado en DEV o pendiente.
+- Implementado en código: aplicación independiente, contexto tenant/empresa, catálogo y vista de detalle; catálogo compartido con `/espacio/nexus`.
+- Pendiente de DEV: retirar la redirección, publicar el build y autorizar el callback Cognito del subdominio.
+- Los conectores Google Cloud, Drive, Blender y Amazon continúan operando en la vista integrada durante la extracción. El resto del catálogo no acredita adaptadores, credenciales ni transacciones reales.
 
 ## Publicación DEV
 
-NEXUS se publica con el build de Uonify. El workflow histórico `.github/workflows/publish-nexus-uonify.yml` quedó reducido a una comprobación manual sin credenciales ni escritura; ya no publica una aplicación independiente.
+NEXUS tiene build y publicación independientes, como E-commerce y Transporte. La aplicación reutiliza sesión, contexto, lanzador y componentes compartidos de Platform; sus APIs conservan autorización backend.
 
 Stacks AWS (Infrastructure):
 

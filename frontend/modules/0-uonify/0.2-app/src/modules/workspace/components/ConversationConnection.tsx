@@ -9,7 +9,7 @@ import { ErpConversationConnection } from '@/modules/erp';
 import { api } from '@/shared/api/client';
 import { Icon } from '@/shared/ui';
 import { isConnectionProvider, type ConnectionProvider } from '../model/connectionActions';
-import { NEXUS_APPS } from '../model/nexusCatalog';
+import { NEXUS_APPS } from '../../../../../0.3-nexus/src/model/nexusCatalog';
 import '../styles/connection-center.css';
 import '../styles/universal-conversation-connection.css';
 
