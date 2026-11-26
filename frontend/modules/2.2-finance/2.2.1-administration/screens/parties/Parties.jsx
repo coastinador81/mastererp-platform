@@ -52,24 +52,26 @@ export default function Parties({workspace,capacity,path,navigate}) {
       .finally(()=>{if(live)setLoading(false);});
     return()=>{live=false;};
   },[path,cursor,reload,tenant,company]);
-  const send=async(event,attach=false)=>{
+  const send=async(event,attach=false,linkToCompany=false)=>{
     event?.preventDefault();if(busy || !canWrite)return;
     const stamp=++local.current;setBusy(true);setError('');setSaved('');
-    const body={company_id:company,...(attach?{tercero_id:data.id}:create&&existing?{tercero_id:existing}:{...(!automaticSupplierCode?{codigo:code.trim()}:{}),nombre:name.trim(),...(!create?{version:data.version}:{})})};
-    if(!attach&&!existing){
+    const linking=attach||linkToCompany;
+    const body={company_id:company,...(linking?{tercero_id:data.id}:create&&existing?{tercero_id:existing}:{...(!automaticSupplierCode?{codigo:code.trim()}:{}),nombre:name.trim(),...(!create?{version:data.version}:{})})};
+    if(!linking&&!existing){
       if(Boolean(supplier.values.descuento_pronto_pago)!==Boolean(supplier.values.plazo_pronto_pago_dias)){setBusy(false);setError('Indica juntos el descuento por pronto pago y su plazo.');return;}
       try { const details=supplierPayload(supplier);if(capacity==='clientes')delete details.condiciones.tipo_suministro;Object.assign(body,details,...(!create?[{profile_version:data.profile_version,catalog_version:data.catalog_version}]:[])); }
       catch(error){setBusy(false);setError(error.message);return;}
     }
     const fingerprint=JSON.stringify(body), target=attach?(capacity==='clientes'?'proveedores':'clientes'):capacity;
-    const newRecord=create||attach;
+    const newRecord=create||linking;
     try {
       if(newRecord && (!key.current || key.current.fingerprint!==fingerprint || key.current.target!==target))key.current={fingerprint,target,value:crypto.randomUUID()};
       const result=await request(API+'/v1/administration/'+target+(!newRecord?'/'+data.id:''),{
         method:newRecord?'POST':'PATCH',headers:{...headers,'Content-Type':'application/json',...(newRecord?{'Idempotency-Key':key.current.value}:{})},body:fingerprint});
       if(!active.current||stamp!==local.current)return;
       key.current=null;
-      if(attach){setSaved('Rol añadido al mismo tercero.');setReload(x=>x+1);}
+      if(linkToCompany){setData(result.data);setSaved('Proveedor vinculado a esta empresa.');}
+      else if(attach){setData(result.data);setSaved('Rol añadido al mismo tercero.');}
       else navigate(base+'/'+result.data.id);
     } catch(e){if(active.current && stamp===local.current && e.name!=='AbortError'){setError(messages[e.status]||'No se pudo confirmar la operación. Reintenta el mismo contenido para conservar la clave de idempotencia.');if(e.status===403)denied();}}
     finally{if(active.current && stamp===local.current)setBusy(false);}
@@ -78,12 +80,12 @@ export default function Parties({workspace,capacity,path,navigate}) {
   const supplierListing=capacity==='proveedores'&&!id&&!create;
   const identityFields=<><label>{automaticSupplierCode?'Código interno propuesto':capacity==='proveedores'?'Código interno':'Código'}<input name="codigo" disabled={automaticSupplierCode} required={!automaticSupplierCode} maxLength={80} value={automaticSupplierCode?(proposedCode||'Consultando…'):code} onChange={e=>setCode(e.target.value)}/></label><label>{capacity==='proveedores'?'Razón social o nombre':'Nombre'}<input name="nombre" required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label></>;
   return <section className={capacity==='clientes'?'customer-view':supplierListing?'supplier-directory':undefined} aria-labelledby="parties-title">
-    <div className="page-heading"><div>{supplierListing?<nav className="supplier-breadcrumb" aria-label="Ruta de navegación"><a href="/" onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();navigate('/modulos/finanzas');}}}>Finanzas</a><span>/</span><span>Administración</span><span>/</span><span className="current">Gestión de compras</span></nav>:<p className="eyebrow">Finanzas / Administración</p>}<h1 id="parties-title">{create?(capacity==='proveedores'?'Crear proveedor':'Crear cliente'):id?(edit?(capacity==='clientes'?'Editar cliente':'Editar tercero'):data?.nombre||'Detalle'):label}</h1>{supplierListing&&<p className="supplier-subtitle">Gestiona la información de tus proveedores.</p>}</div>
+    <div className="page-heading"><div>{supplierListing?<nav className="supplier-breadcrumb" aria-label="Ruta de navegación"><a href="/" onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();navigate('/modulos/finanzas');}}}>Finanzas</a><span>/</span><span>Administración</span><span>/</span><span className="current">Gestión de compras</span></nav>:<p className="eyebrow">Finanzas / Administración</p>}<h1 id="parties-title">{create?(capacity==='proveedores'?'Crear proveedor':'Crear cliente'):id?(edit?(capacity==='clientes'?'Editar cliente':'Editar tercero'):data?.nombre||'Detalle'):label}</h1>{supplierListing&&<p className="supplier-subtitle">Maestro de proveedores compartido con Ecommerce; las condiciones comerciales son por empresa.</p>}</div>
       {!id&&!create&&canWrite&&<button className={supplierListing?'supplier-create':undefined} onClick={()=>navigate(base+'/nuevo')}>{supplierListing&&<FinanceIcon name="plus"/>}Crear {capacity==='clientes'?'cliente':'proveedor'}</button>}
     </div>
     {error&&<div className="notice error" role="alert">{error} <button className="secondary" onClick={()=>setReload(x=>x+1)}>Recargar datos</button></div>}
     {saved&&<p role="status">{saved}</p>}
-    {(create||edit)&&canWrite&&<form className={'supplier-form'+(supplierWizard?' supplier-create-wizard':'')+(capacity==='clientes'?' customer-form':'')} onInvalid={event=>{const field=event.target;const label=field.labels?.[0]?.textContent.trim();setError(label?label+" — "+field.validationMessage:field.validationMessage);}} onSubmit={event=>{if(supplierWizard&&supplierStep<2){event.preventDefault();setError("");setSupplierStep(step=>step+1);}else send(event);}}>
+    {(create||edit)&&canWrite&&(!edit||capacity!=='proveedores'||data?.company_linked)&&<form className={'supplier-form'+(supplierWizard?' supplier-create-wizard':'')+(capacity==='clientes'?' customer-form':'')} onInvalid={event=>{const field=event.target;const label=field.labels?.[0]?.textContent.trim();setError(label?label+" — "+field.validationMessage:field.validationMessage);}} onSubmit={event=>{if(supplierWizard&&supplierStep<2){event.preventDefault();setError("");setSupplierStep(step=>step+1);}else send(event);}}>
       {supplierWizard&&<SupplierWizardHeader step={supplierStep} variant={capacity==='clientes'?'cliente':'proveedor'}/>}
 
       {!existing&&(!supplierWizard||supplierStep===0)&&(supplierWizard||capacity==='clientes'?<div className="supplier-fields supplier-wizard-identity">{identityFields}</div>:identityFields)}
@@ -94,10 +96,11 @@ export default function Parties({workspace,capacity,path,navigate}) {
       {edit&&data&&<p>Versión {data.version}. Los cambios del maestro afectan a sus perfiles vinculados.</p>}
       <div className={supplierWizard?'actions supplier-wizard-actions':'actions'}>{supplierWizard&&supplierStep>0&&<button type="button" className="secondary" disabled={busy} onClick={()=>setSupplierStep(step=>step-1)}>Anterior</button>}<button disabled={busy||(newSupplier&&proposedCode===null&&!existing)}>{busy?'Guardando…':supplierWizard?(supplierStep<2?'Continuar':capacity==='clientes'?'Crear cliente':'Crear proveedor'):'Guardar'}</button><button type="button" className="secondary" disabled={busy} onClick={()=>navigate(id?base+'/'+id:base)}>Cancelar</button></div>
     </form>}
+    {(edit&&capacity==='proveedores'&&data&&!data.company_linked)&&<p className="notice" role="status">Vincula este proveedor a la empresa antes de editar sus condiciones comerciales.</p>}
     {(create||edit)&&!canWrite&&<p className="notice" role="alert">No tienes permiso para modificar terceros.</p>}
-    {id&&!edit&&data&&<div className="panel detail"><dl><dt>Código</dt><dd>{data.codigo}</dd><dt>Nombre</dt><dd>{data.nombre}</dd><dt>Roles en esta empresa</dt><dd>{data.roles.join(', ')}</dd><dt>Versión</dt><dd>{data.version}</dd></dl>
-      <div className="actions"><button className="secondary" onClick={()=>navigate(base)}>Volver al listado</button>{canWrite&&<button onClick={()=>navigate(base+'/'+id+'/editar')}>Editar</button>}
-      {canWrite&&!data.roles.includes(capacity==='clientes'?'proveedor':'cliente')&&<button className="secondary" disabled={busy} onClick={()=>send(null,true)}>Añadir rol {capacity==='clientes'?'proveedor':'cliente'}</button>}</div></div>}
+    {id&&!edit&&data&&<div className="panel detail"><dl><dt>Código</dt><dd>{data.codigo}</dd><dt>Nombre</dt><dd>{data.nombre}</dd><dt>Roles en esta empresa</dt><dd>{data.company_linked===false?'Sin vincular':data.roles.join(', ')||'—'}</dd><dt>Versión</dt><dd>{data.version}</dd></dl>
+      <div className="actions"><button className="secondary" onClick={()=>navigate(base)}>Volver al listado</button>{canWrite&&capacity==='proveedores'&&data.company_linked===false&&<button disabled={busy} onClick={()=>send(null,false,true)}>Vincular a esta empresa</button>}{canWrite&&(capacity!=='proveedores'||data.company_linked!==false)&&<button onClick={()=>navigate(base+'/'+id+'/editar')}>Editar</button>}
+      {canWrite&&data.company_linked!==false&&!data.roles.includes(capacity==='clientes'?'proveedor':'cliente')&&<button className="secondary" disabled={busy} onClick={()=>send(null,true)}>Añadir rol {capacity==='clientes'?'proveedor':'cliente'}</button>}</div></div>}
     {capacity==='clientes'&&id&&!edit&&data&&<CustomerOverview data={data}/>}
     {capacity==='proveedores'&&id&&!edit&&data&&<SupplierSummary data={data}/>}
     {supplierListing&&data&&<SupplierDirectory {...{data,workspace,base,navigate,reload,endpoint}} hasPrevious={pages.length>0} onPrevious={()=>{setCursor(pages[pages.length-1]);setPages(p=>p.slice(0,-1));}} onNext={()=>{setPages(p=>[...p,cursor]);setCursor(data.next_cursor);}}/>}
