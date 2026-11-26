@@ -1,0 +1,228 @@
+"""Pruebas de la herramienta de medida (F2, I1a), sin red, docker ni AWS.
+
+- medida/herramienta.Dockerfile: la misma base que el motor y la API, por digest; el snapshot de Debian con fecha
+  fija (igual o posterior al 06-10-2026 de la base) en https, y la versión de cada paquete de ffmpeg; sin contexto
+  (ni COPY ni ADD) y sin root.
+- Las claves de la caché, LITERALES en los dos workflows, son la arquitectura y los 16 primeros hex del sha256 del
+  Dockerfile: si cambia el Dockerfile y no la clave, esta prueba falla. actions/cache fijado por SHA (v6.1.0).
+- Nada de esto entra en la imagen del motor: ni el Dockerfile del motor ni el contexto del job imagen llevan nada
+  de medida/, el motor no instala ffmpeg y ningún módulo de la imagen importa los de medida/.
+- uonify-montaje-herramienta.yml: sin id-token ni escrituras, con ci/reglas.py en verde, la autoprueba en arm64
+  y en x64. En el job medida: la caché antes de las entradas y guardarla después, solo si no estaba.
+- herramienta.sh con un docker falso: de la caché si la etiqueta casa; si no, construye y guarda; 3 intentos y
+  para; y cada docker run sin red, sin bajar nada, de solo lectura y sin capacidades.
+"""
+import hashlib
+import pathlib
+import re
+import subprocess
+import tempfile
+import unittest
+
+from test_ci import AQUI, FLUJO, REGLAS, falso
+from test_ci_caso import pasos
+
+MEDIDA = AQUI / 'medida'
+RECETA = MEDIDA / 'herramienta.Dockerfile'
+HERRAMIENTA = FLUJO.parent / 'uonify-montaje-herramienta.yml'
+SHA = hashlib.sha256(RECETA.read_bytes()).hexdigest()
+CACHE = 'actions/cache/{}@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0'
+NUEVOS = ('casos.py', 'vectores.py', 'sondas.py', 'criterio.py', 'autoprueba.py', 'veredicto.py', 'herramienta.sh',
+          'herramienta.Dockerfile', 'documento.py', 'keepalive.sh')
+VERSION = '7:7.1.5-0+deb13u1'
+
+
+def trabajo(texto, nombre):
+    """El texto del job nombre (de su cabecera a la del siguiente; los nombres pueden llevar cifras)."""
+    return re.search(rf'\n  {nombre}:\n(.*?)(?=\n  [a-z0-9]+:\n|\Z)', texto, re.S).group(1)
+
+
+def sin_comentarios(texto):
+    return '\n'.join(x for x in texto.split('\n') if not x.lstrip().startswith('#'))
+
+
+class Receta(unittest.TestCase):
+    def test_base_snapshot_y_versiones_fijas(self):
+        texto = RECETA.read_text(encoding='utf-8')
+        base = re.findall(r'^FROM (\S+)', texto, re.M)
+        motor = re.findall(r'^FROM (\S+)', (AQUI / 'Dockerfile').read_text(encoding='utf-8'), re.M)
+        api = re.findall(r'^FROM (\S+)', (AQUI.parents[1] / 'Dockerfile').read_text(encoding='utf-8'), re.M)
+        self.assertEqual(len(base), 1)
+        self.assertRegex(base[0], r'^docker\.io/library/python:3\.12-slim@sha256:[0-9a-f]{64}$')
+        self.assertEqual({base[0]}, set(motor), 'la base del motor')
+        self.assertEqual([base[0]], api, 'la de la API')
+        fecha = re.findall(r'\bs=([0-9]{8}T[0-9]{6}Z);', texto)
+        self.assertEqual(len(fecha), 1)
+        self.assertGreaterEqual(fecha[0], '20261006T000000Z', 'igual o posterior a la base')
+        self.assertEqual(sorted(set(re.findall(r'https://snapshot\.debian\.org/archive/(debian(?:-security)?)/\$s/',
+                                               texto))), ['debian', 'debian-security'])
+        self.assertIn(f"v={VERSION};", texto)
+        paquetes = re.findall(r'([a-z0-9]+)=\$v', texto)
+        self.assertEqual(sorted(paquetes), sorted(['ffmpeg', 'libavcodec61', 'libavdevice61', 'libavfilter10',
+                                                   'libavformat61', 'libavutil59', 'libpostproc58', 'libswresample5',
+                                                   'libswscale8']))
+        self.assertIn('Acquire::Check-Valid-Until=false', texto)
+        self.assertIn('--no-install-recommends', texto)
+        self.assertNotRegex(texto, r'^(COPY|ADD) ', 'sin contexto')
+        self.assertNotIn('deb.debian.org', sin_comentarios(texto), 'sin plan B que cambie de versión')
+        self.assertRegex(texto, r'(?m)^USER 10001:10001$')
+        self.assertNotRegex(texto, r'(?m)^# syntax=')
+
+
+class Cache(unittest.TestCase):
+    def claves(self, texto):
+        return re.findall(r'\n          key: (\S+)\n', texto)
+
+    def test_claves_literales_atadas_al_dockerfile(self):
+        herramienta, flujo = HERRAMIENTA.read_text(encoding='utf-8'), FLUJO.read_text(encoding='utf-8')
+        self.assertEqual(self.claves(trabajo(herramienta, 'arm64')), [f'uonify-herramienta-arm64-{SHA[:16]}'] * 2)
+        self.assertEqual(self.claves(trabajo(herramienta, 'x64')), [f'uonify-herramienta-x64-{SHA[:16]}'] * 2)
+        self.assertEqual(self.claves(trabajo(flujo, 'medida')), [f'uonify-herramienta-x64-{SHA[:16]}'] * 2)
+        self.assertEqual(self.claves(trabajo(flujo, 'imagen')) + self.claves(trabajo(flujo, 'pruebas')), [])
+        for texto in (herramienta, flujo):
+            for linea in re.findall(r'uses: actions/cache\S*.*', texto):
+                self.assertIn(linea[len('uses: '):], (CACHE.format('restore'), CACHE.format('save')))
+            self.assertNotRegex(texto, r'key: .*\$\{\{', 'clave literal')
+
+    def test_el_job_medida_restaura_antes_y_guarda_despues(self):
+        medida = trabajo(FLUJO.read_text(encoding='utf-8'), 'medida')
+        nombres = [x.split('\n')[0] for x in pasos(medida)]
+        orden = [nombres.index(x) for x in ('Herramienta de medida desde la caché de x64',
+                                             'Entradas del caso, antes de las credenciales',
+                                             'Herramienta de medida a la caché de x64 (si no estaba)',
+                                             'Credenciales de AWS por OIDC (uonify-dev-gha-montaje, 1 h)')]
+        self.assertEqual(orden, sorted(orden))
+        guardar = pasos(medida)[orden[2]]
+        self.assertIn("if: env.ACCION == 'caso' && steps.herramienta.outputs.cache-hit != 'true'", guardar)
+        entradas = pasos(medida)[orden[1]]
+        for orden_ in ('medida/herramienta.sh" construir "$RUNNER_TEMP/herramienta"',
+                       'medida/herramienta.sh" vectores "$CASO" "$RUNNER_TEMP/caso"',
+                       'medida/caso.py" preparar "$CASO" "$RUNNER_TEMP/caso"'):
+            self.assertIn(orden_, entradas)
+
+
+class FueraDelMotor(unittest.TestCase):
+    def test_nada_entra_en_la_imagen_del_motor(self):
+        receta = (AQUI / 'Dockerfile').read_text(encoding='utf-8')
+        copias = ' '.join(re.findall(r'^COPY (.*)$', receta, re.M))
+        for nombre in NUEVOS:
+            self.assertNotIn(nombre, copias)
+        self.assertNotIn('medida', copias)
+        self.assertNotRegex(receta, r'apt-get|ffmpeg|ffprobe', 'el motor no instala ffmpeg')
+        flujo = FLUJO.read_text(encoding='utf-8')
+        contexto = re.search(r'archive --format=tar "HEAD:\$MOTOR" (.*?) \| tar -x', flujo, re.S).group(1)
+        self.assertFalse(set(contexto.replace('\\\n', ' ').split()) & set(NUEVOS))
+        self.assertNotIn('medida/', contexto)
+        for modulo in AQUI.glob('*.py'):
+            importa = set(re.findall(r'^\s*(?:import|from) (\w+)', modulo.read_text(encoding='utf-8'), re.M))
+            self.assertFalse(importa & {x[:-3] for x in NUEVOS if x.endswith('.py')}, modulo.name)
+
+    def test_workflow_de_la_herramienta(self):
+        texto = HERRAMIENTA.read_text(encoding='utf-8')
+        self.assertRegex(texto, r'(?m)^permissions: \{\}$')
+        self.assertNotIn('id-token', sin_comentarios(texto))
+        self.assertNotIn('aws-actions', texto)
+        self.assertNotRegex(texto, r'(?m)^\s+[a-z-]+: write\s*$')
+        self.assertEqual(re.findall(r'(?m)^  ([a-z0-9]+):$', texto.split('\njobs:\n', 1)[1]), ['arm64', 'x64'])
+        self.assertEqual((texto.count('runs-on: ubuntu-24.04-arm'), texto.count('runs-on: ubuntu-24.04\n')), (1, 1))
+        self.assertEqual(texto.count('medida/herramienta.sh" autoprueba "$RUNNER_TEMP/autoprueba"'), 2)
+        self.assertEqual(texto.count('\n          persist-credentials: false\n'), 2)
+        fallos, admitidas = REGLAS.revisar(REGLAS.cargar_comprobaciones(AQUI.parents[1] / 'ci'), AQUI, HERRAMIENTA)
+        self.assertEqual((fallos, admitidas), ([], []))
+        self.assertLessEqual(len(FLUJO.read_text(encoding='utf-8').split('\n')), 481, 'techo de ~480 líneas')
+
+
+DOCKER = '''case "$*" in
+  *"Config.Labels"*) [ -f "$SIM/etiqueta" ] && cat "$SIM/etiqueta" || exit 1 ;;
+  "image inspect --format {{.Id}} "*) echo "sha256:$(printf %064d 7)" ;;
+  "image inspect docker.io/library/python"*) [ -f "$SIM/base" ] || exit 1 ;;
+  "pull --quiet "*) touch "$SIM/base" ;;
+  "load -q -i "*) cp "$4" "$SIM/etiqueta" ;;
+  "save -o "*) cp "$SIM/etiqueta" "$3" ;;
+  build*) cat > /dev/null; n=$(cat "$SIM/fallos" 2>/dev/null || echo 0)
+          if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$SIM/fallos"; exit 1; fi
+          for x in "$@"; do case "$x" in uonify.herramienta.dockerfile=*) echo "${x#*=}" > "$SIM/etiqueta" ;; esac; done ;;
+  run*ffmpeg*-version*) echo "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers" ;;
+  run*ffprobe*-version*) echo "ffprobe version 7.1.5-0+deb13u1 Copyright (c) 2007-2026 the FFmpeg developers" ;;
+  run*) echo '{"veredicto": "PASA"}' ;;
+  *) echo "no simulado: $*" >&2; exit 125 ;;
+esac'''
+
+
+class Script(unittest.TestCase):
+    def setUp(self):
+        self.sim = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(__import__('shutil').rmtree, self.sim, True)
+        self.bin = self.sim / 'bin'
+        self.bin.mkdir()
+        falso(self.bin, 'docker', DOCKER)
+        falso(self.bin, 'sleep', 'true')
+
+    def bash(self, *argumentos):
+        entorno = {'PATH': f'{self.bin}:/bin:/usr/bin', 'SIM': str(self.sim), 'HOME': str(self.sim)}
+        return subprocess.run(['bash', str(MEDIDA / 'herramienta.sh'), *argumentos], env=entorno,
+                              capture_output=True, text=True, timeout=60)
+
+    def llamadas(self):
+        ruta = self.sim / 'llamadas'
+        return ruta.read_text(encoding='utf-8').splitlines() if ruta.exists() else []
+
+    def test_construye_guarda_y_despues_sale_de_la_cache(self):
+        hecho = self.bash('construir', str(self.sim / 'cache'))
+        self.assertEqual(hecho.returncode, 0, hecho.stderr)
+        self.assertIn('### Herramienta de medida (construida en', hecho.stdout)
+        self.assertIn('- ffmpeg version 7.1.5-0+deb13u1', hecho.stdout)
+        self.assertIn('Snapshot de Debian 20261120T000000Z', hecho.stdout)
+        self.assertEqual((self.sim / 'cache' / 'herramienta.tar').read_text().strip(), SHA)
+        construir = [x for x in self.llamadas() if x.startswith('docker build')]
+        self.assertEqual(construir, [f'docker build --provenance=false --sbom=false --label '
+                                     f'uonify.herramienta.dockerfile={SHA} -t uonify-herramienta:{SHA[:16]} -'])
+        (self.sim / 'llamadas').unlink()
+        (self.sim / 'etiqueta').unlink()
+        hecho = self.bash('construir', str(self.sim / 'cache'))
+        self.assertEqual(hecho.returncode, 0, hecho.stderr)
+        self.assertIn('(caché en', hecho.stdout)
+        self.assertFalse([x for x in self.llamadas() if x.startswith(('docker build', 'docker pull'))])
+
+    def test_una_cache_de_otro_dockerfile_se_reconstruye(self):
+        (self.sim / 'cache').mkdir()
+        (self.sim / 'cache' / 'herramienta.tar').write_text('0' * 64 + '\n')
+        hecho = self.bash('construir', str(self.sim / 'cache'))
+        self.assertEqual(hecho.returncode, 0, hecho.stderr)
+        self.assertIn('La caché no es de este herramienta.Dockerfile', hecho.stderr)
+        self.assertEqual(len([x for x in self.llamadas() if x.startswith('docker build')]), 1)
+
+    def test_tres_intentos_y_para(self):
+        (self.sim / 'fallos').write_text('2')
+        self.assertEqual(self.bash('construir', str(self.sim / 'c1')).returncode, 0, 'al tercer intento')
+        self.assertEqual([x for x in self.llamadas() if x.startswith('sleep')], ['sleep 30', 'sleep 60'])
+        (self.sim / 'llamadas').unlink()
+        (self.sim / 'etiqueta').unlink()
+        (self.sim / 'fallos').write_text('3')
+        hecho = self.bash('construir', str(self.sim / 'c2'))
+        self.assertEqual(hecho.returncode, 1)
+        self.assertIn('::error::Construir la herramienta: falló 3 veces', hecho.stderr)
+        self.assertEqual(len([x for x in self.llamadas() if x.startswith('docker build')]), 3)
+        self.assertFalse((self.sim / 'c2' / 'herramienta.tar').exists())
+
+    def test_cada_docker_run_aislado(self):
+        caso = self.sim / 'caso'
+        caso.mkdir()
+        for argumentos in (('vectores', 'A2', str(caso)), ('criterio', 'A2', str(caso)),
+                           ('autoprueba', str(self.sim / 'auto'))):
+            self.assertEqual(self.bash(*argumentos).returncode, 0)
+        corridas = [x for x in self.llamadas() if x.startswith('docker run')]
+        self.assertEqual(len(corridas), 3)
+        for corrida in corridas:
+            for opcion in ('--pull never', '--network none', '--read-only', '--cap-drop ALL',
+                           '--security-opt no-new-privileges', f'-v {MEDIDA}:/medida:ro',
+                           f'uonify-herramienta:{SHA[:16]} python3 -I -B /medida/'):
+                self.assertIn(opcion, corrida)
+        self.assertIn(f'-v {caso}:/caso:ro ', corridas[1], 'el criterio lee el caso de solo lectura')
+        self.assertIn(f'-v {caso}:/caso ', corridas[0])
+        self.assertEqual(self.bash('otra').returncode, 2)
+        self.assertEqual(self.bash('criterio', 'A2').returncode, 2)
+
+
+if __name__ == '__main__':
+    unittest.main()

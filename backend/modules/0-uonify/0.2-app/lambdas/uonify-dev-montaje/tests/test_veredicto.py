@@ -1,0 +1,184 @@
+"""Pruebas de medida/veredicto.py y del paso 8 de medida/caso.py (F2, I1a), sin docker, red ni AWS.
+
+veredicto.criterio llama a herramienta.sh sin ninguna credencial AWS_* en su entorno y lee su JSON; pistas lee el
+.fcproj de FilmCraft (formato filmcraft.project) y dice en qué pista cae cada clip, también el audio enlazado de
+A2; lineas lo pone en el resumen. caso.juzgar baja el .fcproj, pasa el criterio con el MP4 bajado y lo hace puerta
+donde el catálogo lo dice (A1 y A2) y dato en C0. caso.main da el criterio de verdad a correr.
+"""
+import contextlib
+import hashlib
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import types
+import unittest
+from unittest import mock
+
+from apoyo import AQUI
+
+if str(AQUI / 'medida') not in sys.path:
+    sys.path.insert(0, str(AQUI / 'medida'))
+import caso  # noqa: E402
+import veredicto  # noqa: E402
+
+TICKS = veredicto.TICKS
+
+
+def fcproj(enlazado=True):
+    """Un .fcproj como el de FilmCraft 0.9.0 (ART-02): A2 con un place por clip en V1 y su audio enlazado."""
+    video, audio = [], []
+    for n in range(3):
+        nombre = f'id{n + 1}-r1.mp4'
+        video.append({'id': 10 + n, 'item': 5 + n, 'name': nombre, 'start': 8 * n * TICKS, 'duration': 8 * TICKS,
+                      'link': 20 + n if enlazado else None})
+        audio.append({'id': 20 + n, 'item': 5 + n, 'name': nombre, 'start': 8 * n * TICKS, 'duration': 8 * TICKS,
+                      'link': 10 + n})
+    secuencia = {'settings': {'width': 1280}, 'video_tracks': [{'name': 'Video 1', 'kind': 'Video', 'items': video},
+                                                               {'name': 'Video 2', 'kind': 'Video', 'items': []}],
+                 'audio_tracks': [{'name': 'Audio 1', 'kind': 'Audio', 'items': audio if enlazado else []},
+                                  {'name': 'Audio 2', 'kind': 'Audio', 'items': []}]}
+    return json.dumps({'format': 'filmcraft.project', 'project': {'items': {
+        '4': {'id': 4, 'kind': {'Sequence': secuencia}}, '5': {'id': 5, 'kind': {'Media': {}}}}}})
+
+
+VEREDICTO = {'caso': 'A2', 'veredicto': 'FALLA', 'puerta': True, 'fallan': ['CI-4'], 'herramienta': 'ffmpeg 7.1.5',
+             'datos': {'perfil': 'High', 'level': 41, 'gop': [48], 'moov': 'después', 'ordenVideo': [1, 2, 3],
+                       'derivaAV': {'ppm': 3000, 'finMs': 72.0}},
+             'ci': [{'id': 'CI-1', 'que': 'x', 'estado': 'PASA', 'medido': {'pistas': ['video', 'audio']}, 'motivo': ''},
+                    {'id': 'CI-4', 'que': 'y', 'estado': 'FALLA', 'medido': 574, 'motivo': ''},
+                    {'id': 'AU-6', 'que': 'z', 'estado': 'NO_APLICA', 'medido': None, 'motivo': 'no es A1'}]}
+
+
+class Runner(unittest.TestCase):
+    def test_criterio_sin_credenciales_en_el_entorno(self):
+        vistos = {}
+
+        def correr(argv, **opciones):
+            vistos.update(argv=argv, **opciones)
+            return types.SimpleNamespace(returncode=1, stdout=json.dumps(VEREDICTO), stderr='')
+        with mock.patch.dict(os.environ, {'AWS_ACCESS_KEY_ID': 'AKIAEJEMPLO', 'AWS_SESSION_TOKEN': 'x',
+                                          'DOCKER_HOST': 'unix:///d.sock', 'PATH': '/usr/bin'}):
+            self.assertEqual(veredicto.criterio('A2', '/caso', correr), VEREDICTO)
+        self.assertEqual(vistos['argv'], ['bash', veredicto.HERRAMIENTA, 'criterio', 'A2', '/caso'])
+        self.assertFalse([k for k in vistos['env'] if k.startswith('AWS_')], 'ninguna credencial')
+        self.assertEqual(vistos['env']['DOCKER_HOST'], 'unix:///d.sock')
+        malo = veredicto.criterio('A2', '/caso', lambda *a, **k: types.SimpleNamespace(
+            returncode=125, stdout='', stderr='Unable to find image'))
+        self.assertEqual(malo, {'error': 'la herramienta salió con 125: Unable to find image'})
+
+        def roto(*a, **k):
+            raise OSError('sin bash')
+        self.assertEqual(veredicto.criterio('A2', '/caso', roto), {'error': 'OSError: sin bash'})
+
+    def test_compacto_y_lineas(self):
+        compacto = veredicto.compacto(VEREDICTO)
+        self.assertEqual(set(compacto), {'veredicto', 'puerta', 'fallan', 'herramienta', 'datos', 'ci'})
+        self.assertEqual(compacto['ci']['AU-6'], {'estado': 'NO_APLICA', 'medido': None, 'motivo': 'no es A1'})
+        self.assertEqual(veredicto.compacto({'error': 'x'}), {'error': 'x'})
+        lineas = veredicto.lineas({'criterio': compacto, 'pistas': veredicto.pistas(fcproj(), {
+            'id1-r1.mp4': 'clip1', 'id2-r1.mp4': 'clip2', 'id3-r1.mp4': 'clip3'})})
+        self.assertEqual(lineas[0], '- Criterio CI-1…CI-13 y audio (herramienta, sin red; puerta): **FALLA** en CI-4')
+        self.assertIn('  - CI-4: FALLA · 574', lineas)
+        self.assertIn('  - AU-6: NO_APLICA · no es A1 · null', lineas)
+        self.assertTrue(lineas[-2].startswith('  - Datos sin puerta: perfil High, level 41, GOP [48]'))
+        self.assertIn(", deriva A/V {'ppm': 3000, 'finMs': 72.0}, orden del vídeo [1, 2, 3]", lineas[-2])
+        self.assertEqual(lineas[-1], '- Pistas del .fcproj (dato): Video 1: clip1 (0+192, enlace 20), clip2 (192+192, '
+                                     'enlace 21), clip3 (384+192, enlace 22); Video 2: vacía; Audio 1: clip1 (0+192, '
+                                     'enlace 10), clip2 (192+192, enlace 11), clip3 (384+192, enlace 12); Audio 2: vacía')
+        self.assertEqual(veredicto.lineas({'criterio': {'error': 'sin imagen'}}), ['- Criterio: no corrió (sin imagen)'])
+
+    def test_pistas(self):
+        pistas = veredicto.pistas(fcproj(enlazado=False), {}, 24.0)['pistas']
+        self.assertEqual([(p['pista'], len(p['clips'])) for p in pistas],
+                         [('Video 1', 3), ('Video 2', 0), ('Audio 1', 0), ('Audio 2', 0)])
+        self.assertEqual(pistas[0]['clips'][1], {'id': 11, 'nombre': 'id2-r1.mp4', 'inicio': 192, 'duracion': 192,
+                                                 'enlace': None})
+        for malo in ('no es json', '{"project": 3}', '[]', '{"project": {"items": {"1": 5}}}'):
+            with self.subTest(malo=malo):
+                resultado = veredicto.pistas(malo)
+                self.assertTrue(resultado == {'error': 'no es un .fcproj de FilmCraft'} or resultado == {'pistas': []})
+
+
+class S3:
+    def __init__(self, datos):
+        self.datos, self.pedidas = datos, []
+
+    def get_object(self, Bucket, Key):
+        self.pedidas.append(Key)
+        return {'Body': io.BytesIO(self.datos)}
+
+
+class Juzgar(unittest.TestCase):
+    def setUp(self):
+        self.carpeta = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.carpeta, True)
+        self.datos = fcproj().encode()
+        self.plan = {'entradas': [{'relativePath': f'id{n}-r1.mp4', 'nombre': f'clip{n}'} for n in (1, 2, 3)],
+                     'lienzo': {'fps': 24.0}}
+        self.montaje = {'estado': 'completed', 'subidas': {'proyecto': {'sha256': hashlib.sha256(self.datos).hexdigest()}}}
+
+    def juzgar(self, nombre_caso, resultado=None, bajado=True):
+        llamadas = []
+        recibo = {'fallos': [], 'avisos': [], 'mp4Runner': {'bajado': bajado}}
+        c = {'s3': S3(self.datos)}
+        if resultado is not None:
+            c['criterio'] = lambda caso_, carpeta: (llamadas.append((caso_, carpeta)), resultado)[1]
+        caso.juzgar(c, nombre_caso, self.plan, 'ejecuciones/1-1/A2/', self.montaje, self.carpeta, recibo)
+        return recibo, llamadas, c['s3'].pedidas
+
+    def test_puerta_en_a2_y_dato_en_c0(self):
+        recibo, llamadas, pedidas = self.juzgar('A2', VEREDICTO)
+        self.assertEqual(llamadas, [('A2', self.carpeta)])
+        self.assertEqual(pedidas, ['ejecuciones/1-1/A2/salidas/timeline.fcproj'])
+        self.assertEqual(recibo['fallos'], ['el criterio falla en CI-4'])
+        self.assertEqual(recibo['criterio']['veredicto'], 'FALLA')
+        self.assertTrue(recibo['pistas']['sha256Igual'])
+        self.assertEqual([c['nombre'] for c in recibo['pistas']['pistas'][2]['clips']], ['clip1', 'clip2', 'clip3'],
+                         'el audio enlazado del place en V1 cae en Audio 1')
+        recibo, _, _ = self.juzgar('C0', {**VEREDICTO, 'caso': 'C0', 'puerta': False})
+        self.assertEqual((recibo['fallos'], recibo['avisos']),
+                         ([], ['el criterio falla en CI-4 (en C0 es un dato, no una puerta)']))
+        recibo, _, _ = self.juzgar('A1', {'error': 'la herramienta salió con 125'})
+        self.assertEqual(recibo['fallos'], ['el criterio no corrió: la herramienta salió con 125'])
+        recibo, _, _ = self.juzgar('A2', {**VEREDICTO, 'veredicto': 'PASA', 'fallan': []})
+        self.assertEqual((recibo['fallos'], recibo['avisos']), ([], []))
+
+    def test_sin_criterio_o_sin_mp4_no_se_juzga(self):
+        recibo, _, pedidas = self.juzgar('A2')
+        self.assertNotIn('criterio', recibo)
+        self.assertEqual(len(pedidas), 1, 'las pistas sí, como dato')
+        recibo, llamadas, _ = self.juzgar('A2', VEREDICTO, bajado=False)
+        self.assertEqual((llamadas, recibo['fallos']), ([], []))
+        self.montaje['estado'] = 'failed'
+        recibo, _, pedidas = self.juzgar('A2', VEREDICTO, bajado=False)
+        self.assertEqual((pedidas, 'pistas' in recibo), ([], False))
+
+    def test_el_resumen_lleva_el_criterio_y_las_pistas(self):
+        recibo, _, _ = self.juzgar('A2', VEREDICTO)
+        recibo.update(caso='A2', descripcion='x', estado='completed', montaje={})
+        texto = caso.resumen(recibo)
+        self.assertIn('- Criterio CI-1…CI-13 y audio (herramienta, sin red; puerta): **FALLA** en CI-4', texto)
+        self.assertIn('- Pistas del .fcproj (dato): Video 1: clip1 (0+192, enlace 20)', texto)
+
+    def test_main_da_el_criterio_de_verdad(self):
+        vistos = {}
+
+        def correr(caso_, carpeta, c, estado, pila):
+            vistos.update(c)
+            return {'accion': 'caso', 'caso': caso_, 'ok': True, 'estado': 'completed', 'fallos': [], 'avisos': []}
+        falsos = {'lam': None, 's3': None, 'logs': None, 'marca': None}
+        with mock.patch.object(caso, 'correr', correr), mock.patch.object(caso.cubo, 'clientes', lambda: dict(falsos)), \
+                mock.patch.object(caso.signal, 'signal'), contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.dict(os.environ, {'GITHUB_RUN_ID': '1', 'GITHUB_RUN_ATTEMPT': '1'}):
+            os.environ.pop('RECIBO', None)
+            os.environ.pop('GITHUB_STEP_SUMMARY', None)
+            self.assertEqual(caso.main(['caso.py', 'correr', 'A2', self.carpeta]), 0)
+        self.assertIs(vistos['criterio'], veredicto.criterio)
+        self.assertIn('casos: C0, A1, A2', caso.USO)
+
+
+if __name__ == '__main__':
+    unittest.main()
