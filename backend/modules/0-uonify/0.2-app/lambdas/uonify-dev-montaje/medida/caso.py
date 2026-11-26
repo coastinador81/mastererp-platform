@@ -19,6 +19,10 @@ correr, en este orden:
    función y busca el REPORT por FilterLogEvents con el requestId (cubo.buscar_report).
 7. recibo.json del cubo tiene que ser la respuesta, sin subidaRecibo. El MP4, si pesa 512 MiB o menos, se baja
    con su sha256 y pasa mp4_check en el runner; va al artefacto si pesa 50 MB o menos.
+8. (I1a) El .fcproj se baja y sus pistas van al recibo como dato (veredicto.pistas: en A2, dónde cae el audio
+   enlazado). Con el MP4 bajado, el criterio CI-1…CI-13 y el de audio corren en la herramienta de medida, sin
+   red y sin credenciales en su entorno (veredicto.criterio); su veredicto va al recibo y al resumen. Es puerta
+   donde el catálogo lo dice (A1 y A2: un FALLA es un fallo del caso); en C0, un dato.
 Ante SIGINT o SIGTERM (se cancela el run; el paso hace exec de este proceso) escribe la marca «cancelar» desde un
 hilo, con otro cliente, y sigue: la Lambda la mira cada 2 s, para y devuelve su recibo. Si aún no invocó, ya no
 invoca.
@@ -49,6 +53,7 @@ import documento  # noqa: E402
 import funcion  # noqa: E402
 import mp4_check  # noqa: E402
 import tapa  # noqa: E402
+import veredicto  # noqa: E402
 
 SALIDAS = (contrato.SALIDA, contrato.PROYECTO, contrato.RECIBO)
 MAX_BAJAR, MAX_ARTEFACTO = 512 << 20, 50 * 10 ** 6
@@ -250,6 +255,31 @@ def comprobar_mp4(c, plan, base, montaje, carpeta, recibo):
         shutil.copyfile(ruta, os.path.join(destino, 'final.mp4'))
 
 
+def juzgar(c, caso, plan, base, montaje, carpeta, recibo):
+    """Paso 8: las pistas del .fcproj (dato) y, con el MP4 bajado, el criterio en la herramienta (c['criterio'])."""
+    subidas = montaje.get('subidas') if isinstance(montaje.get('subidas'), dict) else {}
+    if montaje.get('estado') == 'completed' and isinstance(subidas.get('proyecto'), dict):
+        ruta = os.path.join(carpeta, 'timeline.fcproj')
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(ruta)
+        hecho = cubo.bajar(c['s3'], cubo.clave_salida(base, contrato.PROYECTO), ruta)
+        with open(ruta, encoding='utf-8', errors='replace') as fichero:
+            nombres = {e['relativePath']: e['nombre'] for e in plan['entradas']}
+            recibo['pistas'] = {**veredicto.pistas(fichero.read(), nombres, plan['lienzo']['fps']),
+                                'sha256Igual': hecho['sha256'] == subidas['proyecto'].get('sha256')}
+    if c.get('criterio') is None or not (recibo.get('mp4Runner') or {}).get('bajado'):
+        return
+    resultado = c['criterio'](caso, carpeta)
+    recibo['criterio'] = veredicto.compacto(resultado)
+    if resultado.get('veredicto') != 'PASA':
+        motivo = (f'el criterio falla en {", ".join(resultado["fallan"])}' if resultado.get('fallan')
+                  else f'el criterio no corrió: {resultado.get("error")}')
+        if documento.CASOS[caso]['criterio'] == 'puerta':
+            recibo['fallos'].append(motivo)
+        else:
+            recibo['avisos'].append(f'{motivo} (en {caso} es un dato, no una puerta)')
+
+
 def correr(caso, carpeta, c, estado, pila):
     """El caso entero (docstring del módulo). c: {'lam', 's3', 'logs', 'marca'}."""
     plan = documento.cargar(caso, carpeta)
@@ -272,6 +302,7 @@ def correr(caso, carpeta, c, estado, pila):
             recibo['avisos'].append('sin línea REPORT de esta invocación, ni en la cola ni en los logs')
         if montaje:
             paso(recibo, 'MP4 al runner', comprobar_mp4, c, plan, base, montaje, carpeta, recibo)
+            paso(recibo, 'criterio', juzgar, c, caso, plan, base, montaje, carpeta, recibo)
     if inv.get('respuesta') is montaje:  # va una vez, en «montaje»
         inv.pop('respuesta', None)
     for clave in ('aviso', 'report', 'reportCampos'):
@@ -311,6 +342,7 @@ def resumen(recibo):
     if inv.get('red'):
         lineas.append(f'- Imagen `{inv.get("imagen")}`; red: VpcId `{inv["red"].get("VpcId")}`, State '
                       f'{inv["red"].get("State")}, LastUpdateStatus {inv["red"].get("LastUpdateStatus")}')
+    lineas += veredicto.lineas(recibo)
     lineas += ['', '~~~json', json.dumps(recibo, indent=2, ensure_ascii=False), '~~~', '']
     return '\n'.join(lineas) + '\n'
 
@@ -339,7 +371,7 @@ def main(argv, clientes=None):
         print(json.dumps({'caso': caso, 'controlSha256': plan['controlSha256'], 'entradas': [
             {k: e[k] for k in ('nombre', 'bytes', 'sha256')} for e in plan['entradas']]}, ensure_ascii=False))
         return 0
-    c = clientes or cubo.clientes()
+    c = clientes or {**cubo.clientes(), 'criterio': veredicto.criterio}
     if accion == 'cancelar':
         nota = {'marca': 'sin clave: GITHUB_RUN_ID y GITHUB_RUN_ATTEMPT no son números'}
         with contextlib.suppress(ValueError):

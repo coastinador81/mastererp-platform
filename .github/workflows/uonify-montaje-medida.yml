@@ -2,16 +2,17 @@
 # En cada PR a dev y cada push a dev que tocan lambdas/uonify-dev-montaje/ de 0.2-app, el Dockerfile de la API (su
 # base es la del motor), ci/comprobaciones.py o este fichero: pruebas sin AWS en arm64 e imagen arm64 con FilmCraft
 # 0.9.0 comprobado por huella (decisión 4), con las comprobaciones automáticas que sustituyen a la radiografía de
-# REA (manifiesto, binario, arranque sin red, humo, ensayo e inventario) y su ficha. Solo en un push a dev de la cuenta
-# uonify sube git-<sha> a uonify-dev-montaje/motor con el rol uonify-dev-gha-montaje. Ese push registra además el
-# workflow, que el disparo a mano necesita: GitHub solo lo admite con el fichero en main o tras un primer run.
+# REA (manifiesto, binario, arranque sin red, humo, ensayo e inventario), el catálogo de FilmCraft y su ficha. Solo en
+# un push a dev de la cuenta uonify sube git-<sha> a uonify-dev-montaje/motor con el rol uonify-dev-gha-montaje. Ese
+# push registra además el workflow: GitHub solo admite el disparo a mano con el fichero en main o tras un primer run.
 # A mano (solo la cuenta uonify y en dev): «configurar» pone un digest y la memoria en la función de pruebas
-# uonify-dev-montaje-medida, «ping» la invoca, «humo» le pide su primer montaje sintético y «caso» (I4) le da un
-# montaje de S3 a S3 (medida/caso.py); el recibo queda como artefacto. Nada toca la api, la base ni el producto.
-# Reglas como en uonify-backend-ci.yml: acciones fijadas por
-# SHA, persist-credentials: false, timeouts, datos del evento solo por env:, permissions: {} e id-token solo en
-# los jobs que asumen el rol (imagen y medida). La lógica vive en lambdas/uonify-dev-montaje/ci/; detalle en el
-# README de backend 0.2-app.
+# uonify-dev-montaje-medida, «ping» la invoca, «humo» le pide su primer montaje sintético y «caso» (C0, A1 o A2) le
+# da un montaje de S3 a S3 (medida/caso.py) que después pasa el criterio CI-1…CI-13 en la herramienta de medida,
+# sin red (I1a; uonify-montaje-herramienta.yml la prueba y la deja en caché); el recibo queda como artefacto. Nada
+# toca la api, la base ni el producto. Reglas como en uonify-backend-ci.yml: acciones fijadas por SHA,
+# persist-credentials: false, timeouts, datos del evento solo por env:, permissions: {} e id-token solo en
+# los jobs que asumen el rol (imagen y medida). La lógica vive en lambdas/uonify-dev-montaje/ci/ y medida/; detalle
+# en el README de backend 0.2-app.
 # ⚠ El nombre de este fichero es parte de la confianza de uonify-dev-gha-montaje (job_workflow_ref exacto).
 name: Uonify · motor de montaje
 
@@ -48,7 +49,7 @@ on:
         type: string
         default: '10240'
       caso:
-        description: 'Solo con caso: C0 (4 s a 1280×720 y 24 fps, un PNG en V1 y un WAV en A1)'
+        description: 'Solo con caso: C0 (4 s, un PNG en V1 y un WAV en A1), A1 (3×8 s como el adaptador) o A2 (3×8 s, vídeo y audio en V1)'
         required: false
         type: string
         default: ''
@@ -254,33 +255,29 @@ jobs:
           IMAGEN: ${{ steps.build.outputs.id }}
         run: bash "$MOTOR/ci/ensayo.sh" "$IMAGEN" "$RUNNER_TEMP/ficha/ensayo" >> "$GITHUB_STEP_SUMMARY"
 
+      # I1a, 0 USD: comandos, formatos y presets de exportación, file.exportMedia y tools/list, y si hay unión o copia
+      # sin recodificar propias. Un dato de la ficha: ci/catalogo.sh sale con 0 aunque no lo lea (no frena ECR).
+      - name: Catálogo de FilmCraft sin red · comandos, formatos y presets de exportación y herramientas MCP (dato)
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        timeout-minutes: 10
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+        run: bash "$MOTOR/ci/catalogo.sh" "$IMAGEN" "$RUNNER_TEMP/ficha/catalogo" >> "$GITHUB_STEP_SUMMARY"
+
       # Sin arrancar nada: docker cp saca el binario y lo leen readelf y objdump del runner (F0.4, A1).
       - name: Binario fuera de la imagen · readelf -d, objdump -T y -d (GLIBC_ más alto, SVE, i8mm, bf16 y HWCAP)
         if: (success() || failure()) && steps.build.outcome == 'success'
         timeout-minutes: 15
         env:
           IMAGEN: ${{ steps.build.outputs.id }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/binario"
-          cid=$(docker create --network none "$IMAGEN")
-          docker cp "$cid:/opt/filmcraft/bin/filmcraft-cli" "$RUNNER_TEMP/binario/filmcraft-cli"
-          docker rm "$cid" >/dev/null
-          python3 -I "$MOTOR/ci/binario.py" "$RUNNER_TEMP/binario/filmcraft-cli" "$RUNNER_TEMP/ficha/binario" >> "$GITHUB_STEP_SUMMARY"
+        run: bash "$MOTOR/ci/binario.sh" "$IMAGEN" "$RUNNER_TEMP/binario" "$RUNNER_TEMP/ficha/binario" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Inventario de dpkg y pip de la imagen, sin red
         if: (success() || failure()) && steps.build.outcome == 'success'
         timeout-minutes: 5
         env:
           IMAGEN: ${{ steps.build.outputs.id }}
-        run: |
-          set -euo pipefail
-          f="$RUNNER_TEMP/ficha"
-          aislado=(--rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m --cap-drop ALL --security-opt no-new-privileges)
-          docker run "${aislado[@]}" --entrypoint /usr/bin/dpkg-query "$IMAGEN" -W > "$f/dpkg.txt"
-          docker run "${aislado[@]}" --entrypoint /usr/local/bin/python3 "$IMAGEN" -I -B -m pip --no-cache-dir \
-            --disable-pip-version-check list --format=freeze > "$f/pip.txt"
-          python3 -I "$MOTOR/ci/comprobar_imagen.py" inventario "$f/dpkg.txt" "$f/pip.txt" >> "$GITHUB_STEP_SUMMARY"
+        run: bash "$MOTOR/ci/inventario.sh" "$IMAGEN" "$RUNNER_TEMP/ficha" >> "$GITHUB_STEP_SUMMARY"
 
       # Solo en un push a dev de la cuenta uonify y con todo lo anterior en verde; la confianza del rol exige además
       # este fichero en refs/heads/dev. Un PR nunca pide credenciales.
@@ -381,7 +378,7 @@ jobs:
               [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::digest: sha256:<64 hex>"; exit 1; }
               [[ "$MEMORIA" =~ ^[0-9]{4,5}$ ]] && (( 10#$MEMORIA >= 3008 && 10#$MEMORIA <= 10240 )) \
                 || { echo "::error::memoria: MB de 3008 a 10240"; exit 1; } ;;
-            caso) [ -z "$DIGEST" ] && [[ "$CASO" =~ ^C0$ ]] || { echo "::error::caso: C0, sin digest"; exit 1; } ;;
+            caso) [ -z "$DIGEST" ] && [[ "$CASO" =~ ^(C0|A1|A2)$ ]] || { echo "::error::caso: C0, A1 o A2, sin digest"; exit 1; } ;;
             *) echo "::error::accion: ping, humo, configurar o caso"; exit 1 ;;
           esac
           echo "Acción: $ACCION${CASO:+ $CASO}"
@@ -398,20 +395,38 @@ jobs:
         timeout-minutes: 5
         run: bash "$MOTOR/medida/venv.sh" "$RUNNER_TEMP/venv"
 
-      # Las entradas del caso (PNG y WAV generados en Python, sin red) y su plan, antes de las credenciales.
+      # I1a: la herramienta de x64, de la caché de uonify-montaje-herramienta.yml (misma clave literal) o construida.
+      - name: Herramienta de medida desde la caché de x64
+        id: herramienta
+        if: env.ACCION == 'caso'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 10
+        with:
+          path: ${{ runner.temp }}/herramienta
+          key: uonify-herramienta-x64-5c434aded474bf64
+
+      # Antes de las credenciales: la herramienta (3 intentos), los vectores de A1 y A2 (sin red) y el plan del caso.
       - name: Entradas del caso, antes de las credenciales
         if: env.ACCION == 'caso'
-        timeout-minutes: 2
-        run: '"$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/caso.py" preparar "$CASO" "$RUNNER_TEMP/caso"'
-
-      # Keepalive TCP real: boto3 pone SO_KEEPALIVE (tcp_keepalive=True) y el kernel manda la primera sonda a los
-      # 60 s, no a las 2 h de serie, para que un NAT no corte una invocación síncrona larga.
-      - name: Keepalive TCP del runner a 60 s
-        timeout-minutes: 1
+        timeout-minutes: 30
         run: |
           set -euo pipefail
-          sudo sysctl -w net.ipv4.tcp_keepalive_time=60 net.ipv4.tcp_keepalive_intvl=30 net.ipv4.tcp_keepalive_probes=5
-          [ "$(sysctl -n net.ipv4.tcp_keepalive_time)" = 60 ] || { echo "::error::El keepalive del kernel no ha bajado"; exit 1; }
+          bash "$MOTOR/medida/herramienta.sh" construir "$RUNNER_TEMP/herramienta" >> "$GITHUB_STEP_SUMMARY"
+          bash "$MOTOR/medida/herramienta.sh" vectores "$CASO" "$RUNNER_TEMP/caso"
+          "$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/caso.py" preparar "$CASO" "$RUNNER_TEMP/caso"
+
+      - name: Herramienta de medida a la caché de x64 (si no estaba)
+        if: env.ACCION == 'caso' && steps.herramienta.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 10
+        with:
+          path: ${{ runner.temp }}/herramienta
+          key: uonify-herramienta-x64-5c434aded474bf64
+
+      # Keepalive TCP real (medida/keepalive.sh): primera sonda a los 60 s, para que un NAT no corte una invocación larga.
+      - name: Keepalive TCP del runner a 60 s
+        timeout-minutes: 1
+        run: bash "$MOTOR/medida/keepalive.sh"
 
       - name: Credenciales de AWS por OIDC (uonify-dev-gha-montaje, 1 h)
         id: credenciales
@@ -428,7 +443,7 @@ jobs:
       # medida/funcion.py: configurar (update-function-code, espera y memoria, Timeout 1.800 y /tmp 10.240; si la
       # memoria falla, el texto del error y 3.008), ping o humo (síncronos, LogType Tail, un intento). caso:
       # medida/caso.py con exec, para que SIGINT y SIGTERM (cancelar el run) le lleguen y escriba la marca. Recibo en
-      # el resumen (estado, fases, MB/s, mp4_check y REPORT, sin URL) y en RECIBO, que sube el paso de abajo.
+      # el resumen (estado, fases, MB/s, mp4_check, criterio por CI y REPORT, sin URL) y en RECIBO (el paso de abajo).
       - name: Acción sobre uonify-dev-montaje-medida
         id: accion
         timeout-minutes: 50

@@ -1,14 +1,20 @@
-"""Documentos de control de los casos de medida (F2, paso 9, I4). Corre en el runner (job medida), nunca en la imagen.
+"""Documentos de control de los casos de medida (F2, paso 9: I4 e I1a). Corre en el runner (job medida), nunca en
+la imagen.
 
-Cada caso da sus entradas y su documento de control con la forma de _control_document() del lanzador
-(app/creative_craft_launcher_postgres.py:176): schemaVersion 1, jobId, jobBindingSha256, adapterPlanSha256,
-commands, nativeProjectRelativePath y outputRelativePath. Los comandos son los de _canonical_film_plan() de
-app/craft_adapter.py, con sus claves: file.newSequence (fps como float, num/den), una media_import con todas
-las rutas, un timeline.place por colocación (video = la pista no es A; audio = sí lo es; seconds en segundos y
-duration en ticks), file.saveAs y file.exportMedia con el mismo lienzo y wait true. Las rutas son las del
-producto: /work/inputs/<assetId>-r1.<ext>, como el nombre de montaje del lanzador. Los ids son uuid5 fijos.
-En este PR, solo C0: 4 s a 1280×720 y 24 fps, una imagen PNG en V1 y un WAV en A1, generados en Python como el
-humo (las mismas png() y wav() que handler.py; test_caso lo compara), sin ffmpeg.
+Cada caso del catálogo (casos.py: C0, A1 y A2) da sus entradas y su documento de control con la forma de
+_control_document() del lanzador (app/creative_craft_launcher_postgres.py:176): schemaVersion 1, jobId,
+jobBindingSha256, adapterPlanSha256, commands, nativeProjectRelativePath y outputRelativePath. Los comandos son
+los de _canonical_film_plan() de app/craft_adapter.py, con sus claves: file.newSequence (fps como float, num/den),
+una media_import con todas las rutas, un timeline.place por colocación (seconds = fotograma de inicio en segundos,
+como _seconds(), y duration en ticks), file.saveAs y file.exportMedia con el mismo lienzo y wait true. video y
+audio de cada timeline.place son los de su colocación en el catálogo: como el adaptador (video = la pista no es A;
+audio = sí lo es) en C0 y A1, y vídeo y audio en V1 en A2, como F2-4. Las rutas son las del producto:
+/work/inputs/<assetId>-r1.<ext>, como el nombre de montaje del lanzador. Los ids son uuid5 fijos.
+- C0: 4 s a 1280×720 y 24 fps, una imagen PNG en V1 y un WAV en A1, hechos en Python como el humo (las mismas
+  png() y wav() que handler.py; test_documento lo compara), sin ffmpeg. Su plan no cambia con I1a.
+- A1 y A2: los 3 clips de 8 s de vectores.py, que la herramienta deja en <carpeta>/vectores con su manifiesto.
+  preparar exige que el manifiesto sea de ese caso, que cada clip tenga el tinte y el tono del catálogo y sus
+  bytes y su sha256, y lo copia a entradas/ con su nombre de producto.
 preparar() escribe las entradas y plan.json (sin ninguna URL) antes de pedir las credenciales; cargar() lo lee
 en el paso del caso y exige los mismos bytes y sha256 en cada entrada y el sha256 del documento. Solo
 biblioteca estándar.
@@ -24,16 +30,17 @@ import uuid
 import wave
 import zlib
 
+AQUI = os.path.dirname(os.path.abspath(__file__))
+if AQUI not in sys.path:  # con -I, medida/ no está en sys.path
+    sys.path.insert(0, AQUI)
+
+import casos  # noqa: E402
+
 TICKS = 254_016_000_000
 PROYECTO, SALIDA = 'out/filmcraft/timeline.fcproj', 'out/filmcraft/final.mp4'
 PLAN = 'plan.json'
-# Los casos de este PR. limites: los del evento (contrato.py); plazo corto y una salida de 256 MiB como mucho.
-CASOS = {
-    'C0': {'descripcion': '4 s a 1280×720 y 24 fps: una imagen PNG en V1 y un WAV en A1',
-           'ancho': 1280, 'alto': 720, 'fps': (24, 1), 'segundos': 4,
-           'colocar': (('imagen', 'png', 'V1'), ('audio', 'wav', 'A1')),
-           'limites': {'plazoSegundos': 120, 'salidaBytes': 256 << 20, 'ficheros': 256, 'hilos': 256}},
-}
+CASOS = casos.CASOS
+VECTORES, MANIFIESTO = 'vectores', 'manifiesto.json'
 
 
 def png(ruta, ancho=1280, alto=720):
@@ -80,23 +87,24 @@ def segundos(fotograma, fps):
 
 
 def fotogramas(caso):
-    datos = CASOS[caso]
-    return round(datos['segundos'] * datos['fps'][0] / datos['fps'][1])
+    return casos.fotogramas(caso)
 
 
 def comandos(caso, entradas):
-    """Los comandos de _canonical_film_plan() para el caso: entradas es [{'assetId', 'path', 'pista'}]; cada una
-    se coloca desde el fotograma 0 y dura el caso entero."""
+    """Los comandos de _canonical_film_plan() para el caso: entradas es [{'nombre', 'assetId', 'path'}]; cada una
+    se coloca como diga su colocación del catálogo (pista, inicio, fotogramas, vídeo y audio)."""
     datos = CASOS[caso]
     lienzo = {'width': datos['ancho'], 'height': datos['alto'], 'fps': datos['fps'][0] / datos['fps'][1]}
+    colocar = {c['nombre']: c for c in datos['entradas']}
     lista = [{'id': 'file.newSequence', 'params': {'name': 'UonifyCraft', **lienzo, 'sampleRate': 48000,
                                                    'video': 2, 'audio': 2}},
              {'id': 'media_import', 'params': {'paths': [e['path'] for e in entradas]}}]
     for entrada in entradas:
-        audio = entrada['pista'].startswith('A')
+        c = colocar[entrada['nombre']]
         lista.append({'id': 'timeline.place', 'params': {
-            'item': f'asset:{entrada["assetId"]}', 'track': entrada['pista'], 'seconds': segundos(0, datos['fps']),
-            'duration': round(segundos(fotogramas(caso), datos['fps']) * TICKS), 'video': not audio, 'audio': audio}})
+            'item': f'asset:{entrada["assetId"]}', 'track': c['pista'], 'seconds': segundos(c['inicio'], datos['fps']),
+            'duration': round(segundos(c['fotogramas'], datos['fps']) * TICKS), 'video': c['video'],
+            'audio': c['audio']}})
     lista += [{'id': 'file.saveAs', 'params': {'path': '/work/' + PROYECTO}},
               {'id': 'file.exportMedia', 'params': {'path': '/work/' + SALIDA, 'format': 'h264', **lienzo,
                                                     'audio': True, 'hardwareEncoding': 'off', 'wait': True}}]
@@ -118,22 +126,47 @@ def documento(caso, entradas):
             'nativeProjectRelativePath': PROYECTO, 'outputRelativePath': SALIDA}
 
 
+def vector(caso, carpeta, nombre, destino):
+    """Copia el clip nombre de <carpeta>/vectores a destino si casa con su manifiesto y con el catálogo."""
+    ruta = os.path.join(carpeta, VECTORES, MANIFIESTO)
+    if not os.path.isfile(ruta):
+        raise ValueError(f'faltan los vectores de {caso}: antes, bash medida/herramienta.sh vectores {caso} <carpeta>')
+    with open(ruta, encoding='utf-8') as fichero:
+        manifiesto = json.load(fichero)
+    if manifiesto.get('caso') != caso:
+        raise ValueError(f'los vectores son de otro caso, no de {caso}')
+    clip = next((c for c in manifiesto.get('clips') or [] if c.get('nombre') == nombre), None)
+    pedido = next(c for c in CASOS[caso]['vectores'] if c['nombre'] == nombre)
+    if clip is None or any(clip.get(k) != pedido[k] for k in ('tinte', 'hz', 'dbfs', 'segundos')):
+        raise ValueError(f'el vector {nombre} no es el del catálogo')
+    with open(os.path.join(carpeta, VECTORES, os.path.basename(clip['fichero'])), 'rb') as fichero:
+        contenido = fichero.read()
+    if (len(contenido), huella(contenido)) != (clip['bytes'], clip['sha256']):
+        raise ValueError(f'el vector {nombre} no es el de su manifiesto')
+    with open(destino, 'wb') as fichero:
+        fichero.write(contenido)
+
+
 def preparar(caso, carpeta):
-    """Genera las entradas del caso en <carpeta>/entradas y escribe <carpeta>/plan.json (sin URL). El plan."""
+    """Genera (o copia, en A1 y A2) las entradas del caso en <carpeta>/entradas y escribe <carpeta>/plan.json (sin
+    URL). El plan."""
     datos = CASOS[caso]
     os.makedirs(os.path.join(carpeta, 'entradas'), exist_ok=True)
     entradas = []
-    for nombre, extension, pista in datos['colocar']:
+    for colocacion in datos['entradas']:
+        nombre = colocacion['nombre']
         activo = ident(caso, nombre)
-        relativa = f'{activo}-r1.{extension}'
+        relativa = f'{activo}-r1.{colocacion["extension"]}'
         ruta = os.path.join(carpeta, 'entradas', relativa)
-        if extension == 'png':
+        if colocacion['fuente'] == 'png':
             png(ruta, datos['ancho'], datos['alto'])
-        else:
+        elif colocacion['fuente'] == 'wav':
             wav(ruta, datos['segundos'])
+        else:
+            vector(caso, carpeta, nombre, ruta)
         with open(ruta, 'rb') as fichero:
             contenido = fichero.read()
-        entradas.append({'nombre': nombre, 'relativePath': relativa, 'assetId': activo, 'pista': pista,
+        entradas.append({'nombre': nombre, 'relativePath': relativa, 'assetId': activo, 'pista': colocacion['pista'],
                          'path': '/work/inputs/' + relativa, 'bytes': len(contenido), 'sha256': huella(contenido)})
     control = documento(caso, entradas)
     plan = {'caso': caso, 'entradas': entradas, 'documento': control, 'controlSha256': huella(canonico(control)),
