@@ -122,13 +122,15 @@ def supersede_plan(conn, auth, tenant_id: UUID, payload: dict[str, Any]) -> dict
         raise HttpError(409, "Only queued runs can be superseded", code="deployment_run_conflict")
     company_ids = [UUID(company["ref"]) for company in plan["manifest"]["companies"]]
     resource_refs = [item["ref"] for item in plan["manifest"]["resource_sets"]]
-    bindings = conn.execute(
-        """SELECT b.id,b.status,b.resource_set_id FROM plataforma.company_resource_bindings b
+    candidates = conn.execute(
+        """SELECT b.id,b.company_id,b.status,b.resource_set_id,r.resource_ref
+        FROM plataforma.company_resource_bindings b
         JOIN plataforma.resource_sets r ON r.id=b.resource_set_id AND r.tenant_id=b.tenant_id
-        WHERE b.tenant_id=%s AND b.installation_id=%s AND b.company_id=ANY(%s::uuid[])
-        AND r.resource_ref=ANY(%s::text[]) FOR UPDATE OF b,r""",
-        (tenant_id, plan["installation_id"], [str(value) for value in company_ids], resource_refs),
+        WHERE b.tenant_id=%s AND b.installation_id=%s FOR UPDATE OF b,r""",
+        (tenant_id, plan["installation_id"]),
     ).fetchall()
+    bindings = [binding for binding in candidates
+                if binding["company_id"] in company_ids and binding["resource_ref"] in resource_refs]
     if any(binding["status"] != "PLANNED" for binding in bindings):
         raise HttpError(409, "Only planned bindings can be superseded", code="binding_conflict")
     conn.execute(
@@ -140,17 +142,19 @@ def supersede_plan(conn, auth, tenant_id: UUID, payload: dict[str, Any]) -> dict
     )
     resource_ids = [binding["resource_set_id"] for binding in bindings]
     if bindings:
-        conn.execute(
-            """UPDATE plataforma.company_resource_bindings SET status='SUPERSEDED',ended_at=now(),version=version+1
-            WHERE tenant_id=%s AND id=ANY(%s::uuid[]) AND status='PLANNED'""",
-            (tenant_id, [str(binding["id"]) for binding in bindings]),
-        )
+        for binding in bindings:
+            conn.execute(
+                """UPDATE plataforma.company_resource_bindings SET status='SUPERSEDED',ended_at=now(),version=version+1
+                WHERE tenant_id=%s AND id=%s AND status='PLANNED'""",
+                (tenant_id, binding["id"]),
+            )
     if resource_ids:
-        conn.execute(
-            """UPDATE plataforma.resource_sets SET status='DECOMMISSIONED',version=version+1
-            WHERE tenant_id=%s AND id=ANY(%s::uuid[]) AND status='PLANNED'""",
-            (tenant_id, [str(value) for value in resource_ids]),
-        )
+        for resource_id in set(resource_ids):
+            conn.execute(
+                """UPDATE plataforma.resource_sets SET status='DECOMMISSIONED',version=version+1
+                WHERE tenant_id=%s AND id=%s AND status='PLANNED'""",
+                (tenant_id, resource_id),
+            )
     updated = conn.execute(
         """UPDATE plataforma.deployment_plans SET status='SUPERSEDED',version=version+1
         WHERE tenant_id=%s AND id=%s AND status='APPROVED' AND version=%s

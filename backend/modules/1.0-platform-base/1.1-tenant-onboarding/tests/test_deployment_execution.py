@@ -64,7 +64,8 @@ def test_supersede_plan_only_retires_queued_and_planned_records():
         Result({"id": plan_id, "installation_id": installation, "manifest": value,
                 "status": "APPROVED", "version": 2}),
         Result(rows=[{"id": run_id, "status": "QUEUED"}]),
-        Result(rows=[{"id": binding_id, "status": "PLANNED", "resource_set_id": resource_id}]),
+        Result(rows=[{"id": binding_id, "company_id": company_id, "status": "PLANNED",
+                      "resource_set_id": resource_id, "resource_ref": "relational-dedicated-1"}]),
         Result(), Result(), Result(),
         Result({"id": plan_id, "installation_id": installation, "manifest_sha256": "a" * 64,
                 "status": "SUPERSEDED", "version": 3}),
@@ -77,8 +78,7 @@ def test_supersede_plan_only_retires_queued_and_planned_records():
     statements = " ".join(call.args[0] for call in conn.execute.call_args_list)
     assert "status='SUPERSEDED'" in statements
     assert "status='DECOMMISSIONED'" in statements
-    assert "ANY(%s::uuid[])" in statements and "ANY(%s::text[])" in statements
-    assert all(isinstance(value, str) for value in conn.execute.call_args_list[2].args[1][2])
+    assert "ANY(" not in statements
     assert "cloudformation" not in statements.lower()
 
 
