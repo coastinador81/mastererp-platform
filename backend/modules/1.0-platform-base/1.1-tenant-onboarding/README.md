@@ -43,6 +43,12 @@ solo cuando sus runs siguen en cola y sus bindings continúan planificados.
 Conserva aprobaciones y recibos históricos, marca el plan/run/binding anterior
 como supersedido y nunca toca recursos activos ni infraestructura AWS.
 
+`operation=deployment.complete_adoption` cierra exclusivamente runs
+`ADOPT_EXISTING` en cola. Exige hashes SHA-256 del inventario y comparación,
+el mismo plan/intent aprobado y una decisión sin bloqueos con estrategia
+`NO_MUTATION`. En una sola transacción registra el recibo, activa plan, resource
+set y binding, y marca el run `SUCCEEDED`; nunca crea ni modifica recursos AWS.
+
 Empaquetado SAM: incluir dependencia editable `backend/shared/tenant-security` en el artefacto o capa Lambda.
 
 ## Contrato y estado de esta capa
