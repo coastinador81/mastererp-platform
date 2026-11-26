@@ -29,13 +29,14 @@ it('filtra por búsqueda y conexión real, y Amazon sin configurar se solicita s
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
-it('muestra los 22 conectores por plataforma y registra la solicitud de activación', async () => {
+it('muestra el catálogo por plataforma, incluidos envíos y pagos, y registra la solicitud de activación', async () => {
   window.localStorage.clear();
   vi.spyOn(api, 'get').mockResolvedValue({ googleCloud: 'disconnected', drive: 'disconnected', projectReady: false });
   mount();
   await screen.findByText('Google Cloud');
-  for (const platform of ['Meta', 'Microsoft', 'Google', 'OpenAI', 'AWS', 'Integraciones personalizadas']) expect(screen.getByRole('heading', { name: platform })).toBeInTheDocument();
-  expect(screen.getAllByRole('button', { name: /^Activar / })).toHaveLength(24);
+  for (const platform of ['Meta', 'Microsoft', 'Google', 'OpenAI', 'AWS', 'Métodos de envío', 'Métodos de pago', 'Integraciones personalizadas']) expect(screen.getByRole('heading', { name: platform })).toBeInTheDocument();
+  for (const connector of ['CTT Expresso', 'DHL Express', 'DPD', 'MRW', 'GLS', 'Stripe', 'PayPal', 'Klarna', 'MB WAY', 'Payshop']) expect(screen.getByRole('button', { name: `Activar ${connector}` })).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /^Activar / })).toHaveLength(34);
   fireEvent.click(screen.getByRole('button', { name: 'Activar WhatsApp Business' }));
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByText('Qué podrá hacer Uony')).toBeInTheDocument();

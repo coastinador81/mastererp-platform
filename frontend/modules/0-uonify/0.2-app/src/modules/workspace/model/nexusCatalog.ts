@@ -15,7 +15,7 @@ export interface NexusRequestDetails {
   permissions: readonly string[];
 }
 
-export type NexusPlatformId = 'meta' | 'microsoft' | 'google' | 'openai' | 'aws' | 'custom';
+export type NexusPlatformId = 'meta' | 'microsoft' | 'google' | 'openai' | 'aws' | 'shipping' | 'payments' | 'custom';
 
 export interface NexusConnector extends NexusRequestDetails {
   id: string;
@@ -32,6 +32,8 @@ export const NEXUS_PLATFORMS: readonly { id: NexusPlatformId; name: string; mark
   { id: 'google', name: 'Google', mark: 'G', summary: 'Correo, archivos, calendario y modelos de Google Cloud.' },
   { id: 'openai', name: 'OpenAI', mark: 'O', summary: 'Modelos de IA mediante API con claves custodiadas.' },
   { id: 'aws', name: 'AWS', mark: 'A', summary: 'Servicios gestionados en Amazon Web Services.' },
+  { id: 'shipping', name: 'Métodos de envío', mark: 'E', summary: 'Transportistas externos para cotización, etiquetas y seguimiento.' },
+  { id: 'payments', name: 'Métodos de pago', mark: 'P', summary: 'Proveedores de cobro contratados por cada empresa.' },
   { id: 'custom', name: 'Integraciones personalizadas', mark: '+', summary: 'APIs y eventos definidos por tu organización.' },
 ];
 
@@ -40,6 +42,8 @@ const WORK = 'Productividad y colaboración';
 const FILES = 'Archivos y contenido';
 const AI = 'Inteligencia artificial';
 const MAIL = 'Correo y notificaciones';
+const SHIPPING = 'Envíos y seguimiento';
+const PAYMENTS = 'Pagos y cobros';
 const CUSTOM = 'Integraciones a medida';
 
 const meta = (id: string, name: string, does: string, uony: string[]): NexusConnector => ({
@@ -48,7 +52,7 @@ const meta = (id: string, name: string, does: string, uony: string[]): NexusConn
   permissions: ['Leer y enviar mensajes de los canales que autorices', 'Usar las plantillas aprobadas por Meta', 'Recibir avisos de nuevos mensajes'],
 });
 
-/** Los 22 conectores del catálogo Nexus, agrupados por plataforma. */
+/** Catálogo Nexus, agrupado por plataforma; las tarjetas sin flujo propio registran una solicitud. */
 export const NEXUS_CONNECTORS: readonly NexusConnector[] = [
   meta('whatsapp', 'WhatsApp Business', 'Conecta tu número de WhatsApp Business para atender a clientes desde Uonify.', ['Responder consultas de producto y pedidos', 'Enviar avisos con plantillas aprobadas', 'Resumir conversaciones para tu equipo']),
   meta('instagram', 'Instagram', 'Conecta la cuenta profesional de Instagram de tu marca.', ['Responder mensajes directos', 'Preparar publicaciones con tu contenido de Estudio', 'Detectar consultas de compra']),
@@ -70,6 +74,16 @@ export const NEXUS_CONNECTORS: readonly NexusConnector[] = [
   { id: 'aws-bedrock', platform: 'aws', name: 'Amazon Bedrock', category: AI, description: 'Modelos fundacionales en AWS.', does: 'Conecta Amazon Bedrock para usar sus modelos desde Uonify.', uony: ['Usar modelos de Bedrock en tus agentes', 'Consultar tus bases de conocimiento'], permissions: ['Invocar modelos en la región que elijas', 'Leer tus bases de conocimiento'] },
   { id: 'aws-ses', platform: 'aws', name: 'Amazon SES', category: MAIL, description: 'Correo transaccional a escala.', does: 'Conecta Amazon SES para enviar correo desde tu dominio.', uony: ['Enviar notificaciones a tus clientes', 'Usar tus plantillas de correo'], permissions: ['Enviar correo desde tu dominio verificado', 'Usar tus plantillas'] },
   { id: 'aws-s3', platform: 'aws', name: 'Amazon S3', category: FILES, description: 'Almacenamiento de objetos en AWS.', does: 'Conecta tus buckets de Amazon S3 para guardar y leer archivos.', uony: ['Guardar resultados en tu almacenamiento', 'Usar tus archivos como referencia'], permissions: ['Leer y escribir solo en los prefijos autorizados'] },
+  { id: 'shipping-ctt', platform: 'shipping', name: 'CTT Expresso', category: SHIPPING, description: 'Envíos, etiquetas y seguimiento con CTT.', does: 'Conecta el contrato de CTT Expresso de tu empresa con Transporte y E-commerce.', uony: ['Consultar el seguimiento de tus expediciones', 'Avisarte de incidencias de entrega'], permissions: ['Cotizar servicios autorizados', 'Crear etiquetas tras tu confirmación', 'Consultar expediciones de tu contrato'] },
+  { id: 'shipping-dhl', platform: 'shipping', name: 'DHL Express', category: SHIPPING, description: 'Envíos nacionales e internacionales con DHL.', does: 'Conecta la cuenta DHL Express contratada por tu empresa.', uony: ['Consultar tarifas y tiempos estimados', 'Dar seguimiento a tus envíos'], permissions: ['Cotizar los servicios de tu cuenta', 'Crear etiquetas tras tu confirmación', 'Consultar estados de seguimiento'] },
+  { id: 'shipping-dpd', platform: 'shipping', name: 'DPD', category: SHIPPING, description: 'Paquetería y seguimiento mediante DPD.', does: 'Conecta el contrato DPD de tu empresa para gestionar expediciones.', uony: ['Preparar expediciones aprobadas', 'Avisarte de incidencias y entregas'], permissions: ['Cotizar servicios contratados', 'Crear etiquetas tras tu confirmación', 'Consultar el seguimiento'] },
+  { id: 'shipping-mrw', platform: 'shipping', name: 'MRW', category: SHIPPING, description: 'Paquetería, etiquetas y seguimiento con MRW.', does: 'Conecta la cuenta MRW contratada por tu empresa.', uony: ['Preparar los datos de tus expediciones', 'Consultar el estado de las entregas'], permissions: ['Cotizar servicios habilitados', 'Crear etiquetas tras tu confirmación', 'Consultar expediciones de tu cuenta'] },
+  { id: 'shipping-gls', platform: 'shipping', name: 'GLS', category: SHIPPING, description: 'Distribución de paquetes y seguimiento con GLS.', does: 'Conecta el contrato GLS de tu empresa con el flujo de despacho.', uony: ['Consultar el avance de las entregas', 'Detectar incidencias de transporte'], permissions: ['Cotizar servicios contratados', 'Crear etiquetas tras tu confirmación', 'Consultar el seguimiento'] },
+  { id: 'payments-stripe', platform: 'payments', name: 'Stripe', category: PAYMENTS, description: 'Tarjetas y métodos de pago habilitados en Stripe.', does: 'Conecta la cuenta Stripe de tu empresa para cobrar pedidos de sus tiendas.', uony: ['Consultar el estado de los cobros', 'Avisarte de pagos que necesitan revisión'], permissions: ['Crear intenciones de pago para pedidos autorizados', 'Consultar pagos y devoluciones', 'Recibir eventos firmados de Stripe'] },
+  { id: 'payments-paypal', platform: 'payments', name: 'PayPal', category: PAYMENTS, description: 'Cobros mediante la cuenta PayPal de la empresa.', does: 'Conecta la cuenta PayPal Business contratada por tu empresa.', uony: ['Consultar pagos relacionados con tus pedidos', 'Avisarte de disputas o cobros pendientes'], permissions: ['Crear órdenes de pago autorizadas', 'Consultar capturas y devoluciones', 'Recibir eventos firmados de PayPal'] },
+  { id: 'payments-klarna', platform: 'payments', name: 'Klarna', category: PAYMENTS, description: 'Opciones de pago de Klarna para el checkout.', does: 'Conecta el contrato Klarna de tu empresa con las tiendas habilitadas.', uony: ['Comprobar el estado de los pagos', 'Avisarte de operaciones pendientes'], permissions: ['Crear sesiones de pago para pedidos autorizados', 'Consultar pagos y devoluciones', 'Recibir eventos firmados de Klarna'] },
+  { id: 'payments-mbway', platform: 'payments', name: 'MB WAY', category: PAYMENTS, description: 'Cobros MB WAY mediante el proveedor contratado.', does: 'Conecta el proveedor MB WAY contratado por tu empresa; NEXUS no presupone un adquirente concreto.', uony: ['Consultar el resultado de los cobros', 'Avisarte de pagos caducados o rechazados'], permissions: ['Crear solicitudes de pago para pedidos autorizados', 'Consultar su estado', 'Recibir confirmaciones firmadas del proveedor'] },
+  { id: 'payments-payshop', platform: 'payments', name: 'Payshop', category: PAYMENTS, description: 'Referencias Payshop mediante el proveedor contratado.', does: 'Conecta el proveedor Payshop contratado por tu empresa; NEXUS conserva su configuración por empresa.', uony: ['Consultar referencias pendientes y pagadas', 'Avisarte de referencias próximas a caducar'], permissions: ['Crear referencias para pedidos autorizados', 'Consultar su estado', 'Recibir confirmaciones firmadas del proveedor'] },
   { id: 'custom-api', platform: 'custom', name: 'APIs REST', category: CUSTOM, description: 'Las APIs propias de tu organización.', does: 'Conecta las APIs de tu empresa a partir de su especificación OpenAPI.', uony: ['Consultar tus sistemas internos', 'Ejecutar acciones que tú apruebes'], permissions: ['Autenticarse con OAuth de cliente, clave o certificado', 'Llamar solo a las operaciones declaradas'] },
   { id: 'custom-webhook', platform: 'custom', name: 'Webhooks', category: CUSTOM, description: 'Eventos HTTP de tus sistemas.', does: 'Recibe en Uonify los eventos que envían tus sistemas.', uony: ['Reaccionar a pedidos, altas y cambios', 'Avisarte de lo que necesita tu atención'], permissions: ['Recibir eventos firmados con HMAC', 'Reintentar entregas fallidas'] },
 ];
