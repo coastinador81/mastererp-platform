@@ -12,7 +12,7 @@ F0.7-revision-videos.json, medicion_codebuild.comandos):
 - integridad: ffmpeg -v error -i in.mp4 -f null - y las cajas de primer nivel (moov presente, sin truncar).
 Además, para el audio y los cortes: el PCM de 16 bits a 48 kHz en estéreo, cada muestra en su sitio según el pts
 (aresample rellena con silencio un audio que empieza tarde o tiene un salto de marcas, y quita lo que va antes del
-0; sin eso, un desfase hecho con un edit list vacío no se ve) y, de cada fotograma (reducido a 160×90), la media
+0; sin eso, un desfase hecho con un edit list vacío no se ve) y, de cada fotograma (160×90, MUESTRA), la media
 de Y, U y V y el percentil 90 de Y (signalstats). Desde I1b-1a, un dato sin puerta (visto de revision-videos a la
 pregunta 9 de E2): SSIM y PSNR del vídeo frente a sus fuentes seguidas, en una pasada más (calidad). Contra fuentes
 sintéticas salen pesimistas: es un dato con asterisco, y el juicio perceptual es de F6.
@@ -36,6 +36,11 @@ NEGRO_POR_CUADRO = f'blackframe=amount={int(NEGRO_CUADRO)}:threshold={NEGRO_PIXE
 # El PCM por el pts, como un reproductor: compensa solo el inicio de la pista (first_pts=0) y toma el resto de
 # muestras seguidas (min_hard_comp alto), así un hueco o un desfase tapado con las marcas a mitad del audio se ve.
 PCM_POR_PTS = 'aresample=async=1:min_hard_comp=1000:first_pts=0'
+# La muestra de cada fotograma para las medias (estadisticas): 160×90 en bicubic, como antes, con redondeo exacto.
+# Sin accurate_rnd ni bitexact, el swscale de ffmpeg 7.1 en x64 escala en vertical con yuv2yuvX (pmulhw: trunca
+# cada producto) y un croma corrido en un entero no sale corrido en ese entero: en la CI de #55 (26-11), hasta 0,22
+# de error en el (ΔU, ΔV) del modelo de color. En arm64 (NEON) ya era exacto. Son los flags de las pruebas FATE.
+MUESTRA = 'scale=160:90:flags=bicubic+accurate_rnd+bitexact'
 FFMPEG = ['ffmpeg', '-nostdin', '-hide_banner']
 PLAZO = 900
 NUMERO = r'(-?[0-9]+(?:\.[0-9]+)?|-inf|inf|nan)'
@@ -191,10 +196,10 @@ def md5s(mp4):
 
 
 def estadisticas(mp4, trabajo, nombre='croma'):
-    """[{'YAVG', 'UAVG', 'VAVG', 'YHIGH'}] por fotograma de vídeo (reducido a 160×90)."""
+    """[{'YAVG', 'UAVG', 'VAVG', 'YHIGH'}] por fotograma de vídeo (reducido a 160×90: MUESTRA)."""
     ruta = os.path.join(trabajo, nombre + '.txt')
     codigo, _, _ = correr([*FFMPEG, '-v', 'error', '-i', mp4, '-map', '0:v:0', '-vf',
-                           f'scale=160:90,signalstats,metadata=mode=print:file={ruta}', '-f', 'null', '-'])
+                           f'{MUESTRA},signalstats,metadata=mode=print:file={ruta}', '-f', 'null', '-'])
     if codigo or not os.path.exists(ruta):
         return None
     with open(ruta, encoding='utf-8') as fichero:

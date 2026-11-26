@@ -20,6 +20,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from apoyo import AQUI
 
@@ -119,6 +120,8 @@ class Literales(unittest.TestCase):
                          (2.0, 0.0, -69.95, -80.0), 'AU-8, AU-9 (1 fotograma exacto, sin los 2 ms de AU-4) y AU-6')
         self.assertEqual(sondas.NEGRO_POR_CUADRO, 'blackframe=amount=98:threshold=38')
         self.assertEqual(sondas.PCM_POR_PTS, 'aresample=async=1:min_hard_comp=1000:first_pts=0')
+        self.assertEqual(sondas.MUESTRA, 'scale=160:90:flags=bicubic+accurate_rnd+bitexact',
+                         'sin el redondeo exacto, en x64 un croma corrido en un entero no sale corrido en ese entero')
         self.assertEqual(list(criterio.NOMBRES), [f'CI-{n}' for n in range(1, 14)] + [f'AU-{n}' for n in range(1, 10)])
         self.assertEqual(criterio.MARCAS_MP4, ('isom', 'mp41', 'mp42', 'iso2'))
         self.assertEqual(casos.VIDEO_MONTAJE, {'codec': 'h264', 'etiqueta': 'avc1', 'perfil': 'High', 'level': 41})
@@ -129,6 +132,12 @@ class Literales(unittest.TestCase):
                       'SoundHandler', 'qt  ', 'mp42'):
             self.assertEqual(criterio.reglas(bueno), [], bueno)
         self.assertEqual(criterio.reglas('FilmCraft 0.9.0', criterio.AVISOS), ['motor'], 'el aviso de entrega')
+
+    def test_las_medias_se_toman_con_la_muestra_exacta(self):
+        with mock.patch.object(sondas, 'correr', return_value=(1, '', '')) as correr:
+            self.assertIsNone(sondas.estadisticas('x.mp4', 'trabajo'))
+        orden = correr.call_args.args[0]
+        self.assertTrue(orden[orden.index('-vf') + 1].startswith(sondas.MUESTRA + ',signalstats,'), orden)
 
 
 class Lectores(unittest.TestCase):

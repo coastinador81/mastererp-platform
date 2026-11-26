@@ -82,7 +82,8 @@ IDENTIDAD_MP4 = 'identidad.mp4'
 # el entero más cercano a su predicción (casos.MODELO_COLOR; en un empate, el par, como round()), y lo que tienen que
 # dar casan y el motivo de la parada. El Δ medido de cada clip tiene que ser su (a, b) a EXACTITUD o menos: es sin
 # pérdida (x264 -qp 0); lutyuv suma un entero sin recortar (recortan() lo comprueba antes), la escala a 160×90 de
-# sondas.estadisticas es lineal (la muestra escalada sale corrida en el mismo entero) y signalstats imprime 6 cifras.
+# sondas.estadisticas es lineal (la muestra escalada sale corrida en el mismo entero; en x64, solo con el redondeo
+# exacto de sondas.MUESTRA: sin él, la CI de #55 dio hasta 0,22) y signalstats imprime 6 cifras.
 # La identidad (unir()), Δ = (0, 0) exacto; R1-ref, que no pasa por FilmCraft, REFERENCIA_COLOR.
 CORRIMIENTOS = (('BT.709', ((3, -11), (4, 7), (-14, 2)), ['BT.709'], ''),
                 ('BT.709+curva', ((2, -8), (2, 8), (-11, 2)), ['BT.709+curva'], ''),
