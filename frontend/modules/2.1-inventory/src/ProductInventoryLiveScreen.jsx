@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { addNodeInventoryStock, loadInventoryNodes, loadNodeInventory, loadNodeInventoryProduct } from './inventory-receipts-api.js';
+import { loadInventoryNodes, loadNodeInventory } from './inventory-receipts-api.js';
 
 const formatQuantity = value => new Intl.NumberFormat('es-VE', { maximumFractionDigits: 6 }).format(Number(value || 0));
 const nodeLabel = node => node.name || node.nombre || node.code || node.id;
@@ -23,27 +23,20 @@ export default function ProductInventoryLiveScreen({ session, productId, onOpenP
   const [inventoryByNode, setInventoryByNode] = useState({});
   const [selectedNodeId, setSelectedNodeId] = useState('');
   const [search, setSearch] = useState('');
+  const [selectedSupplier, setSelectedSupplier] = useState('');
+  const [selectedStatus, setSelectedStatus] = useState('');
+  const [period, setPeriod] = useState('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [adjustmentNodeId, setAdjustmentNodeId] = useState('');
-  const [adjustmentQuantity, setAdjustmentQuantity] = useState('');
-  const [adjustmentReason, setAdjustmentReason] = useState('');
-  const [adjustmentError, setAdjustmentError] = useState('');
-  const [savingAdjustment, setSavingAdjustment] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  const canWriteInventory = session.context?.permissions?.includes('catalog.inventory.write') === true;
   const topScrollRef = useRef(null);
   const tableScrollRef = useRef(null);
   const tableRef = useRef(null);
   const [tableWidth, setTableWidth] = useState(1320);
   const authExpiredRef = useRef(onAuthExpired);
   useEffect(() => { authExpiredRef.current = onAuthExpired; }, [onAuthExpired]);
-  useEffect(() => {
-    setAdjustmentNodeId(''); setAdjustmentQuantity(''); setAdjustmentReason('');
-    setAdjustmentError(''); setNotice('');
-  }, [productId, session.tenantId, session.companyId]);
-
   useEffect(() => {
     if (session.status !== 'signed-in' || !session.tenantId || !session.companyId) {
       setNodes([]); setInventoryByNode({}); setLoading(false); setError('');
@@ -76,7 +69,7 @@ export default function ProductInventoryLiveScreen({ session, productId, onOpenP
         const product = products.get(item.product_id) || { id: item.product_id, sku: item.product_code || '', name: item.product_name || '', category: item.category_name || item.category_ref || '', nodeStates: [] };
         const stock = Number(item.stock || 0);
         const reserved = Number(item.reserved || 0);
-        product.nodeStates.push({ node, stock, reserved, available: stock - reserved, minimum: item.minimum_stock ?? null, alertTags: Array.isArray(item.alerts) ? item.alerts : [] });
+        product.nodeStates.push({ node, stock, reserved, available: stock - reserved, version: Number(item.version ?? 0), minimum: item.minimum_stock ?? null, supplier: item.preferred_supplier_name || item.supplier_name || item.supplier || '', updatedAt: item.updated_at || '', alertTags: Array.isArray(item.alerts) ? item.alerts : [] });
         products.set(item.product_id, product);
       }
     }
@@ -87,11 +80,23 @@ export default function ProductInventoryLiveScreen({ session, productId, onOpenP
       const available = selectedStates.reduce((sum, state) => sum + state.available, 0);
       const minConfigured = selectedStates.length > 0 && selectedStates.every(state => state.minimum !== null && state.minimum !== undefined);
       const hasAlerts = selectedStates.some(state => state.alertTags.length || (state.minimum !== null && state.minimum !== undefined && state.available <= Number(state.minimum)));
-      return { ...product, nodeStates: selectedStates, stock, reserved, available, minConfigured, status: hasAlerts ? 'Requiere atención' : minConfigured ? 'Normal' : 'Sin configurar', attentionNodeCount: selectedStates.filter(state => state.alertTags.length || (state.minimum !== null && state.minimum !== undefined && state.available <= Number(state.minimum))).length };
+      const updatedAt = selectedStates.map(state => state.updatedAt).filter(Boolean).sort().at(-1) || '';
+      const suppliers = [...new Set(selectedStates.map(state => state.supplier).filter(Boolean))];
+      return { ...product, nodeStates: selectedStates, stock, reserved, available, updatedAt, supplier: suppliers.join(', '), minConfigured, status: hasAlerts ? 'Requiere atención' : minConfigured ? 'Normal' : 'Sin configurar', attentionNodeCount: selectedStates.filter(state => state.alertTags.length || (state.minimum !== null && state.minimum !== undefined && state.available <= Number(state.minimum))).length };
     }).sort((a, b) => a.name.localeCompare(b.name, 'es'));
   }, [nodes, inventoryByNode, selectedNodeId]);
 
-  const visibleRows = allRows.filter(product => `${product.name} ${product.sku} ${product.category}`.toLocaleLowerCase('es').includes(search.trim().toLocaleLowerCase('es')));
+  const suppliers = [...new Set(allRows.map(product => product.supplier).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const periodStart = period === 'all' ? '' : new Date(Date.now() - ({ '7-days': 7, '1-month': 30, '3-months': 90, '1-year': 365 }[period] || 0) * 86400000).toISOString().slice(0, 10);
+  const invalidDateRange = Boolean(dateFrom && dateTo && dateFrom > dateTo);
+  const visibleRows = allRows.filter(product => {
+    const searchMatch = `${product.name} ${product.sku} ${product.category} ${product.supplier}`.toLocaleLowerCase('es').includes(search.trim().toLocaleLowerCase('es'));
+    const statusMatch = !selectedStatus || product.status === selectedStatus;
+    const supplierMatch = !selectedSupplier || product.supplier.split(', ').includes(selectedSupplier);
+    const updateDate = product.updatedAt ? product.updatedAt.slice(0, 10) : '';
+    const dateMatch = (!periodStart || updateDate >= periodStart) && (!dateFrom || updateDate >= dateFrom) && (!dateTo || updateDate <= dateTo);
+    return searchMatch && statusMatch && supplierMatch && dateMatch && (!((periodStart || dateFrom || dateTo) && !updateDate));
+  });
   const selectedProduct = productId ? allRows.find(product => product.id === productId) : null;
   const scopeLabel = selectedNodeId ? nodeLabel(nodes.find(node => node.id === selectedNodeId) || { id: selectedNodeId }) : 'Todos los nodos';
 
@@ -109,56 +114,24 @@ export default function ProductInventoryLiveScreen({ session, productId, onOpenP
     if (target.current && target.current.scrollLeft !== event.currentTarget.scrollLeft) target.current.scrollLeft = event.currentTarget.scrollLeft;
   };
 
-  async function saveStockAddition(event, state, product) {
-    event.preventDefault();
-    const quantity = Number(adjustmentQuantity);
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      setAdjustmentError('Indica una cantidad mayor que cero.');
-      return;
-    }
-    if (!adjustmentReason.trim()) {
-      setAdjustmentError('Escribe el motivo del aumento.');
-      return;
-    }
-    setSavingAdjustment(true); setAdjustmentError(''); setNotice('');
-    try {
-      const current = await loadNodeInventoryProduct(session.tenantId, session.companyId, state.node.id, product.id);
-      const finalStock = Number(current.stock || 0) + quantity;
-      await addNodeInventoryStock(session.tenantId, session.companyId, state.node.id, product.id, {
-        stock: finalStock,
-        version: Number(current.version ?? 0),
-        reason: adjustmentReason.trim(),
-      });
-      setNotice(`Se agregaron ${formatQuantity(quantity)} unidades en ${nodeLabel(state.node)}. Stock final: ${formatQuantity(finalStock)}.`);
-      setAdjustmentNodeId(''); setAdjustmentQuantity(''); setAdjustmentReason('');
-      setRefreshKey(value => value + 1);
-    } catch (saveError) {
-      if (saveError?.status === 401) authExpiredRef.current();
-      else if (saveError?.status === 403) setAdjustmentError('No tienes permiso para modificar existencias en este nodo.');
-      else if (saveError?.status === 409) setAdjustmentError('El stock cambió o no admite este ajuste. Actualiza los datos e inténtalo de nuevo.');
-      else setAdjustmentError('No se pudo guardar el aumento. Revisa la conexión e inténtalo de nuevo.');
-    } finally { setSavingAdjustment(false); }
-  }
-
   if (session.status !== 'signed-in' || !session.tenantId || !session.companyId) return <section className="inventory-panel inventory-products"><div className="inventory-products-heading"><div><p className="inventory-tactical-kicker">INVENTARIO · CATÁLOGO</p><h2>Existencias por producto</h2><p>Consulta productos del catálogo y sus existencias por nodo.</p></div></div><AccessPanel session={session} onLogin={onLogin} onLogout={onLogout} onTenantChange={onTenantChange} onCompanyChange={onCompanyChange} onRetry={onRetrySession}/></section>;
 
-  if (productId) return <section className="inventory-panel inventory-products">
+  if (productId) return <section className="inventory-panel inventory-products inventory-live-products">
     <button type="button" className="inventory-product-back" onClick={onBack}>← Volver a productos</button>
     <div className="inventory-products-heading"><div><p className="inventory-tactical-kicker">INVENTARIO · EXISTENCIAS REALES</p><h2>{selectedProduct?.name || 'Detalle del producto'}</h2><p>{selectedProduct ? `SKU ${selectedProduct.sku || '—'} · ${selectedProduct.category || 'Categoría no informada por la API'}` : 'Consulta el stock de este producto en los nodos autorizados.'}</p></div><button type="button" onClick={() => setRefreshKey(value => value + 1)}>Actualizar</button></div>
     {error && <p className="inventory-live-error" role="alert">{error}</p>}
-    {notice && <p className="inventory-stock-notice" role="status">{notice}</p>}
-    {adjustmentError && <p className="inventory-live-error" role="alert">{adjustmentError}</p>}
-    {loading ? <div className="inventory-products-empty" role="status">Cargando el detalle real del producto…</div> : selectedProduct ? <div className="inventory-table-scroll" role="region" aria-label={`Existencias de ${selectedProduct.name} por nodo`} tabIndex={0} aria-busy={loading}><table><caption className="inventory-sr-only">Existencias reales del producto desglosadas por nodo</caption><thead><tr><th scope="col">#</th><th scope="col">Nodo</th><th scope="col">Stock</th><th scope="col">Reservado</th><th scope="col">Disponible</th><th scope="col">Stock mínimo</th><th scope="col">Estado</th></tr></thead><tbody>{selectedProduct.nodeStates.map((state, index) => <React.Fragment key={state.node.id}><tr><td className="inventory-product-row-number">{index + 1}</td><th scope="row">{nodeLabel(state.node)}</th><td><div className="inventory-stock-cell"><strong>{formatQuantity(state.stock)}</strong>{canWriteInventory && <button type="button" className="inventory-stock-add-button" aria-expanded={adjustmentNodeId === state.node.id} aria-controls={`stock-add-${state.node.id}`} onClick={() => {setAdjustmentNodeId(current => current === state.node.id ? '' : state.node.id);setAdjustmentQuantity('');setAdjustmentReason('');setAdjustmentError('');}} disabled={savingAdjustment}>{adjustmentNodeId === state.node.id ? 'Cancelar' : '+ Agregar'}</button>}</div></td><td>{formatQuantity(state.reserved)}</td><td><strong>{formatQuantity(state.available)}</strong></td><td>{state.minimum == null ? '—' : formatQuantity(state.minimum)}</td><td>{state.alertTags.length ? state.alertTags.map((tag, tagIndex) => <span key={`${tag}-${tagIndex}`} className="inventory-product-status inventory-product-status-warning">{tag}</span>) : state.minimum == null ? <span className="inventory-product-status inventory-product-status-unconfigured">Sin configurar</span> : <span className="inventory-product-status inventory-product-status-good">{state.available <= Number(state.minimum) ? 'Stock bajo' : 'Normal'}</span>}</td></tr>{adjustmentNodeId === state.node.id && canWriteInventory && <tr className="inventory-stock-form-row"><td colSpan="7"><form id={`stock-add-${state.node.id}`} className="inventory-stock-add-form" onSubmit={event => saveStockAddition(event, state, selectedProduct)}><p className="inventory-stock-add-help">Borrador: el stock cambiará solo cuando guardes.</p><label>Unidades a agregar<input aria-label={`Unidades a agregar en ${nodeLabel(state.node)}`} type="number" min="0.000001" step="0.000001" value={adjustmentQuantity} onChange={event => setAdjustmentQuantity(event.target.value)} required disabled={savingAdjustment}/></label><label>Motivo<input aria-label={`Motivo del aumento en ${nodeLabel(state.node)}`} type="text" maxLength="500" value={adjustmentReason} onChange={event => setAdjustmentReason(event.target.value)} placeholder="Ej.: recepción o ajuste autorizado" required disabled={savingAdjustment}/></label><span className="inventory-stock-preview">Stock final: {formatQuantity(state.stock + (Number(adjustmentQuantity) || 0))}</span><button type="submit" className="inventory-stock-save-button" disabled={savingAdjustment || !adjustmentQuantity || Number(adjustmentQuantity) <= 0 || !adjustmentReason.trim()}>{savingAdjustment ? 'Guardando…' : 'Guardar aumento'}</button></form></td></tr>}</React.Fragment>)}</tbody></table></div> : !error && <div className="inventory-products-empty"><h3>Producto no disponible</h3><p>No aparece en el catálogo de esta empresa.</p></div>}
+    {loading ? <div className="inventory-products-empty" role="status">Cargando el detalle real del producto…</div> : selectedProduct ? <div className="inventory-table-scroll" role="region" aria-label={`Existencias de ${selectedProduct.name} por nodo`} tabIndex={0} aria-busy={loading}><table><caption className="inventory-sr-only">Existencias reales del producto desglosadas por nodo</caption><thead><tr><th scope="col">#</th><th scope="col">Nodo</th><th scope="col">Stock</th><th scope="col">Reservado</th><th scope="col">Disponible</th><th scope="col">Stock mínimo</th><th scope="col">Estado</th></tr></thead><tbody>{selectedProduct.nodeStates.map((state, index) => <tr key={state.node.id}><td className="inventory-product-row-number">{index + 1}</td><th scope="row">{nodeLabel(state.node)}</th><td><strong>{formatQuantity(state.stock)}</strong></td><td>{formatQuantity(state.reserved)}</td><td><strong>{formatQuantity(state.available)}</strong></td><td>{state.minimum == null ? '—' : formatQuantity(state.minimum)}</td><td>{state.alertTags.length ? state.alertTags.map((tag, tagIndex) => <span key={`${tag}-${tagIndex}`} className="inventory-product-status inventory-product-status-warning">{tag}</span>) : state.minimum == null ? <span className="inventory-product-status inventory-product-status-unconfigured">Sin configurar</span> : <span className="inventory-product-status inventory-product-status-good">{state.available <= Number(state.minimum) ? 'Stock bajo' : 'Normal'}</span>}</td></tr>)}</tbody></table></div> : !error && <div className="inventory-products-empty"><h3>Producto no disponible</h3><p>No aparece en el catálogo de esta empresa.</p></div>}
     <p className="inventory-products-note">El API actual no expone lotes ni fechas de vencimiento; esos estados se mostrarán cuando el origen real de lotes esté conectado.</p>
   </section>;
 
-  return <section className="inventory-panel inventory-products">
+  return <section className="inventory-panel inventory-products inventory-live-products">
     <div className="inventory-products-heading"><div><p className="inventory-tactical-kicker">INVENTARIO · EXISTENCIAS REALES</p><h2>Existencias por producto</h2><p>Catálogo y stock consultados con la sesión y empresa seleccionadas. Los datos que aún no devuelve la API aparecen vacíos.</p></div><button type="button" onClick={() => setRefreshKey(value => value + 1)} disabled={loading}>{loading ? 'Actualizando…' : 'Actualizar'}</button></div>
-    <div className="inventory-product-filters"><div className="inventory-summary-filter"><span className="inventory-filter-label" id="live-products-scope">Alcance</span><div className="inventory-scope-toggle" role="group" aria-labelledby="live-products-scope"><button type="button" aria-pressed={!selectedNodeId} onClick={() => setSelectedNodeId('')}>Total</button><button type="button" aria-pressed={Boolean(selectedNodeId)} onClick={() => setSelectedNodeId(nodes[0]?.id || '')}>Por nodo</button></div></div>{selectedNodeId && <label className="inventory-node-filter"><span className="inventory-filter-label">Nodo</span><select value={selectedNodeId} onChange={event => setSelectedNodeId(event.target.value)}>{nodes.map(node => <option key={node.id} value={node.id}>{nodeLabel(node)}</option>)}</select></label>}<label className="inventory-product-search"><span className="inventory-filter-label">Buscar producto, SKU o categoría</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Nombre o SKU"/></label><span className="inventory-products-scope">{scopeLabel} · {visibleRows.length} productos</span></div>
+    <div className="inventory-product-filters"><div className="inventory-summary-filter"><span className="inventory-filter-label" id="live-products-scope">Alcance</span><div className="inventory-scope-toggle" role="group" aria-labelledby="live-products-scope"><button type="button" aria-pressed={!selectedNodeId} onClick={() => setSelectedNodeId('')}>Total</button><button type="button" aria-pressed={Boolean(selectedNodeId)} onClick={() => setSelectedNodeId(nodes[0]?.id || '')}>Por nodo</button></div></div>{selectedNodeId && <label className="inventory-node-filter"><span className="inventory-filter-label">Nodo</span><select value={selectedNodeId} onChange={event => setSelectedNodeId(event.target.value)}>{nodes.map(node => <option key={node.id} value={node.id}>{nodeLabel(node)}</option>)}</select></label>}<label className="inventory-product-search"><span className="inventory-filter-label">Buscar producto, SKU, categoría o proveedor</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Nombre o SKU"/></label><label className="inventory-status-filter"><span className="inventory-filter-label">Proveedor</span><select value={selectedSupplier} onChange={event => setSelectedSupplier(event.target.value)} disabled={!suppliers.length}><option value="">Todos los proveedores</option>{suppliers.map(supplier => <option key={supplier} value={supplier}>{supplier}</option>)}</select></label><label className="inventory-status-filter"><span className="inventory-filter-label">Estado</span><select value={selectedStatus} onChange={event => setSelectedStatus(event.target.value)}><option value="">Todos los estados</option><option value="Requiere atención">Requiere atención</option><option value="Normal">Normal</option><option value="Sin configurar">Sin configurar</option></select></label><label className="inventory-period-filter"><span className="inventory-filter-label">Período</span><select value={period} onChange={event => setPeriod(event.target.value)}><option value="7-days">7 días</option><option value="1-month">1 mes</option><option value="3-months">3 meses</option><option value="1-year">1 año</option><option value="all">Todo el tiempo</option></select></label><label className="inventory-product-date-filter"><span>Desde actualización</span><input type="date" value={dateFrom} max={dateTo || undefined} onChange={event => setDateFrom(event.target.value)}/></label><label className="inventory-product-date-filter"><span>Hasta actualización</span><input type="date" value={dateTo} min={dateFrom || undefined} onChange={event => setDateTo(event.target.value)}/></label><button type="button" onClick={() => { setDateFrom(''); setDateTo(''); setPeriod('all'); }} disabled={!dateFrom && !dateTo && period === 'all'}>Restablecer fechas</button><span className="inventory-products-scope">{scopeLabel} · {visibleRows.length} de {allRows.length} productos</span></div>
+    {invalidDateRange && <p className="inventory-date-error" role="alert">La fecha inicial debe ser anterior o igual a la fecha final.</p>}
     {error && <p className="inventory-live-error" role="alert">{error}</p>}
     {!nodes.length && !loading && !error && <div className="inventory-products-empty"><h3>No hay nodos autorizados</h3><p>La cuenta no tiene nodos habilitados para esta empresa.</p></div>}
     <div ref={topScrollRef} className="inventory-table-top-scroll" role="region" aria-label="Desplazamiento horizontal de la tabla" tabIndex={0} onScroll={syncHorizontalScroll(topScrollRef, tableScrollRef)}><div style={{ width: `${tableWidth}px` }}/></div>
-    <div ref={tableScrollRef} className="inventory-table-scroll" role="region" aria-label="Existencias reales por producto" tabIndex={0} aria-busy={loading} onScroll={syncHorizontalScroll(tableScrollRef, topScrollRef)}><table ref={tableRef}><caption className="inventory-sr-only">Catálogo real y existencias por producto y nodo</caption><thead><tr><th scope="col">#</th><th scope="col">SKU</th><th scope="col">Producto</th><th scope="col">Categoría</th><th scope="col">Stock</th><th scope="col">Reservado</th><th scope="col">Disponible</th><th scope="col">Stock mínimo</th><th scope="col">Costo</th><th scope="col">Valor inventario</th><th scope="col">Rotación</th><th scope="col">Promedio diario</th><th scope="col">Estado</th></tr></thead><tbody>{loading ? <tr><td colSpan="13"><div className="inventory-products-empty" role="status">Cargando productos y existencias reales…</div></td></tr> : visibleRows.length ? visibleRows.map((product, index) => <tr key={product.id} className="inventory-product-row" onClick={() => onOpenProduct(product)}><td className="inventory-product-row-number">{index + 1}</td><td><code className="inventory-sku-code">{product.sku || '—'}</code></td><th scope="row"><button type="button" className="inventory-product-name-button" onClick={event => { event.stopPropagation(); onOpenProduct(product); }}><strong>{product.name}</strong></button></th><td>{product.category || '—'}</td><td>{formatQuantity(product.stock)}</td><td>{formatQuantity(product.reserved)}</td><td><strong>{formatQuantity(product.available)}</strong></td><td>{product.minConfigured ? formatQuantity(product.nodeStates.reduce((sum, state) => sum + Number(state.minimum), 0)) : '—'}</td><td>—</td><td>—</td><td>—</td><td>—</td><td><div className="inventory-product-tags">{product.status === 'Sin configurar' ? <span className="inventory-product-status inventory-product-status-unconfigured">Sin configurar</span> : <span className={`inventory-product-status ${product.status === 'Normal' ? 'inventory-product-status-good' : 'inventory-product-status-warning'}`}>{product.status}</span>}{product.attentionNodeCount > 0 && <small>{product.attentionNodeCount} nodos con alerta</small>}</div></td></tr>) : !error && <tr><td colSpan="13"><div className="inventory-products-empty"><h3>No hay productos para mostrar</h3><p>Prueba con otro nodo o búsqueda.</p></div></td></tr>}</tbody></table></div>
-    <p className="inventory-products-note">“Disponible” se calcula como stock físico menos reservado. El API devuelve hasta 200 productos por nodo. Categoría, stock mínimo, costo, ventas, lotes y vencimientos aún no forman parte de su respuesta, por eso no se rellenan con mocks.</p>
+    <div ref={tableScrollRef} className="inventory-table-scroll" role="region" aria-label="Existencias reales por producto" tabIndex={0} aria-busy={loading} onScroll={syncHorizontalScroll(tableScrollRef, topScrollRef)}><table ref={tableRef}><caption className="inventory-sr-only">Catálogo real y existencias por producto y nodo</caption><thead><tr><th scope="col">#</th><th scope="col">SKU</th><th scope="col">Producto</th><th scope="col">Categoría</th><th scope="col">Proveedor</th><th scope="col">Stock</th><th scope="col">Reservado</th><th scope="col">Disponible</th><th scope="col">Stock mínimo</th><th scope="col">Costo</th><th scope="col">Valor inventario</th><th scope="col">Rotación</th><th scope="col">Promedio diario</th><th scope="col">Estado</th></tr></thead><tbody>{loading ? <tr><td colSpan="14"><div className="inventory-products-empty" role="status">Cargando productos y existencias reales…</div></td></tr> : visibleRows.length ? visibleRows.map((product, index) => <tr key={product.id} className="inventory-product-row" onClick={() => onOpenProduct(product)}><td className="inventory-product-row-number">{index + 1}</td><td><code className="inventory-sku-code">{product.sku || '—'}</code></td><th scope="row"><button type="button" className="inventory-product-name-button" onClick={event => { event.stopPropagation(); onOpenProduct(product); }}><strong>{product.name}</strong></button></th><td>{product.category || '—'}</td><td>{product.supplier || '—'}</td><td>{formatQuantity(product.stock)}</td><td>{formatQuantity(product.reserved)}</td><td><strong>{formatQuantity(product.available)}</strong></td><td>{product.minConfigured ? formatQuantity(product.nodeStates.reduce((sum, state) => sum + Number(state.minimum), 0)) : '—'}</td><td>—</td><td>—</td><td>—</td><td>—</td><td><div className="inventory-product-tags">{product.status === 'Sin configurar' ? <span className="inventory-product-status inventory-product-status-unconfigured">Sin configurar</span> : <span className={`inventory-product-status ${product.status === 'Normal' ? 'inventory-product-status-good' : 'inventory-product-status-warning'}`}>{product.status}</span>}{product.attentionNodeCount > 0 && <small>{product.attentionNodeCount} nodos con alerta</small>}</div></td></tr>) : !error && <tr><td colSpan="14"><div className="inventory-products-empty"><h3>No hay productos para mostrar</h3><p>Prueba con otros filtros o búsqueda.</p></div></td></tr>}</tbody></table></div>
+    <p className="inventory-products-note">“Disponible” se calcula como stock físico menos reservado. Categoría y proveedor preferido vienen del Catálogo. El período y las fechas filtran por última actualización del stock, no por entradas o ventas. El API devuelve hasta 200 productos por nodo; mínimos, costo, ventas, lotes y vencimientos aún no forman parte de la respuesta.</p>
   </section>;
 }

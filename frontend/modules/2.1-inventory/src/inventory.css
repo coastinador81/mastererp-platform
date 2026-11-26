@@ -112,20 +112,6 @@ body{margin:0}.inventory-app *{box-sizing:border-box}.inventory-app button,.inve
 .inventory-product-status-good{background:#eaf6ef;color:#147341}
 .inventory-product-status-unconfigured{background:#f1f3f5;color:#667085}
 .inventory-live-error{padding:12px 14px;border:1px solid #f1c7c2;border-radius:9px;background:#fff5f3;color:#a83226;font-size:13px}
-.inventory-stock-notice{padding:12px 14px;border:1px solid #b9e2c7;border-radius:9px;background:#f1faf4;color:#176b3a;font-size:13px}
-.inventory-stock-cell{display:flex;align-items:center;justify-content:flex-end;gap:10px;white-space:nowrap}
-.inventory-stock-add-button,.inventory-stock-save-button{min-height:34px;padding:6px 10px;border:1px solid #096bdc;border-radius:7px;background:#fff;color:#096bdc;font-size:12px;font-weight:500;cursor:pointer}
-.inventory-stock-add-button:hover,.inventory-stock-add-button:focus-visible{background:#eef5ff}
-.inventory-stock-save-button{background:#096bdc;color:#fff}
-.inventory-stock-save-button:hover,.inventory-stock-save-button:focus-visible{background:#075ab8;border-color:#075ab8}
-.inventory-stock-add-button:disabled,.inventory-stock-save-button:disabled{opacity:.55;cursor:default}
-.inventory-stock-form-row>td{padding:14px 18px;background:#f8fafc;text-align:left!important}
-.inventory-stock-add-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px}
-.inventory-stock-add-form>label{display:grid;min-width:180px;gap:6px;color:var(--inventory-title);font-size:12px}
-.inventory-stock-add-form>label input{min-height:38px;padding:7px 10px;border:1px solid var(--inventory-border);border-radius:7px;background:#fff;color:var(--inventory-title)}
-.inventory-stock-add-help{flex-basis:100%;margin:0!important;font-size:12px}
-.inventory-stock-preview{padding:0 6px 9px;color:var(--inventory-title);font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
-.inventory-stock-add-form button{min-width:132px}
 .inventory-products-note{margin:14px 0 0;color:var(--inventory-muted);font-size:11px;line-height:1.6}
 .inventory-products-empty{padding:28px 18px;text-align:center}
 .inventory-products-empty h3{margin:0;color:var(--inventory-title);font-size:14px;font-weight:500}
@@ -140,6 +126,15 @@ body{margin:0}.inventory-app *{box-sizing:border-box}.inventory-app button,.inve
 
 .inventory-products thead th{color:#1f2937;font-weight:600}
 .inventory-products tbody td{color:var(--inventory-muted)}
+.inventory-live-products table{min-width:1700px}
+.inventory-live-products thead th:first-child,.inventory-live-products tbody td:first-child{text-align:center}
+.inventory-live-products thead th:nth-child(2),.inventory-live-products thead th:nth-child(3),.inventory-live-products thead th:nth-child(4),.inventory-live-products thead th:nth-child(5),.inventory-live-products tbody td:nth-child(2),.inventory-live-products tbody td:nth-child(4),.inventory-live-products tbody td:nth-child(5){text-align:left}
+.inventory-live-products thead th:nth-child(n+6):nth-child(-n+13),.inventory-live-products tbody td:nth-child(n+6):nth-child(-n+13){text-align:right;font-variant-numeric:tabular-nums}
+.inventory-live-products thead th:nth-child(14),.inventory-live-products tbody td:nth-child(14){text-align:center}
+.inventory-live-products .inventory-product-tags{align-items:center}
+.inventory-low-glare .inventory-period-filter select{background:#303332;border-color:#4a4d4a;color:var(--inventory-title);color-scheme:dark}
+.inventory-low-glare .inventory-product-status-unconfigured{background:#414442;color:#c2c6c2}
+.inventory-low-glare .inventory-live-error{background:#493532;border-color:#70504b;color:#ecc0b8}
 .inventory-products th:nth-child(12),.inventory-products td:nth-child(12),.inventory-products th:nth-child(13),.inventory-products td:nth-child(13),.inventory-products th:nth-child(14),.inventory-products td:nth-child(14),.inventory-products th:nth-child(15),.inventory-products td:nth-child(15){text-align:center}
 .inventory-products tbody td:nth-child(2),.inventory-products thead th:nth-child(2),.inventory-products thead th:nth-child(3),.inventory-products thead th:nth-child(4),.inventory-products thead th:nth-child(5){text-align:left}
 .inventory-products tbody td:nth-child(5){min-width:190px;white-space:nowrap;text-align:left;font-variant-numeric:normal}
