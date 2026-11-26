@@ -36,3 +36,10 @@ publicaciones como `UNPUBLISHED`. Para `SHIPPING` la autoridad operativa es
 Transporte; para `PAYMENTS`, Finance. Retiro en tienda y entrega propia no usan
 este contrato porque son capacidades internas de Transporte, no proveedores
 externos.
+
+`payment-provider-onboarding-v1.schema.json` inicia una conexión de pago por
+empresa sin transportar secretos ni aceptar URLs de retorno indicadas por el
+cliente. Distingue `CONNECT_EXISTING` de `CREATE_NEW`; el backend genera cualquier
+redirección corta y HTTPS. Completar el alta solo permite que NEXUS acredite la
+conexión: Finance y E-commerce conservan las decisiones posteriores definidas en
+`commerce-provider-binding-v1`.

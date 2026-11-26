@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.uonify.com/payment-provider-onboarding-v1.schema.json",
+  "title": "Payment provider onboarding v1",
+  "description": "Comando sin secretos para iniciar en NEXUS la conexión de un proveedor de pago para una empresa.",
+  "oneOf": [
+    { "$ref": "#/$defs/request" },
+    { "$ref": "#/$defs/result" }
+  ],
+  "$defs": {
+    "opaqueRef": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{2,99}$"
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "company_ref", "provider_code", "setup_mode"],
+      "properties": {
+        "schema_version": { "const": "payment-provider-onboarding-v1" },
+        "company_ref": { "$ref": "#/$defs/opaqueRef" },
+        "provider_code": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{1,79}$" },
+        "setup_mode": { "enum": ["CONNECT_EXISTING", "CREATE_NEW"] }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "connection_ref", "provider_code", "setup_mode", "status", "action", "version"],
+      "properties": {
+        "schema_version": { "const": "payment-provider-onboarding-v1" },
+        "connection_ref": { "$ref": "#/$defs/opaqueRef" },
+        "provider_code": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{1,79}$" },
+        "setup_mode": { "enum": ["CONNECT_EXISTING", "CREATE_NEW"] },
+        "status": { "enum": ["ACTION_REQUIRED", "CONNECTED", "REAUTHORIZE", "ERROR"] },
+        "action": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "url", "expires_at"],
+              "properties": {
+                "type": { "const": "REDIRECT" },
+                "url": { "type": "string", "format": "uri", "pattern": "^https://" },
+                "expires_at": { "type": "string", "format": "date-time" }
+              }
+            }
+          ]
+        },
+        "version": { "type": "integer", "minimum": 1 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "ACTION_REQUIRED" } } },
+          "then": { "properties": { "action": { "type": "object" } } },
+          "else": { "properties": { "action": { "type": "null" } } }
+        }
+      ]
+    }
+  }
+}
