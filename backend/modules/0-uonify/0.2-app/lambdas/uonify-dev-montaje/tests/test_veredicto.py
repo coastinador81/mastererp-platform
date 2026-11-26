@@ -75,7 +75,8 @@ class Runner(unittest.TestCase):
 
     def test_compacto_y_lineas(self):
         compacto = veredicto.compacto(VEREDICTO)
-        self.assertEqual(set(compacto), {'veredicto', 'puerta', 'fallan', 'herramienta', 'datos', 'ci'})
+        self.assertEqual(set(compacto), {'veredicto', 'puerta', 'fallan', 'avisoEntrega', 'herramienta', 'datos', 'ci'})
+        self.assertEqual(compacto['avisoEntrega'], [], 'sin aviso de entrega, una lista vacía')
         self.assertEqual(compacto['ci']['AU-6'], {'estado': 'NO_APLICA', 'medido': None, 'motivo': 'no es A1'})
         self.assertEqual(veredicto.compacto({'error': 'x'}), {'error': 'x'})
         lineas = veredicto.lineas({'criterio': compacto, 'pistas': veredicto.pistas(fcproj(), {
@@ -89,6 +90,9 @@ class Runner(unittest.TestCase):
                                      'enlace 21), clip3 (384+192, enlace 22); Video 2: vacía; Audio 1: clip1 (0+192, '
                                      'enlace 10), clip2 (192+192, enlace 11), clip3 (384+192, enlace 12); Audio 2: vacía')
         self.assertEqual(veredicto.lineas({'criterio': {'error': 'sin imagen'}}), ['- Criterio: no corrió (sin imagen)'])
+        aviso = veredicto.compacto({**VEREDICTO, 'avisoEntrega': [{'tag': 'formato:encoder', 'reglas': ['motor']}]})
+        self.assertEqual(veredicto.lineas({'criterio': aviso})[1], '  - Aviso de entrega (D-PROTECCIÓN, para F5/F6; '
+                                                                    'no cambia el veredicto): formato:encoder (motor)')
 
     def test_pistas(self):
         pistas = veredicto.pistas(fcproj(enlazado=False), {}, 24.0)['pistas']

@@ -27,8 +27,8 @@ RECETA = MEDIDA / 'herramienta.Dockerfile'
 HERRAMIENTA = FLUJO.parent / 'uonify-montaje-herramienta.yml'
 SHA = hashlib.sha256(RECETA.read_bytes()).hexdigest()
 CACHE = 'actions/cache/{}@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0'
-NUEVOS = ('casos.py', 'vectores.py', 'sondas.py', 'criterio.py', 'autoprueba.py', 'veredicto.py', 'herramienta.sh',
-          'herramienta.Dockerfile', 'documento.py', 'keepalive.sh')
+NUEVOS = ('casos.py', 'vectores.py', 'sondas.py', 'criterio.py', 'audio.py', 'autoprueba.py', 'veredicto.py',
+          'herramienta.sh', 'herramienta.Dockerfile', 'documento.py', 'keepalive.sh')
 VERSION = '7:7.1.5-0+deb13u1'
 
 

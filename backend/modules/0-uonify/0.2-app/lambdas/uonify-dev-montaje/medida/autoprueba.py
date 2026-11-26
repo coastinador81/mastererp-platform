@@ -6,16 +6,33 @@ referencia buena y FALLA justo en sus puertas con cada defecto sintético, sobre
    B-frames seguidos, 865 kb/s ±15 %, AAC-LC a 48 kHz en estéreo de 8 s y el moov al final) y deterministas (otra
    vez, el mismo sha256).
 2. Monta con ffmpeg la referencia de A2, como debería salir de FilmCraft: los 3 clips seguidos, vídeo H.264 High
-   (sin B-frames, para que un fotograma repetido salga idéntico al decodificar) y AAC a 48 kHz en estéreo; y la de
-   A1: el mismo vídeo con una pista AAC muda.
+   4.1 en avc1 (sin B-frames, para que un fotograma repetido salga idéntico al decodificar) y AAC a 48 kHz en
+   estéreo; y la de A1: el mismo vídeo con una pista AAC muda.
 3. Hace cada defecto (desde los vectores o desde la referencia) y lo pasa por criterio.evaluar. Cada defecto dice
    qué puertas tienen que fallar: el conjunto que falla tiene que ser ESE, ni una más ni una menos. Casi todos
    tocan una sola puerta; los que no pueden (sin audio, control negro, mudo, truncado…) dicen cuáles y por qué.
-   Desde la revisión de I1a, también los que antes pasaban: el audio tarde solo por sus marcas de tiempo, 46 ms
-   tarde (38 ms pasa), la deriva, un hueco, el priming sin quitar y una ráfaga en los cortes (AU-7) y el negro
-   en el último fotograma.
-Deja <carpeta>/autoprueba.json (cada caso: esperado, fallan, bien y lo que tardó) e imprime el resumen en
-Markdown. Sale con 0 si todo casa, 1 si no y 2 si los argumentos no valen.
+   Un desfase constante de más de 1 fotograma falla en AU-4 y también en AU-9 (al final sigue ahí); un hueco seco,
+   el priming sin quitar y una ráfaga fallan en AU-7 y en AU-8 (sus bordes son escalones).
+   Desde I1a-bis (visto de revision-videos), uno por cada puerta nueva o cambiada: el escalón, el impulso y el hueco
+   de 1 ms (AU-8), la deriva del 0,25 % (AU-9), un MOV (CI-1), el SAR 4:3 (CI-2), otro perfil y otro level (CI-6),
+   s3:// en un tag (CI-12) y el ruido de −70 dBFS en A1 (AU-6; el de −90 pasa). Pasan también un audio 62,5 ms más
+   largo (CI-5 es un dato) y «FilmCraft 0.9.0» en un tag, que solo da el aviso de entrega. En ningún caso sale el
+   valor de un tag en el veredicto.
+   Desde la ronda 2 de I1a-bis, la deriva (AU-9) sale del ritmo de cada clip: fallan la del clip 3 solo y la del
+   clip 1 resincronizada en el corte; pasan los desfases de 0 y +22,7 ms sin deriva. Desde la ronda 3, AU-7 va solo
+   por el eficaz (el largo de la rampa no se mide en F2): pasan los microfundidos de 3 y 6 ms en total y un fundido
+   cruzado equipotente en cada corte (acrossfade qsin); fallan, solo en AU-7, una rampa lineal a cero y dos baches
+   bajo el suelo separados. Y AU-9 es de 1 fotograma exacto: una deriva uniforme del 0,177 % (42,5 ms al final, con
+   AU-4 en verde) falla solo ahí. La ronda 4 cambia solo pruebas: el fundido cruzado pasa a 20 ms (el AU-7 de la
+   ronda 2 lo hacía fallar: distingue el cambio); la rampa, a 30 ms en total (15 + 15; la de 24 ms daba con este
+   AAC 6 ms bajo el suelo, una sola ventana sobre el límite: ahora hay margen para el AAC de x64); y falla solo en
+   AU-7 un valle no monótono (−5 dB 3 ms, −2 dB 3 ms y un hueco de 4,5 ms), con el motivo mirado en el detalle de
+   AU-7, en cada corte y canal (MOTIVOS): solo «monótono». Un valle sin cerrar no entra: con el tono de 660 Hz, el
+   rizado de las ventanas de 2 ms lo hace también no monótono en el corte 1, así que no aísla «cerrado», y en el
+   corte 2 quedaba a 0,16 dB del umbral del valle. La decisión por «cerrado» la fijan las pruebas unitarias
+   (test_criterio_puertas: test_tres_bordes_de_banda y test_valles_que_no_valen).
+Deja <carpeta>/autoprueba.json (cada caso: esperado, fallan, aviso, el motivo de AU-7 si se mira, bien y lo que
+tardó) e imprime el resumen en Markdown. Sale con 0 si todo casa, 1 si no y 2 si los argumentos no valen.
 Uso (en la herramienta): python3 -I -B autoprueba.py <carpeta de trabajo>
 """
 import concurrent.futures
@@ -31,27 +48,39 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 if AQUI not in sys.path:  # con -I, medida/ no está en sys.path
     sys.path.insert(0, AQUI)
 
+import audio  # noqa: E402
+import casos  # noqa: E402
 import criterio  # noqa: E402
 import sondas  # noqa: E402
 import vectores  # noqa: E402
 
 COLOR = 'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709'
-H264 = ['-c:v', 'libx264', '-profile:v', 'high', '-preset', 'veryfast', '-crf', '20', '-x264-params',
-        'keyint=48:min-keyint=48:scenecut=0:bframes=0', '-pix_fmt', 'yuv420p', '-color_range', 'tv',
+H264 = ['-c:v', 'libx264', '-profile:v', 'high', '-level:v', '4.1', '-preset', 'veryfast', '-crf', '20',
+        '-x264-params', 'keyint=48:min-keyint=48:scenecut=0:bframes=0', '-pix_fmt', 'yuv420p', '-color_range', 'tv',
         '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709']
 AAC = ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2']
 FIJO = ['-map_metadata', '-1', '-fflags', '+bitexact', '-flags:v', '+bitexact', '-flags:a', '+bitexact']
 NEGRO = "drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='eq(n,{})'"
 CONGELAR = 'split[f1][f2];[f1][f2]freezeframes=first={}:last={}:replace={}'  # el 2.º flujo da el fotograma
-# En los 21 primeros ms de un clip (t es el tiempo de cada muestra, desde el inicio del clip): silencio o +20 dB
-# durante 2 ms.
-HUECO = "aeval=exprs='val(0)*gte(t,0.021)|val(1)*gte(t,0.021)':c=same"
+# Al empezar un clip (t es el tiempo de cada muestra y n su número, desde el inicio del clip): silencio en sus
+# primeros segundos, +20 dB en sus 2 primeros ms, un impulso de −12 dBFS en su primera muestra o el tono cambiado
+# por su coseno (empieza en su pico: un escalón).
+HUECO = "aeval=exprs='val(0)*gte(t,{0})|val(1)*gte(t,{0})':c=same"
 RAFAGA = "aeval=exprs='val(0)*(1+9*lt(t,0.002))|val(1)*(1+9*lt(t,0.002))':c=same"
-ORDEN = tuple(f'CI-{n}' for n in range(1, 14)) + tuple(f'AU-{n}' for n in range(1, 8))
-AUDIO_A2 = ('AU-1', 'AU-2', 'AU-3', 'AU-4', 'AU-5', 'AU-7')  # las puertas de audio de A2 (AU-6 es la de A1)
-TODAS = tuple(x for x in ORDEN if x != 'AU-6')
+IMPULSO = "aeval=exprs='val(0)+0.25*eq(n,0)|val(1)+0.25*eq(n,0)':c=same"
+COSENO = "aeval=exprs='{0}*cos(2*PI*{1}*t)|{0}*cos(2*PI*{1}*t)':c=same"
+LENTO = 'asetrate=47520,aresample=48000,atrim=end_sample=384000'  # el audio de un clip, un 1 % más lento y a 8 s
+ORDEN = tuple(f'CI-{n}' for n in range(1, 14)) + tuple(f'AU-{n}' for n in range(1, 10))
+AUDIO_A2 = ('AU-1', 'AU-2', 'AU-3', 'AU-4', 'AU-5', 'AU-7', 'AU-8', 'AU-9')  # las de A2 (AU-6 es la de A1)
+TODAS = tuple(x for x in ORDEN if x not in ('CI-5', 'AU-6'))  # CI-5 es un dato
 SIN_AUDIO = ('CI-1', 'CI-10', 'CI-11') + AUDIO_A2
-MUDO = AUDIO_A2
+MUDO = tuple(x for x in AUDIO_A2 if x != 'AU-8')  # el silencio no tiene clics
+AVISO = '«FilmCraft 0.9.0» en los metadatos (solo el aviso de entrega: pasa)'
+VALORES = ('gs://uonify-x/y', 's3://uonify-x/y', 'FilmCraft 0.9.0')  # nunca en el veredicto
+NO_MONOTONO = 'valle no monótono en cada corte (−5 dB 3 ms, −2 dB 3 ms y hueco de 4,5 ms): solo por «monótono»'
+# El motivo de AU-7 que tiene que verse en cada corte y canal (motivos_au7): (motivos, solo); solo, exactamente esos;
+# si no, al menos esos.
+MOTIVOS = {NO_MONOTONO: ({'monotono'}, True)}
 
 
 def otro_audio(filtro):
@@ -63,18 +92,77 @@ def tarde(muestras):
     return otro_audio(f'adelay=delays={muestras}S:all=1')
 
 
+def fundidos(segundos, curva='tri', lados='ambos'):
+    """Un microfundido antíclic en los dos cortes: rampas de segundos (afade, con su curva: tri es la lineal) de
+    salida al final de los clips 1 y 2 y de entrada al principio de los clips 2 y 3 (lados: 'ambos', 'salida' o
+    'entrada')."""
+    entrada = f'afade=t=in:d={segundos}:curve={curva}'
+    salida = f'afade=t=out:st={8 - segundos}:d={segundos}:curve={curva}'
+    rampas = {k: ([entrada] if k > 0 and lados != 'salida' else []) + ([salida] if k < 2 and lados != 'entrada' else [])
+              for k in range(3)}
+    return {k: ','.join(x) for k, x in rampas.items() if x}
+
+
+def baches(cero=0.003, rampa=0.002, lejos=0.008):
+    """Dos baches suaves a cero en cada corte, separados por el tono a su nivel: uno lejos s antes del corte (al final
+    de los clips 1 y 2) y otro lejos s después (al principio de los clips 2 y 3); cada uno, una rampa lineal de rampa
+    s, cero s a 0 y otra rampa de vuelta."""
+    def g(centro):
+        return f'clip((abs(t-{centro})-{cero / 2})/{rampa},0,1)'
+    ganancias = {0: g(8 - lejos), 1: f'{g(lejos)}*{g(8 - lejos)}', 2: g(lejos)}
+    return {k: f"aeval=exprs='val(0)*{x}|val(1)*{x}':c=same" for k, x in ganancias.items()}
+
+
+def valle_al_empezar(*tramos):
+    """Un valle en cada corte, al empezar los clips 2 y 3: tramos [(ms, dB)] seguidos desde el corte, cada uno hasta
+    el paso por cero del tono del clip más cercano a sus ms (sin escalones) y a esos dB (None: a 0, un hueco); detrás,
+    el tono a su nivel."""
+    filtros = {}
+    for k in (1, 2):
+        hz, desde, partes = casos.CLIPS_3X8[k]['hz'], 0.0, []
+        for ms, db in tramos:
+            hasta = round(ms * 2 * hz / 1000) / (2 * hz)
+            if db is not None:
+                tramo = (f'gte(t,{desde:.9f})*' if desde else '') + f'lt(t,{hasta:.9f})'
+                partes.append(f'{10 ** (db / 20):.6f}*{tramo}')
+            desde = hasta
+        ganancia = '+'.join(partes + [f'gte(t,{desde:.9f})'])
+        filtros[k] = f"aeval=exprs='val(0)*({ganancia})|val(1)*({ganancia})':c=same"
+    return filtros
+
+
+def largo(k, ciclos):
+    """El tono del clip k con ciclos de más (enteros: sin clic ni hueco) y sin deriva: retrasa lo que va detrás."""
+    clip = casos.CLIPS_3X8[k]
+    seno = f"{vectores.amplitud(clip['dbfs'])}*sin(2*PI*{clip['hz']}*t)"
+    return f"apad=pad_dur={ciclos / clip['hz']:.6f},aeval=exprs='{seno}|{seno}':c=same"
+
+
+def coseno(k):
+    clip = casos.CLIPS_3X8[k]
+    return COSENO.format(vectores.amplitud(clip['dbfs']), clip['hz'])
+
+
+def h264(viejo, nuevo):
+    return [nuevo if x == viejo else x for x in H264]
+
+
 # (nombre, caso, defecto, puertas que tienen que fallar). El defecto: ('montar', {video, audio, clips, codec,
 # ganancia}) desde los vectores; ('remux', [argumentos]) desde la referencia de A2; o una clase de hacer().
 CASOS = (
     ('referencia A2', 'A2', ('montar', {}), ()),
     ('sin pista de audio', 'A2', ('remux', ['-map', '0:v', '-c', 'copy']), SIN_AUDIO),
+    ('un MOV («qt  »), no un MP4', 'A2', ('remux', ['-map', '0', '-c', 'copy', '-f', 'mov']), ('CI-1',)),
     ('resolución 1024×576', 'A2', ('montar', {'video': 'scale=1024:576'}), ('CI-2',)),
+    ('píxel no cuadrado (SAR 4:3)', 'A2', ('montar', {'video': 'setsar=4/3'}), ('CI-2',)),
     ('24000/1001 fps', 'A2', ('ritmo', None), ('CI-3',)),
     ('faltan 2 fotogramas (y su audio)', 'A2',
      ('montar', {'video': 'trim=end_frame=574', 'audio': 'atrim=end_sample=1148000'}), ('CI-4',)),
-    ('audio 62,5 ms más largo que el vídeo', 'A2',
-     ('remux', ['-map', '0:v', '-map', '0:a', '-c:v', 'copy', '-af', 'apad=pad_len=3000', *AAC]), ('CI-5',)),
+    ('audio 62,5 ms más largo que el vídeo (CI-5 es un dato: pasa)', 'A2',
+     ('remux', ['-map', '0:v', '-map', '0:a', '-c:v', 'copy', '-af', 'apad=pad_len=3000', *AAC]), ()),
     ('vídeo en MPEG-4 Part 2', 'A2', ('montar', {'codec': ['-c:v', 'mpeg4', '-q:v', '2']}), ('CI-6',)),
+    ('H.264 Main (no High)', 'A2', ('montar', {'codec': h264('high', 'main')}), ('CI-6',)),
+    ('H.264 High 3.1 (no 4.1)', 'A2', ('montar', {'codec': h264('4.1', '3.1')}), ('CI-6',)),
     ('negro a 2 fotogramas del corte (190)', 'A2', ('montar', {'video': NEGRO.format(190)}), ('CI-7',)),
     ('congelado de 4 fotogramas (250-253)', 'A2',
      ('montar', {'video': CONGELAR.format(251, 253, 250)}), ('CI-8',)),
@@ -88,27 +176,58 @@ CASOS = (
      ('remux', ['-map', '0:v', '-map', '0:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '44100']),
      ('CI-10',)),
     ('audio mudo', 'A2', ('mudo', None), MUDO),
-    ('audio 2 fotogramas tarde', 'A2', ('remux', tarde(4000)), ('AU-4',)),
+    ('audio 2 fotogramas tarde', 'A2', ('remux', tarde(4000)), ('AU-4', 'AU-9')),
     ('audio 89,5 ms tarde solo por sus marcas (edit list vacío, priming sin quitar), cola recortada', 'A2',
-     ('marcas', '0.09'), ('AU-4',)),
-    ('audio 46 ms tarde (1 fotograma y 4 ms)', 'A2', ('remux', tarde(2208)), ('AU-4',)),
+     ('marcas', '0.09'), ('AU-4', 'AU-9')),
+    ('audio 46 ms tarde (1 fotograma y 4 ms)', 'A2', ('remux', tarde(2208)), ('AU-4', 'AU-9')),
     ('audio 38 ms tarde (menos de 1 fotograma: pasa)', 'A2', ('remux', tarde(1824)), ()),
     ('deriva del audio del 0,3 % (24 ms en el corte 1 y 48 en el 2)', 'A2',
-     ('remux', otro_audio('asetrate=47856,aresample=48000')), ('AU-4',)),
+     ('remux', otro_audio('asetrate=47856,aresample=48000')), ('AU-4', 'AU-9')),
+    ('deriva del audio del 0,25 % (20 y 40 ms en los cortes; unos 60 al final)', 'A2',
+     ('remux', otro_audio('asetrate=47880,aresample=48000')), ('AU-9',)),
+    ('deriva del audio del 0,177 % (14 y 28 ms en los cortes; 42,5 al final: 1 fotograma exacto, sin los 2 ms)', 'A2',
+     ('remux', otro_audio('asetrate=47915,aresample=48000')), ('AU-9',)),
+    ('deriva solo en el clip 3, del 1 % (unos 80 ms al final; los cortes, en su sitio)', 'A2',
+     ('montar', {'ganancia': {2: LENTO}}), ('AU-9',)),
+    ('deriva solo en el clip 1, del 1 %, resincronizada en el corte (con 3 ms de fundido de salida)', 'A2',
+     ('montar', {'ganancia': {0: f'{LENTO},afade=t=out:st=7.997:d=0.003'}}), ('AU-9',)),
+    ('desfases de 0 y +22,7 ms sin deriva (el clip 2 con 15 ciclos de más: pasa)', 'A2',
+     ('montar', {'ganancia': {1: largo(1, 15)}, 'audio': 'atrim=end_sample=1152000'}), ()),
     ('audio de los clips 2 y 3 cambiado', 'A2', ('montar', {'clips': (0, 2, 1)}), ('AU-3', 'AU-5')),
     ('clip 2 a −2 dB', 'A2', ('montar', {'ganancia': {1: 'volume=-2dB'}}), ('AU-3',)),
-    ('hueco de 21 ms al empezar los clips 2 y 3', 'A2', ('montar', {'ganancia': {1: HUECO, 2: HUECO}}), ('AU-7',)),
-    ('priming del AAC sin quitar en cada clip (sin su edit list)', 'A2', ('priming', None), ('AU-7',)),
+    ('hueco de 21 ms al empezar los clips 2 y 3', 'A2',
+     ('montar', {'ganancia': {1: HUECO.format(0.021), 2: HUECO.format(0.021)}}), ('AU-7', 'AU-8')),
+    ('priming del AAC sin quitar en cada clip (sin su edit list)', 'A2', ('priming', None), ('AU-7', 'AU-8')),
     ('ráfaga de +20 dB en los 2 primeros ms de los clips 2 y 3', 'A2',
-     ('montar', {'ganancia': {1: RAFAGA, 2: RAFAGA}}), ('AU-7',)),
+     ('montar', {'ganancia': {1: RAFAGA, 2: RAFAGA}}), ('AU-7', 'AU-8')),
+    ('microfundido de 3 ms (1,5 a cada lado: pasa)', 'A2', ('montar', {'ganancia': fundidos(0.0015)}), ()),
+    ('microfundido de 6 ms (3 a cada lado: pasa)', 'A2', ('montar', {'ganancia': fundidos(0.003)}), ()),
+    ('fundido cruzado equipotente de 20 ms en cada corte (acrossfade qsin: no hace hueco; pasa)', 'A2',
+     ('cruzado', 0.020), ()),
+    ('rampa lineal a cero de 30 ms en total en cada corte (15 + 15: más de 5 ms bajo el suelo)', 'A2',
+     ('montar', {'ganancia': fundidos(0.015)}), ('AU-7',)),
+    ('dos baches bajo el suelo separados en cada corte (8 ms antes y 8 ms después)', 'A2',
+     ('montar', {'ganancia': baches()}), ('AU-7',)),
+    (NO_MONOTONO, 'A2', ('montar', {'ganancia': valle_al_empezar((3, -5), (6, -2), (10.5, None))}), ('AU-7',)),
+    ('escalón: los clips 2 y 3 empiezan en su pico', 'A2', ('montar', {'ganancia': {1: coseno(1), 2: coseno(2)}}),
+     ('AU-8',)),
+    ('impulso de −12 dBFS en la primera muestra de los clips 2 y 3', 'A2',
+     ('montar', {'ganancia': {1: IMPULSO, 2: IMPULSO}}), ('AU-8',)),
+    ('hueco de 1 ms al empezar los clips 2 y 3', 'A2',
+     ('montar', {'ganancia': {1: HUECO.format(0.001), 2: HUECO.format(0.001)}}), ('AU-8',)),
     ('negro en el último fotograma (575; blackdetect no lo ve)', 'A2', ('montar', {'video': NEGRO.format(575)}),
      ('CI-7',)),
     ('577 fotogramas con el último negro', 'A2', ('montar', {'video': 'tpad=stop=1:color=black'}), ('CI-7',)),
-    ('gs:// en los metadatos', 'A2', ('remux', ['-map', '0', '-c', 'copy', '-metadata', 'comment=gs://uonify-x/y']),
+    ('gs:// en los metadatos', 'A2', ('remux', ['-map', '0', '-c', 'copy', '-metadata', f'comment={VALORES[0]}']),
      ('CI-12',)),
+    ('s3:// en los metadatos', 'A2', ('remux', ['-map', '0', '-c', 'copy', '-metadata', f'comment={VALORES[1]}']),
+     ('CI-12',)),
+    (AVISO, 'A2', ('remux', ['-map', '0', '-c', 'copy', '-metadata', f'comment={VALORES[2]}']), ()),
     ('basura al final del fichero', 'A2', ('basura', None), ('CI-13',)),
     ('truncado al 70 %', 'A2', ('truncado', None), TODAS),
     ('referencia A1 (pista muda)', 'A1', ('a1', None), ()),
+    ('A1 con ruido blanco de −90 dBFS de pico (el AAC mudo real: pasa)', 'A1', ('a1', '0.0000316'), ()),
+    ('A1 con ruido blanco de −70 dBFS de pico', 'A1', ('a1', '0.000316'), ('AU-6',)),
     ('A1 con los tonos', 'A1', ('referencia', None), ('AU-6',)),
     ('A1 sin pista de audio', 'A1', ('remux', ['-map', '0:v', '-c', 'copy']), ('CI-1', 'CI-10', 'CI-11', 'AU-6')),
 )
@@ -141,6 +260,13 @@ def hacer(defecto, fuentes, referencia, destino):
         grafo = ''.join(f'[{n}:a]atrim=end_sample=384000,asetpts=N/SR/TB[s{n}];' for n in (1, 2, 3))
         ffmpeg('-i', referencia, *entradas, '-filter_complex', grafo + '[s1][s2][s3]concat=n=3:v=0:a=1[a]',
                '-map', '0:v', '-map', '[a]', '-c:v', 'copy', *AAC, *FIJO, destino)
+    elif clase == 'cruzado':  # los audios de los clips unidos por un acrossfade qsin de datos s (se solapan: los
+        # cortes del audio se adelantan la mitad, y el segundo además lo del primero) y rellenados hasta 24 s
+        entradas = [x for f in fuentes for x in ('-i', f)]
+        cruce = f'acrossfade=d={datos}:c1=qsin:c2=qsin'
+        grafo = (f'[0:v][1:v][2:v]concat=n=3:v=1:a=0,{COLOR}[v];[0:a][1:a]{cruce}[x];'
+                 f'[x][2:a]{cruce},apad,atrim=end_sample=1152000[a]')
+        ffmpeg(*entradas, '-filter_complex', grafo, '-map', '[v]', '-map', '[a]', *H264, *AAC, *FIJO, destino)
     elif clase == 'referencia':
         shutil.copyfile(referencia, destino)
     elif clase == 'ritmo':  # el mismo H.264 con otro ritmo: 576 fotogramas a 23,976 fps
@@ -148,12 +274,13 @@ def hacer(defecto, fuentes, referencia, destino):
         ffmpeg('-i', referencia, '-map', '0:v', '-c', 'copy', '-bsf:v', 'h264_mp4toannexb', '-f', 'h264', crudo)
         ffmpeg('-r', '24000/1001', '-i', crudo, '-i', referencia, '-map', '0:v', '-map', '1:a', '-c', 'copy', *FIJO,
                destino)
-    elif clase in ('mudo', 'a1'):
+    elif clase in ('mudo', 'a1'):  # la pista muda (en A1, con ruido blanco de esa amplitud de pico si la hay)
         base = referencia if clase == 'mudo' else None
         entradas = ['-i', base] if base else [x for f in fuentes for x in ('-i', f)]
         grafo = [] if base else ['-filter_complex', f'[0:v][1:v][2:v]concat=n=3:v=1:a=0,{COLOR}[v]']
         video = ['-map', '0:v', '-c:v', 'copy'] if base else ['-map', '[v]', *H264]
-        ffmpeg(*entradas, '-f', 'lavfi', '-t', '24', '-i', 'anullsrc=r=48000:cl=stereo', *grafo, *video,
+        sonido = f'anoisesrc=r=48000:a={datos}:c=white:s=7' if datos else 'anullsrc=r=48000:cl=stereo'
+        ffmpeg(*entradas, '-f', 'lavfi', '-t', '24', '-i', sonido, *grafo, *video,
                '-map', f'{len(entradas) // 2}:a', *AAC, '-t', '24', *FIJO, destino)
     elif clase in ('basura', 'truncado'):
         with open(referencia, 'rb') as fichero:
@@ -165,15 +292,49 @@ def hacer(defecto, fuentes, referencia, destino):
         raise ValueError(f'defecto desconocido: {clase}')
 
 
-def probar(caso, ruta, fuentes, esperado, trabajo):
+def motivos_au7(resultado):
+    """Por qué falla AU-7 en cada corte y canal (L y R), sacado de su detalle en el veredicto como lo juzga
+    audio.banda(): 'techo' y, si hay valle, lo que no cumple de 'unico', 'monotono' y 'cerrado', y 'bajoMs' si pasa
+    del límite ('niveles' si no se midieron). [] si no hay detalle."""
+    salida = []
+    for x in next((y['medido'] for y in resultado['ci'] if y['id'] == 'AU-7'), None) or []:
+        techo = max(x['esperado']) + audio.RAFAGA_DB + audio.EPSILON
+        for c in 'LR':
+            y = x.get(c)
+            v = (y or {}).get('valle') or {}
+            valle = [k for k in ('unico', 'monotono', 'cerrado') if v and not v[k]] + (
+                ['bajoMs'] if v and v['bajoMs'] > audio.BAJO_SUELO_MS + audio.EPSILON else [])
+            salida.append(['niveles'] if not y else sorted((['techo'] if y['max'] > techo else []) + valle))
+    return salida
+
+
+def contar(motivos):
+    """Cada motivo de AU-7 y en cuántos cortes y canales sale."""
+    return '; '.join(f'{k} en {sum(k in m for m in motivos)} de {len(motivos)}'
+                     for k in sorted({k for m in motivos for k in m})) or 'ninguno'
+
+
+def probar(caso, ruta, fuentes, esperado, trabajo, aviso=False, motivo=None):
+    """El veredicto de un caso frente a lo esperado: las puertas que fallan, el aviso de entrega (solo en AVISO), que
+    ningún valor de VALORES salga en el veredicto y, si el caso lo pide (MOTIVOS), el motivo de AU-7 en cada corte y
+    canal."""
     inicio = time.monotonic()
     resultado = criterio.evaluar(caso, ruta, fuentes, trabajo)
     fallan = sorted(resultado['fallan'], key=ORDEN.index)
+    texto = json.dumps(criterio.json_limpio(resultado), ensure_ascii=False)
+    fuga = [x for x in VALORES if x in texto]
+    motivos = motivos_au7(resultado) if motivo else None
+    casa = motivo is None or (bool(motivos) and all(
+        set(m) == motivo[0] if motivo[1] else motivo[0] <= set(m) for m in motivos))
     return {'fallan': fallan, 'esperado': sorted(esperado, key=ORDEN.index), 'veredicto': resultado['veredicto'],
-            'bien': set(fallan) == set(esperado), 'ms': round((time.monotonic() - inicio) * 1000),
-            'datos': {k: resultado['datos'].get(k) for k in ('clics', 'derivaAV', 'ordenVideo', 'sinClip', 'colaAac')},
+            'aviso': resultado['avisoEntrega'], 'fuga': fuga,
+            'motivoAU7': None if motivo is None else {'esperado': sorted(motivo[0]), 'solo': motivo[1],
+                                                      'medido': motivos},
+            'bien': set(fallan) == set(esperado) and bool(resultado['avisoEntrega']) == aviso and not fuga and casa,
+            'ms': round((time.monotonic() - inicio) * 1000),
+            'datos': {k: resultado['datos'].get(k) for k in ('derivaAV', 'ordenVideo', 'sinClip', 'colaAac')},
             'medido': {x['id']: x['medido'] for x in resultado['ci']
-                       if x['id'] in esperado or x['id'] in fallan or x['id'] in ('AU-4', 'AU-7')}}
+                       if x['id'] in esperado or x['id'] in fallan or x['id'] in ('AU-4', 'AU-6', 'AU-7', 'AU-8', 'AU-9')}}
 
 
 def comprobar_vector(ruta, clip):
@@ -227,7 +388,8 @@ def correr(carpeta, trabajadores=None):
     tiempos['defectosMs'] = round((time.monotonic() - inicio) * 1000)
     inicio = time.monotonic()
     with concurrent.futures.ThreadPoolExecutor(trabajadores or min(4, os.cpu_count() or 1)) as grupo:
-        futuros = [grupo.submit(probar, caso, ruta, fuentes, esperado, carpeta) for _, caso, ruta, esperado in hechos]
+        futuros = [grupo.submit(probar, caso, ruta, fuentes, esperado, carpeta, nombre == AVISO, MOTIVOS.get(nombre))
+                   for nombre, caso, ruta, esperado in hechos]
         resultados = [{'nombre': h[0], 'caso': h[1], **f.result()} for h, f in zip(hechos, futuros)]
     tiempos['criterioMs'] = round((time.monotonic() - inicio) * 1000)
     bien_f06 = f06['deterministas'] and not any(f06['fallos'].values())
@@ -245,10 +407,15 @@ def resumen(informe):
                                          for c in informe['vectores']),
               f'- Vectores como F0.6: {informe["vectoresF06"]["fallos"]}; deterministas (otra vez, el mismo '
               f'sha256): {informe["vectoresF06"]["deterministas"]}', '',
-              '| Caso | Defecto | Tienen que fallar | Fallan | Casa |', '|---|---|---|---|---|']
+              '| Caso | Defecto | Tienen que fallar | Fallan | Aviso de entrega | Casa |', '|---|---|---|---|---|---|']
     for r in informe['casos']:
-        lineas.append(f'| {r["caso"]} | {r["nombre"]} | {", ".join(r["esperado"]) or "ninguna (PASA)"} | '
-                      f'{", ".join(r["fallan"]) or "ninguna (PASA)"} | {"sí" if r["bien"] else "**NO**"} |')
+        aviso = ', '.join(f'{x["tag"]} ({", ".join(x["reglas"])})' for x in r['aviso']) or 'no'
+        m = r.get('motivoAU7')
+        pedido = f' (AU-7: {"solo " if m["solo"] else ""}{", ".join(m["esperado"])} en cada corte y canal)' if m else ''
+        visto = f' (AU-7: {contar(m["medido"] or [])})' if m else ''
+        lineas.append(f'| {r["caso"]} | {r["nombre"]} | {", ".join(r["esperado"]) or "ninguna (PASA)"}{pedido} | '
+                      f'{", ".join(r["fallan"]) or "ninguna (PASA)"}{visto} | {aviso} | '
+                      f'{"sí" if r["bien"] else "**NO**" + (" (sale el valor de un tag)" if r["fuga"] else "")} |')
     return '\n'.join(lineas) + '\n'
 
 
