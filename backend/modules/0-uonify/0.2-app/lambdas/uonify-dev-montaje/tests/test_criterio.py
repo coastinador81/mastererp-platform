@@ -1,9 +1,12 @@
-"""Pruebas de medida/criterio.py y medida/sondas.py (F2, I1a) sin ffmpeg (job pruebas): los lectores con salidas
-grabadas de ffmpeg y ffprobe 7.1, el análisis de audio y vídeo con señales hechas en Python y el juicio con
-medidas sintéticas: unas buenas dan PASA en A2, A1 y C0, y cada defecto da FALLA justo en sus puertas, con los
-bordes de cada umbral. La autoprueba con ffmpeg de verdad (autoprueba.py) corre en la herramienta. Los umbrales y
-los filtros son los de F0.7 (artifacts/montaje-lambda-20261118/veredictos/F0.7-revision-videos.json), copiados
-aquí a mano para que un cambio en el código no pase sin cambiar también esta prueba.
+"""Pruebas de medida/criterio.py, medida/audio.py y medida/sondas.py (F2, I1a) sin ffmpeg (job pruebas): los
+lectores con salidas grabadas de ffmpeg y ffprobe 7.1, el análisis de audio y vídeo con señales hechas en Python y
+el juicio con medidas sintéticas: unas buenas dan PASA en A2, A1 y C0, y cada defecto da FALLA justo en sus
+puertas, con los bordes de cada umbral. La autoprueba con ffmpeg de verdad (autoprueba.py) corre en la
+herramienta. Los umbrales y los filtros son los de F0.7 (artifacts/montaje-lambda-20261118/veredictos/
+F0.7-revision-videos.json) con los cambios del visto de revision-videos en F2 (F2-audio-gates-revision-videos.json),
+copiados aquí a mano para que un cambio en el código no pase sin cambiar también esta prueba. Las puertas nuevas o
+cambiadas de I1a-bis (en la ronda 3, AU-7 solo por el eficaz y AU-9 a 1 fotograma exacto, en L y en R) tienen además
+su prueba en tests/test_criterio_puertas.py.
 """
 import array
 import contextlib
@@ -22,6 +25,7 @@ from apoyo import AQUI
 
 if str(AQUI / 'medida') not in sys.path:
     sys.path.insert(0, str(AQUI / 'medida'))
+import audio  # noqa: E402
 import casos  # noqa: E402
 import criterio  # noqa: E402
 import sondas  # noqa: E402
@@ -40,9 +44,10 @@ def tono(hz, dbfs, segundos, desde=0.0):
 
 
 def probe(fotogramas=576, segundos='24.000000', audio=True, **cambios):
-    video = {'codec_type': 'video', 'codec_name': 'h264', 'profile': 'High', 'level': 41, 'width': 1280,
-             'height': 720, 'r_frame_rate': '24/1', 'avg_frame_rate': '24/1', 'nb_read_frames': str(fotogramas),
-             'duration': segundos, 'pix_fmt': 'yuv420p', 'tags': {'handler_name': 'VideoHandler'}}
+    video = {'codec_type': 'video', 'codec_name': 'h264', 'codec_tag_string': 'avc1', 'profile': 'High', 'level': 41,
+             'width': 1280, 'height': 720, 'sample_aspect_ratio': '1:1', 'r_frame_rate': '24/1',
+             'avg_frame_rate': '24/1', 'nb_read_frames': str(fotogramas), 'duration': segundos, 'pix_fmt': 'yuv420p',
+             'tags': {'handler_name': 'VideoHandler'}}
     sonido = {'codec_type': 'audio', 'codec_name': 'aac', 'sample_rate': '48000', 'channels': 2,
               'duration': f'{float(segundos) + 0.01:.6f}', 'tags': {'handler_name': 'SoundHandler'}}
     formato = {'format_name': 'mov,mp4,m4a,3gp,3g2,mj2', 'duration': f'{float(segundos) + 0.01:.6f}',
@@ -54,12 +59,15 @@ def probe(fotogramas=576, segundos='24.000000', audio=True, **cambios):
     return datos
 
 
-def junto(tramos, k, primero):
-    """Una envolvente buena en el corte k (AU-7): medio dB por fuera de los dos tonos, que es lo que da un corte
-    limpio."""
-    esperado = [round(casos.eficaz(t[4]), 2) for t in tramos[k:k + 2]]
-    return {'desde': primero / 24 - 0.025, 'hasta': primero / 24 + 0.025, 'esperado': esperado,
-            'L': [min(esperado) - 0.5, max(esperado) + 0.5], 'R': [min(esperado) - 0.5, max(esperado) + 0.5]}
+def ventana(tramos, k, primero):
+    """Una ventana buena en el corte k (AU-7 y AU-8): 25 niveles de cada tono con medio dB de rizado, que es lo que
+    da un corte limpio (sin valle), y en cada canal un salto 1,1 veces el del tono más fuerte."""
+    pareja = tramos[k:k + 2]
+    esperado = [round(casos.eficaz(t[4]), 2) for t in pareja]
+    niveles = [esperado[0] + 0.5 * (-1) ** i for i in range(25)] + [esperado[1] - 0.5 * (-1) ** i for i in range(25)]
+    tono_ = audio.salto_tono(pareja)
+    return {'desde': primero / 24 - 0.025, 'hasta': primero / 24 + 0.025, 'esperado': esperado, 'saltoTono': tono_,
+            'niveles': {'L': list(niveles), 'R': list(niveles)}, 'saltos': {'L': 1.1 * tono_, 'R': 1.1 * tono_}}
 
 
 def buenas(caso):
@@ -81,9 +89,10 @@ def buenas(caso):
     tramos = casos.tramos_de_audio(caso)
     m['audio'] = {'niveles': [{'nombre': n, 'esperado': round(casos.eficaz(d), 2), 'L': round(casos.eficaz(d), 2),
                                'R': round(casos.eficaz(d), 2)} for n, _, _, _, d in tramos],
-                  'frecuencias': [{'nombre': n, 'esperado': hz, 'L': float(hz)} for n, _, _, hz, _ in tramos],
-                  'cortes': [b / 24 for _, b in e['cortes']] if tramos else [], 'clics': [],
-                  'envolventes': [junto(tramos, k, b) for k, (_, b) in enumerate(e['cortes'])] if tramos else []}
+                  'frecuencias': [{'nombre': n, 'esperado': hz, 'L': float(hz), 'fina': dict.fromkeys('LR', float(hz))}
+                                  for n, _, _, hz, _ in tramos],
+                  'cortes': [b / 24 for _, b in e['cortes']] if tramos else [],
+                  'ventanas': [ventana(tramos, k, b) for k, (_, b) in enumerate(e['cortes'])] if tramos else []}
     return m
 
 
@@ -97,18 +106,29 @@ class Literales(unittest.TestCase):
         self.assertEqual(sondas.FREEZEDETECT, 'freezedetect=n=0.001:d=0.08')
         self.assertEqual(sondas.EBUR128, 'ebur128=peak=true')
         self.assertEqual((sondas.NEGRO_PIXEL, sondas.NEGRO_CUADRO), (38, 98.0), '16 + 0,10 × 219 y pic_th 0,98')
-        self.assertEqual((criterio.LUFS_MINIMO, criterio.NIVEL_LU, criterio.RESOLUCION_AV, criterio.HZ_RELATIVO),
+        self.assertEqual((audio.LUFS_MINIMO, audio.NIVEL_LU, audio.RESOLUCION_AV, audio.HZ_RELATIVO),
                          (-60.0, 1.0, 0.002, 0.02), 'AU-4: 1 fotograma y 2 ms de resolución, no 10')
-        self.assertEqual((criterio.VENTANA_ENV, criterio.PASO_ENV, criterio.RADIO_ENV, criterio.HUECO_DB,
-                          criterio.RAFAGA_DB), (0.002, 0.001, 0.025, 10.0, 3.0), 'AU-7')
+        self.assertEqual((audio.VENTANA_ENV, audio.PASO_ENV, audio.RADIO_ENV, audio.HUECO_DB, audio.RAFAGA_DB),
+                         (0.002, 0.001, 0.025, 10.0, 3.0), 'AU-7')
+        self.assertEqual((audio.VALLE_DB, audio.BAJO_SUELO_MS, audio.MONOTONO_DB), (1.0, 5.0, 0.5),
+                         'AU-7: bajo el suelo, 5 ms como mucho, dentro de un valle único, monótono y cerrado')
+        for fuera in ('microfundido', 'crestas', 'tono_de', 'LADO', 'SEMICICLO', 'MICROFUNDIDO_MS'):
+            self.assertFalse(hasattr(audio, fuera), f'el largo de la rampa no se mide en F2: {fuera}')
+        self.assertEqual(audio.NOMBRES['AU-7'], 'Sin huecos ni ráfagas en los cortes (bajo el suelo 5 ms como mucho)')
+        self.assertEqual((audio.CLIC_RELACION, audio.MARGEN_DERIVA, audio.SILENCIO_LUFS, audio.SILENCIO_PICO),
+                         (2.0, 0.0, -69.95, -80.0), 'AU-8, AU-9 (1 fotograma exacto, sin los 2 ms de AU-4) y AU-6')
         self.assertEqual(sondas.NEGRO_POR_CUADRO, 'blackframe=amount=98:threshold=38')
         self.assertEqual(sondas.PCM_POR_PTS, 'aresample=async=1:min_hard_comp=1000:first_pts=0')
-        self.assertEqual([x for x in criterio.NOMBRES if x.startswith('CI-')], [f'CI-{n}' for n in range(1, 14)])
+        self.assertEqual(list(criterio.NOMBRES), [f'CI-{n}' for n in range(1, 14)] + [f'AU-{n}' for n in range(1, 10)])
+        self.assertEqual(criterio.MARCAS_MP4, ('isom', 'mp41', 'mp42', 'iso2'))
+        self.assertEqual(casos.VIDEO_MONTAJE, {'codec': 'h264', 'etiqueta': 'avc1', 'perfil': 'High', 'level': 41})
         for prohibido in ('gs://b/x', 'a' * 64, 'projects/p', 'project_id=x', '277352717693', 'veo-3.1', 'gemini-2',
                           'models/x', 'mi prompt', '3 USD', '$4', 'a@b.c', 'SKILL_VERSION', 'SOURCE_SHA256'):
-            self.assertTrue(criterio.PROHIBIDO.search(prohibido), prohibido)
-        for bueno in ('isom', 'isomiso2avc1mp41mp42', 'FilmCraft 0.9.0', 'VideoHandler', '[0][0][0][0]', '512', 'und'):
-            self.assertFalse(criterio.PROHIBIDO.search(bueno), bueno)
+            self.assertTrue(criterio.reglas(prohibido), prohibido)
+        for bueno in ('isom', 'isomiso2avc1mp41mp42', 'FilmCraft 0.9.0', 'VideoHandler', '[0][0][0][0]', '512', 'und',
+                      'SoundHandler', 'qt  ', 'mp42'):
+            self.assertEqual(criterio.reglas(bueno), [], bueno)
+        self.assertEqual(criterio.reglas('FilmCraft 0.9.0', criterio.AVISOS), ['motor'], 'el aviso de entrega')
 
 
 class Lectores(unittest.TestCase):
@@ -155,21 +175,24 @@ class Lectores(unittest.TestCase):
 class Analisis(unittest.TestCase):
     def test_nivel_y_frecuencia(self):
         senal = tono(440, -18.0, 1.0)
-        self.assertAlmostEqual(criterio.nivel_db(senal, 0, len(senal)), casos.eficaz(-18.0), places=1)
-        self.assertAlmostEqual(criterio.frecuencia(senal, 0, len(senal)), 440, delta=1)
-        self.assertEqual(criterio.nivel_db(array.array('h', [0] * 100), 0, 100), float('-inf'))
+        self.assertAlmostEqual(audio.nivel_db(senal, 0, len(senal)), casos.eficaz(-18.0), places=1)
+        self.assertAlmostEqual(audio.frecuencia(senal, 0, len(senal)), 440, delta=1)
+        self.assertEqual(audio.nivel_db(array.array('h', [0] * 100), 0, 100), float('-inf'))
 
-    def test_corte_de_audio_y_clic(self):
+    def test_corte_de_audio_y_salto(self):
         senal = tono(440, -18.0, 1.0) + tono(660, -24.0, 1.0)  # ciclos enteros: sin salto en el corte
-        corte = criterio.corte_audio(senal, 1.0)
+        corte = audio.corte_audio(senal, 1.0)
         self.assertAlmostEqual(corte, 1.0, delta=0.003)
         tarde = tono(440, -18.0, 1.0 + 4000 / 48000) + tono(660, -24.0, 1.0)  # el primer tono dura 2 fotogramas más
-        self.assertAlmostEqual(criterio.corte_audio(tarde, 1.0), 1.0 + 4000 / 48000, delta=0.003,
+        self.assertAlmostEqual(audio.corte_audio(tarde, 1.0), 1.0 + 4000 / 48000, delta=0.003,
                                msg='el audio que llega tarde se ve')
-        self.assertIsNone(criterio.corte_audio(tono(440, -18.0, 2.0), 1.0), 'sin cambio de nivel no hay corte')
-        self.assertLess(criterio.clic(senal, corte, 440, -18.0)['relacion'], 1.5)
+        self.assertIsNone(audio.corte_audio(tono(440, -18.0, 2.0), 1.0), 'sin cambio de nivel no hay corte')
+        propio = audio.salto_tono(casos.tramos_de_audio('A2')[:2])  # el del tono de 440 Hz a −18 dBFS
+        self.assertAlmostEqual(propio, 32768 * 10 ** (-18 / 20) * 2 * math.pi * 440 / 48000, places=6)
+        self.assertLess(audio.salto(senal, 0.975, 1.025) / propio, 1.01, 'sin clic: el salto es el del propio tono')
         con_clic = senal[:48000] + array.array('h', [20000]) + senal[48001:]
-        self.assertGreater(criterio.clic(con_clic, 1.0, 440, -18.0)['relacion'], 5)
+        self.assertGreater(audio.salto(con_clic, 0.975, 1.025) / propio, 5)
+        self.assertIsNone(audio.salto(senal, 1.98, 2.03), 'se sale del audio')
 
     def test_etiquetas_cortes_y_tramos(self):
         centroides = [(95.7, 218.5), (66.0, 49.7), (218.8, 111.5)]
@@ -263,12 +286,18 @@ class Medir(unittest.TestCase):
             for nivel in m['audio']['niveles']:
                 self.assertAlmostEqual(nivel['L'], nivel['esperado'], delta=0.1)
             self.assertEqual([round(f['L']) for f in m['audio']['frecuencias']], [440, 660, 990])
-            self.assertEqual([c['relacion'] for c in m['audio']['clics']], [1.0, 1.0],
-                             'sin clic: el salto es el del propio tono')
-            for x in m['audio']['envolventes']:  # un corte limpio: la envolvente, entre los dos tonos ±1 dB
+            for f in m['audio']['frecuencias']:
                 for canal in 'LR':
-                    self.assertGreater(x[canal][0], min(x['esperado']) - 1, x)
-                    self.assertLess(x[canal][1], max(x['esperado']) + 1, x)
+                    self.assertAlmostEqual(f['fina'][canal], f['esperado'], places=3, msg='la frecuencia fina de AU-9')
+            au8 = next(x['medido'] for x in v['ci'] if x['id'] == 'AU-8')
+            self.assertEqual([(x['L'], x['R']) for x in au8], [(1.0, 1.0)] * 2, 'sin clic: el salto del propio tono')
+            au7 = next(x['medido'] for x in v['ci'] if x['id'] == 'AU-7')
+            self.assertEqual([sorted(x[c]) for x in au7 for c in 'LR'], [['max', 'min', 'valle']] * 4)
+            self.assertEqual([x[c]['valle'] for x in au7 for c in 'LR'], [None] * 4, 'un corte seco no hace valle')
+            for x in m['audio']['ventanas']:  # un corte limpio: los niveles, entre los dos tonos ±1 dB
+                for canal in 'LR':
+                    self.assertGreater(min(x['niveles'][canal]), min(x['esperado']) - 1, x['desde'])
+                    self.assertLess(max(x['niveles'][canal]), max(x['esperado']) + 1, x['desde'])
             self.assertEqual(v['datos']['ordenVideo'], [1, 2, 3])
             m = criterio.medir('A2', mp4, fuentes, carpeta, SondasFalsas(repetido=True))
             self.assertEqual(criterio.veredicto('A2', m)['fallan'], ['CI-8'], 'el 192 con el tinte del clip 1')
@@ -283,10 +312,11 @@ class Juicio(unittest.TestCase):
                 v = criterio.veredicto(caso, buenas(caso))
                 self.assertEqual((v['veredicto'], v['fallan']), ('PASA', []), v['ci'])
                 self.assertEqual(v['puerta'], caso != 'C0')
+                self.assertEqual(next(x['estado'] for x in v['ci'] if x['id'] == 'CI-5'), 'DATO')
         estados = {x['id']: x['estado'] for x in criterio.veredicto('A1', buenas('A1'))['ci']}
-        self.assertEqual([estados[f'AU-{n}'] for n in range(1, 8)], ['NO_APLICA'] * 5 + ['PASA', 'NO_APLICA'])
+        self.assertEqual([estados[f'AU-{n}'] for n in range(1, 10)], ['NO_APLICA'] * 5 + ['PASA'] + ['NO_APLICA'] * 3)
         estados = {x['id']: x['estado'] for x in criterio.veredicto('C0', buenas('C0'))['ci']}
-        self.assertEqual((estados['CI-8'], estados['AU-4'], estados['AU-6'], estados['AU-7']), ('NO_APLICA',) * 4)
+        self.assertEqual([estados[x] for x in ('CI-8', 'AU-4', 'AU-6', 'AU-7', 'AU-8', 'AU-9')], ['NO_APLICA'] * 6)
 
     def test_cada_defecto_falla_justo_en_su_puerta(self):
         def con(**cambios):
@@ -302,13 +332,19 @@ class Juicio(unittest.TestCase):
         defectos = {
             'sin audio': (con(audio=False), {'CI-1', 'CI-10'}),
             'una pista de más': (lambda m: m['probe']['streams'].append({'codec_type': 'data'}), {'CI-1'}),
+            'un MOV': (poner(('probe', 'format', 'tags', 'major_brand'), 'qt  '), {'CI-1'}),
+            'sin major_brand': (lambda m: m['probe']['format']['tags'].pop('major_brand'), {'CI-1'}),
             'resolución': (con(v_width=1024, v_height=576), {'CI-2'}),
             'solo la altura': (con(v_height=718), {'CI-2'}),
+            'SAR 4:3': (con(v_sample_aspect_ratio='4:3'), {'CI-2'}),
             'ritmo': (con(v_r_frame_rate='24000/1001', v_avg_frame_rate='24000/1001'), {'CI-3'}),
             'ritmo medio variable': (con(v_avg_frame_rate='2875/120'), {'CI-3'}),
             'faltan 2 fotogramas': (con(fotogramas=574, segundos='23.916667'), {'CI-4'}),
-            'duración incoherente': (con(f_duration='24.062500'), {'CI-5'}),
+            'duración incoherente (CI-5 es un dato)': (con(f_duration='24.062500'), set()),
             'códec': (con(v_codec_name='mpeg4'), {'CI-6'}),
+            'avc3 en vez de avc1': (con(v_codec_tag_string='avc3'), {'CI-6'}),
+            'perfil Main': (con(v_profile='Main'), {'CI-6'}),
+            'level 3.1': (con(v_level=31), {'CI-6'}),
             'negro': (poner(('negros',), [[7.9, 7.94, 0.04]]), {'CI-7'}),
             'blackdetect no corrió': (poner(('negros',), None), {'CI-7'}),
             'congelado': (poner(('congelados',), [10.4]), {'CI-8'}),
@@ -321,14 +357,17 @@ class Juicio(unittest.TestCase):
             'audio mono': (con(a_channels=1), {'CI-10'}),
             'sin ebur128': (poner(('ebur128',), None), {'CI-11', 'AU-1', 'AU-2'}),
             'gs:// en un tag': (poner(('probe', 'format', 'tags', 'comment'), 'gs://uonify/x'), {'CI-12'}),
+            's3:// en un tag': (poner(('probe', 'format', 'tags', 'comment'), 's3://uonify-dev/x'), {'CI-12'}),
             'sha256 en un tag de pista': (poner(('probe', 'streams', 0, 'tags', 'h'), 'f' * 64), {'CI-12'}),
+            'el motor en un tag (solo el aviso)': (poner(('probe', 'streams', 1, 'tags', 'encoder'), 'FilmCraft'),
+                                                   set()),
             'errores al decodificar': (poner(('integridad',), {'codigo': 0, 'errores': 'error while decoding'}),
                                        {'CI-13'}),
             'cajas incompletas': (poner(('cajas', 'completo'), False), {'CI-13'}),
             'mudo': (poner(('ebur128',), {'I': -70.0, 'pico': float('-inf')}), {'AU-1', 'AU-2'}),
             'un clip a −2 dB': (poner(('audio', 'niveles', 1, 'L'), round(casos.eficaz(-26.0), 2)), {'AU-3'}),
-            'audio 2 fotogramas tarde': (poner(('audio', 'cortes'), [8.0833, 16.0833]), {'AU-4'}),
-            'sin corte de audio': (poner(('audio', 'cortes'), [None, 16.0]), {'AU-4'}),
+            'audio 2 fotogramas tarde (y al final)': (poner(('audio', 'cortes'), [8.0833, 16.0833]), {'AU-4', 'AU-9'}),
+            'sin corte de audio (ni deriva)': (poner(('audio', 'cortes'), [None, 16.0]), {'AU-4', 'AU-9'}),
             'orden de los tonos': (poner(('audio', 'frecuencias', 1, 'L'), 990.0), {'AU-5'}),
         }
         for nombre, (cambiar, esperado) in defectos.items():
@@ -348,10 +387,12 @@ class Juicio(unittest.TestCase):
             m = buenas('A2')
             m['probe'] = probe(fotogramas, f'{fotogramas / 24:.6f}')
             self.assertEqual('CI-4' not in fallan('A2', m), pasa, fotogramas)
-        for diferencia, pasa in ((1 / 24, True), (1 / 24 + 0.001, False)):
+        for diferencia, dentro in ((1 / 24, True), (1 / 24 + 0.001, False), (0.0625, False)):
             m = buenas('A2')
             m['probe']['format']['duration'] = f'{24 + diferencia:.6f}'
-            self.assertEqual('CI-5' not in fallan('A2', m), pasa, diferencia)
+            ci5 = next(x for x in criterio.veredicto('A2', m)['ci'] if x['id'] == 'CI-5')
+            self.assertEqual((ci5['estado'], ci5['medido']['dentro'], fallan('A2', m)), ('DATO', dentro, []),
+                             f'CI-5 se anota y nunca falla: {diferencia}')
         for segundos, pasa in (('24.100000', True), ('24.110000', False), ('23.900000', True), ('23.880000', False)):
             m = buenas('A2')
             m['probe']['streams'][1]['duration'] = segundos
@@ -377,9 +418,11 @@ class Juicio(unittest.TestCase):
             m = buenas('A1')
             m['ebur128'] = {'I': integrada, 'pico': float('-inf')}
             self.assertEqual('CI-11' not in fallan('A1', m), pasa, f'un número sano: {integrada}')
-        m = buenas('A1')
-        m['ebur128'] = {'I': -69.9, 'pico': float('-inf')}
-        self.assertIn('AU-6', fallan('A1', m), 'casi silencio no es silencio')
+        for integrada, pico, pasa in ((-69.9, float('-inf'), False), (-70.0, -80.0, True), (-70.0, -79.9, False),
+                                      (-70.0, -88.0, True), (-70.0, None, False)):
+            m = buenas('A1')
+            m['ebur128'] = {'I': integrada, 'pico': pico}
+            self.assertEqual('AU-6' not in fallan('A1', m), pasa, f'AU-6: I {integrada} y pico {pico}')
 
     def test_un_fichero_que_ffprobe_no_lee_falla_en_todo(self):
         m = buenas('A2')
@@ -389,8 +432,8 @@ class Juicio(unittest.TestCase):
                  control=[{'segundos': t, 'extraido': False, 'pblack': None, 'negro': None}
                           for t in casos.control('A2')])
         m['cajas']['completo'] = False
-        self.assertEqual(fallan('A2', m),
-                         [f'CI-{n}' for n in range(1, 14)] + [f'AU-{n}' for n in range(1, 6)] + ['AU-7'])
+        self.assertEqual(fallan('A2', m), [f'CI-{n}' for n in range(1, 14) if n != 5]
+                         + [f'AU-{n}' for n in range(1, 6)] + ['AU-7', 'AU-8', 'AU-9'])
         motivo = next(x['motivo'] for x in criterio.veredicto('A2', m)['ci'] if x['id'] == 'CI-2')
         self.assertIn('moov atom not found', motivo)
 
@@ -400,7 +443,8 @@ class Juicio(unittest.TestCase):
         datos = criterio.veredicto('A2', buenas('A2'))['datos']
         self.assertEqual((datos['perfil'], datos['level'], datos['gop'], datos['moov'], datos['ordenVideo'],
                           datos['colaAac']), ('High', 41, [48], 'después', [1, 2, 3], 0.01))
-        self.assertEqual(datos['udta'], {'major_brand': 'isom', 'encoder': 'FilmCraft 0.9.0'})
+        self.assertEqual(datos['udta'], ['encoder', 'major_brand'], 'solo las claves, nunca los valores')
+        self.assertNotIn('clics', datos, 'los clics son una puerta (AU-8)')
 
     def test_main_sin_argumentos_y_fuentes_del_plan(self):
         with contextlib.redirect_stderr(io.StringIO()):

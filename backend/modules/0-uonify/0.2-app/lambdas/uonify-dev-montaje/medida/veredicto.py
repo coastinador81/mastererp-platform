@@ -5,8 +5,9 @@ estándar; corre con el python del venv y nunca entra en la imagen del motor.
   LANG, TMPDIR y DOCKER_*; ninguna credencial AWS_*). La herramienta ya está cargada (el paso de las entradas la
   construyó o la sacó de la caché) y corre sin red sobre <carpeta>/final.mp4. Devuelve el veredicto o
   {'error': texto}.
-- compacto(v): lo que va al recibo: veredicto, si es puerta, las que fallan, cada puerta con su estado y lo que
-  midió, y los datos sin puerta.
+- compacto(v): lo que va al recibo: veredicto, si es puerta, las que fallan, el aviso de entrega (los tags con el
+  motor o su versión: D-PROTECCIÓN, para F5/F6; no cambia el veredicto), cada puerta con su estado y lo que midió,
+  y los datos sin puerta. De un tag, solo su clave y la regla que salta: nunca su valor.
 - pistas(texto, nombres, fps): dónde cae cada clip en el .fcproj de FilmCraft (formato filmcraft.project): por
   cada secuencia, sus pistas de vídeo y de audio, y en cada una sus clips (nombre del catálogo, inicio y
   duración en fotogramas y enlace). Es un dato: en A2 dice en qué pista cae el audio enlazado del place en V1.
@@ -45,7 +46,7 @@ def compacto(v):
     if 'veredicto' not in v:
         return v
     return {'veredicto': v['veredicto'], 'puerta': v.get('puerta'), 'fallan': v.get('fallan'),
-            'herramienta': v.get('herramienta'), 'datos': v.get('datos'),
+            'avisoEntrega': v.get('avisoEntrega') or [], 'herramienta': v.get('herramienta'), 'datos': v.get('datos'),
             'ci': {x['id']: {'estado': x['estado'], 'medido': x.get('medido'),
                              **({'motivo': x['motivo']} if x.get('motivo') else {})} for x in v.get('ci') or []}}
 
@@ -82,6 +83,9 @@ def lineas(recibo):
     if isinstance(v, dict) and 'veredicto' in v:
         salida.append(f'- Criterio CI-1…CI-13 y audio (herramienta, sin red; {"puerta" if v["puerta"] else "dato"}): '
                       f'**{v["veredicto"]}**' + (f' en {", ".join(v["fallan"])}' if v['fallan'] else ''))
+        if v.get('avisoEntrega'):
+            salida.append('  - Aviso de entrega (D-PROTECCIÓN, para F5/F6; no cambia el veredicto): ' + ', '.join(
+                f'{x.get("tag")} ({", ".join(x.get("reglas") or [])})' for x in v['avisoEntrega']))
         for ident, x in v['ci'].items():
             medido = json.dumps(x.get('medido'), ensure_ascii=False)
             salida.append(f'  - {ident}: {x["estado"]}{" · " + x["motivo"] if x.get("motivo") else ""} · '
@@ -89,9 +93,9 @@ def lineas(recibo):
         d = v.get('datos') or {}
         salida.append(f'  - Datos sin puerta: perfil {d.get("perfil")}, level {d.get("level")}, GOP {d.get("gop")}, '
                       f'B-frames {d.get("bFrames")}, bitrate {d.get("bitrate")}, {d.get("pixFmt")}, color '
-                      f'{d.get("color")}, SAR {d.get("sar")}, moov {d.get("moov")}, udta {d.get("udta")}, cola del '
-                      f'AAC {d.get("colaAac")} s, clics {d.get("clics")}, deriva A/V {d.get("derivaAV")}, orden del '
-                      f'vídeo {d.get("ordenVideo")}')
+                      f'{d.get("color")}, SAR {d.get("sar")}, moov {d.get("moov")}, claves del udta {d.get("udta")}, '
+                      f'cola del AAC {d.get("colaAac")} s, deriva A/V {d.get("derivaAV")}, orden del vídeo '
+                      f'{d.get("ordenVideo")}')
     elif isinstance(v, dict):
         salida.append(f'- Criterio: no corrió ({v.get("error")})')
     p = recibo.get('pistas')

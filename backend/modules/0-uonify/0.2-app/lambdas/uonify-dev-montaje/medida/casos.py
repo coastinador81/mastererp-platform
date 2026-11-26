@@ -19,8 +19,11 @@ el 576, los cortes y los puntos de control, y aquí solo cambia el catálogo.
 """
 import math
 
+# El vídeo del montaje en todos los casos (CI-6): el que da FilmCraft con el H.264 de file.exportMedia (C0).
+VIDEO_MONTAJE = {'codec': 'h264', 'etiqueta': 'avc1', 'perfil': 'High', 'level': 41}
 LIMITES_CORTOS = {'plazoSegundos': 120, 'salidaBytes': 256 << 20, 'ficheros': 256, 'hilos': 256}
 LIMITES_3X8 = {'plazoSegundos': 300, 'salidaBytes': 256 << 20, 'ficheros': 256, 'hilos': 256}
+BORDE = 0.5  # segundos de cada borde de un clip que no entran en la medida de su tono (lejos de los cortes)
 # Los 3 clips de 8 s de A1 y A2: tinte (color de ffmpeg con su opacidad) y tono (Hz y dBFS de pico).
 CLIPS_3X8 = (
     {'nombre': 'clip1', 'segundos': 8, 'tinte': 'red@0.35', 'hz': 440, 'dbfs': -18.0},
@@ -86,14 +89,14 @@ def control(caso):
 
 
 def tramos_de_audio(caso):
-    """[(nombre, desde, hasta, Hz, dBFS)] del tono de cada colocación con audio: su ventana sin los 0,5 s de cada
-    borde (lejos de los cortes), en segundos de la salida."""
+    """[(nombre, desde, hasta, Hz, dBFS)] del tono de cada colocación con audio: su ventana sin los BORDE segundos de
+    cada borde (lejos de los cortes), en segundos de la salida."""
     ritmo, tonos = fps(caso), {t['nombre']: t for t in CASOS[caso]['tonos']}
     salida = []
     for e in sorted(CASOS[caso]['entradas'], key=lambda e: e['inicio']):
         if e['audio'] and e['nombre'] in tonos:
             desde, hasta = e['inicio'] / ritmo, (e['inicio'] + e['fotogramas']) / ritmo
-            salida.append((e['nombre'], desde + 0.5, hasta - 0.5, tonos[e['nombre']]['hz'],
+            salida.append((e['nombre'], desde + BORDE, hasta - BORDE, tonos[e['nombre']]['hz'],
                            tonos[e['nombre']]['dbfs']))
     return salida
 
@@ -109,4 +112,4 @@ def esperado(caso):
     return {'caso': caso, 'ancho': datos['ancho'], 'alto': datos['alto'], 'fps': '/'.join(map(str, datos['fps'])),
             'fotogramas': fotogramas(caso), 'segundos': fotogramas(caso) / fps(caso), 'cortes': cortes(caso),
             'control': control(caso), 'audio': datos['audio'], 'pistasAudio': 1, 'canales': 2, 'hz': 48000,
-            'codec': 'h264', 'fija': datos['fija'], 'puerta': datos['criterio'] == 'puerta'}
+            **VIDEO_MONTAJE, 'fija': datos['fija'], 'puerta': datos['criterio'] == 'puerta'}
