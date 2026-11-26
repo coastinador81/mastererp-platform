@@ -33,6 +33,8 @@ def main():
             if p.is_file() and (rel.parts[0] in allowed or rel.parts[0].endswith('.dist-info')) and '__pycache__' not in rel.parts:
                 files[rel.as_posix()] = p
         assert any(n.startswith('pg8000/') for n in files)
+        for distribution in ('pg8000','scramp'):
+            assert any(n.startswith(distribution+'-') and n.endswith('.dist-info/METADATA') for n in files), 'Missing dependency distribution metadata: '+distribution
         artifact = args.output/('mastererp-dev-adm-'+cap+'.zip')
         with zipfile.ZipFile(artifact, 'w') as z:
             for name, file in sorted(files.items()):
