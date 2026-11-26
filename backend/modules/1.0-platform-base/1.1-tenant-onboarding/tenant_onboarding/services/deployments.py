@@ -28,11 +28,16 @@ def _text(payload: dict[str, Any], field: str, limit: int) -> str:
 
 
 def _audit(conn, auth, tenant_id, entity_type, entity_id, action, metadata=None):
+    detail = dict(metadata or {})
+    delegated_admin = getattr(auth, "claims", {}).get("delegated_admin_id")
+    if delegated_admin:
+        detail["delegated_admin_id"] = delegated_admin
+        detail["authentication"] = "AWS_IAM"
     conn.execute(
         """INSERT INTO auditoria.events(tenant_id,actor_user_id,module_code,entity_type,
         entity_id,action,correlation_id,metadata) VALUES(%s,%s,'1.1-tenant-onboarding',
         %s,%s,%s,NULLIF(current_setting('app.correlation_id',true),'')::uuid,%s::jsonb)""",
-        (tenant_id, auth.user_id, entity_type, entity_id, action, json.dumps(metadata or {})),
+        (tenant_id, auth.user_id, entity_type, entity_id, action, json.dumps(detail)),
     )
 
 
@@ -98,8 +103,15 @@ def get_installation(conn, auth, tenant_id: UUID, installation_id: UUID) -> dict
         ORDER BY created_at""",
         (tenant_id, installation_id),
     ).fetchall()
+    assessments = conn.execute(
+        """SELECT id,company_id,answers,recommended_profile,status,version,created_at,updated_at
+        FROM plataforma.capacity_assessments WHERE tenant_id=%s AND installation_id=%s
+        ORDER BY created_at DESC""",
+        (tenant_id, installation_id),
+    ).fetchall()
     plans = conn.execute(
-        """SELECT id,assessment_id,plan_version,manifest_sha256,status,version,created_at
+        """SELECT id,assessment_id,plan_version,manifest_sha256,status,version,created_at,
+        manifest->'resource_sets'->0->>'profile' AS profile
         FROM plataforma.deployment_plans WHERE tenant_id=%s AND installation_id=%s
         ORDER BY plan_version DESC""",
         (tenant_id, installation_id),
@@ -112,6 +124,7 @@ def get_installation(conn, auth, tenant_id: UUID, installation_id: UUID) -> dict
         (tenant_id, installation_id),
     ).fetchall()
     return {"installation": installation, "resource_sets": resource_sets, "bindings": bindings,
+            "assessments": assessments,
             "plans": plans, "deployment_runs": runs}
 
 

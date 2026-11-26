@@ -8,6 +8,7 @@ from tenant_security.http import HttpError, api_response, match_route, parse_bod
 from tenant_security.foundation_access import audit_result
 from tenant_onboarding.services import sessions, progress
 from tenant_onboarding.handlers import deployment_routes
+from tenant_onboarding.service_auth import validate_iam_request, resolve_service_auth
 LOGGER = logging.getLogger(__name__)
 LOGGER.setLevel(logging.INFO)
 
@@ -19,15 +20,25 @@ def handle_admin_request(event, *, invoke_provisioner=False):
     path = event.get("rawPath") or event.get("path") or "/"
     result = "failed"
     try:
-        claims = validate_request(event)  # 401 never needs database/secrets access.
         body = parse_body(event) if method in ("POST","PATCH","PUT") else {}
         headers = {k.lower():v for k,v in (event.get("headers") or {}).items()}
         selected = headers.get("x-mastererp-tenant-id") or body.get("tenant_id")
         tenant = str(UUID(selected)) if selected else None
-        operation = ("deployment.control." if path.startswith(("/v1/installations", "/v1/assessments", "/v1/deployment-plans"))
-                     else "onboarding.session.") + method.lower()
+        control_request = path.startswith(("/v1/installations", "/v1/assessments", "/v1/deployment-plans"))
+        claims = None
+        service_identity = validate_iam_request(event) if control_request else None
+        if not control_request:
+            claims = validate_request(event)  # 401 never needs database/secrets access.
+        operation = ("deployment.control." if control_request else "onboarding.session.") + method.lower()
         with db_connection(tenant_id=tenant, correlation_id=correlation, operation=operation) as conn:
-            auth = resolve_auth(event, conn, verified_claims=claims)
+            if control_request:
+                if not tenant:
+                    raise HttpError(400,"Tenant context is required",code="tenant_context_required")
+                role_arn, delegated_admin = service_identity
+                auth, principal_id = resolve_service_auth(conn,role_arn,UUID(tenant),delegated_admin)
+                conn.execute("SELECT set_config('app.control_plane_principal_id',%s,true)",(str(principal_id),))
+            else:
+                auth = resolve_auth(event, conn, verified_claims=claims)
             actor = auth.user_id
             conn.execute("SELECT set_config('app.current_user_id',%s,true)",(str(actor),))
             if tenant:
