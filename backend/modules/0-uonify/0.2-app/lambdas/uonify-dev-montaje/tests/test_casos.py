@@ -4,7 +4,9 @@ Lo esperado sale del catálogo y, en A1 y A2, es lo de F0.7 al pie de la letra (
 383|384, control a 0,5, 8,5, 16,5 y 23,5 s, 1280×720 y 24/1). A1 coloca como el adaptador (V1 con vídeo y sin
 audio); A2, como F2-4 (un place por clip en V1 con vídeo y audio). Los tonos tienen ciclos enteros por clip,
 frecuencias que dicen su orden y niveles distintos (≥ 3 dB entre clips seguidos, para ver el corte del audio).
-C0 no cambia y su criterio es un dato; el de A1 y A2, una puerta.
+C0 no cambia y su criterio es un dato; el de A1 y A2, una puerta. Desde I1b-1a, el catálogo suma R1 y R1n2 (sus
+pruebas, en tests/test_casos_e2.py) y las claves de los límites van de contrato.LIMITES a contrato.LIMITES más
+«nucleos» (de 1 a 6).
 """
 import math
 import sys
@@ -22,7 +24,7 @@ import documento  # noqa: E402
 
 class Catalogo(unittest.TestCase):
     def test_cerrado_y_compartido(self):
-        self.assertEqual(list(casos.CASOS), ['C0', 'A1', 'A2'])
+        self.assertEqual(list(casos.CASOS), ['C0', 'A1', 'A2', 'R1', 'R1n2'])
         self.assertIs(documento.CASOS, casos.CASOS, 'una sola fuente: documento.py y caso.py leen el catálogo')
         for caso, datos in casos.CASOS.items():
             with self.subTest(caso=caso):
@@ -87,7 +89,9 @@ class Catalogo(unittest.TestCase):
         for caso, datos in casos.CASOS.items():
             with self.subTest(caso=caso):
                 limites = datos['limites']
-                self.assertEqual(set(limites), contrato.LIMITES)
+                self.assertTrue(contrato.LIMITES <= set(limites) <= contrato.LIMITES | {'nucleos'}, set(limites))
+                if 'nucleos' in limites:
+                    self.assertIn(limites['nucleos'], range(1, 7))
                 self.assertLessEqual(limites['plazoSegundos'] + contrato.margen_subida(limites['salidaBytes']),
                                      contrato.PLAZO_TOTAL)
                 self.assertGreaterEqual(limites['plazoSegundos'], contrato.PLAZO_MINIMO)

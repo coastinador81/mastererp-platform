@@ -1,4 +1,5 @@
-"""Catálogo cerrado de los casos de medida del motor de montaje (F2, pasos 8 y 9; I1a). Solo biblioteca estándar.
+"""Catálogo cerrado de los casos de medida del motor de montaje (F2, pasos 8 y 9; I1a e I1b-1a). Solo biblioteca
+estándar.
 
 Lo leen documento.py (las entradas y el documento de control), vectores.py y criterio.py (en la herramienta de
 medida) y caso.py. Cada caso dice:
@@ -6,7 +7,8 @@ medida) y caso.py. Cada caso dice:
   fotogramas y si entra su vídeo, su audio o los dos;
 - el audio que se espera en la salida: «tono» (el WAV de C0), «silencio» (A1, la pista muda que espera F0.5) o
   «tonos» (A2, el tono de cada clip);
-- sus límites del evento (plazoSegundos y salidaBytes, la salida máxima) y si el criterio es puerta o dato.
+- sus límites del evento (plazoSegundos y salidaBytes, la salida máxima; nucleos, opcional, de 1 a 6) y si el
+  criterio es puerta o dato.
 De ahí salen, sin escribirlos a mano, los esperados del criterio: fotogramas (el final de la última colocación),
 cortes (k−1|k en cada frontera entre clips de vídeo) y puntos de control (0,5 s después del inicio de cada clip y
 0,5 s antes del final). En A1 y A2 (3×8 s a 1280×720 y 24 fps) dan los de F0.7 al pie de la letra: 576
@@ -16,6 +18,13 @@ clip. Cada tono tiene un número entero de ciclos en su clip (empieza y acaba en
 frecuencia que dice su orden y un nivel distinto (dBFS de pico; el eficaz de un seno es 3,01 dB menos).
 El formato (16:9, 1280×720, 24 fps y cortes secos) es PROVISIONAL hasta el sí del dueño (F0.7): si cambia, cambian
 el 576, los cortes y los puntos de control, y aquí solo cambia el catálogo.
+I1b-1a (E2, «1080p»; regla de generalización con el visto de revision-videos, F2-e2-i1b-revision-videos.json:
+recuento = suma de las colocaciones ±1, un corte k−1|k en cada frontera, control a +0,5 s del inicio de cada clip y
+a −0,5 s del final y audio = la duración del caso ±0,1 s): R1 son los 3 clips de A2 a 1920×1080 (576±1
+fotogramas, cortes 191|192 y 383|384 y control a 0,5, 8,5, 16,5 y 23,5 s) y R1n2, R1 con limites.nucleos = 2
+(la afinidad deja el hijo en 2 núcleos). CI-6 sigue en avc1/High/4.1, porque FilmCraft elige 4.1 a 1080p24; el
+level por lienzo y el 4K son de I1b-1b. Las colocaciones salen de _clips(): el inicio acumulado y los fotogramas
+de cada clip, segundos·num/den, que tiene que ser entero.
 """
 import math
 
@@ -32,10 +41,32 @@ CLIPS_3X8 = (
 )
 
 
-def _clips(audio):
-    """Las 3 colocaciones de A1 y A2: un timeline.place por clip en V1, uno detrás de otro."""
-    return tuple({'nombre': c['nombre'], 'extension': 'mp4', 'fuente': 'vector', 'pista': 'V1', 'inicio': 192 * i,
-                  'fotogramas': 192, 'video': True, 'audio': audio} for i, c in enumerate(CLIPS_3X8))
+def _clips(clips, audio, fps):
+    """Las colocaciones de clips: un timeline.place por clip en V1, uno detrás de otro (inicio acumulado), con
+    segundos·num/den fotogramas cada uno. ValueError si no es un número entero de fotogramas (un clip no acaba a
+    mitad de un fotograma; es el assert del diseño, que -O no quita)."""
+    num, den = fps
+    colocaciones, inicio = [], 0
+    for c in clips:
+        fotogramas, resto = divmod(c['segundos'] * num, den)
+        if resto:
+            raise ValueError(f'{c["nombre"]}: {c["segundos"]} s no son un número entero de fotogramas a {num}/{den}')
+        colocaciones.append({'nombre': c['nombre'], 'extension': 'mp4', 'fuente': 'vector', 'pista': 'V1',
+                             'inicio': inicio, 'fotogramas': int(fotogramas), 'video': True, 'audio': audio})
+        inicio += int(fotogramas)
+    return tuple(colocaciones)
+
+
+def _r1(nucleos=None):
+    """R1 (y R1n2 con nucleos): los 3 clips de A2 a 1920×1080, con el plazo y la salida de A2 (el MP4 de 24 s pesa
+    unos 58 MB a los 20 Mbps de exportMedia y 91 MB en el peor caso, con FSIZE de 320 MiB)."""
+    fps = (24, 1)
+    sobre = f' y limites.nucleos = {nucleos} (la afinidad deja el hijo en {nucleos} núcleos)' if nucleos else ''
+    return {'descripcion': f'3×8 s a 1920×1080 y 24 fps: los clips de A2 a 1080p, un place por clip en V1 con vídeo '
+                           f'y audio{sobre}',
+            'ancho': 1920, 'alto': 1080, 'fps': fps, 'segundos': 24, 'fija': False,
+            'entradas': _clips(CLIPS_3X8, True, fps), 'vectores': CLIPS_3X8, 'tonos': CLIPS_3X8, 'audio': 'tonos',
+            'limites': {**LIMITES_3X8, **({'nucleos': nucleos} if nucleos else {})}, 'criterio': 'puerta'}
 
 
 CASOS = {
@@ -50,13 +81,15 @@ CASOS = {
     'A1': {'descripcion': '3×8 s a 1280×720 y 24 fps como el adaptador: V1 sin audio y exportMedia con audio '
                           '(pista muda)',
            'ancho': 1280, 'alto': 720, 'fps': (24, 1), 'segundos': 24, 'fija': False,
-           'entradas': _clips(False), 'vectores': CLIPS_3X8, 'tonos': (),
+           'entradas': _clips(CLIPS_3X8, False, (24, 1)), 'vectores': CLIPS_3X8, 'tonos': (),
            'audio': 'silencio', 'limites': LIMITES_3X8, 'criterio': 'puerta'},
     'A2': {'descripcion': '3×8 s a 1280×720 y 24 fps como F2-4: un place por clip en V1 con vídeo y audio (AAC a '
                           '48 kHz)',
            'ancho': 1280, 'alto': 720, 'fps': (24, 1), 'segundos': 24, 'fija': False,
-           'entradas': _clips(True), 'vectores': CLIPS_3X8, 'tonos': CLIPS_3X8,
+           'entradas': _clips(CLIPS_3X8, True, (24, 1)), 'vectores': CLIPS_3X8, 'tonos': CLIPS_3X8,
            'audio': 'tonos', 'limites': LIMITES_3X8, 'criterio': 'puerta'},
+    'R1': _r1(),
+    'R1n2': _r1(nucleos=2),
 }
 
 

@@ -1,0 +1,169 @@
+"""Pruebas de medida/autoprueba_e2.py (F2, I1b-1a), sin ffmpeg: lo que corre con ffmpeg de verdad es el job lienzos
+de uonify-montaje-herramienta.yml, en x64.
+
+- El bloque «lienzos»: R1-ref tiene que PASAR y cada defecto fallar justo en el conjunto fijado antes de correr (E5 y
+  E17): «1920×1088 sin recorte» → {CI-2} y un negro en el fotograma del corte (el 192) → {CI-7, CI-8}; la referencia
+  es la de «como debería salir de FilmCraft» (H.264 High 4.1, 20 Mbps, GOP 48 sin B-frames y AAC a 320 kb/s).
+- Los sha256 de los vectores de A2 en x64 son los de E1 y solo se comprueban en x64.
+- probar() exige el conjunto exacto (ni una puerta más ni una menos); correr() da «todo casa» solo si casan los
+  vectores, su determinismo, A2 en x64 y cada caso.
+- La previsión de E6 sale de lo medido y cabe holgada en el plazo del paso del job lienzos.
+- No importa la autoprueba de A2 (autoprueba.py), que es de I1a-ter.
+"""
+import contextlib
+import io
+import re
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+from apoyo import AQUI
+from test_ci_caso import pasos
+from test_herramienta import HERRAMIENTA, trabajo
+
+if str(AQUI / 'medida') not in sys.path:
+    sys.path.insert(0, str(AQUI / 'medida'))
+import autoprueba_e2 as e2  # noqa: E402
+
+E1 = ('9efa2f2fcb6b139f3b1ca59ca1dd3db2d7ad042a89e88322e3ecc95e2812cdd8',
+      '33083ea0bb3122fd149e390353ae2787c52cb931b04e12e289d69ae4b2053d4b',
+      '67576d74f66658af2763799f10a7b9e1b08d76348e1acbcb76edbc7c467bbbf2')
+
+
+def valor(argv, opcion):
+    return argv[argv.index(opcion) + 1]
+
+
+def veredicto(fallan):
+    return {'veredicto': 'FALLA' if fallan else 'PASA', 'fallan': list(fallan), 'datos': {'level': 41},
+            'ci': [{'id': x, 'medido': {}} for x in ('CI-2', 'CI-7', 'CI-8', 'AU-4')]}
+
+
+class Fijado(unittest.TestCase):
+    def test_casos_y_conjuntos_fijados_antes(self):
+        self.assertEqual([(caso, video, esperado) for _, caso, video, esperado in e2.LIENZOS], [
+            ('R1', '', ()), ('R1', 'pad=1920:1088:0:0', ('CI-2',)),
+            ('R1', "drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='eq(n,192)'", ('CI-7', 'CI-8'))])
+        self.assertEqual(tuple(e2.A2_X64.values()), E1)
+        self.assertEqual(list(e2.A2_X64), ['clip1', 'clip2', 'clip3'])
+        self.assertEqual(e2.BLOQUES, ('lienzos',))
+
+    def test_referencia_como_filmcraft(self):
+        self.assertEqual({k: valor(e2.H264, k) for k in ('-profile:v', '-level:v', '-b:v', '-x264-params', '-pix_fmt')},
+                         {'-profile:v': 'high', '-level:v': '4.1', '-b:v': '20M', '-pix_fmt': 'yuv420p',
+                          '-x264-params': 'keyint=48:min-keyint=48:scenecut=0:bframes=0'})
+        self.assertEqual({k: valor(e2.AAC, k) for k in ('-c:a', '-profile:a', '-b:a', '-ar', '-ac')},
+                         {'-c:a': 'aac', '-profile:a': 'aac_low', '-b:a': '320k', '-ar': '48000', '-ac': '2'})
+        self.assertEqual(e2.FIJO[-6:], ['-fflags', '+bitexact', '-flags:v', '+bitexact', '-flags:a', '+bitexact'])
+        with mock.patch.object(e2.subprocess, 'run') as correr:
+            e2.montar(['/v/1.mp4', '/v/2.mp4', '/v/3.mp4'], '/t/x.mp4', 'pad=1920:1088:0:0')
+        argv = correr.call_args.args[0]
+        self.assertEqual(valor(argv, '-filter_complex'), '[0:v][1:v][2:v]concat=n=3:v=1:a=0,pad=1920:1088:0:0,'
+                         f'{e2.COLOR}[v];[0:a][1:a][2:a]concat=n=3:v=0:a=1[a]')
+        self.assertEqual((argv[-1], correr.call_args.kwargs), ('/t/x.mp4', {'check': True}))
+
+    def test_no_importa_la_autoprueba_de_a2(self):
+        fuente = (AQUI / 'medida' / 'autoprueba_e2.py').read_text(encoding='utf-8')
+        self.assertNotRegex(fuente, r'(?m)^\s*(import|from) autoprueba\b')
+
+
+class Piezas(unittest.TestCase):
+    def test_a2_solo_en_x64(self):
+        with mock.patch.object(e2.vectores, 'generar') as generar:
+            self.assertEqual(e2.a2_en_x64('/t', 'aarch64')['aplica'], False)
+            generar.assert_not_called()
+            generar.return_value = {'clips': [{'nombre': f'clip{n + 1}', 'sha256': s} for n, s in enumerate(E1)]}
+            self.assertEqual(e2.a2_en_x64('/t', 'x86_64'), {'aplica': True, 'maquina': 'x86_64',
+                                                             'medidos': e2.A2_X64, 'iguales': True})
+            generar.return_value['clips'][1]['sha256'] = '0' * 64
+            self.assertFalse(e2.a2_en_x64('/t', 'x86_64')['iguales'])
+            self.assertEqual(generar.call_args.args, ('A2', '/t/a2'))
+
+    def test_vector_como_su_lienzo(self):
+        video = {'codec_type': 'video', 'codec_name': 'h264', 'profile': 'High', 'level': 40, 'width': 1920,
+                 'height': 1080, 'r_frame_rate': '24/1', 'avg_frame_rate': '24/1', 'pix_fmt': 'yuv420p',
+                 'color_range': 'tv', 'color_space': 'bt709', 'color_transfer': 'bt709', 'color_primaries': 'bt709',
+                 'nb_read_frames': '192', 'bit_rate': '1950000'}
+        sonido = {'codec_type': 'audio', 'codec_name': 'aac', 'profile': 'LC', 'sample_rate': '48000', 'channels': 2,
+                  'duration': '8.000000'}
+        cuadros = [(i % 48 == 0, 'I' if i % 48 == 0 else 'PBB'[i % 3]) for i in range(192)]
+
+        def fallos(**cambios):
+            with mock.patch.object(e2.sondas, 'probe', lambda r: ({'streams': [{**video, **cambios}, sonido]}, None)), \
+                    mock.patch.object(e2.sondas, 'tipos_de_cuadro', lambda r: cuadros), \
+                    mock.patch.object(e2.sondas, 'cajas', lambda r: {'moov': 'después'}):
+                return e2.comprobar_vector('/v/clip1.mp4', e2.casos.CLIPS_3X8[0], 'R1')
+        self.assertEqual(fallos(), [])
+        self.assertEqual([x.split(':')[0] for x in fallos(level=31)], ['level'])
+        self.assertEqual([x.split(':')[0] for x in fallos(width=1280, height=720)], ['lienzo'])
+        self.assertEqual([x.split(':')[0] for x in fallos(bit_rate='865000')], ['bitrate'])
+
+    def test_probar_exige_el_conjunto_exacto(self):
+        for fallan, esperado, bien in (((), (), True), (('CI-2',), ('CI-2',), True), (('CI-8', 'CI-7'), ('CI-7', 'CI-8'), True),
+                                       (('CI-7',), ('CI-7', 'CI-8'), False), (('CI-2', 'AU-4'), ('CI-2',), False)):
+            with self.subTest(fallan=fallan), mock.patch.object(e2.criterio, 'evaluar', lambda *a, **k: veredicto(fallan)):
+                r = e2.probar('R1', '/x.mp4', [], esperado, '/t')
+                self.assertEqual((r['bien'], r['fallan']), (bien, sorted(fallan, key=e2.ORDEN.index)))
+                self.assertIn('AU-4', r['medido'])
+        vistos = []
+        with mock.patch.object(e2.criterio, 'evaluar', lambda *a, **k: (vistos.append((a[4], k)), veredicto(()))[1]):
+            e2.probar('R1', '/x.mp4', [], (), '/t', {'kbps': 1946})
+        self.assertEqual(vistos, [({'kbps': 1946}, {'calidad': True})], 'el lienzo de entrada y SSIM y PSNR')
+
+
+class Correr(unittest.TestCase):
+    def correr(self, a2=None, fallos=(), deterministas=True, fallan=None):
+        manifiesto = {'ffmpeg': 'ffmpeg version x', 'lienzo': {'level': '4.0'}, 'clips': [
+            {'nombre': f'clip{n}', 'fichero': f'clip{n}.mp4', 'bytes': 1, 'sha256': 'a' * 64, 'ms': 1} for n in (1, 2, 3)]}
+        hechos = iter(fallan or [x[3] for x in e2.LIENZOS])
+        with tempfile.TemporaryDirectory() as carpeta, contextlib.ExitStack() as pila:
+            pila.enter_context(mock.patch.object(e2.vectores, 'generar', lambda caso, c: manifiesto))
+            pila.enter_context(mock.patch.object(e2, 'comprobar_vector', lambda r, c, caso: list(fallos)))
+            pila.enter_context(mock.patch.object(e2, 'otra_vez', lambda *a: deterministas))
+            pila.enter_context(mock.patch.object(e2, 'a2_en_x64', lambda c: a2 or {'aplica': False, 'maquina': 'aarch64',
+                                                                                    'iguales': None, 'motivo': 'x'}))
+            pila.enter_context(mock.patch.object(e2, 'montar', lambda *a: None))
+            pila.enter_context(mock.patch.object(e2.criterio, 'evaluar', lambda *a, **k: veredicto(next(hechos))))
+            return e2.correr('lienzos', carpeta, trabajadores=1)
+
+    def test_todo_casa_solo_si_casa_todo(self):
+        informe = self.correr()
+        self.assertTrue(informe['bien'])
+        self.assertEqual([r['bien'] for r in informe['casos']], [True] * 3)
+        self.assertIn('### Autoprueba de E2, bloque «lienzos»: todo casa', e2.resumen(informe))
+        self.assertIn('no aplica en aarch64', e2.resumen(informe))
+        for cambio in ({'a2': {'aplica': True, 'maquina': 'x86_64', 'iguales': False, 'medidos': {}}},
+                       {'fallos': ['level: 31 en vez de 40']}, {'deterministas': False},
+                       {'fallan': [(), ('CI-2',), ('CI-7',)]}):
+            with self.subTest(cambio=cambio):
+                informe = self.correr(**cambio)
+                self.assertFalse(informe['bien'])
+                self.assertIn('ALGO NO CASA', e2.resumen(informe))
+
+    def test_argumentos(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            for malos in ([], ['x'], ['x', 'clips', '/t'], ['x', 'lienzos']):
+                self.assertEqual(e2.main(malos), 2, malos)
+        with self.assertRaisesRegex(ValueError, 'bloque desconocido'):
+            e2.correr('clips', '/t')
+
+
+class Prevision(unittest.TestCase):
+    def test_de_lo_medido_y_dentro_del_plazo_del_paso(self):
+        p = e2.prevision()
+        por_evaluacion = 576 * 0.05 * (1 - 0.21 + 0.21 * 2.25) * 1.2
+        self.assertEqual(p['porEvaluacion'], round(por_evaluacion))
+        self.assertEqual(p['criterio'], round(3 * por_evaluacion))
+        self.assertEqual(p['vectores'], round(3 * 4.7 * 2.25))
+        self.assertEqual(e2.prevision('A2', 1)['porEvaluacion'], round(576 * 0.05 * 1.2), '720p: lo del job medida')
+        paso = [x for x in pasos(trabajo(HERRAMIENTA.read_text(encoding='utf-8'), 'lienzos'))
+                if 'autoprueba-e2 lienzos' in x][0]
+        plazo = int(re.search(r'\n        timeout-minutes: ([0-9]+)\n', paso).group(1))
+        total = sum(v for k, v in p.items() if k != 'porEvaluacion')
+        self.assertLessEqual(plazo, 30, 'E6: un paso de más de 30 min se parte')
+        self.assertLess(3 * total, plazo * 60, 'con margen ×3 sobre la previsión')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -8,7 +8,8 @@
 - Nada de esto entra en la imagen del motor: ni el Dockerfile del motor ni el contexto del job imagen llevan nada
   de medida/, el motor no instala ffmpeg y ningún módulo de la imagen importa los de medida/.
 - uonify-montaje-herramienta.yml: sin id-token ni escrituras, con ci/reglas.py en verde, la autoprueba en arm64
-  y en x64. En el job medida: la caché antes de las entradas y guardarla después, solo si no estaba.
+  y en x64 y, desde I1b-1a, el job lienzos (x64, detrás del job x64, solo restaura su caché) con la autoprueba de
+  E2. En el job medida: la caché antes de las entradas y guardarla después, solo si no estaba.
 - herramienta.sh con un docker falso: de la caché si la etiqueta casa; si no, construye y guarda; 3 intentos y
   para; y cada docker run sin red, sin bajar nada, de solo lectura y sin capacidades.
 """
@@ -28,7 +29,7 @@ HERRAMIENTA = FLUJO.parent / 'uonify-montaje-herramienta.yml'
 SHA = hashlib.sha256(RECETA.read_bytes()).hexdigest()
 CACHE = 'actions/cache/{}@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0'
 NUEVOS = ('casos.py', 'vectores.py', 'sondas.py', 'criterio.py', 'audio.py', 'autoprueba.py', 'veredicto.py',
-          'herramienta.sh', 'herramienta.Dockerfile', 'documento.py', 'keepalive.sh')
+          'herramienta.sh', 'herramienta.Dockerfile', 'documento.py', 'keepalive.sh', 'autoprueba_e2.py')
 VERSION = '7:7.1.5-0+deb13u1'
 
 
@@ -77,6 +78,8 @@ class Cache(unittest.TestCase):
         herramienta, flujo = HERRAMIENTA.read_text(encoding='utf-8'), FLUJO.read_text(encoding='utf-8')
         self.assertEqual(self.claves(trabajo(herramienta, 'arm64')), [f'uonify-herramienta-arm64-{SHA[:16]}'] * 2)
         self.assertEqual(self.claves(trabajo(herramienta, 'x64')), [f'uonify-herramienta-x64-{SHA[:16]}'] * 2)
+        self.assertEqual(self.claves(trabajo(herramienta, 'lienzos')), [f'uonify-herramienta-x64-{SHA[:16]}'],
+                         'solo restaura la caché que deja el job x64')
         self.assertEqual(self.claves(trabajo(flujo, 'medida')), [f'uonify-herramienta-x64-{SHA[:16]}'] * 2)
         self.assertEqual(self.claves(trabajo(flujo, 'imagen')) + self.claves(trabajo(flujo, 'pruebas')), [])
         for texto in (herramienta, flujo):
@@ -123,10 +126,18 @@ class FueraDelMotor(unittest.TestCase):
         self.assertNotIn('id-token', sin_comentarios(texto))
         self.assertNotIn('aws-actions', texto)
         self.assertNotRegex(texto, r'(?m)^\s+[a-z-]+: write\s*$')
-        self.assertEqual(re.findall(r'(?m)^  ([a-z0-9]+):$', texto.split('\njobs:\n', 1)[1]), ['arm64', 'x64'])
-        self.assertEqual((texto.count('runs-on: ubuntu-24.04-arm'), texto.count('runs-on: ubuntu-24.04\n')), (1, 1))
+        self.assertEqual(re.findall(r'(?m)^  ([a-z0-9]+):$', texto.split('\njobs:\n', 1)[1]), ['arm64', 'x64', 'lienzos'])
+        self.assertEqual((texto.count('runs-on: ubuntu-24.04-arm'), texto.count('runs-on: ubuntu-24.04\n')), (1, 2))
         self.assertEqual(texto.count('medida/herramienta.sh" autoprueba "$RUNNER_TEMP/autoprueba"'), 2)
-        self.assertEqual(texto.count('\n          persist-credentials: false\n'), 2)
+        self.assertEqual(texto.count('\n          persist-credentials: false\n'), 3)
+        lienzos = trabajo(texto, 'lienzos')  # x64, detrás del job x64 (su caché) y con la autoprueba de E2
+        for linea in ('\n    needs: x64\n', '\n    runs-on: ubuntu-24.04\n', '\n    timeout-minutes: 45\n',
+                      '\n        run: bash "$MOTOR/medida/herramienta.sh" autoprueba-e2 lienzos "$RUNNER_TEMP/autoprueba-e2"'
+                      ' >> "$GITHUB_STEP_SUMMARY"\n', '\n          path: ${{ runner.temp }}/autoprueba-e2/autoprueba-e2.json\n'):
+            self.assertIn(linea, lienzos)
+        self.assertNotIn('actions/cache/save', lienzos, 'la caché la guarda el job x64')
+        for paso in pasos(lienzos):
+            self.assertRegex(paso, r'\n        timeout-minutes: [0-9]+\n', paso.split('\n')[0])
         fallos, admitidas = REGLAS.revisar(REGLAS.cargar_comprobaciones(AQUI.parents[1] / 'ci'), AQUI, HERRAMIENTA)
         self.assertEqual((fallos, admitidas), ([], []))
         self.assertLessEqual(len(FLUJO.read_text(encoding='utf-8').split('\n')), 481, 'techo de ~480 líneas')
@@ -209,10 +220,15 @@ class Script(unittest.TestCase):
         caso = self.sim / 'caso'
         caso.mkdir()
         for argumentos in (('vectores', 'A2', str(caso)), ('criterio', 'A2', str(caso)),
-                           ('autoprueba', str(self.sim / 'auto'))):
+                           ('autoprueba', str(self.sim / 'auto')), ('autoprueba-e2', 'lienzos', str(self.sim / 'e2'))):
             self.assertEqual(self.bash(*argumentos).returncode, 0)
         corridas = [x for x in self.llamadas() if x.startswith('docker run')]
-        self.assertEqual(len(corridas), 3)
+        self.assertEqual(len(corridas), 4)
+        self.assertIn(f'-v {self.sim / "e2"}:/trabajo uonify-herramienta:{SHA[:16]} python3 -I -B '
+                      '/medida/autoprueba_e2.py lienzos /trabajo', corridas[3])
+        for malos in (('autoprueba-e2', 'clips', str(self.sim / 'e2')), ('autoprueba-e2', 'lienzos'),
+                      ('autoprueba-e2', str(self.sim / 'e2'))):
+            self.assertEqual(self.bash(*malos).returncode, 2, malos)
         for corrida in corridas:
             for opcion in ('--pull never', '--network none', '--read-only', '--cap-drop ALL',
                            '--security-opt no-new-privileges', f'-v {MEDIDA}:/medida:ro',

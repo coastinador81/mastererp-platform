@@ -28,8 +28,20 @@ a 0,5, 8,5, 16,5 y 23,5 s. Puertas, sin aflojar F0.7:
 Datos, sin puerta propia: CI-5, GOP, B-frames, bitrate, pix_fmt, color, posición del moov, las claves (nunca los
 valores) de los tags del formato, cola del AAC, deriva A/V (ppm y ms de cada clip, al final y por la recta de los
 cortes; la puerta es AU-9), orden de los clips en el vídeo y, repetidos para el resumen, el perfil, el level y el SAR.
+Desde I1b-1a (E2: R1 y R1n2 a 1080p; CI-2 toma el lienzo del caso y CI-6 sigue en 4.1), más datos sin puerta:
+- bitrateSalida: los kb/s y los bits por píxel (bitrate / (ancho·alto·fps)) del vídeo, con su objetivo
+  («exportMedia por defecto: 20 Mbps, máximo 30», E4); y bitrateEntrada: los de los vectores, del manifiesto, que
+  es un SUPUESTO (el Veo de 1080p no está medido);
+- desvioCroma: por clip, la distancia (U, V) entre el centroide de los fotogramas de la salida etiquetados con ese
+  clip y el de su fuente (si FilmCraft mueve el color; en E2a decide si B1 puede ir con 18 tintes); y margenTinte:
+  el radio de etiquetar() (la mitad de la menor distancia entre centroides) menos el mayor desvío de un fotograma
+  etiquetado frente al centroide de su fuente (los que no se etiquetan cuentan en sinClip);
+- calidad: SSIM y PSNR frente a las fuentes seguidas (sondas.calidad; visto de revision-videos a la pregunta 9),
+  en el job medida (main) y en la autoprueba de E2; la de A2 no la pide. Contra fuentes sintéticas salen
+  pesimistas: un dato con asterisco; el juicio perceptual es de F6.
 Uso (en la herramienta): python3 -I -B criterio.py <caso> <carpeta del caso> [mp4]: lee plan.json para las
-fuentes, imprime el veredicto en JSON y sale con 0 (PASA), 1 (FALLA) o 2 (argumentos).
+fuentes y vectores/manifiesto.json, si está, para el bitrate de entrada; imprime el veredicto en JSON y sale con 0
+(PASA), 1 (FALLA) o 2 (argumentos).
 """
 import hashlib
 import json
@@ -67,6 +79,10 @@ REGLAS = tuple((nombre, re.compile(patron, re.I)) for nombre, patron in (  # CI-
     ('prompt', r'prompt'), ('importe', r'\bUSD\b|\$|\bEUR\b|€'), ('correo', r'@'),
     ('version', r'SKILL_VERSION|SOURCE_SHA256')))
 AVISOS = (('motor', re.compile(r'filmcraft|\b0\.9\.0\b', re.I)),)  # aviso de entrega: no cambia el veredicto
+OBJETIVO_SALIDA = 'exportMedia por defecto: 20 Mbps, máximo 30'  # E4: FilmCraft sin preset, en cualquier lienzo
+SUPUESTO_ENTRADA = 'SUPUESTO: el bitrate de los vectores (manifiesto), no el de un Veo real medido'
+ASTERISCO = ('frente a las fuentes sintéticas (testsrc2 y grano): sale pesimista; dato con asterisco, el juicio '
+             'perceptual es de F6')
 
 
 def reglas(texto, lista=REGLAS):
@@ -93,16 +109,36 @@ def centroide(cuadros):
     return (sum(c['UAVG'] for c in cuadros) / len(cuadros), sum(c['VAVG'] for c in cuadros) / len(cuadros))
 
 
+def radio_tinte(centroides):
+    """La mitad de la menor distancia entre centroides: dentro de ese radio, etiquetar() da el fotograma a un clip."""
+    return min(math.dist(a, b) for i, a in enumerate(centroides) for b in centroides[i + 1:]) / 2
+
+
 def etiquetar(cuadros, centroides):
     """El clip de cada fotograma por su tinte (U y V medios): el centroide más cercano si está a menos de la mitad
     de la menor distancia entre centroides; si no, None (negro, mezcla o dañado)."""
-    umbral = min(math.dist(a, b) for i, a in enumerate(centroides) for b in centroides[i + 1:]) / 2
+    umbral = radio_tinte(centroides)
     salida = []
     for c in cuadros:
         distancias = [math.dist((c['UAVG'], c['VAVG']), x) for x in centroides]
         mejor = min(range(len(centroides)), key=distancias.__getitem__)
         salida.append(mejor if distancias[mejor] < umbral else None)
     return salida
+
+
+def tinte(cuadros, etiquetas, centroides):
+    """Datos del color, sin puerta: desvioCroma (por clip, la distancia del centroide de sus fotogramas etiquetados
+    al de su fuente; None si no tiene ninguno), radioTinte (el de etiquetar) y margenTinte (el radio menos el mayor
+    desvío de un fotograma etiquetado frente al centroide de su fuente; None si no hay ninguno)."""
+    desvios, peor = [], None
+    for k, fuente in enumerate(centroides):
+        suyos = [c for c, x in zip(cuadros, etiquetas) if x == k]
+        desvios.append(round(math.dist(centroide(suyos), fuente), 2) if suyos else None)
+        for c in suyos:
+            peor = max(peor or 0.0, math.dist((c['UAVG'], c['VAVG']), fuente))
+    umbral = radio_tinte(centroides)
+    return {'desvioCroma': desvios, 'radioTinte': round(umbral, 2),
+            'margenTinte': None if peor is None else round(umbral - peor, 2)}
 
 
 def corte_video(etiquetas, k, cerca, radio=24):
@@ -130,8 +166,10 @@ def tramos(etiquetas):
     return salida
 
 
-def medir(caso, mp4, fuentes, trabajo, s=sondas):
-    """Todas las medidas del MP4 (en la herramienta). fuentes: las rutas de los clips de vídeo, en su orden."""
+def medir(caso, mp4, fuentes, trabajo, s=sondas, calidad=False):
+    """Todas las medidas del MP4 (en la herramienta). fuentes: las rutas de los clips de vídeo, en su orden. Con
+    calidad, también SSIM y PSNR frente a ellas (una pasada más: el job medida y la autoprueba de E2 la piden; la de
+    A2 no la necesita y no se alarga)."""
     e = casos.esperado(caso)
     with open(mp4, 'rb') as fichero:
         datos = fichero.read()
@@ -146,6 +184,7 @@ def medir(caso, mp4, fuentes, trabajo, s=sondas):
     m['control'] = [s.control(mp4, t, trabajo) for t in e['control']]
     m['integridad'], m['cajas'] = s.integridad(mp4), s.cajas(mp4)
     m['video'] = medir_video(e, mp4, fuentes, trabajo, s) if e['cortes'] else None
+    m['calidad'] = s.calidad(mp4, fuentes) if calidad and e['cortes'] and len(fuentes) > 1 else None
     m['audio'] = audio.medir(caso, e, mp4, s)
     return m
 
@@ -185,7 +224,8 @@ def medir_video(e, mp4, fuentes, trabajo, s):
     return {'centroides': [[round(u, 1), round(v, 1)] for u, v in centroides],
             'cortes': [instante(cuadros, corte_video(etiquetas, k, b), ritmo) for k, (_, b) in enumerate(e['cortes'])],
             'fronteras': [[clip(a), clip(b)] for a, b in e['cortes']],
-            'tramos': tramos(etiquetas), 'sinClip': sum(1 for x in etiquetas if x is None)}
+            'tramos': tramos(etiquetas), 'sinClip': sum(1 for x in etiquetas if x is None),
+            **tinte(cuadros, etiquetas, centroides)}
 
 
 def juzgar(e, m):
@@ -272,6 +312,25 @@ def juzgar_cortes(e, m, pon):
         '' if fronteras is not None else (m.get('video') or {}).get('error', 'sin medir el tinte de los fotogramas'))
 
 
+def bitrates(v, e, entrada):
+    """(salida, entrada) de E4, sin puerta: los kb/s y los bits por píxel del vídeo del MP4, con el objetivo de
+    exportMedia, y los de los vectores (entrada: el lienzo de su manifiesto; SUPUESTO), o None sin manifiesto."""
+    def bpp(bps, ancho, alto):
+        return round(bps / (ancho * alto * casos.fps(e['caso'])), 4)
+    ancho, alto = (v.get(k) if isinstance(v.get(k), int) and v.get(k) > 0 else e[x]
+                   for k, x in (('width', 'ancho'), ('height', 'alto')))
+    try:
+        bps = int(v['bit_rate'])
+    except (KeyError, TypeError, ValueError):
+        bps = None
+    salida = {'kbps': None if bps is None else round(bps / 1000, 1),
+              'bpp': None if bps is None else bpp(bps, ancho, alto), 'objetivo': OBJETIVO_SALIDA}
+    if not isinstance(entrada, dict) or not isinstance(entrada.get('kbps'), (int, float)):
+        return salida, None
+    return salida, {'kbps': entrada['kbps'], 'bpp': bpp(entrada['kbps'] * 1000, e['ancho'], e['alto']),
+                    'level': entrada.get('level'), 'origen': entrada.get('origen'), 'nota': SUPUESTO_ENTRADA}
+
+
 def datos(m, e):
     """Lo que no es puerta: se anota para revision-videos (F5). De los tags del formato, solo sus claves."""
     p = m.get('probe') or {}
@@ -284,6 +343,7 @@ def datos(m, e):
         cola = round(float(a['duration']) - float(v['duration']), 6)
     except (KeyError, TypeError, ValueError):
         cola = None
+    video, (salida, entrada) = m.get('video') or {}, bitrates(v, e, m.get('entrada'))
     return {'perfil': v.get('profile'), 'level': v.get('level'), 'pixFmt': v.get('pix_fmt'),
             'color': {k: v.get(k) for k in ('color_range', 'color_space', 'color_transfer', 'color_primaries')},
             'sar': v.get('sample_aspect_ratio'), 'bitrate': {'video': v.get('bit_rate'), 'audio': a.get('bit_rate')},
@@ -291,8 +351,11 @@ def datos(m, e):
             'moov': (m.get('cajas') or {}).get('moov'),
             'udta': sorted(str(visible(str(k))) for k in ((p.get('format') or {}).get('tags') or {})),
             'colaAac': cola, 'derivaAV': audio.deriva(m, e),
-            'ordenVideo': [x[0] + 1 for x in ((m.get('video') or {}).get('tramos') or [])],
-            'sinClip': (m.get('video') or {}).get('sinClip'), 'mp4': m.get('fichero')}
+            'ordenVideo': [x[0] + 1 for x in (video.get('tramos') or [])],
+            'sinClip': video.get('sinClip'), 'mp4': m.get('fichero'),
+            'bitrateSalida': salida, 'bitrateEntrada': entrada,
+            **{k: video.get(k) for k in ('desvioCroma', 'radioTinte', 'margenTinte')},
+            'calidad': {**m['calidad'], 'nota': ASTERISCO} if m.get('calidad') else None}
 
 
 def veredicto(caso, m):
@@ -306,9 +369,13 @@ def veredicto(caso, m):
             'ci': resultados, 'datos': datos(m, e), 'esperado': e}
 
 
-def evaluar(caso, mp4, fuentes, trabajo=None):
+def evaluar(caso, mp4, fuentes, trabajo=None, entrada=None, calidad=False):
+    """El veredicto del MP4 del caso; entrada: el lienzo del manifiesto de los vectores (el bitrate de entrada);
+    calidad: con SSIM y PSNR (medir)."""
     with tempfile.TemporaryDirectory(dir=trabajo) as carpeta:
-        resultado = veredicto(caso, medir(caso, mp4, fuentes, carpeta))
+        m = medir(caso, mp4, fuentes, carpeta, calidad=calidad)
+        m['entrada'] = entrada
+        resultado = veredicto(caso, m)
     resultado['herramienta'] = sondas.version()
     return resultado
 
@@ -332,13 +399,25 @@ def fuentes_del_plan(caso, carpeta):
     return [os.path.join(carpeta, 'entradas', os.path.basename(por_nombre[c['nombre']])) for c in casos.clips(caso)]
 
 
+def lienzo_de_los_vectores(carpeta):
+    """El lienzo del manifiesto de los vectores del caso (vectores/manifiesto.json: level, kb/s y de dónde salen), o
+    None si no está (C0) o no se lee: es un dato."""
+    try:
+        with open(os.path.join(carpeta, 'vectores', 'manifiesto.json'), encoding='utf-8') as fichero:
+            lienzo = json.load(fichero).get('lienzo')
+    except (OSError, ValueError, AttributeError):
+        return None
+    return lienzo if isinstance(lienzo, dict) else None
+
+
 def main(argv):
     if len(argv) not in (3, 4) or argv[1] not in casos.CASOS:
         print(f'uso: python3 -I -B criterio.py <caso> <carpeta> [mp4] (casos: {", ".join(casos.CASOS)})',
               file=sys.stderr)
         return 2
     mp4 = argv[3] if len(argv) == 4 else os.path.join(argv[2], 'final.mp4')
-    resultado = evaluar(argv[1], mp4, fuentes_del_plan(argv[1], argv[2]), os.environ.get('TMPDIR'))
+    resultado = evaluar(argv[1], mp4, fuentes_del_plan(argv[1], argv[2]), os.environ.get('TMPDIR'),
+                        lienzo_de_los_vectores(argv[2]), calidad=True)
     print(json.dumps(json_limpio(resultado), ensure_ascii=False, allow_nan=False))
     return 0 if resultado['veredicto'] == 'PASA' else 1
 

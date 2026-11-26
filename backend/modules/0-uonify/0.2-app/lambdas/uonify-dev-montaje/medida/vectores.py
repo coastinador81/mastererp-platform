@@ -1,20 +1,26 @@
-"""Vectores de los casos A1 y A2 (F2, I1a): clips parecidos a los de Veo (F0.6), hechos con ffmpeg DENTRO de la
-herramienta de medida (medida/herramienta.sh vectores), sin red y antes de pedir credenciales. Nunca se suben a
-git (el job los genera en cada run) y nunca entran en la imagen del motor.
+"""Vectores de los casos A1, A2, R1 y R1n2 (F2, I1a e I1b-1a): clips parecidos a los de Veo (F0.6), hechos con
+ffmpeg DENTRO de la herramienta de medida (medida/herramienta.sh vectores), sin red y antes de pedir credenciales.
+Nunca se suben a git (el job los genera en cada run) y nunca entran en la imagen del motor.
 
 Cada clip de casos.CLIPS_3X8 (8 s):
-- imagen: testsrc2 a 1280×720 y 24 fps (con movimiento), un tinte de su color sobre todo el cuadro (drawbox con
-  opacidad: el tono de color que lo distingue) y grano temporal ligero (noise con semilla fija);
-- vídeo como lo registró F0.6: H.264 High, 24/1 CFR, yuv420p, BT.709 de rango limitado y unos 865 kbps; lo que
-  F0.6 no registró se fija aquí y se anota (no es «de Veo»): level 3.1, GOP cerrado de 48 (keyint 48 sin
-  scenecut), 2 B-frames fijos (b-adapt 0) y el moov al final, como deja ffmpeg sin +faststart;
+- imagen: testsrc2 al tamaño del lienzo y 24 fps (con movimiento), un tinte de su color sobre todo el cuadro
+  (drawbox con opacidad: el tono de color que lo distingue) y grano temporal ligero (noise con semilla fija);
+- vídeo como lo registró F0.6: H.264 High, 24/1 CFR, yuv420p, BT.709 de rango limitado y unos 865 kbps a 720p; lo
+  que F0.6 no registró se fija aquí y se anota (no es «de Veo»): level 3.1 a 720p, GOP cerrado de 48 (keyint 48
+  sin scenecut), 2 B-frames fijos (b-adapt 0) y el moov al final, como deja ffmpeg sin +faststart;
 - audio AAC-LC a 48 kHz en estéreo (128 kb/s, elección propia): un seno igual en los dos canales, con un número
   entero de ciclos en el clip (empieza y acaba en 0) y su nivel;
-- -bitexact en el formato y en los códecs, sin metadatos de la entrada; y deterministas: 865 kb/s de media sin
+- -bitexact en el formato y en los códecs, sin metadatos de la entrada; y deterministas: el bitrate de media sin
   VBV (maxrate y bufsize con hilos hacen que x264 dé otro fichero en cada run), 4 hilos fijos de x264 (el
-  fichero depende del número de hilos, no de los núcleos del runner) y un solo hilo en los filtros.
-Deja <carpeta>/vectores/<clip>.mp4 y manifiesto.json: la versión de ffmpeg, los parámetros, y de cada clip sus
-bytes, sha256, tinte, tono y lo que tardó. documento.preparar lo comprueba antes de usarlos.
+  fichero depende del número de hilos, no de los núcleos del runner) y un solo hilo en los filtros. Son
+  deterministas por arquitectura: en x64, el mismo sha256 en cada run; arm64 da otros bytes.
+El level y el bitrate van por lienzo (LIENZOS; I1b-1a): 720p como en I1a (3.1 y 865 kb/s: los mismos bytes) y
+1080p con 4.0 y 1.946 kb/s, los 865 kb/s escalados por los píxeles (SUPUESTO del plan: el Veo de 1080p no está
+medido; con 3.1, x264 escribiría un level en el que no cabe). Un lienzo que no está en LIENZOS no tiene vectores
+(KeyError): el 4K es de I1b-1b.
+Deja <carpeta>/vectores/<clip>.mp4 y manifiesto.json: la versión de ffmpeg, los parámetros, los del lienzo (level,
+kb/s y de dónde salen), y de cada clip sus bytes, sha256, tinte, tono y lo que tardó. documento.preparar lo
+comprueba antes de usarlos y el criterio toma de ahí el bitrate de entrada (un dato).
 Uso (en la herramienta): python3 -I -B vectores.py <caso> <carpeta>. Sale con 2 si los argumentos no valen.
 """
 import hashlib
@@ -32,11 +38,26 @@ import casos  # noqa: E402
 
 CARPETA, MANIFIESTO = 'vectores', 'manifiesto.json'
 X264 = 'keyint=48:min-keyint=48:scenecut=0:bframes=2:b-adapt=0'
-PARAMETROS = {'video': 'H.264 High 3.1, 24/1 CFR, yuv420p, BT.709 limitado, 865 kb/s de media sin VBV, GOP 48 '
-                       'cerrado, 2 B-frames, 4 hilos de x264',
-              'audio': 'AAC-LC, 48 kHz, estéreo, 128 kb/s, seno de ciclos enteros por clip',
-              'imagen': 'testsrc2 con movimiento, tinte de color por clip y grano temporal (noise alls=6, allf=t)',
-              'x264': X264, 'moov': 'al final (sin +faststart)', 'bitexact': True}
+# (ancho, alto, num, den) → el level y los kb/s de x264, y de dónde salen.
+LIENZOS = {
+    (1280, 720, 24, 1): {'level': '3.1', 'kbps': 865, 'origen': 'F0.6: lo que registró del Veo de 720p'},
+    (1920, 1080, 24, 1): {'level': '4.0', 'kbps': 1946,
+                          'origen': 'SUPUESTO: los 865 kb/s de 720p por los píxeles (×2,25); el Veo de 1080p no está '
+                                    'medido'},
+}
+
+
+def parametros(ancho, alto, num, den):
+    """Los parámetros que van al manifiesto, con el level y los kb/s del lienzo (KeyError si no está en LIENZOS)."""
+    lienzo = LIENZOS[(ancho, alto, num, den)]
+    return {'video': f'H.264 High {lienzo["level"]}, {num}/{den} CFR, yuv420p, BT.709 limitado, {lienzo["kbps"]} kb/s '
+                     'de media sin VBV, GOP 48 cerrado, 2 B-frames, 4 hilos de x264',
+            'audio': 'AAC-LC, 48 kHz, estéreo, 128 kb/s, seno de ciclos enteros por clip',
+            'imagen': 'testsrc2 con movimiento, tinte de color por clip y grano temporal (noise alls=6, allf=t)',
+            'x264': X264, 'moov': 'al final (sin +faststart)', 'bitexact': True}
+
+
+PARAMETROS = parametros(1280, 720, 24, 1)  # los de A1 y A2, como en I1a
 
 
 def amplitud(dbfs):
@@ -44,8 +65,9 @@ def amplitud(dbfs):
 
 
 def comando(clip, indice, ancho, alto, num, den, destino):
-    """El argv de ffmpeg de un clip."""
+    """El argv de ffmpeg de un clip (KeyError si el lienzo no está en LIENZOS)."""
     segundos, a, hz = clip['segundos'], amplitud(clip['dbfs']), clip['hz']
+    lienzo = LIENZOS[(ancho, alto, num, den)]
     if (hz * segundos) != int(hz * segundos):
         raise ValueError(f'{clip["nombre"]}: el tono no tiene un número entero de ciclos en el clip')
     imagen = (f'testsrc2=size={ancho}x{alto}:rate={num}/{den}:duration={segundos},'
@@ -55,8 +77,9 @@ def comando(clip, indice, ancho, alto, num, den, destino):
     seno = f'{a}*sin(2*PI*{hz}*t)'
     sonido = f'aevalsrc=exprs={seno}|{seno}:s=48000:d={segundos}'
     return ['ffmpeg', '-nostdin', '-hide_banner', '-v', 'error', '-y', '-filter_threads', '1', '-f', 'lavfi', '-i',
-            imagen, '-f', 'lavfi', '-i', sonido, '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-profile:v', 'high', '-level:v', '3.1',
-            '-preset', 'medium', '-b:v', '865k', '-threads:v', '4', '-x264-params', X264,
+            imagen, '-f', 'lavfi', '-i', sonido, '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-profile:v', 'high',
+            '-level:v', lienzo['level'], '-preset', 'medium', '-b:v', f'{lienzo["kbps"]}k', '-threads:v', '4',
+            '-x264-params', X264,
             '-pix_fmt', 'yuv420p', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709',
             '-color_trc', 'bt709', '-fps_mode', 'cfr', '-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '128k',
             '-ar', '48000', '-ac', '2', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:v', '+bitexact',
@@ -92,7 +115,10 @@ def generar(caso, carpeta, correr=subprocess.run):
                       'segundos': clip['segundos'], 'fotogramas': round(clip['segundos'] * num / den),
                       'tinte': clip['tinte'], 'hz': clip['hz'], 'dbfs': clip['dbfs'],
                       'ms': round((time.monotonic() - inicio) * 1000)})
-    manifiesto = {'caso': caso, 'ffmpeg': version(), 'parametros': PARAMETROS, 'clips': lista}
+    lienzo = {'ancho': datos['ancho'], 'alto': datos['alto'], 'fps': f'{num}/{den}',
+              **LIENZOS[(datos['ancho'], datos['alto'], num, den)]}
+    manifiesto = {'caso': caso, 'ffmpeg': version(), 'parametros': parametros(datos['ancho'], datos['alto'], num, den),
+                  'lienzo': lienzo, 'clips': lista}
     with open(os.path.join(destino, MANIFIESTO), 'w', encoding='utf-8') as fichero:
         json.dump(manifiesto, fichero, ensure_ascii=False, indent=1)
     return manifiesto
