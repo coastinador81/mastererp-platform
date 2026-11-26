@@ -26,7 +26,6 @@ export default function NexusApp() {
   if (!workspace.signedIn) content = <section className="nexus-welcome"><p className="eyebrow">NEXUS</p><h1>Todas tus conexiones, bajo tu control.</h1><p>Accede con tu cuenta Uonify para consultar las integraciones disponibles.</p><button className="primary" disabled={workspace.authenticating} onClick={workspace.startLogin}>Acceder</button></section>;
   else if (workspace.loading) content = <p role="status">Preparando tu espacio de trabajo…</p>;
   else if (!workspace.tenant || !workspace.company) content = <div className="notice">Selecciona un espacio y una empresa para continuar.</div>;
-  else if (!workspace.context?.modules.includes('uonify.core')) content = <div className="notice error">NEXUS no está habilitado para este espacio.</div>;
   else content = <NexusCatalog section={section} canManage={canManage} />;
   return <ApplicationShell workspace={workspace} currentApp="nexus" brand="NEXUS" brandHref="#/all" contextLabel={section} contextKey={[workspace.signedIn, workspace.tenant, workspace.company].join(':')} className="nexus-application" navigation={<NexusNavigation section={section} navigate={navigate} />} environmentLabel="Uonify NEXUS · Entorno de desarrollo" error={workspace.error}>
     {content}
