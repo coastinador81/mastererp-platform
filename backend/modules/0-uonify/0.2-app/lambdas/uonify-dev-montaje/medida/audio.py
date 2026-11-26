@@ -1,29 +1,33 @@
-"""Puertas de audio del criterio del montaje (F2, I1a e I1a-bis). Las usa medida/criterio.py en la herramienta de
-medida, sin red; nunca entran en la imagen del motor. Miden el PCM puesto en su sitio por el pts (sondas.pcm) frente
-a los cortes del vídeo por el tinte (criterio.medir_video). Umbrales con el visto de revision-videos
-(artifacts/montaje-lambda-20261118/veredictos/F2-audio-gates-revision-videos.json). Son de la red sintética de F2,
-con tonos conocidos: en el cliente (F6) no se portan igual.
+"""Puertas de audio del criterio del montaje (F2, I1a, I1a-bis e I1a-ter). Las usa medida/criterio.py en la
+herramienta de medida, sin red; nunca entran en la imagen del motor. Miden el PCM puesto en su sitio por el pts
+(sondas.pcm) frente a los cortes del vídeo por el tinte (criterio.medir_video). Umbrales con el visto de
+revision-videos (artifacts/montaje-lambda-20261118/veredictos/F2-audio-gates-revision-videos.json; en I1a-ter, sus
+«bajas_i1a_ter»). Son de la red sintética de F2, con tonos conocidos: en el cliente (F6) no se portan igual.
 Con tonos (A2; C0 sin cortes):
 - AU-1 I por encima de −60 LUFS; AU-2 pico verdadero finito; AU-3 el eficaz de cada clip, en cada canal, igual al
   de su tono ±1 LU (lejos de los cortes); AU-5 el orden de los clips por la frecuencia de su tono (±2 %).
 - AU-4 sincronía A/V en cada corte: el corte del audio (donde su eficaz cruza la media de los dos tramos) frente al
-  del vídeo (donde cambia el tinte), 1 fotograma más 2 ms de resolución como mucho. No se aprieta más: el piso real
-  es el paquete AAC (1024 muestras, unos 21 ms).
+  del vídeo (donde cambia el tinte), 1 fotograma más 2 ms de resolución como mucho, sobre el valor sin redondear
+  (I1a-ter, como AU-9: el dato va a 0,1 ms). No se aprieta más: el piso real es el paquete AAC (1024 muestras,
+  unos 21 ms).
 - AU-7 sin huecos ni ráfagas, solo por el eficaz (I1a-bis, ronda 3): en cada canal, ventanas de 2 ms cada 1 ms, de
   25 ms antes del primer corte (el del audio o el del vídeo) a 25 ms después del otro. El techo (3 dB sobre el tono
   más fuerte de los dos) vale siempre. El suelo (10 dB bajo el más flojo) se suspende solo dentro de un valle único,
   monótono y cerrado (valle()) con el eficaz bajo el suelo BAJO_SUELO_MS como mucho: el tramo de ventanas bajo el
-  suelo, (índice de la última − índice de la primera + 1) × PASO_ENV. Manda ese tiempo, no el largo de la rampa,
-  que en F2 no se mide; si se hace puerta en F5/F6, será con la envolvente de cada tono por mínimos cuadrados sobre
-  portadoras conocidas y un oráculo acordado antes, y sus 5 ms serán el tramo entero del fundido, no 5 ms por lado.
+  suelo, (índice de la última − índice de la primera + 1) × PASO_ENV. «Monótono» se mira sobre los niveles
+  recortados al suelo, max(nivel, suelo) (I1a-ter): el orden de las ventanas bajo el suelo, que es el ruido del AAC
+  (30-45 dB por debajo), no cuenta. Manda ese tiempo, no el largo de la rampa, que en F2 no se mide; si se hace
+  puerta en F5/F6, será con la envolvente de cada tono por mínimos cuadrados sobre portadoras conocidas y un
+  oráculo acordado antes, y sus 5 ms serán el tramo entero del fundido, no 5 ms por lado.
 - AU-8 sin clics de escalón ni de impulso: en la ventana de AU-7, el mayor salto entre dos muestras seguidas de cada
   canal, como mucho 2 veces el salto propio del tono más fuerte de los dos (A·2π·f/48 000; la referencia da
   1,15-1,19).
 - AU-9 deriva A/V: cada clip, a su ritmo (la frecuencia fina de su tono frente a la del catálogo, en L y en R: manda
-  el canal que más deriva); lo que deriva en todo el clip (un corte no lo ve) y, al final del fichero, el desfase del
-  último corte más lo que deriva el último clip. Las dos cosas, 1 fotograma exacto como mucho (más MARGEN_DERIVA,
-  que es 0: mide una tasa, no un evento cuantizado por el paquete AAC como AU-4), sobre el valor sin redondear. Las
-  ppm y los ms de cada canal y la recta del primer corte al último van también a los datos.
+  el canal que más deriva); lo que deriva en todo el clip (un corte no lo ve) y, al final del fichero, en cada
+  canal, el desfase del último corte más lo que deriva ese canal en el último clip, y manda el peor de los dos
+  (I1a-ter). Las dos cosas, 1 fotograma exacto como mucho (más MARGEN_DERIVA, que es 0: mide una tasa, no un evento
+  cuantizado por el paquete AAC como AU-4), sobre el valor sin redondear. Las ppm, los ms y el final de cada canal
+  y la recta del primer corte al último van también a los datos.
 Sin tonos, AU-6 (A1, la pista muda de F0.5): I = −70 LUFS y pico de −80 dBFS o menos (el AAC mudo decodifica con
 ruido de unos −90 dBFS: exigir −inf daría falsos FALLA).
 """
@@ -138,7 +142,9 @@ def valle(niveles, piso, debil):
     valle que lo contiene (las ventanas seguidas a más de 1 dB por debajo del tono más flojo, debil) con: 'ventanas';
     'bajoMs', el tramo de ventanas bajo el suelo, de la primera a la última: (última − primera + 1) × PASO_ENV, en
     ms; 'unico', si todo lo que baja del suelo cae en ese valle; 'monotono', si baja hasta su fondo y luego sube (0,5
-    dB de margen por el rizado de las ventanas); y 'cerrado', si vuelve a la banda dentro de la ventana de AU-7."""
+    dB de margen por el rizado de las ventanas), sobre los niveles recortados al suelo, max(nivel, piso): el orden de
+    las ventanas bajo el suelo (el ruido del AAC) no cuenta; y 'cerrado', si vuelve a la banda dentro de la ventana
+    de AU-7."""
     bajo = [i for i, v in enumerate(niveles) if v < piso - EPSILON]
     if not bajo:
         return None
@@ -149,9 +155,10 @@ def valle(niveles, piso, debil):
         a -= 1
     while b + 1 < len(niveles) and niveles[b + 1] < debil - VALLE_DB:
         b += 1
-    fondo = min(range(a, b + 1), key=niveles.__getitem__)
-    monotono = all(niveles[i + 1] <= niveles[i] + MONOTONO_DB for i in range(a, fondo)) and all(
-        niveles[i + 1] >= niveles[i] - MONOTONO_DB for i in range(fondo, b))
+    recortados = [max(v, piso) for v in niveles]
+    fondo = min(range(a, b + 1), key=recortados.__getitem__)
+    monotono = all(recortados[i + 1] <= recortados[i] + MONOTONO_DB for i in range(a, fondo)) and all(
+        recortados[i + 1] >= recortados[i] - MONOTONO_DB for i in range(fondo, b))
     return {'ventanas': b - a + 1, 'bajoMs': tramo, 'unico': unico, 'monotono': monotono,
             'cerrado': a > 0 and b + 1 < len(niveles)}
 
@@ -211,9 +218,11 @@ def deriva_cruda(m, e):
     """AU-9 sin redondear: la puerta compara esto (un valor por debajo de 1 fotograma no falla por el redondeo del
     dato a 0,1 ms). Cada clip, a su ritmo en cada canal: x = Hz de su tono (el del caso más cercano a lo medido: un
     clip cambiado de sitio no es una deriva) / Hz medidos − 1, y lo que deriva en todo el clip, que un corte no ve, en
-    ms. En cada clip manda el canal que más deriva (el peor |x|). Al final del fichero (finMs), el desfase del último
-    corte más lo que deriva el último clip; y la recta del primer corte al último (rectaMs). None si falta el corte
-    del audio o del vídeo de algún corte, o la frecuencia fina de algún clip en algún canal."""
+    ms. En cada clip manda el canal que más deriva (el peor |x|). Al final del fichero, en cada canal (fin), el
+    desfase del último corte más lo que deriva ese canal en el último clip, y finMs, el peor de los dos (I1a-ter: si
+    L y R derivan en sentidos opuestos, el canal que no manda en el clip puede acabar más lejos); y la recta del
+    primer corte al último (rectaMs). None si falta el corte del audio o del vídeo de algún corte, o la frecuencia
+    fina de algún clip en algún canal."""
     sonido, video = m.get('audio') or {}, (m.get('video') or {}).get('cortes') or []
     desfases = [None if a is None or v is None else a - v for a, v in zip(sonido.get('cortes') or [], video)]
     tramos_ = casos.tramos_de_audio(e['caso'])
@@ -228,14 +237,15 @@ def deriva_cruda(m, e):
             canales[c].append((x, x * (hasta - desde + 2 * casos.BORDE) * 1000))
     manda = [max(par, key=lambda y: abs(y[0])) for par in zip(canales['L'], canales['R'])]
     (t0, d0), (t1, d1) = (video[0], desfases[0]), (video[-1], desfases[-1])
-    return {'canales': canales, 'manda': manda, 'finMs': d1 * 1000 + manda[-1][1],
+    fin = {c: d1 * 1000 + canales[c][-1][1] for c in 'LR'}
+    return {'canales': canales, 'manda': manda, 'fin': fin, 'finMs': max(fin.values(), key=abs),
             'rectaMs': (d1 + (d1 - d0) / (t1 - t0) * (e['segundos'] - t1)) * 1000 if t1 > t0 else None}
 
 
 def deriva(m, e):
     """AU-9 como dato (ppm enteras y ms a 0,1): las ppm y los ms del canal que manda en cada clip (ppm, clipMs), el
-    final (finMs), la recta de los cortes (rectaMs, lo que medía AU-9 antes de la ronda 2) y las ppm y los ms de cada
-    canal (canales). None si falta algo (deriva_cruda)."""
+    final del peor canal (finMs), la recta de los cortes (rectaMs, lo que medía AU-9 antes de la ronda 2) y las ppm,
+    los ms y el final de cada canal (canales). None si falta algo (deriva_cruda)."""
     d = deriva_cruda(m, e)
     if d is None:
         return None
@@ -246,7 +256,7 @@ def deriva(m, e):
     def clips(pares):
         return {'ppm': [round(x * 1e6) for x, _ in pares], 'clipMs': [ms(y) for _, y in pares]}
     return {**clips(d['manda']), 'finMs': ms(d['finMs']), 'rectaMs': ms(d['rectaMs']),
-            'canales': {c: clips(d['canales'][c]) for c in 'LR'}}
+            'canales': {c: {**clips(d['canales'][c]), 'finMs': ms(d['fin'][c])} for c in 'LR'}}
 
 
 def juzgar(e, m, pon, integrada, pico, ritmo):
@@ -266,10 +276,10 @@ def juzgar(e, m, pon, integrada, pico, ritmo):
             pon('AU-4', None, None, 'sin cortes')
         else:
             video = (m.get('video') or {}).get('cortes') or []
-            desfases = [None if x is None or y is None else round(x - y, 4)
-                        for x, y in zip(audio.get('cortes') or [], video)]
-            pon('AU-4', len(desfases) == len(e['cortes']) and all(
-                d is not None and abs(d) <= 1 / ritmo + RESOLUCION_AV + EPSILON for d in desfases), desfases)
+            crudos = [None if x is None or y is None else x - y for x, y in zip(audio.get('cortes') or [], video)]
+            pon('AU-4', len(crudos) == len(e['cortes']) and all(  # sin redondear; el dato, a 0,1 ms
+                d is not None and abs(d) <= 1 / ritmo + RESOLUCION_AV + EPSILON for d in crudos),
+                [None if d is None else round(d, 4) for d in crudos])
         frecuencias = audio.get('frecuencias') or []
         pon('AU-5', bool(frecuencias) and all(abs(f['L'] - f['esperado']) <= HZ_RELATIVO * f['esperado'] + EPSILON
                                               for f in frecuencias), frecuencias)

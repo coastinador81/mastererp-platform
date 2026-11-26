@@ -162,7 +162,7 @@ class BajoElSuelo(unittest.TestCase):
             bien, resumen = audio.banda(partido, esperado)
         self.assertEqual((bien, resumen['valle']), (False, {'ventanas': 3, 'bajoMs': 3.0, 'unico': False,
                                                             'monotono': True, 'cerrado': True}))
-        for niveles, clave, motivo in (([-27.0] * 5 + [-50.0, -40.0, -50.0] + [-27.0] * 5, 'monotono', 'baja y sube'),
+        for niveles, clave, motivo in (([-27.0] * 5 + [-50.0, -35.0, -50.0] + [-27.0] * 5, 'monotono', 'baja y sube'),
                                        ([-50.0] + [-27.0] * 5, 'cerrado', 'no se ve volver a la banda')):
             bien, resumen = audio.banda(niveles, esperado)
             self.assertEqual((bien, resumen['valle'][clave], resumen['valle']['bajoMs'] <= 5), (False, False, True),
@@ -200,7 +200,7 @@ class BajoElSuelo(unittest.TestCase):
         x = audio.valle(rampa, piso, debil)
         self.assertEqual((x['unico'], x['monotono'], x['cerrado'], x['bajoMs']), (False, True, True, 35.0))
         self.assertFalse(audio.banda(rampa, [-21.01, -27.01])[0])
-        self.assertFalse(audio.valle([-27.0] * 5 + [-50.0, -40.0, -50.0] + [-27.0] * 5, piso, debil)['monotono'])
+        self.assertFalse(audio.valle([-27.0] * 5 + [-50.0, -35.0, -50.0] + [-27.0] * 5, piso, debil)['monotono'])
         self.assertFalse(audio.valle([-50.0] + [-27.0] * 5, piso, debil)['cerrado'])
 
     def test_tres_bordes_de_banda(self):
@@ -303,8 +303,9 @@ class Deriva(unittest.TestCase):
             d = v['datos']['derivaAV']
             self.assertEqual(v['fallan'], ['AU-9'], ('el clip 3, un 1 % más lento solo en', canal))
             self.assertEqual((d['ppm'], d['clipMs'], d['finMs']), ([0, 0, 10000], [0.0, 0.0, 80.0], 80.0), canal)
-            self.assertEqual(d['canales'][canal], {'ppm': [0, 0, 10000], 'clipMs': [0.0, 0.0, 80.0]})
-            self.assertEqual(d['canales']['L' if canal == 'R' else 'R'], {'ppm': [0, 0, 0], 'clipMs': [0.0] * 3})
+            self.assertEqual(d['canales'][canal], {'ppm': [0, 0, 10000], 'clipMs': [0.0, 0.0, 80.0], 'finMs': 80.0})
+            self.assertEqual(d['canales']['L' if canal == 'R' else 'R'],
+                             {'ppm': [0, 0, 0], 'clipMs': [0.0] * 3, 'finMs': 0.0})
         v = criterio.veredicto('A2', con([8.0, 16.0], (1.004, 1, 1), (0.994, 1, 1)))
         self.assertEqual((v['fallan'], v['datos']['derivaAV']['ppm'][0], v['datos']['derivaAV']['clipMs'][0]),
                          (['AU-9'], -6000, -48.0), 'el clip 1: L, +32 ms (pasaría); R, −48: manda R, el peor |ppm|')
