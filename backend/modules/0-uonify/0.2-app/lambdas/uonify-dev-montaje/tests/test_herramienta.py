@@ -11,7 +11,8 @@
   y en x64 y, desde I1b-1a, el job lienzos (x64, detrás del job x64, solo restaura su caché) con la autoprueba de
   E2. En el job medida: la caché antes de las entradas y guardarla después, solo si no estaba.
 - herramienta.sh con un docker falso: de la caché si la etiqueta casa; si no, construye y guarda; 3 intentos y
-  para; y cada docker run sin red, sin bajar nada, de solo lectura y sin capacidades.
+  para; y cada docker run sin red, sin bajar nada, de solo lectura y sin capacidades. Sin argumentos sale con 2, sin
+  llamar a docker, y su uso nombra autoprueba-e2 lienzos (I1b-1a).
 """
 import hashlib
 import pathlib
@@ -238,6 +239,13 @@ class Script(unittest.TestCase):
         self.assertIn(f'-v {caso}:/caso ', corridas[0])
         self.assertEqual(self.bash('otra').returncode, 2)
         self.assertEqual(self.bash('criterio', 'A2').returncode, 2)
+
+    def test_el_uso_nombra_autoprueba_e2(self):
+        hecho = self.bash()
+        self.assertEqual(hecho.returncode, 2)
+        self.assertIn('bash herramienta.sh autoprueba-e2 lienzos <carpeta>    la de E2: el bloque de los lienzos '
+                      '(I1b-1a, 1080p)', hecho.stderr)
+        self.assertEqual(self.llamadas(), [], 'sin argumentos no llama a docker')
 
 
 if __name__ == '__main__':

@@ -4,11 +4,11 @@ videos.json), y las puertas de audio de medida/audio.py (AU-1…AU-9). Corre en 
 tras bajar el MP4 (job medida, por medida/herramienta.sh criterio) y en la autoprueba (medida/autoprueba.py). Nunca
 en la imagen del motor.
 
-Lo esperado sale del catálogo (casos.esperado): en A1 y A2, 576±1 fotogramas, cortes 191|192 y 383|384 y control
-a 0,5, 8,5, 16,5 y 23,5 s. Puertas, sin aflojar F0.7:
+Lo esperado sale del catálogo (casos.esperado): en A1, A2, R1 y R1n2, 576±1 fotogramas, cortes 191|192 y 383|384
+y control a 0,5, 8,5, 16,5 y 23,5 s. Puertas, sin aflojar F0.7:
 - CI-1 contenedor MP4: major_brand de la familia MP4 (isom, mp41, mp42 o iso2; un MOV, «qt  », no pasa), un vídeo
-  y las pistas de audio del caso. CI-2 el lienzo del caso exacto (1280×720 en A1 y A2; 1920×1080 en R1 y R1n2) y
-  píxel cuadrado (SAR 1:1). CI-3 24/1 de ritmo y de media.
+  y las pistas de audio del caso. CI-2 el lienzo del caso exacto (1280×720 en C0, A1 y A2; 1920×1080 en R1 y R1n2)
+  y píxel cuadrado (SAR 1:1). CI-3 24/1 de ritmo y de media.
 - CI-4 la longitud, por recuento (nb_read_frames ±1). CI-5 es un dato, no una puerta: format.duration frente a
   nb_read_frames/24 (±1 fotograma), como la cola del AAC.
 - CI-6 el vídeo como lo da FilmCraft (C0): avc1, H.264 High, level 4.1.
@@ -39,7 +39,10 @@ Desde I1b-1a (E2: R1 y R1n2 a 1080p; CI-2 toma el lienzo del caso y CI-6 sigue e
   etiquetado frente al centroide de su fuente (los que no se etiquetan cuentan en sinClip);
 - calidad: SSIM y PSNR frente a las fuentes seguidas (sondas.calidad; visto de revision-videos a la pregunta 9),
   en el job medida (main) y en la autoprueba de E2; la de A2 no la pide. Contra fuentes sintéticas salen
-  pesimistas: un dato con asterisco; el juicio perceptual es de F6.
+  pesimistas: un dato con asterisco; el juicio perceptual es de F6;
+- frontera: lo que vale lo que mide el caso, copiada tal cual de casos.FRONTERAS (solo los casos de E2: en R1 y
+  R1n2, capacidad estructural a 20 Mbps, nunca «apto para entrega»; A1, A2 y C0 no la llevan). No cambia el
+  veredicto.
 Uso (en la herramienta): python3 -I -B criterio.py <caso> <carpeta del caso> [mp4]: lee plan.json para las
 fuentes y vectores/manifiesto.json, si está, para el bitrate de entrada; imprime el veredicto en JSON y sale con 0
 (PASA), 1 (FALLA) o 2 (argumentos).
@@ -333,7 +336,8 @@ def bitrates(v, e, entrada):
 
 
 def datos(m, e):
-    """Lo que no es puerta: se anota para revision-videos (F5). De los tags del formato, solo sus claves."""
+    """Lo que no es puerta: se anota para revision-videos (F5). De los tags del formato, solo sus claves; en los casos
+    de E2, también su frontera (casos.FRONTERAS), tal cual."""
     p = m.get('probe') or {}
     pistas = p.get('streams') or []
     v = next((x for x in pistas if x.get('codec_type') == 'video'), {})
@@ -345,6 +349,7 @@ def datos(m, e):
     except (KeyError, TypeError, ValueError):
         cola = None
     video, (salida, entrada) = m.get('video') or {}, bitrates(v, e, m.get('entrada'))
+    frontera = casos.FRONTERAS.get(e['caso'])  # E2: lo que vale lo que mide; solo un dato
     return {'perfil': v.get('profile'), 'level': v.get('level'), 'pixFmt': v.get('pix_fmt'),
             'color': {k: v.get(k) for k in ('color_range', 'color_space', 'color_transfer', 'color_primaries')},
             'sar': v.get('sample_aspect_ratio'), 'bitrate': {'video': v.get('bit_rate'), 'audio': a.get('bit_rate')},
@@ -356,7 +361,8 @@ def datos(m, e):
             'sinClip': video.get('sinClip'), 'mp4': m.get('fichero'),
             'bitrateSalida': salida, 'bitrateEntrada': entrada,
             **{k: video.get(k) for k in ('desvioCroma', 'radioTinte', 'margenTinte')},
-            'calidad': {**m['calidad'], 'nota': ASTERISCO} if m.get('calidad') else None}
+            'calidad': {**m['calidad'], 'nota': ASTERISCO} if m.get('calidad') else None,
+            **({'frontera': frontera} if frontera else {})}
 
 
 def veredicto(caso, m):

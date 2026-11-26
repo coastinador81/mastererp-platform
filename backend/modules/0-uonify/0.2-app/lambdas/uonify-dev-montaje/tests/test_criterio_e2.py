@@ -13,6 +13,9 @@
   leer_calidad con salidas grabadas de ffmpeg 7.1.5 (también inf, si son idénticos). medir() solo la pide con
   calidad (criterio.main, el job medida, sí; la autoprueba de A2, no) y criterio.main toma el lienzo de
   vectores/manifiesto.json.
+- La frontera (visto con condiciones de revision-videos): criterio la copia tal cual de casos.FRONTERAS a
+  datos.frontera (R1 y R1n2, la de 1080p; otro caso de E2, su propio texto) y A1, A2 y C0 no la llevan. El
+  veredicto, las que fallan, cada puerta y el resto de datos son los mismos con ella y sin ella, en PASA y en FALLA.
 """
 import copy
 import json
@@ -25,6 +28,7 @@ import unittest
 from unittest import mock
 
 from apoyo import AQUI
+from test_casos_e2 import FRONTERA_1080P
 from test_criterio import SondasFalsas, buenas, fallan, probe
 
 if str(AQUI / 'medida') not in sys.path:
@@ -136,6 +140,33 @@ class Datos(unittest.TestCase):
         m['calidad'] = sondas.leer_calidad(IDENTICOS)
         texto = json.dumps(criterio.json_limpio(criterio.veredicto('R1', m)), allow_nan=False)
         self.assertIn('"media": "inf"', texto, 'el JSON queda estricto')
+
+
+class Frontera(unittest.TestCase):
+    def test_r1_y_r1n2_la_llevan_a_los_datos_y_los_demas_no(self):
+        for caso in ('R1', 'R1n2'):
+            self.assertEqual(criterio.veredicto(caso, buenas_r1())['datos']['frontera'], FRONTERA_1080P, caso)
+        for caso in ('C0', 'A1', 'A2'):
+            self.assertNotIn('frontera', criterio.veredicto(caso, buenas(caso))['datos'], caso)
+
+    def test_cada_caso_de_e2_con_su_texto(self):
+        """El mecanismo de K1, B1 y R2: criterio copia el texto que el caso tenga en casos.FRONTERAS, sea el que sea."""
+        otra = 'otra frontera, la de otro caso'
+        with mock.patch.dict(casos.FRONTERAS, {'R1': otra}):
+            self.assertEqual(criterio.veredicto('R1', buenas_r1())['datos']['frontera'], otra)
+
+    def test_no_cambia_el_veredicto(self):
+        for m, esperado in ((buenas_r1(), ('PASA', [])), (buenas_r1(v_height=1088), ('FALLA', ['CI-2']))):
+            with self.subTest(esperado=esperado):
+                con_ella = criterio.veredicto('R1', copy.deepcopy(m))
+                with mock.patch.dict(casos.FRONTERAS, clear=True):
+                    sin_ella = criterio.veredicto('R1', copy.deepcopy(m))
+                self.assertEqual((con_ella['veredicto'], con_ella['fallan'], con_ella['datos']['frontera']),
+                                 (*esperado, FRONTERA_1080P))
+                self.assertNotIn('frontera', sin_ella['datos'])
+                self.assertEqual({k: v for k, v in con_ella.items() if k != 'datos'},
+                                 {k: v for k, v in sin_ella.items() if k != 'datos'})
+                self.assertEqual({k: v for k, v in con_ella['datos'].items() if k != 'frontera'}, sin_ella['datos'])
 
 
 class Sonda(unittest.TestCase):

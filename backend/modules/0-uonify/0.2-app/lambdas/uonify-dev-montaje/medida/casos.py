@@ -25,6 +25,10 @@ fotogramas, cortes 191|192 y 383|384 y control a 0,5, 8,5, 16,5 y 23,5 s) y R1n2
 (la afinidad deja el hijo en 2 núcleos). CI-6 sigue en avc1/High/4.1, porque FilmCraft elige 4.1 a 1080p24; el
 level por lienzo y el 4K son de I1b-1b. Las colocaciones salen de _clips(): el inicio acumulado y los fotogramas
 de cada clip, segundos·num/den, que tiene que ser entero.
+Cada caso de E2 lleva su «frontera» en FRONTERAS (visto con condiciones de revision-videos): lo que vale lo que
+mide, un texto sin puerta que criterio.py copia a datos.frontera (al recibo, al resumen y al informe de la
+autoprueba de E2). Va aparte de CASOS, que es un catálogo cerrado (tests/test_casos.py fija sus claves); K1, B1 y R2
+llevarán la suya. R1 y R1n2: capacidad estructural a 20 Mbps, nunca «apto para entrega». A1, A2 y C0 no la llevan.
 """
 import math
 
@@ -91,6 +95,13 @@ CASOS = {
     'R1': _r1(),
     'R1n2': _r1(nucleos=2),
 }
+# La frontera de lo que mide cada caso de E2 (visto con condiciones de revision-videos): un dato sin puerta, nunca un
+# veredicto de entrega, que criterio.py copia a datos.frontera. Va aparte de CASOS, catálogo cerrado; K1, B1 y R2
+# llevarán aquí la suya, y A1, A2 y C0 no la llevan.
+FRONTERA_1080P = ('capacidad estructural a 20 Mbps (exportMedia por defecto); nunca «apto para entrega»: la entrega '
+                  'a 1080p exige la fuente de Veo a 1080p (puerta del Consultor); el bitrate y el preset de entrega, '
+                  'F3')
+FRONTERAS = {'R1': FRONTERA_1080P, 'R1n2': FRONTERA_1080P}
 
 
 def fps(caso):

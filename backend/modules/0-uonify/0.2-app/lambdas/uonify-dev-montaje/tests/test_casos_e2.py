@@ -11,6 +11,9 @@
 - A1, A2 y C0 no cambian: lo esperado, las colocaciones, los límites, los tramos de audio, el documento de control
   (con los vectores falsos de test_documento_a) y el comando de ffmpeg de cada vector, con las huellas de antes de
   I1b-1a (499491d), fijadas aquí.
+- La frontera (visto con condiciones de revision-videos), un dato sin puerta de cada caso de E2, en casos.FRONTERAS
+  (aparte del catálogo cerrado): R1 y R1n2 llevan la de 1080p, copiada aquí a mano; A1, A2 y C0 no la llevan, y ni
+  su definición ni lo esperado de ningún caso la incluyen (las huellas de arriba no la ven: por eso esta prueba).
 """
 import hashlib
 import json
@@ -54,6 +57,9 @@ ANTES = {
 ARGV_720P = ['2d64cc6e0acee5b29a1a7a96e621623c04a431021ebecb337beae1a9313aed2d',  # el ffmpeg de cada vector de A1 y A2
              'd5401fb5b3fa5fafdae5f588f1de9b8d134fd1a3e1c4d07f5bddc152c55a95c1',
              'ae79b80dae5f37db5f6407b2c749583ad6d1e781f4a51d290e37078959a7f516']
+FRONTERA_1080P = ('capacidad estructural a 20 Mbps (exportMedia por defecto); nunca «apto para entrega»: la entrega '
+                  'a 1080p exige la fuente de Veo a 1080p (puerta del Consultor); el bitrate y el preset de entrega, '
+                  'F3')
 
 
 def huella(valor):
@@ -158,6 +164,14 @@ class CasosE2(unittest.TestCase):
                                                               '/caso/vectores/x.mp4'))
                                       for i, c in enumerate(datos['vectores'])], ARGV_720P,
                                      'el ffmpeg de cada vector de 720p, igual: los mismos bytes')
+
+    def test_frontera_solo_en_los_casos_de_e2(self):
+        self.assertEqual(casos.FRONTERAS, {'R1': FRONTERA_1080P, 'R1n2': FRONTERA_1080P})
+        for caso in ('C0', 'A1', 'A2'):
+            self.assertNotIn(caso, casos.FRONTERAS, f'{caso} no la lleva')
+        for caso in casos.CASOS:
+            self.assertNotIn('frontera', casos.CASOS[caso], 'aparte del catálogo cerrado')
+            self.assertNotIn('frontera', casos.esperado(caso), 'un dato, no lo esperado de una puerta')
 
 
 if __name__ == '__main__':

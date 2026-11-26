@@ -3,7 +3,8 @@ se fija aquí para que salgan iguales en cada run, y generar() deja su manifiest
 ficheros de verdad cumplan F0.6 (ffprobe) y salgan iguales dos veces lo prueba la autoprueba, en la herramienta.
 Desde I1b-1a, el level y el bitrate van por lienzo (720p como antes; 1080p con 4.0 y 1.946 kb/s; otro lienzo, sin
 vectores) y el manifiesto lleva los del lienzo, con sus parámetros (generar() de A2 y de R1: el de R1, el de 1080p,
-no el de 720p); que A1 y A2 no cambian lo fija además tests/test_casos_e2.py.
+con el texto entero de su vídeo literal, no el de 720p); que A1 y A2 no cambian lo fija además
+tests/test_casos_e2.py.
 """
 import contextlib
 import hashlib
@@ -109,7 +110,10 @@ class Generar(unittest.TestCase):
         self.assertEqual(guardado['lienzo'], {'ancho': 1920, 'alto': 1080, 'fps': '24/1', 'level': '4.0', 'kbps': 1946,
                                               'origen': 'SUPUESTO: los 865 kb/s de 720p por los píxeles (×2,25); el '
                                                         'Veo de 1080p no está medido'})
-        self.assertIn('H.264 High 4.0', guardado['parametros']['video'], 'los de 1080p, no los de 720p de A1 y A2')
+        self.assertEqual(guardado['parametros']['video'],
+                         'H.264 High 4.0, 24/1 CFR, yuv420p, BT.709 limitado, 1946 kb/s de media sin VBV, GOP 48 '
+                         'cerrado, 2 B-frames, 4 hilos de x264', 'el texto entero de 1080p, literal: ni el de 720p ni '
+                         'sus kb/s')
 
     def test_c0_no_lleva_vectores_y_argumentos(self):
         with self.assertRaisesRegex(ValueError, 'no lleva vectores'):

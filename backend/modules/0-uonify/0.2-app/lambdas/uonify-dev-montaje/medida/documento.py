@@ -8,8 +8,8 @@ los de _canonical_film_plan() de app/craft_adapter.py, con sus claves: file.newS
 una media_import con todas las rutas, un timeline.place por colocación (seconds = fotograma de inicio en segundos,
 como _seconds(), y duration en ticks), file.saveAs y file.exportMedia con el mismo lienzo y wait true. video y
 audio de cada timeline.place son los de su colocación en el catálogo: como el adaptador (video = la pista no es A;
-audio = sí lo es) en C0 y A1, y vídeo y audio en V1 en A2, como F2-4. Las rutas son las del producto:
-/work/inputs/<assetId>-r1.<ext>, como el nombre de montaje del lanzador. Los ids son uuid5 fijos.
+audio = sí lo es) en C0 y A1, y vídeo y audio en V1 en A2, R1 y R1n2, como F2-4. Las rutas son las del
+producto: /work/inputs/<assetId>-r1.<ext>, como el nombre de montaje del lanzador. Los ids son uuid5 fijos.
 - C0: 4 s a 1280×720 y 24 fps, una imagen PNG en V1 y un WAV en A1, hechos en Python como el humo (las mismas
   png() y wav() que handler.py; test_documento lo compara), sin ffmpeg. Su plan no cambia con I1a.
 - A1, A2, R1 y R1n2: los 3 clips de 8 s de vectores.py (a 1920×1080 en R1 y R1n2), que la herramienta deja en

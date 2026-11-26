@@ -10,17 +10,25 @@ depende del lienzo; prueba lo que cambia con él. Lleva sus propias funciones: n
 3. R1-ref, como debería salir de FilmCraft a 1080p: los 3 clips seguidos en H.264 High 4.1, 20 Mbps de media y GOP
    48 sin B-frames (un fotograma repetido sale idéntico al decodificar), AAC-LC a 320 kb/s, 48 kHz y estéreo, con
    -bitexact. Tiene que PASAR, evaluada como R1, y da lo que tarda el criterio a 1080p (el ensayo del job medida)
-   y los datos nuevos: bitrate y bits por píxel, desvío de croma, margen del tinte, SSIM y PSNR.
-4. Cada defecto FALLA justo en su conjunto, fijado antes de correr nada (E5): «1920×1088 sin recorte» → {CI-2}, el
+   y los datos nuevos: bitrate y bits por píxel, desvío de croma, margen del tinte, SSIM y PSNR, y su frontera
+   (casos.FRONTERAS: capacidad estructural a 20 Mbps, nunca «apto para entrega»; un dato sin puerta, que el informe
+   y el resumen ponen junto a R1-ref).
+4. La respuesta conocida de la sonda de calidad (sondas.calidad; condición del visto de revision-videos), fijada
+   antes de correr: la identidad, las 3 fuentes unidas por stream copy (el demuxer concat y -c copy, sin
+   recodificar: los mismos fotogramas decodificados), da SSIM 1 y PSNR inf exactos (IDENTIDAD); y R1-ref, con la
+   misma sonda en su evaluación, PSNR finito y SSIM All < 1 (su valor, un dato). Así la sonda, que no es puerta,
+   tiene una respuesta conocida en cada corrida.
+5. Cada defecto FALLA justo en su conjunto, fijado antes de correr nada (E5): «1920×1088 sin recorte» → {CI-2}, el
    riesgo propio de 1080p (macrobloques de 16); y un fotograma negro justo en el corte (el 192, el primero del clip
    2) → {CI-7, CI-8} (E17: las dos puertas disparan juntas y ninguna se come la señal de la otra).
-5. Lo que tarda cada fase, con su previsión en el runner x64 (E6: prevision()).
+6. Lo que tarda cada fase, con su previsión en el runner x64 (E6: prevision()).
 Deja <carpeta>/autoprueba-e2.json e imprime el resumen en Markdown. Sale con 0 si todo casa, 1 si no y 2 si los
 argumentos no valen.
 Uso (en la herramienta): python3 -I -B autoprueba_e2.py lienzos <carpeta de trabajo>
 """
 import concurrent.futures
 import json
+import math
 import os
 import platform
 import re
@@ -57,6 +65,10 @@ LIENZOS = (
     ('1920×1088 sin recorte (8 líneas de relleno abajo y el level a 4.1)', 'R1', 'pad=1920:1088:0:0', ('CI-2',)),
     ('negro justo en el corte: el 192, el primero del clip 2 (E17)', 'R1', NEGRO.format(192), ('CI-7', 'CI-8')),
 )
+# La respuesta conocida de sondas.calidad, fijada antes de correr: frente a la identidad (unir()), SSIM 1 y PSNR inf
+# exactos en cada plano, en la media y en el peor y el mejor fotograma (lo que da ffmpeg con entradas idénticas).
+IDENTIDAD = {'ssim': dict.fromkeys(('Y', 'U', 'V', 'All'), 1.0),
+             'psnr': dict.fromkeys(('y', 'u', 'v', 'media', 'peor', 'mejor'), math.inf)}
 # E6: la previsión en el runner x64 de 2 vCPU, de lo medido. El criterio: 0,05 s por fotograma de 720p a 20 Mbps en
 # cada evaluación (A2 en el job medida de E1), con solo su parte de los píxeles (PARTE_PIXELES) escalada: a 20 Mbps
 # el resto (CABAC, audio, arranques) no cambia con el lienzo; más la pasada nueva de SSIM y PSNR (SSIM_PSNR, una
@@ -64,20 +76,22 @@ LIENZOS = (
 # en x64 (E1), por los píxeles; comprobarlos, un clip más (el determinismo) y unos 5 s de ffprobe. Montar:
 # MONTAR_X64 s por MP4 de 1080p. SUPUESTOS medidos el 26-11 en el Mac con 2 CPU, donde la evaluación de 720p tarda
 # 29,8 s (en el job medida, 28,8): PARTE_PIXELES (0,21), SSIM_PSNR (0,15 a 720p y 0,20 a 1080p) y MONTAR_X64 (11,8 s
-# en el Mac, por el ×2 de x64 frente al Mac en los vectores de A2).
+# en el Mac, por el ×2 de x64 frente al Mac en los vectores de A2). La respuesta conocida: una pasada sola de SSIM y
+# PSNR (SSIM_PSNR de una evaluación sin ella) y UNIR_X64 s de unir las fuentes por stream copy.
 SEGUNDOS_FOTOGRAMA, PARTE_PIXELES, SSIM_PSNR = 0.05, 0.21, 0.2
-CLIP_720P, MONTAR_X64 = 4.7, 24
+CLIP_720P, MONTAR_X64, UNIR_X64 = 4.7, 24, 1
 
 
 def prevision(caso='R1', evaluaciones=len(LIENZOS)):
     """Segundos previstos de cada fase en el runner x64 (E6), para compararlos con lo medido."""
     d = casos.CASOS[caso]
     escala, fotogramas = d['ancho'] * d['alto'] / (1280 * 720), casos.fotogramas(caso)
-    evaluacion = fotogramas * SEGUNDOS_FOTOGRAMA * (1 - PARTE_PIXELES + PARTE_PIXELES * escala) * (1 + SSIM_PSNR)
+    medir = fotogramas * SEGUNDOS_FOTOGRAMA * (1 - PARTE_PIXELES + PARTE_PIXELES * escala)
+    evaluacion = medir * (1 + SSIM_PSNR)
     clip, clips = CLIP_720P * escala, len(d['vectores'])
     return {'vectores': round(clips * clip), 'comprobarVectores': round(clip + 5), 'a2X64': round(3 * CLIP_720P),
             'montar': len(LIENZOS) * MONTAR_X64, 'criterio': round(evaluaciones * evaluacion),
-            'porEvaluacion': round(evaluacion)}
+            'respuestaConocida': round(medir * SSIM_PSNR) + UNIR_X64, 'porEvaluacion': round(evaluacion)}
 
 
 def ffmpeg(*argumentos):
@@ -150,9 +164,33 @@ def probar(caso, ruta, fuentes, esperado, trabajo, entrada=None):
     return {'fallan': fallan, 'esperado': sorted(esperado, key=ORDEN.index), 'veredicto': resultado['veredicto'],
             'bien': set(fallan) == set(esperado), 'ms': round((time.monotonic() - inicio) * 1000),
             'datos': {k: d.get(k) for k in ('bitrateSalida', 'bitrateEntrada', 'desvioCroma', 'radioTinte',
-                                             'margenTinte', 'calidad', 'sinClip', 'ordenVideo', 'level')},
+                                             'margenTinte', 'calidad', 'sinClip', 'ordenVideo', 'level', 'frontera')},
             'medido': {x['id']: x['medido'] for x in resultado['ci'] if x['id'] in esperado or x['id'] in fallan
                        or x['id'] in ('CI-2', 'CI-6', 'CI-7', 'CI-8', 'AU-4')}}
+
+
+def unir(fuentes, destino):
+    """Las fuentes seguidas por stream copy (el demuxer concat y -c copy, sin recodificar): una salida con los mismos
+    fotogramas decodificados que ellas."""
+    lista = destino + '.txt'
+    with open(lista, 'w', encoding='utf-8') as fichero:
+        fichero.writelines("file '{}'\n".format(ruta.replace("'", "'\\''")) for ruta in fuentes)
+    ffmpeg('-f', 'concat', '-safe', '0', '-i', lista, '-map', '0:v:0', '-c', 'copy', destino)
+
+
+def respuesta_conocida(fuentes, referencia, carpeta):
+    """La sonda de calidad con su respuesta conocida: frente a la identidad (unir()), exactamente IDENTIDAD; y la de
+    R1-ref (referencia: la calidad de su evaluación), finita: PSNR finito en todo y SSIM All < 1 (su valor, un
+    dato)."""
+    ruta = os.path.join(carpeta, 'identidad.mp4')
+    unir(fuentes, ruta)
+    identidad = sondas.calidad(ruta, fuentes)
+    ssim, psnr = ((referencia or {}).get(k) or {} for k in ('ssim', 'psnr'))
+    finita = (bool(psnr) and all(sondas.finito(x) for x in psnr.values()) and sondas.finito(ssim.get('All'))
+              and ssim['All'] < 1)
+    return {'identidad': identidad, 'esperado': IDENTIDAD, 'exacta': identidad == IDENTIDAD,
+            'referencia': {'ssimAll': ssim.get('All'), 'psnrMedia': psnr.get('media'), 'psnrPeor': psnr.get('peor')},
+            'finita': finita, 'bien': identidad == IDENTIDAD and finita}
 
 
 def segundos(desde):
@@ -182,13 +220,15 @@ def correr(bloque, carpeta, trabajadores=None):
         futuros = [grupo.submit(probar, caso, ruta, fuentes, esperado, carpeta, manifiesto['lienzo'])
                    for _, caso, ruta, esperado in hechos]
         resultados = [{'nombre': h[0], 'caso': h[1], **f.result()} for h, f in zip(hechos, futuros)]
-    tiempos['criterio'] = segundos(t)
+    tiempos['criterio'], t = segundos(t), time.monotonic()
+    conocida = respuesta_conocida(fuentes, resultados[0]['datos'].get('calidad'), carpeta)  # LIENZOS[0]: R1-ref
+    tiempos['respuestaConocida'] = segundos(t)
     bien = (not any(lienzo['fallos'].values()) and lienzo['deterministas'] and a2['iguales'] is not False
-            and all(r['bien'] for r in resultados))
+            and all(r['bien'] for r in resultados) and conocida['bien'])
     informe = {'bloque': bloque, 'ffmpeg': manifiesto['ffmpeg'], 'maquina': platform.machine(),
                'nucleos': os.cpu_count(), 'lienzo': manifiesto['lienzo'], 'vectores': manifiesto['clips'],
                'vectoresLienzo': lienzo, 'a2X64': a2, 'tiempos': tiempos, 'prevision': prevision(), 'bien': bien,
-               'casos': resultados}
+               'casos': resultados, 'respuestaConocida': conocida}
     with open(os.path.join(carpeta, INFORME), 'w', encoding='utf-8') as fichero:
         json.dump(criterio.json_limpio(informe), fichero, ensure_ascii=False, indent=1, allow_nan=False)
     return informe
@@ -216,6 +256,15 @@ def resumen(informe):
                       f'{r["ms"] / 1000:.1f} | {(d.get("bitrateSalida") or {}).get("bpp")} | '
                       f'{(calidad.get("ssim") or {}).get("All")} | {(calidad.get("psnr") or {}).get("media")} | '
                       f'{d.get("desvioCroma")} | {d.get("margenTinte")} |')
+    ref, c = informe['casos'][0], informe['respuestaConocida']  # LIENZOS[0]: R1-ref
+    identidad, referencia = c['identidad'] or {}, c['referencia']
+    lineas += ['', f'- Frontera de R1-ref (dato sin puerta; no cambia el veredicto): {ref["datos"].get("frontera")}',
+               '- Respuesta conocida de la sonda de calidad (fijada antes de correr): la identidad (las 3 fuentes por '
+               f'concat -c copy, sin recodificar) da SSIM All {(identidad.get("ssim") or {}).get("All")} y PSNR medio '
+               f'{(identidad.get("psnr") or {}).get("media")}, '
+               f'{"exactos (1 e inf en todo)" if c["exacta"] else "**NO** exactos"}; R1-ref, SSIM All '
+               f'{referencia["ssimAll"]} y PSNR medio {referencia["psnrMedia"]}, '
+               f'{"finita" if c["finita"] else "**NO** finita"}']
     return '\n'.join(lineas) + '\n'
 
 

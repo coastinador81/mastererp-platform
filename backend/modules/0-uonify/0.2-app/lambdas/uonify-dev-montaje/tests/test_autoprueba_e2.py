@@ -5,42 +5,60 @@ de uonify-montaje-herramienta.yml, en x64.
   E17): «1920×1088 sin recorte» → {CI-2} y un negro en el fotograma del corte (el 192) → {CI-7, CI-8}; la referencia
   es la de «como debería salir de FilmCraft» (H.264 High 4.1, 20 Mbps, GOP 48 sin B-frames y AAC a 320 kb/s).
 - Los sha256 de los vectores de A2 en x64 son los de E1 y solo se comprueban en x64.
-- comprobar_vector() da cada fallo con su nombre (también un bitrate fuera de ±15 % y claves fuera de [0, 48, 96,
-  144]); otra_vez() repite el comando del clip 1 y es True solo con el mismo sha256 del manifiesto.
-- probar() exige el conjunto exacto (ni una puerta más ni una menos); correr() da «todo casa» solo si casan los
-  vectores, su determinismo, A2 en x64 y cada caso.
-- El uso de herramienta.sh (sin argumentos sale con 2) nombra autoprueba-e2 lienzos.
+- comprobar_vector() da cada fallo con su nombre (también el bitrate justo fuera de 1.946 kb/s ±15 %, a 0,84× y
+  1,16×, y ninguno justo dentro, a 0,86× y 1,14×; y claves fuera de [0, 48, 96, 144]); otra_vez() repite el comando
+  del clip 1 y es True solo con el mismo sha256 del manifiesto.
+- probar() exige el conjunto exacto (ni una puerta más ni una menos) y lleva a sus datos la frontera del caso;
+  correr() da «todo casa» solo si casan los vectores, su determinismo, A2 en x64, cada caso y la respuesta conocida,
+  y el resumen pone la frontera y la respuesta conocida junto a R1-ref, con la calidad de R1-ref (cada caso da la
+  suya: la de 1088, None; la del negro, otra finita).
+- La respuesta conocida de la sonda de calidad (visto con condiciones de revision-videos): IDENTIDAD es lo que da
+  ffmpeg 7.1.5 con entradas idénticas (la salida grabada de test_criterio_e2); unir() une las fuentes por stream
+  copy, sin recodificar; casa solo con la identidad exacta y R1-ref finita (PSNR finito en todo y SSIM All < 1); y
+  su dato de R1-ref (SSIM All, PSNR medio y el peor) es el de esa calidad, tal cual.
 - La previsión de E6 sale de lo medido y cabe holgada en el plazo del paso del job lienzos.
 - No importa la autoprueba de A2 (autoprueba.py), que es de I1a-ter.
 """
 import contextlib
+import copy
 import io
+import json
+import math
+import os
+import pathlib
 import re
-import subprocess
 import sys
 import tempfile
 import unittest
 from unittest import mock
 
 from apoyo import AQUI
+from test_casos_e2 import FRONTERA_1080P
 from test_ci_caso import pasos
+from test_criterio_e2 import CALIDAD, IDENTICOS
 from test_herramienta import HERRAMIENTA, trabajo
 
 if str(AQUI / 'medida') not in sys.path:
     sys.path.insert(0, str(AQUI / 'medida'))
 import autoprueba_e2 as e2  # noqa: E402
+import sondas  # noqa: E402
 
 E1 = ('9efa2f2fcb6b139f3b1ca59ca1dd3db2d7ad042a89e88322e3ecc95e2812cdd8',
       '33083ea0bb3122fd149e390353ae2787c52cb931b04e12e289d69ae4b2053d4b',
       '67576d74f66658af2763799f10a7b9e1b08d76348e1acbcb76edbc7c467bbbf2')
+REF = sondas.leer_calidad(CALIDAD)  # una salida recodificada frente a sus fuentes: finita
+OTRA = {'ssim': dict.fromkeys(('Y', 'U', 'V', 'All'), 0.9),  # otra finita, distinta de REF
+        'psnr': dict.fromkeys(('y', 'u', 'v', 'media', 'peor', 'mejor'), 30.0)}
+FUENTES = ['/v/clip1.mp4', '/v/clip2.mp4', '/v/clip3.mp4']
 
 
 def valor(argv, opcion):
     return argv[argv.index(opcion) + 1]
 
 
-def veredicto(fallan):
-    return {'veredicto': 'FALLA' if fallan else 'PASA', 'fallan': list(fallan), 'datos': {'level': 41},
+def veredicto(fallan, calidad=REF):
+    return {'veredicto': 'FALLA' if fallan else 'PASA', 'fallan': list(fallan),
+            'datos': {'level': 41, 'calidad': calidad, 'frontera': FRONTERA_1080P},
             'ci': [{'id': x, 'medido': {}} for x in ('CI-2', 'CI-7', 'CI-8', 'AU-4')]}
 
 
@@ -52,6 +70,11 @@ class Fijado(unittest.TestCase):
         self.assertEqual(tuple(e2.A2_X64.values()), E1)
         self.assertEqual(list(e2.A2_X64), ['clip1', 'clip2', 'clip3'])
         self.assertEqual(e2.BLOQUES, ('lienzos',))
+
+    def test_identidad_fijada_antes_de_correr(self):
+        self.assertEqual(e2.IDENTIDAD, sondas.leer_calidad(IDENTICOS), 'lo que da ffmpeg 7.1.5 con entradas idénticas')
+        self.assertEqual(e2.IDENTIDAD, {'ssim': {'Y': 1.0, 'U': 1.0, 'V': 1.0, 'All': 1.0},
+                                        'psnr': dict.fromkeys(('y', 'u', 'v', 'media', 'peor', 'mejor'), math.inf)})
 
     def test_referencia_como_filmcraft(self):
         self.assertEqual({k: valor(e2.H264, k) for k in ('-profile:v', '-level:v', '-b:v', '-x264-params', '-pix_fmt')},
@@ -70,12 +93,6 @@ class Fijado(unittest.TestCase):
     def test_no_importa_la_autoprueba_de_a2(self):
         fuente = (AQUI / 'medida' / 'autoprueba_e2.py').read_text(encoding='utf-8')
         self.assertNotRegex(fuente, r'(?m)^\s*(import|from) autoprueba\b')
-
-    def test_el_uso_de_la_herramienta_la_nombra(self):
-        hecho = subprocess.run(['bash', str(AQUI / 'medida' / 'herramienta.sh')], capture_output=True, text=True,
-                               timeout=60)
-        self.assertEqual(hecho.returncode, 2)
-        self.assertIn('bash herramienta.sh autoprueba-e2 lienzos <carpeta>', hecho.stderr)
 
 
 class Piezas(unittest.TestCase):
@@ -110,8 +127,10 @@ class Piezas(unittest.TestCase):
         self.assertEqual([x.split(':')[0] for x in fallos(level=31)], ['level'])
         self.assertEqual([x.split(':')[0] for x in fallos(width=1280, height=720)], ['lienzo'])
         self.assertEqual([x.split(':')[0] for x in fallos(bit_rate='865000')], ['bitrate'])
-        for veces in (0.8, 1.2):  # justo fuera de los 1.946 kb/s ±15 %
-            self.assertEqual([x.split(':')[0] for x in fallos(bit_rate=str(round(1946e3 * veces)))], ['bitrate'], veces)
+        # Los bordes de 1.946 kb/s ±15 % ([1.654,1; 2.237,9]): justo fuera, 0,84× y 1,16×; justo dentro, 0,86× y
+        # 1,14× (así ni ±19 % ni ±10 % pasan).
+        for veces, esperado in ((0.84, ['bitrate']), (1.16, ['bitrate']), (0.86, []), (1.14, [])):
+            self.assertEqual([x.split(':')[0] for x in fallos(bit_rate=str(round(1946e3 * veces)))], esperado, veces)
         self.assertEqual([x.split(':')[0] for x in fallos(gop=24)], ['gop'], 'claves fuera de [0, 48, 96, 144]')
 
     def test_otra_vez_el_mismo_comando_y_el_mismo_sha256(self):
@@ -133,15 +152,60 @@ class Piezas(unittest.TestCase):
                 self.assertIn('AU-4', r['medido'])
         vistos = []
         with mock.patch.object(e2.criterio, 'evaluar', lambda *a, **k: (vistos.append((a[4], k)), veredicto(()))[1]):
-            e2.probar('R1', '/x.mp4', [], (), '/t', {'kbps': 1946})
+            r = e2.probar('R1', '/x.mp4', [], (), '/t', {'kbps': 1946})
         self.assertEqual(vistos, [({'kbps': 1946}, {'calidad': True})], 'el lienzo de entrada y SSIM y PSNR')
+        self.assertEqual((r['datos']['frontera'], r['datos']['calidad']), (FRONTERA_1080P, REF), 'a los datos')
+
+    def test_unir_por_stream_copy(self):
+        with tempfile.TemporaryDirectory() as carpeta, mock.patch.object(e2.subprocess, 'run') as correr:
+            destino = os.path.join(carpeta, 'identidad.mp4')
+            e2.unir(['/v/clip1.mp4', "/v/l'clip2.mp4", '/v/clip3.mp4'], destino)
+            lista = pathlib.Path(destino + '.txt').read_text(encoding='utf-8')
+        self.assertEqual(lista, "file '/v/clip1.mp4'\nfile '/v/l'\\''clip2.mp4'\nfile '/v/clip3.mp4'\n")
+        argv = correr.call_args.args[0]
+        self.assertEqual(argv[argv.index('-f'):], ['-f', 'concat', '-safe', '0', '-i', destino + '.txt',
+                                                   '-map', '0:v:0', '-c', 'copy', destino])
+        self.assertEqual(correr.call_args.kwargs, {'check': True})
+        for recodificar in ('-c:v', '-vf', '-filter_complex', 'libx264', '-b:v'):
+            self.assertNotIn(recodificar, argv, 'sin recodificar')
+
+    def test_respuesta_conocida(self):
+        identidad_mp4 = os.path.join('/t', 'identidad.mp4')
+
+        def conocida(identidad, referencia):
+            with mock.patch.object(e2, 'unir') as unir, \
+                    mock.patch.object(e2.sondas, 'calidad', return_value=copy.deepcopy(identidad)) as calidad:
+                r = e2.respuesta_conocida(FUENTES, copy.deepcopy(referencia), '/t')
+            unir.assert_called_once_with(FUENTES, identidad_mp4)
+            calidad.assert_called_once_with(identidad_mp4, FUENTES)
+            self.referencia = r['referencia']
+            return r['exacta'], r['finita'], r['bien']
+        self.assertEqual(conocida(e2.IDENTIDAD, REF), (True, True, True))
+        self.assertEqual(self.referencia, {'ssimAll': 0.978328, 'psnrMedia': 40.187118, 'psnrPeor': 39.451657},
+                         'el dato de R1-ref, tal cual: SSIM All, PSNR medio y el del fotograma peor (no el mejor)')
+        for plano, clave, cifra in (('ssim', 'All', 0.999999), ('ssim', 'U', 0.999), ('psnr', 'peor', 62.1),
+                                    ('psnr', 'media', 99.0), ('psnr', 'mejor', 80.0)):
+            identidad = copy.deepcopy(e2.IDENTIDAD)
+            identidad[plano][clave] = cifra
+            with self.subTest(identidad=(plano, clave)):
+                self.assertEqual(conocida(identidad, REF), (False, True, False))
+        self.assertEqual(conocida(None, REF), (False, True, False), 'la sonda no corrió')
+        for nombre, referencia in (('idéntica', e2.IDENTIDAD),
+                                   ('SSIM 1', {**REF, 'ssim': {**REF['ssim'], 'All': 1.0}}),
+                                   ('un PSNR inf', {**REF, 'psnr': {**REF['psnr'], 'mejor': math.inf}}),
+                                   ('sin medir', None), ('vacía', {})):
+            with self.subTest(referencia=nombre):
+                self.assertEqual(conocida(e2.IDENTIDAD, referencia), (True, False, False))
 
 
 class Correr(unittest.TestCase):
-    def correr(self, a2=None, fallos=(), deterministas=True, fallan=None):
+    def correr(self, a2=None, fallos=(), deterministas=True, fallan=None, identidad=e2.IDENTIDAD, referencia=REF):
         manifiesto = {'ffmpeg': 'ffmpeg version x', 'lienzo': {'level': '4.0'}, 'clips': [
             {'nombre': f'clip{n}', 'fichero': f'clip{n}.mp4', 'bytes': 1, 'sha256': 'a' * 64, 'ms': 1} for n in (1, 2, 3)]}
         hechos = iter(fallan or [x[3] for x in e2.LIENZOS])
+        # Una calidad por caso, en el orden de LIENZOS (trabajadores=1): a R1-ref, referencia; al de 1088, None, como
+        # da ffmpeg (otro lienzo); y al del negro, OTRA. Así el dato de R1-ref del resumen solo sale de su calidad.
+        calidades = iter([referencia, None, OTRA])
         with tempfile.TemporaryDirectory() as carpeta, contextlib.ExitStack() as pila:
             pila.enter_context(mock.patch.object(e2.vectores, 'generar', lambda caso, c: manifiesto))
             pila.enter_context(mock.patch.object(e2, 'comprobar_vector', lambda r, c, caso: list(fallos)))
@@ -149,22 +213,47 @@ class Correr(unittest.TestCase):
             pila.enter_context(mock.patch.object(e2, 'a2_en_x64', lambda c: a2 or {'aplica': False, 'maquina': 'aarch64',
                                                                                     'iguales': None, 'motivo': 'x'}))
             pila.enter_context(mock.patch.object(e2, 'montar', lambda *a: None))
-            pila.enter_context(mock.patch.object(e2.criterio, 'evaluar', lambda *a, **k: veredicto(next(hechos))))
-            return e2.correr('lienzos', carpeta, trabajadores=1)
+            pila.enter_context(mock.patch.object(e2.criterio, 'evaluar',
+                                                 lambda *a, **k: veredicto(next(hechos), next(calidades))))
+            pila.enter_context(mock.patch.object(e2, 'unir', lambda fuentes, destino: None))
+            pila.enter_context(mock.patch.object(e2.sondas, 'calidad', lambda mp4, fuentes: copy.deepcopy(identidad)))
+            informe = e2.correr('lienzos', carpeta, trabajadores=1)
+            self.guardado = json.loads(pathlib.Path(carpeta, e2.INFORME).read_text(encoding='utf-8'))
+            return informe
 
     def test_todo_casa_solo_si_casa_todo(self):
         informe = self.correr()
         self.assertTrue(informe['bien'])
         self.assertEqual([r['bien'] for r in informe['casos']], [True] * 3)
-        self.assertIn('### Autoprueba de E2, bloque «lienzos»: todo casa', e2.resumen(informe))
-        self.assertIn('no aplica en aarch64', e2.resumen(informe))
+        self.assertEqual({k: informe['respuestaConocida'][k] for k in ('exacta', 'finita', 'bien')},
+                         {'exacta': True, 'finita': True, 'bien': True})
+        self.assertEqual(informe['respuestaConocida']['esperado'], e2.IDENTIDAD, 'lo fijado antes, en el informe')
+        self.assertIn('respuestaConocida', informe['tiempos'])
+        self.assertEqual(self.guardado['respuestaConocida']['identidad']['psnr']['media'], 'inf', 'el JSON, estricto')
+        texto = e2.resumen(informe)
+        self.assertIn('### Autoprueba de E2, bloque «lienzos»: todo casa', texto)
+        self.assertIn('no aplica en aarch64', texto)
+        self.assertIn(f' |\n\n- Frontera de R1-ref (dato sin puerta; no cambia el veredicto): {FRONTERA_1080P}\n',
+                      texto, 'tras la tabla, junto a R1-ref')
+        self.assertIn('\n- Respuesta conocida de la sonda de calidad (fijada antes de correr): la identidad (las 3 '
+                      'fuentes por concat -c copy, sin recodificar) da SSIM All 1.0 y PSNR medio inf, exactos (1 e inf '
+                      'en todo); R1-ref, SSIM All 0.978328 y PSNR medio 40.187118, finita\n', texto)
         for cambio in ({'a2': {'aplica': True, 'maquina': 'x86_64', 'iguales': False, 'medidos': {}}},
                        {'fallos': ['level: 31 en vez de 40']}, {'deterministas': False},
-                       {'fallan': [(), ('CI-2',), ('CI-7',)]}):
+                       {'fallan': [(), ('CI-2',), ('CI-7',)]}, {'identidad': REF}, {'identidad': None},
+                       {'referencia': e2.IDENTIDAD}, {'referencia': None}):
             with self.subTest(cambio=cambio):
                 informe = self.correr(**cambio)
                 self.assertFalse(informe['bien'])
                 self.assertIn('ALGO NO CASA', e2.resumen(informe))
+                if 'identidad' in cambio or 'referencia' in cambio:
+                    self.assertFalse(informe['respuestaConocida']['bien'])
+                    self.assertIn('**NO**', e2.resumen(informe).split('- Respuesta conocida')[1])
+        # Lo que se lee en un fallo: lo medido de la identidad y de R1-ref, cada etiqueta por lo suyo.
+        self.assertIn('da SSIM All 0.978328 y PSNR medio 40.187118, **NO** exactos; R1-ref, SSIM All 0.978328 y PSNR '
+                      'medio 40.187118, finita\n', e2.resumen(self.correr(identidad=REF)))
+        self.assertIn('da SSIM All 1.0 y PSNR medio inf, exactos (1 e inf en todo); R1-ref, SSIM All 1.0 y PSNR medio '
+                      'inf, **NO** finita\n', e2.resumen(self.correr(referencia=e2.IDENTIDAD)))
 
     def test_argumentos(self):
         with contextlib.redirect_stderr(io.StringIO()):
@@ -181,6 +270,8 @@ class Prevision(unittest.TestCase):
         self.assertEqual(p['porEvaluacion'], round(por_evaluacion))
         self.assertEqual(p['criterio'], round(3 * por_evaluacion))
         self.assertEqual(p['vectores'], round(3 * 4.7 * 2.25))
+        self.assertEqual(p['respuestaConocida'], round(576 * 0.05 * (1 - 0.21 + 0.21 * 2.25) * 0.2) + 1,
+                         'una pasada de SSIM y PSNR a 1080p y 1 s de unir')
         self.assertEqual(e2.prevision('A2', 1)['porEvaluacion'], round(576 * 0.05 * 1.2), '720p: lo del job medida')
         paso = [x for x in pasos(trabajo(HERRAMIENTA.read_text(encoding='utf-8'), 'lienzos'))
                 if 'autoprueba-e2 lienzos' in x][0]
