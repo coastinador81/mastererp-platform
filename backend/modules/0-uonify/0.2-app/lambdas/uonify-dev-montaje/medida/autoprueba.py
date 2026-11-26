@@ -27,10 +27,20 @@ referencia buena y FALLA justo en sus puertas con cada defecto sintético, sobre
    ronda 2 lo hacía fallar: distingue el cambio); la rampa, a 30 ms en total (15 + 15; la de 24 ms daba con este
    AAC 6 ms bajo el suelo, una sola ventana sobre el límite: ahora hay margen para el AAC de x64); y falla solo en
    AU-7 un valle no monótono (−5 dB 3 ms, −2 dB 3 ms y un hueco de 4,5 ms), con el motivo mirado en el detalle de
-   AU-7, en cada corte y canal (MOTIVOS): solo «monótono». Un valle sin cerrar no entra: con el tono de 660 Hz, el
-   rizado de las ventanas de 2 ms lo hace también no monótono en el corte 1, así que no aísla «cerrado», y en el
-   corte 2 quedaba a 0,16 dB del umbral del valle. La decisión por «cerrado» la fijan las pruebas unitarias
-   (test_criterio_puertas: test_tres_bordes_de_banda y test_valles_que_no_valen).
+   AU-7, en cada corte y canal (MOTIVOS): solo «monótono». Un valle sin cerrar en los dos cortes no entra: con el
+   tono de 660 Hz, el rizado de las ventanas de 2 ms lo hace también no monótono en el corte 1, así que no aísla
+   «cerrado», y en el corte 2 quedaba a 0,16 dB del umbral del valle (con −2 dB). «Cerrado» lo fijan las pruebas
+   unitarias (test_criterio_puertas: test_tres_bordes_de_banda y test_valles_que_no_valen) y, desde I1a-ter, un
+   caso solo en el corte 2.
+   I1a-ter (las bajas de I1a-bis con el visto de revision-videos) suma 4 casos; 2 llevan el audio por expresión
+   (aevalsrc), como la lente de la señal de la ronda 3. Pasa un hueco seco de 6,06 ms alineado tras cada corte (el
+   ruido del AAC bajo el suelo ya no cuenta para «monótono»; con I1a-bis fallaba en el corte 2). Fallan solo en AU-9
+   el audio 2101 muestras tarde (43,77 ms: los desfases medidos, de unos 43,6 ms, pasan AU-4 sin redondear, y al
+   final pasan de 1 fotograma; con I1a-bis, redondeados, fallaban también en AU-4) y el clip 3 con L a +25 ms y R a
+   −25,9 ms y el audio 20 ms tarde (al final manda el peor canal, L, a unos 46 ms; con I1a-bis mandaba R y pasaba).
+   Y falla solo en AU-7, con el corte 1 limpio y «cerrado» en el 2 (tolera «monótono», a menos de 0,1 dB de
+   su margen ahí: ese filo no decide), un valle sin cerrar solo al empezar el clip 3 (990 Hz, sin aquel rizado): un
+   hueco de 3 ms y −3 dB hasta 40 ms (−3 y no −2: margen sobre el umbral del valle).
 Deja <carpeta>/autoprueba.json (cada caso: esperado, fallan, aviso, el motivo de AU-7 si se mira, bien y lo que
 tardó) e imprime el resumen en Markdown. Sale con 0 si todo casa, 1 si no y 2 si los argumentos no valen.
 Uso (en la herramienta): python3 -I -B autoprueba.py <carpeta de trabajo>
@@ -78,9 +88,13 @@ MUDO = tuple(x for x in AUDIO_A2 if x != 'AU-8')  # el silencio no tiene clics
 AVISO = '«FilmCraft 0.9.0» en los metadatos (solo el aviso de entrega: pasa)'
 VALORES = ('gs://uonify-x/y', 's3://uonify-x/y', 'FilmCraft 0.9.0')  # nunca en el veredicto
 NO_MONOTONO = 'valle no monótono en cada corte (−5 dB 3 ms, −2 dB 3 ms y hueco de 4,5 ms): solo por «monótono»'
-# El motivo de AU-7 que tiene que verse en cada corte y canal (motivos_au7): (motivos, solo); solo, exactamente esos;
-# si no, al menos esos.
-MOTIVOS = {NO_MONOTONO: ({'monotono'}, True)}
+CERRADO = 'valle sin cerrar solo en el corte 2 (al empezar el clip 3: hueco de 3 ms y −3 dB hasta 40 ms)'
+# El motivo de AU-7 que tiene que verse en cada corte, en L y en R (motivos_au7): por corte, (requeridos, tolerados);
+# en cada canal, todos los requeridos y, aparte, solo tolerados (casan_motivos). NO_MONOTONO, exactamente «monótono»
+# en los 2 cortes. CERRADO (revision-videos, I1a-ter): el corte 1 limpio y «cerrado» en el 2, tolerando «monótono»,
+# que ahí queda a menos de 0,1 dB de su margen: ese filo no decide si el caso vale.
+MOTIVOS = {NO_MONOTONO: (({'monotono'}, set()), ({'monotono'}, set())),
+           CERRADO: ((set(), set()), ({'cerrado'}, {'monotono'}))}
 
 
 def otro_audio(filtro):
@@ -113,12 +127,12 @@ def baches(cero=0.003, rampa=0.002, lejos=0.008):
     return {k: f"aeval=exprs='val(0)*{x}|val(1)*{x}':c=same" for k, x in ganancias.items()}
 
 
-def valle_al_empezar(*tramos):
-    """Un valle en cada corte, al empezar los clips 2 y 3: tramos [(ms, dB)] seguidos desde el corte, cada uno hasta
-    el paso por cero del tono del clip más cercano a sus ms (sin escalones) y a esos dB (None: a 0, un hueco); detrás,
-    el tono a su nivel."""
+def valle_al_empezar(*tramos, clips=(1, 2)):
+    """Un valle al empezar cada clip k de clips (por defecto, el 2 y el 3: en cada corte): tramos [(ms, dB)] seguidos
+    desde el corte, cada uno hasta el paso por cero del tono del clip más cercano a sus ms (sin escalones) y a esos dB
+    (None: a 0, un hueco); detrás, el tono a su nivel."""
     filtros = {}
-    for k in (1, 2):
+    for k in clips:
         hz, desde, partes = casos.CLIPS_3X8[k]['hz'], 0.0, []
         for ms, db in tramos:
             hasta = round(ms * 2 * hz / 1000) / (2 * hz)
@@ -129,6 +143,20 @@ def valle_al_empezar(*tramos):
         ganancia = '+'.join(partes + [f'gte(t,{desde:.9f})'])
         filtros[k] = f"aeval=exprs='val(0)*({ganancia})|val(1)*({ganancia})':c=same"
     return filtros
+
+
+def tonos(factores=(1, 1, 1), tarde=0.0):
+    """El audio de A2 por expresión (como adv_r2.base de la lente de la ronda 3): el tono de cada clip con su
+    frecuencia por su factor, fase 0 al empezar su clip y cortes secos; todo tarde s (delante sigue el primer tono)."""
+    t = f'(t-{tarde})' if tarde else 't'
+    partes = [f"{vectores.amplitud(c['dbfs'])}*sin(2*PI*{c['hz'] * f:.6f}*({t}-{8 * k}))"
+              for k, (c, f) in enumerate(zip(casos.CLIPS_3X8, factores))]
+    return f'{partes[0]}*lt({t},8)+{partes[1]}*gte({t},8)*lt({t},16)+{partes[2]}*gte({t},16)'
+
+
+def huecos(*tramos):
+    """La ganancia por expresión de unos huecos secos [(desde, hasta)] en segundos: 0 dentro y 1 fuera."""
+    return '(1' + ''.join(f'+(-1.000000)*gte(t,{a:.9f})*lt(t,{b:.9f})' for a, b in tramos) + ')'
 
 
 def largo(k, ciclos):
@@ -181,6 +209,8 @@ CASOS = (
      ('marcas', '0.09'), ('AU-4', 'AU-9')),
     ('audio 46 ms tarde (1 fotograma y 4 ms)', 'A2', ('remux', tarde(2208)), ('AU-4', 'AU-9')),
     ('audio 38 ms tarde (menos de 1 fotograma: pasa)', 'A2', ('remux', tarde(1824)), ()),
+    ('audio 2101 muestras tarde (43,77 ms; medido, unos 43,6 ms en cada corte: AU-4 pasa sin redondear)', 'A2',
+     ('remux', tarde(2101)), ('AU-9',)),
     ('deriva del audio del 0,3 % (24 ms en el corte 1 y 48 en el 2)', 'A2',
      ('remux', otro_audio('asetrate=47856,aresample=48000')), ('AU-4', 'AU-9')),
     ('deriva del audio del 0,25 % (20 y 40 ms en los cortes; unos 60 al final)', 'A2',
@@ -191,6 +221,8 @@ CASOS = (
      ('montar', {'ganancia': {2: LENTO}}), ('AU-9',)),
     ('deriva solo en el clip 1, del 1 %, resincronizada en el corte (con 3 ms de fundido de salida)', 'A2',
      ('montar', {'ganancia': {0: f'{LENTO},afade=t=out:st=7.997:d=0.003'}}), ('AU-9',)),
+    ('el clip 3 con L a +25 ms y R a −25,9 ms y el audio 20 ms tarde (al final, L a unos 46 ms: manda el peor canal)',
+     'A2', ('expresion', (tonos((1, 1, 1 / 1.003125), 0.02), tonos((1, 1, 1.00325), 0.02))), ('AU-9',)),
     ('desfases de 0 y +22,7 ms sin deriva (el clip 2 con 15 ciclos de más: pasa)', 'A2',
      ('montar', {'ganancia': {1: largo(1, 15)}, 'audio': 'atrim=end_sample=1152000'}), ()),
     ('audio de los clips 2 y 3 cambiado', 'A2', ('montar', {'clips': (0, 2, 1)}), ('AU-3', 'AU-5')),
@@ -204,11 +236,14 @@ CASOS = (
     ('microfundido de 6 ms (3 a cada lado: pasa)', 'A2', ('montar', {'ganancia': fundidos(0.003)}), ()),
     ('fundido cruzado equipotente de 20 ms en cada corte (acrossfade qsin: no hace hueco; pasa)', 'A2',
      ('cruzado', 0.020), ()),
+    ('hueco seco de 6,06 ms alineado tras cada corte, por expresión (el ruido del AAC bajo el suelo no cuenta: pasa)',
+     'A2', ('expresion', (f'({tonos()})*{huecos((8, 8 + 8 / 1320), (16, 16 + 12 / 1980))}',) * 2), ()),
     ('rampa lineal a cero de 30 ms en total en cada corte (15 + 15: más de 5 ms bajo el suelo)', 'A2',
      ('montar', {'ganancia': fundidos(0.015)}), ('AU-7',)),
     ('dos baches bajo el suelo separados en cada corte (8 ms antes y 8 ms después)', 'A2',
      ('montar', {'ganancia': baches()}), ('AU-7',)),
     (NO_MONOTONO, 'A2', ('montar', {'ganancia': valle_al_empezar((3, -5), (6, -2), (10.5, None))}), ('AU-7',)),
+    (CERRADO, 'A2', ('montar', {'ganancia': valle_al_empezar((3, None), (40, -3), clips=(2,))}), ('AU-7',)),
     ('escalón: los clips 2 y 3 empiezan en su pico', 'A2', ('montar', {'ganancia': {1: coseno(1), 2: coseno(2)}}),
      ('AU-8',)),
     ('impulso de −12 dBFS en la primera muestra de los clips 2 y 3', 'A2',
@@ -267,6 +302,11 @@ def hacer(defecto, fuentes, referencia, destino):
         grafo = (f'[0:v][1:v][2:v]concat=n=3:v=1:a=0,{COLOR}[v];[0:a][1:a]{cruce}[x];'
                  f'[x][2:a]{cruce},apad,atrim=end_sample=1152000[a]')
         ffmpeg(*entradas, '-filter_complex', grafo, '-map', '[v]', '-map', '[a]', *H264, *AAC, *FIJO, destino)
+    elif clase == 'expresion':  # el vídeo de los 3 clips y el audio de una expresión por canal (24 s, un solo AAC)
+        entradas = [x for f in fuentes for x in ('-i', f)]
+        grafo = (f'[0:v][1:v][2:v]concat=n=3:v=1:a=0,{COLOR}[v];'
+                 f"aevalsrc=exprs='{datos[0]}|{datos[1]}':s=48000:d=24[a]")
+        ffmpeg(*entradas, '-filter_complex', grafo, '-map', '[v]', '-map', '[a]', *H264, *AAC, *FIJO, destino)
     elif clase == 'referencia':
         shutil.copyfile(referencia, destino)
     elif clase == 'ritmo':  # el mismo H.264 con otro ritmo: 576 fotogramas a 23,976 fps
@@ -308,28 +348,47 @@ def motivos_au7(resultado):
     return salida
 
 
-def contar(motivos):
-    """Cada motivo de AU-7 y en cuántos cortes y canales sale."""
-    return '; '.join(f'{k} en {sum(k in m for m in motivos)} de {len(motivos)}'
-                     for k in sorted({k for m in motivos for k in m})) or 'ninguno'
+def por_corte(motivos):
+    """Los motivos de AU-7 de cada corte, en L y en R (motivos_au7 los da así, seguidos)."""
+    def uno(m):
+        return ', '.join(m) or 'ninguno'
+    return '; '.join(f'corte {k // 2 + 1}: L {uno(motivos[k])}, R {uno(motivos[k + 1])}'
+                     for k in range(0, len(motivos) - 1, 2)) or 'sin detalle'
+
+
+def casan_motivos(medidos, esperado):
+    """Si los motivos de AU-7 medidos (motivos_au7: los de cada corte, en L y en R, seguidos) casan con esperado
+    (MOTIVOS: por corte, (requeridos, tolerados)): en cada corte y canal, todos los requeridos y, aparte, solo
+    tolerados. Sin detalle o con otro número de cortes, no casan."""
+    return bool(medidos) and len(medidos) == 2 * len(esperado) and all(
+        requeridos <= set(m) <= requeridos | tolerados
+        for m, (requeridos, tolerados) in zip(medidos, [x for x in esperado for _ in 'LR']))
+
+
+def pedido_motivos(esperado):
+    """Lo que pide esperado (MOTIVOS) en cada corte, para el informe: «corte 1: ninguno; corte 2: cerrado (tolera
+    monotono)»."""
+    return '; '.join(f'corte {k}: {", ".join(sorted(requeridos)) or "ninguno"}'
+                     + (f' (tolera {", ".join(sorted(tolerados))})' if tolerados else '')
+                     for k, (requeridos, tolerados) in enumerate(esperado, 1))
 
 
 def probar(caso, ruta, fuentes, esperado, trabajo, aviso=False, motivo=None):
     """El veredicto de un caso frente a lo esperado: las puertas que fallan, el aviso de entrega (solo en AVISO), que
-    ningún valor de VALORES salga en el veredicto y, si el caso lo pide (MOTIVOS), el motivo de AU-7 en cada corte y
-    canal."""
+    ningún valor de VALORES salga en el veredicto y, si el caso lo pide (MOTIVOS), el motivo de AU-7 en cada corte,
+    en L y en R."""
     inicio = time.monotonic()
     resultado = criterio.evaluar(caso, ruta, fuentes, trabajo)
     fallan = sorted(resultado['fallan'], key=ORDEN.index)
     texto = json.dumps(criterio.json_limpio(resultado), ensure_ascii=False)
     fuga = [x for x in VALORES if x in texto]
     motivos = motivos_au7(resultado) if motivo else None
-    casa = motivo is None or (bool(motivos) and all(
-        set(m) == motivo[0] if motivo[1] else motivo[0] <= set(m) for m in motivos))
+    casa = motivo is None or casan_motivos(motivos, motivo)
     return {'fallan': fallan, 'esperado': sorted(esperado, key=ORDEN.index), 'veredicto': resultado['veredicto'],
             'aviso': resultado['avisoEntrega'], 'fuga': fuga,
-            'motivoAU7': None if motivo is None else {'esperado': sorted(motivo[0]), 'solo': motivo[1],
-                                                      'medido': motivos},
+            'motivoAU7': None if motivo is None else {
+                'esperado': [{'requeridos': sorted(r), 'tolerados': sorted(t)} for r, t in motivo],
+                'pedido': pedido_motivos(motivo), 'medido': motivos},
             'bien': set(fallan) == set(esperado) and bool(resultado['avisoEntrega']) == aviso and not fuga and casa,
             'ms': round((time.monotonic() - inicio) * 1000),
             'datos': {k: resultado['datos'].get(k) for k in ('derivaAV', 'ordenVideo', 'sinClip', 'colaAac')},
@@ -411,8 +470,8 @@ def resumen(informe):
     for r in informe['casos']:
         aviso = ', '.join(f'{x["tag"]} ({", ".join(x["reglas"])})' for x in r['aviso']) or 'no'
         m = r.get('motivoAU7')
-        pedido = f' (AU-7: {"solo " if m["solo"] else ""}{", ".join(m["esperado"])} en cada corte y canal)' if m else ''
-        visto = f' (AU-7: {contar(m["medido"] or [])})' if m else ''
+        pedido = f' (AU-7, en L y en R, exactamente: {m["pedido"]})' if m else ''
+        visto = f' (AU-7: {por_corte(m["medido"] or [])})' if m else ''
         lineas.append(f'| {r["caso"]} | {r["nombre"]} | {", ".join(r["esperado"]) or "ninguna (PASA)"}{pedido} | '
                       f'{", ".join(r["fallan"]) or "ninguna (PASA)"}{visto} | {aviso} | '
                       f'{"sí" if r["bien"] else "**NO**" + (" (sale el valor de un tag)" if r["fuga"] else "")} |')
