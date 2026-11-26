@@ -14,7 +14,7 @@ class StripeSettings:
     secret_key: str
     connect_client_id: str
     redirect_url: str
-    api_version: str = '2026-11-18.preview'
+    api_version: str
 
 
 class StripeAdapter:

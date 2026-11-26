@@ -77,7 +77,8 @@ def _request(event, authority):
     mode = payload['setup_mode']
     secret = _secret(mode)
     stripe = StripeAdapter(StripeSettings(secret['secret_key'], secret.get('connect_client_id', ''),
-                                          os.environ['NEXUS_STRIPE_REDIRECT_URL']))
+                                          os.environ['NEXUS_STRIPE_REDIRECT_URL'],
+                                          os.environ['NEXUS_STRIPE_API_VERSION']))
     return OnboardingService(authority, stripe, secret['state_hmac_secret'].encode()).start(
         event, company_id, mode, key)
 

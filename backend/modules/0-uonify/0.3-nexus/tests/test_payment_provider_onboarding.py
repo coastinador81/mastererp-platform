@@ -67,7 +67,8 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         self.assertIsInstance(datetime.fromisoformat(first['action']['expires_at']), datetime)
 
     def test_existing_account_uses_csrf_state_and_fixed_redirect(self):
-        adapter = StripeAdapter(StripeSettings('secret', 'ca_test', 'https://nexus.test/callback'))
+        adapter = StripeAdapter(StripeSettings('secret', 'ca_test', 'https://nexus.test/callback',
+                                               '2026-11-18.endive'))
         result = adapter.start('CONNECT_EXISTING', 'state-value', {}, 'request-123')
         query = parse_qs(urlparse(result['url']).query)
         self.assertEqual(['state-value'], query['state'])
@@ -80,7 +81,8 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
             requests.append(request)
             return Response({'id': 'acct_portugal'} if len(requests) == 1
                             else {'url': 'https://connect.stripe.test/onboarding'})
-        adapter = StripeAdapter(StripeSettings('secret', 'ca_test', 'https://nexus.test/callback'), opener)
+        adapter = StripeAdapter(StripeSettings('secret', 'ca_test', 'https://nexus.test/callback',
+                                               '2026-11-18.endive'), opener)
         result = adapter.start('CREATE_NEW', 'safe-state',
                                {'legal_name': 'Loja', 'country_code': 'PT', 'currency_code': 'EUR'}, 'request-123')
         account_payload = json.loads(requests[0].data)
@@ -89,6 +91,7 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         self.assertEqual('acct_portugal', result['account_ref'])
         self.assertEqual('https://api.stripe.com/v2/core/accounts', requests[0].full_url)
         self.assertEqual('https://api.stripe.com/v1/account_links', requests[1].full_url)
+        self.assertEqual('2026-11-18.endive', requests[0].headers['Stripe-version'])
 
 
 if __name__ == '__main__':
