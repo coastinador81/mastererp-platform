@@ -78,7 +78,7 @@ def test_installation_detail_exposes_plans_and_deployment_runs():
     tenant, installation, plan_id, run_id = (uuid4() for _ in range(4))
     conn = MagicMock()
     conn.execute.side_effect = [
-        Result({"id": installation, "status": "PLANNING"}), Result(rows=[]), Result(rows=[]),
+        Result({"id": installation, "status": "PLANNING"}), Result(rows=[]), Result(rows=[]), Result(rows=[]),
         Result(rows=[{"id": plan_id, "status": "APPROVED"}]),
         Result(rows=[{"id": run_id, "plan_id": plan_id, "status": "QUEUED"}]),
     ]

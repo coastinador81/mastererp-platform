@@ -113,14 +113,14 @@ class Sincronia(unittest.TestCase):
         v = criterio.veredicto('A2', con([8.024, 16.048], 1.003))  # 0,3 %: 24 ms en cada clip
         self.assertEqual(v['fallan'], ['AU-4', 'AU-9'], 'el corte 2 ya se pasa de 1 fotograma y 2 ms')
         self.assertEqual(v['datos']['derivaAV'], {**clips(3000, 24.0), 'finMs': 72.0, 'rectaMs': 72.0,
-                                                  'canales': {'L': clips(3000, 24.0), 'R': clips(3000, 24.0)}},
+                                                  'canales': dict.fromkeys('LR', {**clips(3000, 24.0), 'finMs': 72.0})},
                          'al final, 48 ms del corte 2 y 24 del clip 3; los dos canales, en los datos')
         v = criterio.veredicto('A2', con([8.020, 16.040], 1.0025))  # 0,25 %: los cortes pasan y el final (60 ms) no
         self.assertEqual((v['fallan'], v['datos']['derivaAV']['finMs']), (['AU-9'], 60.0))
         self.assertEqual(next(x['medido'] for x in v['ci'] if x['id'] == 'AU-9'), v['datos']['derivaAV'])
         self.assertEqual(criterio.veredicto('A2', buenas('A2'))['datos']['derivaAV'],
                          {**clips(0, 0.0), 'finMs': 0.0, 'rectaMs': 0.0,
-                          'canales': {'L': clips(0, 0.0), 'R': clips(0, 0.0)}})
+                          'canales': dict.fromkeys('LR', {**clips(0, 0.0), 'finMs': 0.0})})
         m = buenas('A2')
         m['audio']['cortes'] = [None, 16.048]
         v = criterio.veredicto('A2', m)
@@ -153,7 +153,7 @@ class Envolvente(unittest.TestCase):
                 (1, 'R', dict.fromkeys(range(28, 34), menos), False, '6 ms bajo el suelo: ya no es un corte seco'),
                 (1, 'L', dict.fromkeys(range(15, 40), 'piso'), True, 'sin bajar del suelo no hay valle, por largo'),
                 (0, 'L', {20: menos, 30: menos}, False, 'dos valles: no es único'),
-                (1, 'L', {29: -50.0, 30: -45.0, 31: -50.0}, False, 'baja, sube y baja: no es monótono'),
+                (1, 'L', {29: -50.0, 30: -40.0, 31: -50.0}, False, 'baja, sube y baja: no es monótono'),
                 (0, 'R', {0: menos}, False, 'no se ve volver a la banda dentro de la ventana'),
                 (1, 'L', {30: 'techo'}, True, 'el borde del techo cuenta como dentro'),
                 (1, 'L', {30: 'techo+'}, False, '0,01 dB por encima del techo'),
@@ -164,6 +164,13 @@ class Envolvente(unittest.TestCase):
                 y['niveles'][canal][i] = {'techo': max(y['esperado']) + 3, 'techo+': max(y['esperado']) + 3.01,
                                           'piso': min(y['esperado']) - 10}.get(valor, valor)
             self.assertEqual(fallan('A2', m), [] if pasa else ['AU-7'], motivo)
+            if 'monótono' in motivo:  # y solo por eso: único, cerrado y 5 ms o menos bajo el suelo
+                au7 = next(x['medido'] for x in criterio.veredicto('A2', m)['ci'] if x['id'] == 'AU-7')
+                valle = au7[k][canal]['valle']
+                self.assertEqual((valle['monotono'], valle['unico'], valle['cerrado'], valle['bajoMs'] <= 5),
+                                 (False, True, True, True), motivo)
+                self.assertEqual([x[c]['valle'] for j, x in enumerate(au7) for c in 'LR' if (j, c) != (k, canal)],
+                                 [None] * 3, 'los otros cortes y canales, sin valle')
         for cambiar in (lambda m: m['audio']['ventanas'][0]['niveles'].update(L=None),  # se sale del audio
                         lambda m: m['audio']['ventanas'].pop(),  # falta un corte
                         lambda m: m['audio'].pop('ventanas')):
