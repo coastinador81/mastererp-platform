@@ -124,6 +124,7 @@ Decisión del dueño (08-11-2026, `b555b94`): se publica a mano, con su usuario 
   - El 11-11-2026 ordenó volver a cerrarlo: «devuelve el candado que tenía». Se desplegaron las dos funciones de este repo (`deploy_edge.mjs functions` y `publish`), con `API_OPEN = false` y la puerta de la web de git.
   - Si se vuelve a abrir, ver el historial de este apartado.
 - `upload_dist.mjs` comprueba cada objeto que sube (sha256, tipo y caché) e invalida la caché de CloudFront. No sube el chunk de MSW (`assets/browser-*.js`), `mockServiceWorker.js`, los `.md` ni `.DS_Store`.
+- `upload_dist.mjs` publica `_deploy/uonify-dist-manifest-v1.json` solo después de comprobar todas las escrituras. Los despliegues siguientes comparan ese contrato en una lectura y revisan en paralelo únicamente diferencias; la primera ejecución y `--verify-all` auditan todos los objetos con concurrencia limitada. El manifiesto no autoriza borrados y la comprobación posterior a cada subida sigue siendo obligatoria.
 - Se niega a subir si la puerta no se generó para ese dist (`build_gate.mjs --check`): si cambian las rutas prerenderizadas o lo que piden las páginas públicas, primero se regenera y se publica la puerta.
 - La portada (`index.html` raíz) solo se sube con `--root` y con la puerta cerrando ya «/».
 - Las credenciales de la puerta las pone solo el dueño, con `edge/set_gate_credentials.sh`; los cambios de la distribución se hacen con `edge/deploy_edge.mjs`.
