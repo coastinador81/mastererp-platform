@@ -22,10 +22,11 @@ entorno. El flujo:
 Cada GET y cada PUT lleva un reintento si el error es reintentable (5xx, red o plazo; nunca un 4xx ni un sha
 distinto). Estados: completed, timed_out, cancelled, failed, rechazado y tmp_insuficiente. ok exige completed y
 ningún fallo: MP4 y .fcproj bien y subidos, salidas en 0, childNoNetwork true y la limpieza verificada.
-El recibo es cerrado (siempre las claves de CLAVES) y pesa menos de 64 KB. Mientras dura el evento, tapa.tapar
-tapa también sus URL y sus firmas, y todo texto pasa por él antes de cada recorte. Una sola línea de log, sin URL
-ni rutas. La conexión del transporte se puede inyectar (conectar): solo lo hacen las pruebas y ci/ensayo.py; ni
-el evento ni el entorno pueden pedirla.
+El recibo es cerrado (siempre las claves de CLAVES) y pesa menos de 64 KB: acotar() recorta textos, listas y
+profundidad (3 niveles), y encajar() quita lo que sobre, al final lo del hijo aunque venga anidado. Mientras dura
+el evento, tapa.tapar tapa también sus URL y sus firmas, y todo texto pasa por él antes de cada recorte. Una sola
+línea de log, sin URL ni rutas. La conexión del transporte se puede inyectar (conectar): solo lo hacen las pruebas
+y ci/ensayo.py; ni el evento ni el entorno pueden pedirla.
 """
 import json
 import os
@@ -56,7 +57,9 @@ PARADA = 30
 # Cada petición: sus bytes a contrato.RITMO_SUBIDA (40 MB/s) más 30 s. Las de las salidas dejan 15 s para limpiar y
 # subir el recibo; la del recibo, 1 s.
 FIJO_RED, CIERRE = 30, 15
-RECIBO_MAXIMO, TEXTO, FALLO, LISTA = 64 << 10, 300, 500, 20
+RECIBO_MAXIMO, TEXTO, FALLO, LISTA, PROFUNDIDAD = 64 << 10, 300, 500, 20, 3
+# Lo que encajar() deja en None como último recurso, en este orden: lo que trae el hijo y puede venir anidado.
+ULTIMO_RECURSO = ('offlineMedia', 'secuencia', 'detalle', 'hijo')
 _ARRANQUE = {'frio': True}
 
 
@@ -129,16 +132,19 @@ def con_reintento(hacer):
 
 
 def acotar(valor, largo=TEXTO):
-    """valor tapado (tapa.tapar) y después acotado: cada texto a largo caracteres y cada lista a LISTA elementos."""
-    def corto(x):
+    """valor tapado (tapa.tapar) y después acotado: cada texto a largo caracteres, cada lista a LISTA elementos y
+    PROFUNDIDAD niveles de dict o lista; lo que va más dentro queda como su JSON, recortado a largo."""
+    def corto(x, nivel):
         if isinstance(x, str):
             return x[:largo]
+        if isinstance(x, (dict, list, tuple)) and nivel >= PROFUNDIDAD:
+            return json.dumps(x, ensure_ascii=False, default=str)[:largo]
         if isinstance(x, dict):
-            return {corto(k): corto(v) for k, v in list(x.items())[:2 * LISTA]}
+            return {corto(k, nivel + 1): corto(v, nivel + 1) for k, v in list(x.items())[:2 * LISTA]}
         if isinstance(x, (list, tuple)):
-            return [corto(y) for y in list(x)[:LISTA]]
+            return [corto(y, nivel + 1) for y in list(x)[:LISTA]]
         return x
-    return corto(tapa.tapar(valor))
+    return corto(tapa.tapar(valor), 0)
 
 
 def fallo(recibo, texto):
@@ -337,13 +343,15 @@ def peso(recibo):
 
 def encajar(recibo):
     """Deja el recibo por debajo de RECIBO_MAXIMO: quita primero las líneas más viejas del log del hijo y, si no
-    basta, deja 5 fallos de TEXTO caracteres. recortado lo dice."""
+    basta, deja 5 fallos de TEXTO caracteres; después deja en None proyecto, exportacion, redHijo, procesos y
+    marca y, como último recurso, ULTIMO_RECURSO (lo del hijo que puede venir anidado), uno a uno hasta que quepa.
+    recortado lo dice. None no es []: un offlineMedia quitado no se lee como vacío."""
     hijo = recibo['hijo'] if isinstance(recibo['hijo'], dict) else {}
     while peso(recibo) >= RECIBO_MAXIMO and hijo.get('log'):
         hijo['log'], recibo['recortado'] = hijo['log'][len(hijo['log']) // 2 + 1:], True
     if peso(recibo) >= RECIBO_MAXIMO:
         recibo['fallos'], recibo['recortado'] = [x[:TEXTO] for x in recibo['fallos'][:5]], True
-    for clave in ('proyecto', 'exportacion', 'redHijo', 'procesos', 'marca'):
+    for clave in ('proyecto', 'exportacion', 'redHijo', 'procesos', 'marca', *ULTIMO_RECURSO):
         if peso(recibo) >= RECIBO_MAXIMO:
             recibo[clave], recibo['recortado'] = None, True
 

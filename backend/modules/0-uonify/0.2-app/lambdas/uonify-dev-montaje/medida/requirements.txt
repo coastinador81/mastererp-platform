@@ -1,6 +1,7 @@
-# Job medida de uonify-montaje-medida.yml (runner de GitHub, nunca la imagen): boto3 y su cierre completo,
-# con el sha256 de cada rueda py3-none-any en PyPI. Se instala en un venv aparte, antes de pedir las
-# credenciales: pip install --require-hashes --only-binary=:all: --no-deps, y después pip check.
+# Jobs medida y pruebas de uonify-montaje-medida.yml (runner de GitHub, nunca la imagen): boto3 y su cierre
+# completo, con el sha256 de cada rueda py3-none-any en PyPI (valen en x64 y en arm64). medida/venv.sh lo instala
+# en un venv aparte (en medida, antes de pedir las credenciales; en pruebas, para test_firma): pip install
+# --require-hashes --only-binary=:all: --no-deps, y después pip check.
 # boto3 1.43.127, del 09-11-2026 (la última 1.43, de más de dos semanas); el resto, las versiones más
 # recientes de entonces dentro de los rangos que pide cada uno (requires_dist).
 boto3==1.43.127 \

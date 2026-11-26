@@ -129,7 +129,7 @@ class Coherencia(unittest.TestCase):
                          ['driver', 'exec_guard', 'montaje', 'mp4_check', 'sonda'])
         self.assertEqual(re.findall(r'^from (\w+) import (\w+)$', fuente, re.M), [('tapa', 'tapar')])
         self.assertIn('bash "$MOTOR/ci/humo.sh" "$IMAGEN" "$RUNNER_TEMP/ficha/humo"', flujo)
-        self.assertIn('options: [ping, humo, configurar]', flujo)
+        self.assertIn('options: [ping, humo, configurar, caso]', flujo)
         pasos = flujo.split('\n      - name: ')
         for script, ident in (('humo.sh', 'humo'), ('ensayo.sh', 'ensayo')):
             paso = [x for x in pasos if f'ci/{script}' in x]
