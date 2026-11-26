@@ -13,6 +13,7 @@ LOGGER.setLevel(logging.INFO)
 TYPES = {"PICKUP", "OWN_DELIVERY", "EXTERNAL_CARRIER"}
 CREATE_FIELDS = {"type", "name", "description", "configuration"}
 UPDATE_FIELDS = {"version", "name", "description", "active", "priority", "configuration"}
+BIND_FIELDS = {"version", "provider_code", "connection_ref"}
 STORE_FIELDS = {"method_id", "node_id", "enabled", "position", "default", "configuration"}
 PRICING_KINDS = {"FREE", "FIXED", "PERCENTAGE", "DISTANCE", "MIXED"}
 PRICING_FIELDS = {"kind", "currency", "base_fee", "percentage", "minimum_fee", "maximum_fee",
@@ -133,6 +134,14 @@ def _request(event, repository):
         if not isinstance(payload.get("version"), int) or not isinstance(payload.get("reason"), str) or not 3 <= len(payload["reason"].strip()) <= 500:
             raise HttpError(400, "version and restore reason are required", code="invalid_request")
         return 200, repository.restore(company_id, delivery_method_id, payload)
+    if method == "POST" and delivery_method_id and path.endswith("/provider-binding"):
+        if (set(payload) != BIND_FIELDS or not isinstance(payload.get("version"), int)
+                or not isinstance(payload.get("provider_code"), str)
+                or not isinstance(payload.get("connection_ref"), str)
+                or not 2 <= len(payload["provider_code"]) <= 80
+                or not 8 <= len(payload["connection_ref"].strip()) <= 200):
+            raise HttpError(400, "Valid provider binding is required", code="invalid_request")
+        return 200, repository.bind_provider(company_id, delivery_method_id, payload)
     raise HttpError(404, "Route not found", code="not_found")
 
 
@@ -155,6 +164,7 @@ def lambda_handler(event: dict[str, Any], context: Any):
         params = event.get("pathParameters") or {}
         operation = ("transport.delivery_methods.archive" if path.endswith("/archive")
                      else "transport.delivery_methods.restore" if path.endswith("/restore")
+                     else "transport.delivery_methods.bind_provider" if path.endswith("/provider-binding")
                      else "transport.delivery_methods.read" if path.endswith("/quote-preview")
                      else "digital_sales.store_delivery_methods.update" if method == "PUT" and params.get("store_id")
                      else "transport.delivery_methods.read" if method == "GET"

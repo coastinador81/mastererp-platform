@@ -16,8 +16,10 @@ precio declarativas. No cotiza todavía ni modifica Checkout.
 `PICKUP` y `OWN_DELIVERY` son capacidades internas y no dependen de NEXUS. Un
 `EXTERNAL_CARRIER` sí debe enlazarse mediante una referencia opaca conforme a
 `commerce-provider-binding-v1`: NEXUS acredita `CONNECTED`, Transporte decide
-`OPERATIONAL` y E-commerce publica por tienda después. El contrato ya está
-definido; su persistencia y enforcement backend todavía están pendientes.
+`OPERATIONAL` y E-commerce publica por tienda después. El endpoint
+`POST /v1/companies/{company_id}/delivery-methods/{id}/provider-binding` exige
+versión, `provider_code` y `connection_ref`; el binding siempre deja el método
+inactivo para que la activación sea una decisión posterior.
 
 Permisos: `transport.delivery_methods.read/write`. Toda API revalida módulo,
 empresa y nodo en backend. Las escrituras usan idempotencia o versión optimista.

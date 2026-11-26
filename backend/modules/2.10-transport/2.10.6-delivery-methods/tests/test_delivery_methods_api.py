@@ -100,6 +100,24 @@ class DeliveryMethodsApiTests(unittest.TestCase):
         self.assertEqual(result[1]["active"], False)
         repository.restore.assert_called_once_with(COMPANY, METHOD, {"version": 3, "reason": "Revisión operativa"})
 
+    def test_binds_only_an_attested_provider_reference(self):
+        repository = Mock(); repository.bind_provider.return_value = {
+            "id": METHOD, "active": False,
+            "provider_binding": {"provider_code": "CTT_EXPRESSO", "status": "CONNECTED"}}
+        payload = {"version": 4, "provider_code": "CTT_EXPRESSO",
+                   "connection_ref": "nexus-connection-reference"}
+        result = _request(event("POST", METHOD, payload,
+                                f"/v1/companies/{COMPANY}/delivery-methods/{METHOD}/provider-binding"), repository)
+        self.assertFalse(result[1]["active"])
+        repository.bind_provider.assert_called_once_with(COMPANY, METHOD, payload)
+
+    def test_rejects_provider_binding_with_extra_fields(self):
+        payload = {"version": 4, "provider_code": "CTT_EXPRESSO",
+                   "connection_ref": "nexus-connection-reference", "secret": "forbidden"}
+        with self.assertRaises(HttpError):
+            _request(event("POST", METHOD, payload,
+                           f"/v1/companies/{COMPANY}/delivery-methods/{METHOD}/provider-binding"), Mock())
+
     def test_lists_store_methods(self):
         repository = Mock(); repository.store_methods.return_value = []
         result = _request(event(store=STORE), repository)
