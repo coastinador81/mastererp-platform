@@ -27,3 +27,40 @@ export async function startStripeOnboarding(workspace, setupMode) {
   }
   return destination.href;
 }
+
+export function readStripeReturn() {
+  const query = new URLSearchParams(location.search);
+  const state = query.get('state');
+  if (!state) return null;
+  const result = {state, authorizationCode: query.get('code'), error: query.get('error')};
+  history.replaceState(null, '', `${location.pathname}${location.hash || '#/payments'}`);
+  return result;
+}
+
+export async function completeStripeOnboarding(workspace, returned) {
+  if (returned.error) throw new Error(returned.error === 'access_denied'
+    ? 'La autorización de Stripe fue cancelada. No se realizó ningún cambio.'
+    : 'Stripe no pudo completar la autorización. Intenta nuevamente.');
+  const result = await workspace.request(
+    `/v1/companies/${encodeURIComponent(workspace.company)}/nexus/payment-providers/stripe/onboarding/complete`,
+    {
+      method: 'POST',
+      headers: {'content-type': 'application/json', 'x-tenant-id': workspace.tenant,
+        'idempotency-key': crypto.randomUUID()},
+      body: JSON.stringify({schema_version: 'payment-provider-onboarding-v1',
+        company_ref: workspace.company, provider_code: 'stripe', state: returned.state,
+        ...(returned.authorizationCode ? {authorization_code: returned.authorizationCode} : {})}),
+    },
+  );
+  if (!['CONNECTED', 'ACTION_REQUIRED'].includes(result?.status)) {
+    throw new Error('NEXUS no pudo confirmar el estado de la cuenta Stripe.');
+  }
+  if (result.action?.url) {
+    const destination = new URL(result.action.url);
+    if (result.action.type !== 'REDIRECT' || destination.protocol !== 'https:'
+        || !STRIPE_HOSTS.has(destination.hostname)) {
+      throw new Error('NEXUS recibió una continuación de Stripe no autorizada.');
+    }
+  }
+  return result;
+}

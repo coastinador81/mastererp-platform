@@ -1,7 +1,8 @@
 import json
+import base64
 from dataclasses import dataclass
 from urllib.error import HTTPError
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 
@@ -14,7 +15,7 @@ class StripeSettings:
     secret_key: str
     connect_client_id: str
     redirect_url: str
-    api_version: str = '2026-11-18.preview'
+    api_version: str
 
 
 class StripeAdapter:
@@ -47,19 +48,51 @@ class StripeAdapter:
         account_ref = account.get('id')
         if not isinstance(account_ref, str) or not account_ref.startswith('acct_'):
             raise StripeError('invalid_account_response')
+        return {'url': self.account_link(account_ref, state, f'{idempotency_key}:link'),
+                'account_ref': account_ref}
+
+    def account_link(self, account_ref, state, idempotency_key):
         callback = f"{self.settings.redirect_url}?{urlencode({'state': state})}"
         link = self._form('https://api.stripe.com/v1/account_links', {
             'account': account_ref, 'refresh_url': callback, 'return_url': callback,
             'type': 'account_onboarding',
-        }, f'{idempotency_key}:link')
+        }, idempotency_key)
         url = link.get('url')
         if not isinstance(url, str) or not url.startswith('https://'):
             raise StripeError('invalid_account_link_response')
-        return {'url': url, 'account_ref': account_ref}
+        return url
+
+    def exchange_code(self, code):
+        if not isinstance(code, str) or not 3 <= len(code) <= 500:
+            raise StripeError('invalid_authorization_code')
+        credentials = base64.b64encode(f'{self.settings.secret_key}:'.encode()).decode()
+        request = Request('https://connect.stripe.com/oauth/token',
+                          data=urlencode({'code': code, 'grant_type': 'authorization_code'}).encode(),
+                          method='POST', headers={'Authorization': f'Basic {credentials}',
+                          'Content-Type': 'application/x-www-form-urlencoded'})
+        value = self._send(request)
+        account_ref = value.get('stripe_user_id')
+        if not isinstance(account_ref, str) or not account_ref.startswith('acct_'):
+            raise StripeError('invalid_oauth_response')
+        return account_ref
+
+    def account_status(self, account_ref):
+        if not isinstance(account_ref, str) or not account_ref.startswith('acct_'):
+            raise StripeError('invalid_account_reference')
+        value = self._send(Request(f'https://api.stripe.com/v1/accounts/{quote(account_ref, safe="")}',
+                                   headers=self._headers('', 'application/json')))
+        requirements = value.get('requirements') if isinstance(value.get('requirements'), dict) else {}
+        due = set(requirements.get('currently_due') or ()) | set(requirements.get('past_due') or ())
+        return {'account_ref': account_ref, 'charges_enabled': value.get('charges_enabled') is True,
+                'payouts_enabled': value.get('payouts_enabled') is True,
+                'details_submitted': value.get('details_submitted') is True,
+                'requirements_due_count': len(due)}
 
     def _headers(self, key, content_type):
-        return {'Authorization': f'Bearer {self.settings.secret_key}', 'Stripe-Version': self.settings.api_version,
-                'Idempotency-Key': key, 'Content-Type': content_type}
+        headers = {'Authorization': f'Bearer {self.settings.secret_key}',
+                   'Stripe-Version': self.settings.api_version, 'Content-Type': content_type}
+        if key: headers['Idempotency-Key'] = key
+        return headers
 
     def _send(self, request):
         try:
