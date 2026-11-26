@@ -1,4 +1,6 @@
 import json
+import hashlib
+import hmac
 import sys
 import unittest
 from datetime import datetime
@@ -9,8 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from nexus_api.onboarding import OnboardingService
+from nexus_api.completion import CompletionService
 from nexus_api.handler import HttpError, _validated_secret
 from nexus_api.stripe_adapter import StripeAdapter, StripeSettings
+from nexus_api.webhook import verified_stripe_event
 
 
 class Repository:
@@ -37,6 +41,25 @@ class Stripe:
         return {'url': 'https://connect.stripe.test/action', 'account_ref': None}
 
 
+class CompletionRepository:
+    def __init__(self, mode='CREATE_NEW'):
+        self.mode = mode; self.completed = None
+    def resolve(self, event, company, state_hash):
+        return {'setup_mode': self.mode, 'status': 'ACTION_REQUIRED',
+                'provider_account_ref': 'acct_portugal'}
+    def complete(self, event, company, state_hash, status):
+        self.completed = status
+        return {'connection_ref': 'connection.stripe.fixture', 'provider_code': 'stripe',
+                'status': 'CONNECTED', **status, 'version': 3}
+
+
+class CompletionStripe:
+    def exchange_code(self, code): return 'acct_existing'
+    def account_status(self, account):
+        return {'account_ref': account, 'charges_enabled': True, 'payouts_enabled': True,
+                'details_submitted': True, 'requirements_due_count': 0}
+
+
 class Response:
     def __init__(self, value): self.value = value
     def __enter__(self): return self
@@ -54,6 +77,10 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
             _validated_secret({'secret_key': 'test', 'state_hmac_secret': 'x' * 64}, 'CONNECT_EXISTING')
         self.assertEqual(503, raised.exception.status)
         self.assertEqual('provider_configuration_required', raised.exception.code)
+
+    def test_webhook_requires_its_signing_secret(self):
+        with self.assertRaises(HttpError):
+            _validated_secret({'secret_key': 'sk_test_fixture'}, 'WEBHOOK')
 
     def test_state_is_deterministic_and_only_its_hash_reaches_repository(self):
         repository, stripe = Repository(), Stripe()
@@ -92,6 +119,23 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         self.assertEqual('https://api.stripe.com/v2/core/accounts', requests[0].full_url)
         self.assertEqual('https://api.stripe.com/v1/account_links', requests[1].full_url)
         self.assertEqual('2026-11-18.endive', requests[0].headers['Stripe-version'])
+
+    def test_authenticated_completion_never_persists_oauth_code(self):
+        repository = CompletionRepository('CONNECT_EXISTING')
+        result = CompletionService(repository, CompletionStripe()).complete(
+            {}, 'company-1', 'a' * 64, 'ac_fixture_once', 'request-123')
+        self.assertEqual('CONNECTED', result['status'])
+        self.assertEqual('acct_existing', repository.completed['account_ref'])
+        self.assertNotIn('ac_fixture_once', json.dumps(repository.completed))
+
+    def test_signed_webhook_rejects_replay_window_and_accepts_valid_signature(self):
+        body = json.dumps({'id': 'evt_fixture_123', 'type': 'account.updated', 'created': 1000,
+                           'livemode': False, 'account': 'acct_fixture_123', 'data': {'object': {}}})
+        signature = hmac.new(b'whsec_fixture', f'1000.{body}'.encode(), hashlib.sha256).hexdigest()
+        event = verified_stripe_event(body, f't=1000,v1={signature}', 'whsec_fixture', now=1000)
+        self.assertEqual('acct_fixture_123', event['account_ref'])
+        with self.assertRaises(Exception):
+            verified_stripe_event(body, f't=1000,v1={signature}', 'whsec_fixture', now=1400)
 
 
 if __name__ == '__main__':

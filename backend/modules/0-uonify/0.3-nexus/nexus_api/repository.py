@@ -16,3 +16,22 @@ class NexusRepository:
         return self.connection.execute(
             "SELECT integraciones.proveedor_onboarding_accion(%s,%s,%s,%s) value",
             (company_id, attempt_id, version, account_ref)).fetchone()['value']
+
+    def resolve(self, company_id, state_hash):
+        return self.connection.execute(
+            "SELECT integraciones.proveedor_onboarding_resolver(%s,%s) value",
+            (company_id, state_hash)).fetchone()['value']
+
+    def complete(self, company_id, state_hash, status):
+        return self.connection.execute(
+            "SELECT integraciones.proveedor_onboarding_completar(%s,%s,%s,%s,%s,%s,%s) value",
+            (company_id, state_hash, status['account_ref'], status['charges_enabled'],
+             status['payouts_enabled'], status['details_submitted'],
+             status['requirements_due_count'])).fetchone()['value']
+
+    def webhook(self, account_ref, event_id, event_type, created_at, status):
+        return self.connection.execute(
+            "SELECT integraciones.proveedor_onboarding_evento(%s,%s,%s,%s,%s,%s,%s,%s) value",
+            (account_ref, event_id, event_type, created_at, status['charges_enabled'],
+             status['payouts_enabled'], status['details_submitted'],
+             status['requirements_due_count'])).fetchone()['value']
