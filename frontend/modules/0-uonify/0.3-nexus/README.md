@@ -10,8 +10,9 @@ Infrastructure (`mastererp-infrastructure/modules/0-uonify/0.3-nexus`) conserva 
 
 ## Estado actual (DEV)
 
-- Implementado en código: aplicación independiente, contexto tenant/empresa, catálogo y vista de detalle; catálogo compartido con `/espacio/nexus`.
-- Pendiente de DEV: retirar la redirección, publicar el build y autorizar el callback Cognito del subdominio.
+- Implementado y desplegado en DEV: aplicación independiente, contexto tenant/empresa, catálogo y vista de detalle; catálogo compartido con `/espacio/nexus`.
+- Evidencia DEV (26-11-2026): workflow `45891570324`, bundle `assets/index-CHYlqlqU.js`, `https://nexus-dev.uonify.com` y `/auth/callback` con HTTP 200. El proxy de Identity responde 401 sin token. Callback/logout del subdominio comprobados en Cognito.
+- Pendiente de smoke autenticado: login, selección tenant/empresa y visibilidad según `uonify.connections.manage` desde el subdominio.
 - Los conectores Google Cloud, Drive, Blender y Amazon continúan operando en la vista integrada durante la extracción. El resto del catálogo no acredita adaptadores, credenciales ni transacciones reales.
 
 ## Publicación DEV

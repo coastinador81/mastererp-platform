@@ -4,7 +4,10 @@ on:
   push:
     branches: [dev]
     paths:
-      - 'frontend/modules/0-uonify/0.3-nexus/**'
+      - 'frontend/modules/0-uonify/0.3-nexus/index.html'
+      - 'frontend/modules/0-uonify/0.3-nexus/package*.json'
+      - 'frontend/modules/0-uonify/0.3-nexus/src/**'
+      - 'frontend/modules/0-uonify/0.3-nexus/vite.config.js'
       - 'frontend/app-shell/src/session.jsx'
       - 'frontend/shared/auth/**'
       - 'frontend/shared/module-launcher/**'
