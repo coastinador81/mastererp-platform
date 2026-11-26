@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from nexus_api.onboarding import OnboardingService
+from nexus_api.handler import HttpError, _validated_secret
 from nexus_api.stripe_adapter import StripeAdapter, StripeSettings
 
 
@@ -44,6 +45,16 @@ class Response:
 
 
 class PaymentProviderOnboardingTests(unittest.TestCase):
+    def test_new_account_does_not_require_oauth_client_id(self):
+        value = _validated_secret({'secret_key': 'test', 'state_hmac_secret': 'x' * 64}, 'CREATE_NEW')
+        self.assertEqual('test', value['secret_key'])
+
+    def test_existing_account_requires_connect_client_id(self):
+        with self.assertRaises(HttpError) as raised:
+            _validated_secret({'secret_key': 'test', 'state_hmac_secret': 'x' * 64}, 'CONNECT_EXISTING')
+        self.assertEqual(503, raised.exception.status)
+        self.assertEqual('provider_configuration_required', raised.exception.code)
+
     def test_state_is_deterministic_and_only_its_hash_reaches_repository(self):
         repository, stripe = Repository(), Stripe()
         service = OnboardingService(repository, stripe, b'x' * 32)

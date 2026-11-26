@@ -42,14 +42,21 @@ def _claims(event):
     return claims
 
 
-def _secret():
+def _validated_secret(data, mode):
+    required = ('secret_key', 'state_hmac_secret')
+    if mode == 'CONNECT_EXISTING':
+        required += ('connect_client_id',)
+    if not isinstance(data, dict) or not all(isinstance(data.get(key), str) and data[key] for key in required):
+        raise HttpError(503, 'Stripe todavía no está configurado en NEXUS. Configura Stripe Connect en DEV y vuelve a intentarlo.',
+                        code='provider_configuration_required')
+    return data
+
+
+def _secret(mode):
     import boto3
     value = boto3.client('secretsmanager').get_secret_value(SecretId=os.environ['NEXUS_STRIPE_SECRET_ARN'])
     data = json.loads(value['SecretString'])
-    required = ('secret_key', 'connect_client_id', 'state_hmac_secret')
-    if not all(isinstance(data.get(key), str) and data[key] for key in required):
-        raise RuntimeError('invalid Stripe secret configuration')
-    return data
+    return _validated_secret(data, mode)
 
 
 def _request(event, authority):
@@ -67,11 +74,12 @@ def _request(event, authority):
     key = _header(event, 'idempotency-key')
     if not isinstance(key, str) or not 8 <= len(key) <= 128:
         raise HttpError(400, 'A valid Idempotency-Key is required', code='invalid_request')
-    secret = _secret()
-    stripe = StripeAdapter(StripeSettings(secret['secret_key'], secret['connect_client_id'],
+    mode = payload['setup_mode']
+    secret = _secret(mode)
+    stripe = StripeAdapter(StripeSettings(secret['secret_key'], secret.get('connect_client_id', ''),
                                           os.environ['NEXUS_STRIPE_REDIRECT_URL']))
     return OnboardingService(authority, stripe, secret['state_hmac_secret'].encode()).start(
-        event, company_id, payload['setup_mode'], key)
+        event, company_id, mode, key)
 
 
 def lambda_handler(event, context):
