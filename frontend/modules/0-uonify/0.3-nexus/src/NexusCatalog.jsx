@@ -1,10 +1,11 @@
 import React, {useMemo, useState} from 'react';
-import {NEXUS_APPS, NEXUS_CONNECTORS, NEXUS_PLATFORMS} from './model/nexusCatalog.ts';
+import {NEXUS_APPS, NEXUS_CONNECTORS, NEXUS_PLATFORMS, STRIPE_SETUP_OPTIONS} from './model/nexusCatalog.ts';
 
 const ACTIVE_IN_UONIFY = new Set(['cloud', 'drive', 'blender', 'amazon']);
 const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 function ConnectorDialog({item, onClose, canManage}) {
+  const [setupMode, setSetupMode] = useState(null);
   if (!item) return null;
   const active = ACTIVE_IN_UONIFY.has(item.id);
   return <div className="nexus-dialog-layer" role="presentation" onMouseDown={event => event.target === event.currentTarget && onClose()}>
@@ -13,7 +14,14 @@ function ConnectorDialog({item, onClose, canManage}) {
       <p>{item.does || item.description}</p>
       {item.uony?.length ? <><h3>Qué podrá hacer Uony</h3><ul>{item.uony.map(value => <li key={value}>{value}</li>)}</ul></> : null}
       {item.permissions?.length ? <><h3>Permisos que controlarás</h3><ul>{item.permissions.map(value => <li key={value}>{value}</li>)}</ul></> : null}
-      {!canManage ? <p className="nexus-dialog-note">Puedes consultar la conexión, pero tu rol no permite administrarla.</p>
+      {item.id === 'payments-stripe' && canManage ? <section className="nexus-provider-setup" aria-labelledby="nexus-provider-setup-title">
+        <h3 id="nexus-provider-setup-title">¿Cómo quieres empezar?</h3>
+        <p>La cuenta pertenece a tu empresa. NEXUS solo conservará una referencia segura y el estado de la autorización.</p>
+        <div className="nexus-setup-options" role="radiogroup" aria-label="Tipo de cuenta Stripe">{STRIPE_SETUP_OPTIONS.map(option => <button key={option.id} type="button" role="radio" aria-checked={setupMode === option.id} className={setupMode === option.id ? 'is-selected' : ''} onClick={() => setSetupMode(option.id)}><strong>{option.title}</strong><span>{option.description}</span></button>)}</div>
+        <button type="button" className="nexus-primary" disabled>Continuar con Stripe</button>
+        <p className="nexus-dialog-note" role="status">La selección ya está definida. La conexión se habilitará cuando la API segura de NEXUS esté desplegada.</p>
+      </section>
+        : !canManage ? <p className="nexus-dialog-note">Puedes consultar la conexión, pero tu rol no permite administrarla.</p>
         : active ? <a className="nexus-primary" href={`https://dev.uonify.com/espacio/nexus`}>Gestionar conexión actual</a>
           : <p className="nexus-dialog-note">El conector está catalogado. Su activación operativa requiere el adaptador y la API de NEXUS; todavía no se guardarán credenciales.</p>}
     </section>

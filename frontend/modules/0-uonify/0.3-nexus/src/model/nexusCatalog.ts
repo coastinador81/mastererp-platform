@@ -25,6 +25,12 @@ export interface NexusConnector extends NexusRequestDetails {
   category: string;
 }
 
+export type PaymentProviderSetupMode = 'CONNECT_EXISTING' | 'CREATE_NEW';
+export const STRIPE_SETUP_OPTIONS: readonly {id: PaymentProviderSetupMode; title: string; description: string}[] = [
+  { id: 'CONNECT_EXISTING', title: 'Ya tengo una cuenta Stripe', description: 'Autoriza a Uonify desde Stripe. No tendrás que copiar claves secretas.' },
+  { id: 'CREATE_NEW', title: 'Quiero crear una cuenta Stripe', description: 'Stripe recopilará los datos del negocio y completará su verificación segura.' },
+];
+
 /** Plataformas del catálogo Nexus compartido con el Centro de Agentes. */
 export const NEXUS_PLATFORMS: readonly { id: NexusPlatformId; name: string; mark: string; summary: string }[] = [
   { id: 'meta', name: 'Meta', mark: 'M', summary: 'Mensajería y redes sociales de tu empresa.' },

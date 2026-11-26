@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '@/shared/api/client';
 import { LiveNexus } from '../components/LiveNexus';
 import { useGoogleOptions, useGooglePreferences } from '../hooks/googlePreferences';
+import { useMastererp } from '@/modules/erp';
 vi.mock('@/shared/api/config', () => ({ USE_MOCKS: false, API_BASE: '/api' }));
 vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => 'owner@example.test', useSession: () => ({ user: { email: 'owner@example.test' } }) }));
 afterEach(() => vi.restoreAllMocks());
@@ -48,6 +49,18 @@ it('muestra el catálogo por plataforma, incluidos envíos y pagos, y registra l
   expect(screen.getByText('Activación solicitada')).toBeInTheDocument();
   expect(screen.queryByText('Conectado')).not.toBeInTheDocument();
   expect(window.localStorage.getItem('uonify.nexus.requested')).toContain('meta-whatsapp');
+});
+
+it('Stripe pregunta si la empresa conecta una cuenta existente o crea una nueva sin pedir secretos', async () => {
+  useMastererp.setState(state => ({ ...state, context: { permissions: ['uonify.connections.manage'] } as never }));
+  vi.spyOn(api, 'get').mockResolvedValue({ googleCloud: 'disconnected', drive: 'disconnected', projectReady: false });
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Activar Stripe' }));
+  const dialog = screen.getByRole('dialog');
+  expect(within(dialog).getByRole('radio', { name: /Ya tengo una cuenta Stripe/ })).toBeInTheDocument();
+  expect(within(dialog).getByRole('radio', { name: /Quiero crear una cuenta Stripe/ })).toBeInTheDocument();
+  expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+  expect(within(dialog).getByRole('button', { name: 'Continuar con Stripe' })).toBeDisabled();
 });
 
 it('abre la gestión real de Drive y exige confirmar para desconectar', async () => {
