@@ -4,12 +4,14 @@ import json
 import logging
 import os
 import re
+import traceback
 from uuid import uuid4
 from parties import response, uid
 from tenant_security.identity_access import authenticated_identity, application_connection, _set_actor, AccessError
 from tenant_security.foundation_access import audit_result
 
 LOG = logging.getLogger(__name__)
+LOG.setLevel(logging.INFO)
 
 
 def handle(event, context):
@@ -90,6 +92,9 @@ def handle(event, context):
         status, code = 400, 'invalid_request'
     except Exception as error:
         details = error.args[0] if error.args and isinstance(error.args[0], dict) else {}
+        LOG.error(json.dumps({'correlation_id':correlation,'error_type':type(error).__name__,
+                              'sqlstate':str(details.get('C','unknown'))[:5],
+                              'frames':[{'function':f.name,'line':f.lineno} for f in traceback.extract_tb(error.__traceback__)]}))
         status, code = {'42501': (403, 'forbidden'), 'P0002': (404, 'not_found'),
                         '23505': (409, 'idempotency_conflict'), '40001': (409, 'stale_version'),
                         '55000': (409, 'already_decided'), '22023': (400, 'invalid_suggestion'),
