@@ -17,3 +17,22 @@ No mantener copias independientes del catálogo en los frontends. Uonify, los
 lanzadores y las aplicaciones deben consumir en una fase posterior una respuesta
 de catálogo efectivo construida desde Plataforma Base. Hasta completar esa
 migración, las listas existentes se consideran adaptadores heredados.
+
+## Proveedores de comercio
+
+`commerce-provider-binding-v1.schema.json` separa las tres autoridades del flujo
+de proveedores externos, sin incluir claves, tokens ni credenciales:
+
+```text
+NEXUS: CONNECTED
+  → Transporte/Finance: OPERATIONAL
+    → E-commerce por tienda: PUBLISHED
+```
+
+Una conexión no se vuelve operativa automáticamente y una habilitación operativa
+no se publica automáticamente. Si NEXUS queda desconectado o requiere nueva
+autorización, el contrato exige suspender/bajar la operación y dejar todas las
+publicaciones como `UNPUBLISHED`. Para `SHIPPING` la autoridad operativa es
+Transporte; para `PAYMENTS`, Finance. Retiro en tienda y entrega propia no usan
+este contrato porque son capacidades internas de Transporte, no proveedores
+externos.

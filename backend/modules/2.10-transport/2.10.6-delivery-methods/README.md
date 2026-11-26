@@ -13,6 +13,12 @@ Tipos: `PICKUP`, `OWN_DELIVERY` y `EXTERNAL_CARRIER`. El candidato inicial
 expone CRUD administrativo por tenant + empresa, asociación a nodos y reglas de
 precio declarativas. No cotiza todavía ni modifica Checkout.
 
+`PICKUP` y `OWN_DELIVERY` son capacidades internas y no dependen de NEXUS. Un
+`EXTERNAL_CARRIER` sí debe enlazarse mediante una referencia opaca conforme a
+`commerce-provider-binding-v1`: NEXUS acredita `CONNECTED`, Transporte decide
+`OPERATIONAL` y E-commerce publica por tienda después. El contrato ya está
+definido; su persistencia y enforcement backend todavía están pendientes.
+
 Permisos: `transport.delivery_methods.read/write`. Toda API revalida módulo,
 empresa y nodo en backend. Las escrituras usan idempotencia o versión optimista.
 

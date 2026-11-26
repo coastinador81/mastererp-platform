@@ -10,6 +10,11 @@ configuración y módulos opcionales. Expone configuración administrativa con J
 y catálogo público de solo lectura limitado a una tienda `ACTIVE` cuyo dominio y
 tenant coinciden. Catálogo e Inventario conservan sus datos propietarios.
 
+Para proveedores externos, E-commerce solo es autoridad de publicación por
+tienda. Consume `commerce-provider-binding-v1` y no conecta proveedores ni los
+declara operativos: NEXUS acredita la conexión y Transporte o Finance aprueban
+la operación. Publicar nunca es un efecto automático de conectar o habilitar.
+
 La tasa USD/VES es canónica y persistida: el backend recibe exclusivamente la
 captura validada del recolector AWS programado, la guarda mediante
 `catalogo.tasa_cambio_guardar` y publica la lectura autenticada
