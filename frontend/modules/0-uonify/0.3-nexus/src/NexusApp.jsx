@@ -23,11 +23,12 @@ export default function NexusApp() {
   const canManage = permissions.includes('uonify.connections.manage');
   const navigate = value => { location.hash = `/${value}`; };
   let content;
-  if (!workspace.signedIn) content = <section className="nexus-welcome"><p className="eyebrow">NEXUS</p><h1>Todas tus conexiones, bajo tu control.</h1><p>Accede con tu cuenta Uonify para consultar las integraciones disponibles.</p><button className="primary" disabled={workspace.authenticating} onClick={workspace.startLogin}>Acceder</button></section>;
-  else if (workspace.loading) content = <p role="status">Preparando tu espacio de trabajo…</p>;
+  if (workspace.authenticating) content = <section className="nexus-loading" role="status"><span aria-hidden="true" /><p>Preparando NEXUS…</p></section>;
+  else if (!workspace.signedIn) content = <section className="nexus-welcome"><p className="eyebrow">NEXUS</p><h1>Todas tus conexiones, bajo tu control.</h1><p>Accede con tu cuenta Uonify para consultar las integraciones disponibles.</p><button className="primary" onClick={workspace.startLogin}>Acceder</button></section>;
+  else if (workspace.loading) content = <section className="nexus-loading" role="status"><span aria-hidden="true" /><p>Preparando tu espacio de trabajo…</p></section>;
   else if (!workspace.tenant || !workspace.company) content = <div className="notice">Selecciona un espacio y una empresa para continuar.</div>;
   else content = <NexusCatalog section={section} canManage={canManage} />;
-  return <ApplicationShell workspace={workspace} currentApp="nexus" brand="NEXUS" brandHref="#/all" contextLabel={section} contextKey={[workspace.signedIn, workspace.tenant, workspace.company].join(':')} className="nexus-application" navigation={<NexusNavigation section={section} navigate={navigate} />} environmentLabel="Uonify NEXUS · Entorno de desarrollo" error={workspace.error}>
+  return <ApplicationShell workspace={workspace} currentApp="nexus" brand="NEXUS" brandHref="#/all" contextLabel={section} contextKey={[workspace.signedIn, workspace.tenant, workspace.company].join(':')} className="nexus-application" navigation={<NexusNavigation section={section} navigate={navigate} />} error={workspace.error}>
     {content}
   </ApplicationShell>;
 }

@@ -41,7 +41,7 @@ export default function NexusCatalog({section, canManage}) {
     return {applicationItems, connectorGroups};
   }, [search, section]);
   const count = groups.applicationItems.length + groups.connectorGroups.reduce((total, group) => total + group.items.length, 0);
-  return <>
+  return <div className="nexus-catalog">
     <header className="nexus-page-header"><div><p className="eyebrow">TUS HERRAMIENTAS, CONECTADAS</p><h1>NEXUS</h1><p>Conecta proveedores una vez y habilita sus capacidades en los módulos autorizados.</p></div>
       <label className="nexus-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Buscar conexiones" placeholder="Buscar conexiones" value={search} onChange={event => setSearch(event.target.value)} /></label>
     </header>
@@ -50,5 +50,5 @@ export default function NexusCatalog({section, canManage}) {
     {groups.connectorGroups.map(({platform, items}) => <section className="nexus-group" key={platform.id}><header><div><h2>{platform.name}</h2><p>{platform.summary}</p></div><span>{items.length}</span></header><ul>{items.map(item => <Card key={item.id} item={item} platform={platform} onOpen={setSelected} />)}</ul></section>)}
     <footer className="nexus-security">Tus permisos se validan por empresa. NEXUS no publica métodos en E-commerce ni Transporte automáticamente.</footer>
     <ConnectorDialog item={selected} canManage={canManage} onClose={() => setSelected(null)} />
-  </>;
+  </div>;
 }
