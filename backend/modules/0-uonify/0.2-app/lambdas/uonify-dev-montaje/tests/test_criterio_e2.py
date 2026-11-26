@@ -3,10 +3,12 @@
 - El criterio a 1080p (R1) con medidas sintéticas: unas buenas pasan; CI-2 toma el lienzo del caso (1920×1088 o
   1280×720 fallan solo ahí); un negro justo en el corte (el 192) falla en CI-7 y CI-8 y en nada más, tampoco AU-4,
   aunque el corte del vídeo por el tinte salga medio fotograma tarde.
-- Los datos nuevos, sin puerta: bitrateSalida (kb/s y bits por píxel, con el objetivo de exportMedia),
-  bitrateEntrada (el lienzo del manifiesto de los vectores, marcado SUPUESTO; None sin manifiesto), desvioCroma,
-  radioTinte y margenTinte (con fotogramas sintéticos de desvío conocido; los sin clip no cuentan) y calidad (SSIM y
-  PSNR con su asterisco). Ninguno cambia el veredicto.
+- Los datos nuevos, sin puerta: bitrateSalida (kb/s y bits por píxel, con el objetivo de exportMedia; los bits por
+  píxel, con el lienzo medido), bitrateEntrada (el lienzo del manifiesto de los vectores, marcado SUPUESTO, y sus
+  bits por píxel con el lienzo del caso, aunque el MP4 mida otro; None sin manifiesto), desvioCroma, radioTinte y
+  margenTinte (con fotogramas sintéticos de desvío conocido; los sin clip no cuentan; el margen, frente al
+  centroide de la fuente, también si la salida de un clip no está centrada en él) y calidad (SSIM y PSNR con su
+  asterisco). Ninguno cambia el veredicto.
 - sondas.calidad: el grafo de una sola pasada (las fuentes seguidas, yuv420p, desde su primer fotograma) y
   leer_calidad con salidas grabadas de ffmpeg 7.1.5 (también inf, si son idénticos). medir() solo la pide con
   calidad (criterio.main, el job medida, sí; la autoprueba de A2, no) y criterio.main toma el lienzo de
@@ -84,8 +86,11 @@ class Datos(unittest.TestCase):
                                                'level': '4.0', 'origen': LIENZO['origen'],
                                                'nota': criterio.SUPUESTO_ENTRADA})
         self.assertTrue(criterio.SUPUESTO_ENTRADA.startswith('SUPUESTO'))
-        self.assertEqual(criterio.veredicto('R1', buenas_r1(v_height=1088))['datos']['bitrateSalida']['bpp'],
-                         round(20e6 / (1920 * 1088 * 24), 4), 'con el lienzo medido')
+        alto = buenas_r1(v_height=1088)
+        alto['entrada'] = LIENZO
+        d = criterio.veredicto('R1', alto)['datos']
+        self.assertEqual(d['bitrateSalida']['bpp'], round(20e6 / (1920 * 1088 * 24), 4), 'con el lienzo medido')
+        self.assertEqual(d['bitrateEntrada']['bpp'], round(1946e3 / (1920 * 1080 * 24), 4), 'con el lienzo del caso')
         sin = criterio.veredicto('R1', buenas_r1(v_bit_rate=None))['datos']
         self.assertEqual((sin['bitrateSalida']['kbps'], sin['bitrateSalida']['bpp'], sin['bitrateEntrada']),
                          (None, None, None))
@@ -106,6 +111,14 @@ class Datos(unittest.TestCase):
         self.assertEqual(datos, {'desvioCroma': [round(math.sqrt(2), 2), 0.0, None], 'radioTinte': round(radio, 2),
                                  'margenTinte': round(radio - 5.0, 2)})
         self.assertEqual(criterio.tinte(cuadros[-1:], [None], fuentes)['margenTinte'], None, 'sin ningún etiquetado')
+        # El peor, de un clip cuya salida no está centrada en su fuente: 4 en (+1, −1) y 1 en (+6, −6) llevan su
+        # centroide a (+2, −2). El margen mide cada fotograma frente a la FUENTE: √72, no √32 (frente a la salida).
+        movidos = [{'UAVG': 95.7 + 1, 'VAVG': 218.5 - 1}] * 4 + [{'UAVG': 95.7 + 6, 'VAVG': 218.5 - 6}] + cuadros[4:]
+        etiquetas_movidos = criterio.etiquetar(movidos, fuentes)
+        self.assertEqual(etiquetas_movidos, [0, 0, 0, 0, 0, 1, 1, None])
+        self.assertEqual(criterio.tinte(movidos, etiquetas_movidos, fuentes),
+                         {'desvioCroma': [round(math.sqrt(8), 2), 0.0, None], 'radioTinte': round(radio, 2),
+                          'margenTinte': round(radio - math.sqrt(72), 2)})
         m = buenas_r1()
         m['video'].update(criterio.tinte(cuadros, etiquetas, fuentes))
         d = criterio.veredicto('R1', m)['datos']

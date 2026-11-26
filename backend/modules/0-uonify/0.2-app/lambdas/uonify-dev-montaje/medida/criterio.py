@@ -7,7 +7,8 @@ en la imagen del motor.
 Lo esperado sale del catálogo (casos.esperado): en A1 y A2, 576±1 fotogramas, cortes 191|192 y 383|384 y control
 a 0,5, 8,5, 16,5 y 23,5 s. Puertas, sin aflojar F0.7:
 - CI-1 contenedor MP4: major_brand de la familia MP4 (isom, mp41, mp42 o iso2; un MOV, «qt  », no pasa), un vídeo
-  y las pistas de audio del caso. CI-2 1280×720 exacto y píxel cuadrado (SAR 1:1). CI-3 24/1 de ritmo y de media.
+  y las pistas de audio del caso. CI-2 el lienzo del caso exacto (1280×720 en A1 y A2; 1920×1080 en R1 y R1n2) y
+  píxel cuadrado (SAR 1:1). CI-3 24/1 de ritmo y de media.
 - CI-4 la longitud, por recuento (nb_read_frames ±1). CI-5 es un dato, no una puerta: format.duration frente a
   nb_read_frames/24 (±1 fotograma), como la cola del AAC.
 - CI-6 el vídeo como lo da FilmCraft (C0): avc1, H.264 High, level 4.1.

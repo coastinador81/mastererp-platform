@@ -5,14 +5,18 @@ de uonify-montaje-herramienta.yml, en x64.
   E17): «1920×1088 sin recorte» → {CI-2} y un negro en el fotograma del corte (el 192) → {CI-7, CI-8}; la referencia
   es la de «como debería salir de FilmCraft» (H.264 High 4.1, 20 Mbps, GOP 48 sin B-frames y AAC a 320 kb/s).
 - Los sha256 de los vectores de A2 en x64 son los de E1 y solo se comprueban en x64.
+- comprobar_vector() da cada fallo con su nombre (también un bitrate fuera de ±15 % y claves fuera de [0, 48, 96,
+  144]); otra_vez() repite el comando del clip 1 y es True solo con el mismo sha256 del manifiesto.
 - probar() exige el conjunto exacto (ni una puerta más ni una menos); correr() da «todo casa» solo si casan los
   vectores, su determinismo, A2 en x64 y cada caso.
+- El uso de herramienta.sh (sin argumentos sale con 2) nombra autoprueba-e2 lienzos.
 - La previsión de E6 sale de lo medido y cabe holgada en el plazo del paso del job lienzos.
 - No importa la autoprueba de A2 (autoprueba.py), que es de I1a-ter.
 """
 import contextlib
 import io
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -67,6 +71,12 @@ class Fijado(unittest.TestCase):
         fuente = (AQUI / 'medida' / 'autoprueba_e2.py').read_text(encoding='utf-8')
         self.assertNotRegex(fuente, r'(?m)^\s*(import|from) autoprueba\b')
 
+    def test_el_uso_de_la_herramienta_la_nombra(self):
+        hecho = subprocess.run(['bash', str(AQUI / 'medida' / 'herramienta.sh')], capture_output=True, text=True,
+                               timeout=60)
+        self.assertEqual(hecho.returncode, 2)
+        self.assertIn('bash herramienta.sh autoprueba-e2 lienzos <carpeta>', hecho.stderr)
+
 
 class Piezas(unittest.TestCase):
     def test_a2_solo_en_x64(self):
@@ -87,17 +97,32 @@ class Piezas(unittest.TestCase):
                  'nb_read_frames': '192', 'bit_rate': '1950000'}
         sonido = {'codec_type': 'audio', 'codec_name': 'aac', 'profile': 'LC', 'sample_rate': '48000', 'channels': 2,
                   'duration': '8.000000'}
-        cuadros = [(i % 48 == 0, 'I' if i % 48 == 0 else 'PBB'[i % 3]) for i in range(192)]
 
-        def fallos(**cambios):
+        def cuadros(gop):  # un IDR cada gop fotogramas; entre ellos, P y dos B (los IDR caen donde iría una P)
+            return [(i % gop == 0, 'I' if i % gop == 0 else 'PBB'[i % 3]) for i in range(192)]
+
+        def fallos(gop=48, **cambios):
             with mock.patch.object(e2.sondas, 'probe', lambda r: ({'streams': [{**video, **cambios}, sonido]}, None)), \
-                    mock.patch.object(e2.sondas, 'tipos_de_cuadro', lambda r: cuadros), \
+                    mock.patch.object(e2.sondas, 'tipos_de_cuadro', lambda r: cuadros(gop)), \
                     mock.patch.object(e2.sondas, 'cajas', lambda r: {'moov': 'después'}):
                 return e2.comprobar_vector('/v/clip1.mp4', e2.casos.CLIPS_3X8[0], 'R1')
         self.assertEqual(fallos(), [])
         self.assertEqual([x.split(':')[0] for x in fallos(level=31)], ['level'])
         self.assertEqual([x.split(':')[0] for x in fallos(width=1280, height=720)], ['lienzo'])
         self.assertEqual([x.split(':')[0] for x in fallos(bit_rate='865000')], ['bitrate'])
+        for veces in (0.8, 1.2):  # justo fuera de los 1.946 kb/s ±15 %
+            self.assertEqual([x.split(':')[0] for x in fallos(bit_rate=str(round(1946e3 * veces)))], ['bitrate'], veces)
+        self.assertEqual([x.split(':')[0] for x in fallos(gop=24)], ['gop'], 'claves fuera de [0, 48, 96, 144]')
+
+    def test_otra_vez_el_mismo_comando_y_el_mismo_sha256(self):
+        ruta, manifiesto = '/t/otra-vez-R1-clip1.mp4', {'clips': [{'sha256': 'a' * 64}]}
+        for sha, igual in (('a' * 64, True), ('b' * 64, False)):
+            with self.subTest(sha=sha[0]), mock.patch.object(e2.subprocess, 'run') as correr, \
+                    mock.patch.object(e2.vectores, 'resumen', return_value=(3, sha)) as resumen:
+                self.assertIs(e2.otra_vez('R1', manifiesto, '/t'), igual)
+                self.assertEqual(correr.call_args, mock.call(
+                    e2.vectores.comando(e2.casos.CLIPS_3X8[0], 0, 1920, 1080, 24, 1, ruta), check=True))
+                resumen.assert_called_once_with(ruta)
 
     def test_probar_exige_el_conjunto_exacto(self):
         for fallan, esperado, bien in (((), (), True), (('CI-2',), ('CI-2',), True), (('CI-8', 'CI-7'), ('CI-7', 'CI-8'), True),

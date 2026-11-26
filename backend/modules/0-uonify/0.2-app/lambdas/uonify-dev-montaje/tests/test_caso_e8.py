@@ -2,6 +2,8 @@
 criterio, y otra vez al acabar, para que un paso vencido no deje el artefacto sin recibo. Con el caso C0 de punta a
 punta y los falsos de test_caso.py (sin AWS ni red), y un criterio falso que mira qué hay escrito cuando lo llaman:
 - el provisional lleva el montaje, el MP4 bajado, ok false y el criterio «sin acabar», y ninguna URL;
+- lo que el recibo ya lleva antes del criterio pasa por cubo.limpio también en el provisional: un aviso con una URL
+  firmada del caso y otra http:// cualquiera sale tapado («***» y «<url>») en RECIBO y en el resumen;
 - al acabar, el final sustituye al provisional en RECIBO y en el resumen (lo de antes en el resumen se queda);
 - si el paso muere mientras corre el criterio, queda el provisional;
 - si el provisional no se puede escribir, el criterio corre igual y el recibo lo avisa.
@@ -79,6 +81,24 @@ class ReciboAntesDelCriterio(Base):
         self.assertNotIn('sin acabar', resumen)
         self.assertIn('**PASA**', resumen)
         self.sin_urls(json.dumps(provisional), self.vistos[0][1], salida, resumen)
+
+    def test_lo_de_antes_del_criterio_va_limpio_al_provisional(self):
+        real, limpio = caso.comprobar_mp4, 'un aviso con la URL *** y con <url>'
+
+        def comprobar_mp4(*argumentos):  # el último paso antes del criterio; el recibo es su último argumento
+            real(*argumentos)
+            argumentos[-1]['avisos'].append(f'un aviso con la URL {self.s3.emitidas[0][0]} y con '
+                                            'http://ejemplo.invalid/a?b=c')
+        with mock.patch.object(caso, 'comprobar_mp4', comprobar_mp4):
+            codigo, salida = self.correr(self.criterio)
+        provisional, resumen = self.vistos[0]
+        self.assertIn(limpio, provisional['avisos'], 'la URL firmada, tapada («***»); la otra, «<url>»')
+        self.assertIn(f'- Aviso: {limpio}', resumen)
+        self.sin_urls(json.dumps(provisional), resumen)
+        final, resumen = self.leer()
+        self.assertEqual((codigo, final['ok'], final['criterio']['veredicto'], final['avisos']),
+                         (0, True, 'PASA', [limpio]))
+        self.sin_urls(salida, json.dumps(final), resumen)
 
     def test_si_el_paso_muere_queda_el_provisional(self):
         def criterio(caso_, carpeta):
