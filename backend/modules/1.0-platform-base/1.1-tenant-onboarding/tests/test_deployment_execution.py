@@ -83,7 +83,7 @@ def test_complete_adoption_activates_planned_state_without_cloudformation():
     assert result["installation_status"] == "ACTIVE"
     statements = " ".join(call.args[0] for call in conn.execute.call_args_list)
     assert "cloudformation" not in statements.lower()
-    assert "installation_resource_sets SET status='ACTIVE'" in statements
+    assert "resource_sets SET status='ACTIVE'" in statements
     assert "company_resource_bindings" in statements
 
 

@@ -146,7 +146,7 @@ def complete_adoption(conn, auth, tenant_id: UUID, payload: dict[str, Any]) -> d
     resource_refs = [item["ref"] for item in manifest["resource_sets"]]
     company_refs = [UUID(item["ref"]) for item in manifest["companies"]]
     resources = conn.execute(
-        """SELECT id,resource_ref FROM plataforma.installation_resource_sets
+        """SELECT id,resource_ref FROM plataforma.resource_sets
         WHERE tenant_id=%s AND installation_id=%s FOR UPDATE""",
         (tenant_id, row["installation_id"]),
     ).fetchall()
@@ -164,7 +164,7 @@ def complete_adoption(conn, auth, tenant_id: UUID, payload: dict[str, Any]) -> d
     if len(selected_bindings) != len(company_refs):
         raise HttpError(409, "Planned company binding is incomplete", code="binding_incomplete")
     for item in selected:
-        conn.execute("UPDATE plataforma.installation_resource_sets SET status='ACTIVE',version=version+1 WHERE id=%s",
+        conn.execute("UPDATE plataforma.resource_sets SET status='ACTIVE',version=version+1 WHERE id=%s",
                      (item["id"],))
     for item in selected_bindings:
         conn.execute("""UPDATE plataforma.company_resource_bindings
