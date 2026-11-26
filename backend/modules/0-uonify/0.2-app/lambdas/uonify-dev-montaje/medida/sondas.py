@@ -12,8 +12,10 @@ F0.7-revision-videos.json, medicion_codebuild.comandos):
 - integridad: ffmpeg -v error -i in.mp4 -f null - y las cajas de primer nivel (moov presente, sin truncar).
 Además, para el audio y los cortes: el PCM de 16 bits a 48 kHz en estéreo, cada muestra en su sitio según el pts
 (aresample rellena con silencio un audio que empieza tarde o tiene un salto de marcas, y quita lo que va antes del
-0; sin eso, un desfase hecho con un edit list vacío no se ve) y, de cada fotograma (reducido a 160×90), la media
-de Y, U y V y el percentil 90 de Y (signalstats).
+0; sin eso, un desfase hecho con un edit list vacío no se ve) y, de cada fotograma (160×90, MUESTRA), la media
+de Y, U y V y el percentil 90 de Y (signalstats). Desde I1b-1a, un dato sin puerta (visto de revision-videos a la
+pregunta 9 de E2): SSIM y PSNR del vídeo frente a sus fuentes seguidas, en una pasada más (calidad). Contra fuentes
+sintéticas salen pesimistas: es un dato con asterisco, y el juicio perceptual es de F6.
 """
 import array
 import json
@@ -34,6 +36,11 @@ NEGRO_POR_CUADRO = f'blackframe=amount={int(NEGRO_CUADRO)}:threshold={NEGRO_PIXE
 # El PCM por el pts, como un reproductor: compensa solo el inicio de la pista (first_pts=0) y toma el resto de
 # muestras seguidas (min_hard_comp alto), así un hueco o un desfase tapado con las marcas a mitad del audio se ve.
 PCM_POR_PTS = 'aresample=async=1:min_hard_comp=1000:first_pts=0'
+# La muestra de cada fotograma para las medias (estadisticas): 160×90 en bicubic, como antes, con redondeo exacto.
+# Sin accurate_rnd ni bitexact, el swscale de ffmpeg 7.1 en x64 escala en vertical con yuv2yuvX (pmulhw: trunca
+# cada producto) y un croma corrido en un entero no sale corrido en ese entero: en la CI de #55 (26-11), hasta 0,22
+# de error en el (ΔU, ΔV) del modelo de color. En arm64 (NEON) ya era exacto. Son los flags de las pruebas FATE.
+MUESTRA = 'scale=160:90:flags=bicubic+accurate_rnd+bitexact'
 FFMPEG = ['ffmpeg', '-nostdin', '-hide_banner']
 PLAZO = 900
 NUMERO = r'(-?[0-9]+(?:\.[0-9]+)?|-inf|inf|nan)'
@@ -107,6 +114,17 @@ def leer_cuadros_negros(texto):
     return [int(x) for x in re.findall(r'\bframe:\s*([0-9]+)\s+pblack:', texto)]
 
 
+def leer_calidad(texto):
+    """{'ssim': {'Y', 'U', 'V', 'All'}, 'psnr': {'y', 'u', 'v', 'media', 'peor', 'mejor'}} del resumen de los
+    filtros ssim y psnr de ffmpeg (el PSNR del fotograma peor es su «min»; inf si es idéntico), o None si falta."""
+    ssim = re.search(rf'SSIM Y:{NUMERO} \([^)]*\) U:{NUMERO} \([^)]*\) V:{NUMERO} \([^)]*\) All:{NUMERO}', texto)
+    psnr = re.search(rf'PSNR y:{NUMERO} u:{NUMERO} v:{NUMERO} average:{NUMERO} min:{NUMERO} max:{NUMERO}', texto)
+    if not ssim or not psnr:
+        return None
+    return {'ssim': dict(zip(('Y', 'U', 'V', 'All'), map(numero, ssim.groups()))),
+            'psnr': dict(zip(('y', 'u', 'v', 'media', 'peor', 'mejor'), map(numero, psnr.groups())))}
+
+
 def cajas(ruta):
     """Las cajas de primer nivel del MP4: {'lista': [[tipo, bytes]], 'completo', 'moov'}; completo si van de punta
     a punta del fichero sin pasarse; moov «antes» o «después» del mdat (o None)."""
@@ -178,14 +196,26 @@ def md5s(mp4):
 
 
 def estadisticas(mp4, trabajo, nombre='croma'):
-    """[{'YAVG', 'UAVG', 'VAVG', 'YHIGH'}] por fotograma de vídeo (reducido a 160×90)."""
+    """[{'YAVG', 'UAVG', 'VAVG', 'YHIGH'}] por fotograma de vídeo (reducido a 160×90: MUESTRA)."""
     ruta = os.path.join(trabajo, nombre + '.txt')
     codigo, _, _ = correr([*FFMPEG, '-v', 'error', '-i', mp4, '-map', '0:v:0', '-vf',
-                           f'scale=160:90,signalstats,metadata=mode=print:file={ruta}', '-f', 'null', '-'])
+                           f'{MUESTRA},signalstats,metadata=mode=print:file={ruta}', '-f', 'null', '-'])
     if codigo or not os.path.exists(ruta):
         return None
     with open(ruta, encoding='utf-8') as fichero:
         return leer_metadatos(fichero.read())
+
+
+def calidad(mp4, fuentes):
+    """SSIM y PSNR (leer_calidad) del vídeo del MP4 frente a sus fuentes seguidas (concat), los dos en yuv420p y
+    desde su primer fotograma, en una sola pasada; None si no corre (otro lienzo, una fuente que no se lee…)."""
+    entradas = [x for ruta in (mp4, *fuentes) for x in ('-i', ruta)]
+    grafo = (''.join(f'[{n}:v:0]' for n in range(1, len(fuentes) + 1)) + f'concat=n={len(fuentes)}:v=1:a=0,'
+             'format=yuv420p,setpts=PTS-STARTPTS,split[r1][r2];[0:v:0]format=yuv420p,setpts=PTS-STARTPTS,split[s1][s2];'
+             '[s1][r1]ssim[a];[s2][r2]psnr[b]')
+    codigo, _, errores = correr([*FFMPEG, '-nostats', *entradas, '-filter_complex', grafo, '-map', '[a]', '-map', '[b]',
+                                 '-f', 'null', '-'])
+    return None if codigo else leer_calidad(errores)
 
 
 def control(mp4, segundos, trabajo):

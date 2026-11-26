@@ -9,6 +9,9 @@
 # expresiones en key:): la arquitectura y los 16 primeros hex del sha256 de herramienta.Dockerfile;
 # tests/test_herramienta.py comprueba que casan. Reglas como en uonify-montaje-medida.yml (acciones fijadas por SHA,
 # persist-credentials: false, timeouts, permissions: {} y ninguna expresión dentro de run), con ci/reglas.py.
+# Desde I1b-1a (E2), el job lienzos, en x64 y detrás del job x64 (needs: así siempre encuentra su caché): la autoprueba
+# de los lienzos (medida/autoprueba_e2.py lienzos: R1-ref a 1080p tiene que PASAR y cada defecto fallar justo en su
+# conjunto) y los sha256 de los vectores de A2 en x64, los de E1, para que E2 siga siendo comparable con E1.
 name: Uonify · herramienta de medida del montaje
 
 on:
@@ -146,5 +149,53 @@ jobs:
         with:
           name: uonify-montaje-autoprueba-x64
           path: ${{ runner.temp }}/autoprueba/autoprueba.json
+          retention-days: 14
+          if-no-files-found: warn
+
+  lienzos:
+    name: Autoprueba de E2 en x64 · lienzos (1080p) y vectores de A2 con los sha256 de E1 (sin AWS)
+    needs: x64
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      MOTOR: backend/modules/0-uonify/0.2-app/lambdas/uonify-dev-montaje
+    steps:
+      - name: Guarda · solo en un runner alojado por GitHub
+        timeout-minutes: 1
+        run: '[ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || { echo "::error::Este workflow solo corre en runners alojados por GitHub."; exit 1; }'
+
+      - name: Código del commit, sin credenciales guardadas
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+
+      - name: Herramienta desde la caché de x64 (la deja el job x64)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 10
+        with:
+          path: ${{ runner.temp }}/herramienta
+          key: uonify-herramienta-x64-5c434aded474bf64
+
+      - name: Herramienta cargada o construida (snapshot fijo, 3 intentos y parar), sin subirla a ningún registro
+        timeout-minutes: 25
+        run: bash "$MOTOR/medida/herramienta.sh" construir "$RUNNER_TEMP/herramienta" >> "$GITHUB_STEP_SUMMARY"
+
+      # E6: previsión en este runner, unos 5-6 min (vectores, A2, montar, 3 evaluaciones a 1080p y las respuestas
+      # conocidas de calidad y del modelo de color); tiempos al informe.
+      - name: Autoprueba de los lienzos (R1-ref y sus defectos a 1080p) y vectores de A2 en x64, sin red
+        timeout-minutes: 30
+        run: bash "$MOTOR/medida/herramienta.sh" autoprueba-e2 lienzos "$RUNNER_TEMP/autoprueba-e2" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Informe de la autoprueba al artefacto uonify-montaje-autoprueba-lienzos (14 días)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 5
+        with:
+          name: uonify-montaje-autoprueba-lienzos
+          path: ${{ runner.temp }}/autoprueba-e2/autoprueba-e2.json
           retention-days: 14
           if-no-files-found: warn

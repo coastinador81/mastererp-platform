@@ -1,6 +1,10 @@
 """Pruebas de medida/vectores.py (F2, I1a) sin ffmpeg: el comando de cada clip lleva los parámetros de F0.6 y lo que
 se fija aquí para que salgan iguales en cada run, y generar() deja su manifiesto con bytes y sha256. Que los
 ficheros de verdad cumplan F0.6 (ffprobe) y salgan iguales dos veces lo prueba la autoprueba, en la herramienta.
+Desde I1b-1a, el level y el bitrate van por lienzo (720p como antes; 1080p con 4.0 y 1.946 kb/s; otro lienzo, sin
+vectores) y el manifiesto lleva los del lienzo, con sus parámetros (generar() de A2 y de R1: el de R1, el de 1080p,
+con el texto entero de su vídeo literal, no el de 720p); que A1 y A2 no cambian lo fija además
+tests/test_casos_e2.py.
 """
 import contextlib
 import hashlib
@@ -53,31 +57,63 @@ class Comando(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'número entero de ciclos'):
             vectores.comando({**casos.CLIPS_3X8[0], 'hz': 440.1}, 0, 1280, 720, 24, 1, '/x.mp4')
 
+    def test_level_y_bitrate_por_lienzo(self):
+        argv = vectores.comando(casos.CLIPS_3X8[2], 2, 1920, 1080, 24, 1, '/caso/vectores/clip3.mp4')
+        self.assertEqual((valor(argv, '-level:v'), valor(argv, '-b:v'), valor(argv, '-threads:v')), ('4.0', '1946k', '4'))
+        self.assertTrue(argv[argv.index('-i') + 1].startswith('testsrc2=size=1920x1080:rate=24/1:duration=8,'))
+        self.assertEqual(vectores.LIENZOS[(1920, 1080, 24, 1)]['kbps'], round(865 * 1920 * 1080 / (1280 * 720)))
+        self.assertTrue(vectores.LIENZOS[(1920, 1080, 24, 1)]['origen'].startswith('SUPUESTO'))
+        self.assertEqual(vectores.PARAMETROS['video'], 'H.264 High 3.1, 24/1 CFR, yuv420p, BT.709 limitado, 865 kb/s de '
+                                                       'media sin VBV, GOP 48 cerrado, 2 B-frames, 4 hilos de x264')
+        self.assertIn('H.264 High 4.0, 24/1 CFR', vectores.parametros(1920, 1080, 24, 1)['video'])
+        for lienzo in ((3840, 2160, 24, 1), (1280, 720, 25, 1)):  # sin decidir su level y su bitrate, sin vectores
+            with self.subTest(lienzo=lienzo), self.assertRaises(KeyError):
+                vectores.comando(casos.CLIPS_3X8[0], 0, *lienzo, '/x.mp4')
+
 
 class Generar(unittest.TestCase):
     def setUp(self):
         self.carpeta = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.carpeta, True)
 
-    def test_manifiesto_con_bytes_y_sha256(self):
+    def generar(self, caso):
+        """generar(caso) con un ffmpeg falso (cada clip, su ruta tres veces): (el argv de cada clip, el manifiesto
+        guardado, que es el que devuelve)."""
         hechos = []
 
         def correr(argv, check):
             hechos.append(argv)
             pathlib.Path(argv[-1]).write_bytes(argv[-1].encode() * 3)
         with mock.patch.object(vectores, 'version', return_value='ffmpeg version 7.1.5-0+deb13u1 x'):
-            manifiesto = vectores.generar('A2', self.carpeta, correr)
-        self.assertEqual(len(hechos), 3)
+            manifiesto = vectores.generar(caso, self.carpeta, correr)
         guardado = json.loads(pathlib.Path(self.carpeta, 'vectores', 'manifiesto.json').read_text(encoding='utf-8'))
         self.assertEqual(guardado, json.loads(json.dumps(manifiesto)))
+        return hechos, guardado
+
+    def test_manifiesto_con_bytes_y_sha256(self):
+        hechos, guardado = self.generar('A2')
+        self.assertEqual(len(hechos), 3)
         self.assertEqual((guardado['caso'], guardado['ffmpeg'], guardado['parametros']),
                          ('A2', 'ffmpeg version 7.1.5-0+deb13u1 x', vectores.PARAMETROS))
+        self.assertEqual(guardado['lienzo'], {'ancho': 1280, 'alto': 720, 'fps': '24/1', 'level': '3.1', 'kbps': 865,
+                                              'origen': 'F0.6: lo que registró del Veo de 720p'})
         for clip, pedido in zip(guardado['clips'], casos.CLIPS_3X8):
             datos = pathlib.Path(self.carpeta, 'vectores', clip['fichero']).read_bytes()
             self.assertEqual((clip['bytes'], clip['sha256']), (len(datos), hashlib.sha256(datos).hexdigest()))
             self.assertEqual({k: clip[k] for k in ('nombre', 'tinte', 'hz', 'dbfs', 'segundos')},
                              {k: pedido[k] for k in ('nombre', 'tinte', 'hz', 'dbfs', 'segundos')})
             self.assertEqual(clip['fotogramas'], 192)
+
+    def test_r1_con_el_lienzo_y_los_parametros_de_1080p(self):
+        hechos, guardado = self.generar('R1')
+        self.assertEqual([(valor(argv, '-level:v'), valor(argv, '-b:v')) for argv in hechos], [('4.0', '1946k')] * 3)
+        self.assertEqual(guardado['lienzo'], {'ancho': 1920, 'alto': 1080, 'fps': '24/1', 'level': '4.0', 'kbps': 1946,
+                                              'origen': 'SUPUESTO: los 865 kb/s de 720p por los píxeles (×2,25); el '
+                                                        'Veo de 1080p no está medido'})
+        self.assertEqual(guardado['parametros']['video'],
+                         'H.264 High 4.0, 24/1 CFR, yuv420p, BT.709 limitado, 1946 kb/s de media sin VBV, GOP 48 '
+                         'cerrado, 2 B-frames, 4 hilos de x264', 'el texto entero de 1080p, literal: ni el de 720p ni '
+                         'sus kb/s')
 
     def test_c0_no_lleva_vectores_y_argumentos(self):
         with self.assertRaisesRegex(ValueError, 'no lleva vectores'):

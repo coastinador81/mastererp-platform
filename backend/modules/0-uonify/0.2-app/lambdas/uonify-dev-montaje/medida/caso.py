@@ -22,7 +22,11 @@ correr, en este orden:
 8. (I1a) El .fcproj se baja y sus pistas van al recibo como dato (veredicto.pistas: en A2, dónde cae el audio
    enlazado). Con el MP4 bajado, el criterio CI-1…CI-13 y el de audio corren en la herramienta de medida, sin
    red y sin credenciales en su entorno (veredicto.criterio); su veredicto va al recibo y al resumen. Es puerta
-   donde el catálogo lo dice (A1 y A2: un FALLA es un fallo del caso); en C0, un dato.
+   donde el catálogo lo dice (A1, A2, R1 y R1n2: un FALLA es un fallo del caso); en C0, un dato. (I1b-1a, E8)
+   Justo antes de lanzarlo, RECIBO y el resumen se escriben ya, provisionales (ok false y el criterio «sin
+   acabar»): si el paso vence mientras corre, el artefacto no se queda sin recibo. Al acabar, el final los sustituye.
+   (Decisión B) En R1 y R1n2, el recibo lleva desde que se crea el prerregistro del modelo de color
+   (prerregistroColor: casos.MODELO_COLOR), así que va en el provisional, antes de correr el criterio, y en el final.
 Ante SIGINT o SIGTERM (se cancela el run; el paso hace exec de este proceso) escribe la marca «cancelar» desde un
 hilo, con otro cliente, y sigue: la Lambda la mira cada 2 s, para y devuelve su recibo. Si aún no invocó, ya no
 invoca.
@@ -47,6 +51,7 @@ for _ruta in (os.path.dirname(AQUI), AQUI):  # con -I, ni medida/ ni el motor es
     if _ruta not in sys.path:
         sys.path.insert(0, _ruta)
 
+import casos  # noqa: E402
 import contrato  # noqa: E402
 import cubo  # noqa: E402
 import documento  # noqa: E402
@@ -66,6 +71,9 @@ USO = ('uso: python3 -I caso.py preparar <caso> <carpeta>\n'
        '     python3 -I caso.py correr <caso> <carpeta>\n'
        '     python3 -I caso.py cancelar <caso>\n'
        f'casos: {", ".join(documento.CASOS)}')
+EN_CURSO = ('sin acabar: recibo provisional, escrito antes de lanzar el criterio (E8); si el artefacto se queda con '
+            'él, el paso venció o se canceló mientras corría')
+RESUMEN = {}  # GITHUB_STEP_SUMMARY → su tamaño antes del resumen provisional, que el final sustituye
 
 
 class NoSeInvoca(Exception):
@@ -78,6 +86,13 @@ def reloj():
 
 def dormir(segundos):
     time.sleep(segundos)
+
+
+def prerregistro(caso):
+    """Decisión B: en los casos con prerregistro (casos.MODELO_COLOR: R1 y R1n2), {'prerregistroColor': los tripletes,
+    la tolerancia, la regla, la parada y el convenio}, que va al recibo antes de correr; en los demás, {}."""
+    color = casos.MODELO_COLOR.get(caso)
+    return {'prerregistroColor': color} if color else {}
 
 
 def identificadores(base):
@@ -255,8 +270,9 @@ def comprobar_mp4(c, plan, base, montaje, carpeta, recibo):
         shutil.copyfile(ruta, os.path.join(destino, 'final.mp4'))
 
 
-def juzgar(c, caso, plan, base, montaje, carpeta, recibo):
-    """Paso 8: las pistas del .fcproj (dato) y, con el MP4 bajado, el criterio en la herramienta (c['criterio'])."""
+def juzgar(c, caso, plan, base, montaje, carpeta, recibo, antes=None):
+    """Paso 8: las pistas del .fcproj (dato) y, con el MP4 bajado, el criterio en la herramienta (c['criterio']);
+    antes(), si está, justo antes de lanzarlo (E8: el recibo provisional)."""
     subidas = montaje.get('subidas') if isinstance(montaje.get('subidas'), dict) else {}
     if montaje.get('estado') == 'completed' and isinstance(subidas.get('proyecto'), dict):
         ruta = os.path.join(carpeta, 'timeline.fcproj')
@@ -269,6 +285,8 @@ def juzgar(c, caso, plan, base, montaje, carpeta, recibo):
                                 'sha256Igual': hecho['sha256'] == subidas['proyecto'].get('sha256')}
     if c.get('criterio') is None or not (recibo.get('mp4Runner') or {}).get('bajado'):
         return
+    if antes:
+        antes()
     resultado = c['criterio'](caso, carpeta)
     recibo['criterio'] = veredicto.compacto(resultado)
     if resultado.get('veredicto') != 'PASA':
@@ -286,7 +304,7 @@ def correr(caso, carpeta, c, estado, pila):
     base = cubo.prefijo(caso)
     estado['marca'] = base + cubo.MARCA
     recibo = {'accion': 'caso', 'caso': caso, 'descripcion': documento.CASOS[caso]['descripcion'], 'prefijo': base,
-              'ok': False, 'estado': None, 'fallos': [], 'avisos': [], 'corte': None}
+              'ok': False, 'estado': None, 'fallos': [], 'avisos': [], 'corte': None, **prerregistro(caso)}
     inv = invocar(c, plan, base, carpeta, estado, pila, recibo)
     recibo['fallos'] = (inv.get('fallos') or []) + recibo['fallos']
     montaje = None
@@ -302,12 +320,13 @@ def correr(caso, carpeta, c, estado, pila):
             recibo['avisos'].append('sin línea REPORT de esta invocación, ni en la cola ni en los logs')
         if montaje:
             paso(recibo, 'MP4 al runner', comprobar_mp4, c, plan, base, montaje, carpeta, recibo)
-            paso(recibo, 'criterio', juzgar, c, caso, plan, base, montaje, carpeta, recibo)
     if inv.get('respuesta') is montaje:  # va una vez, en «montaje»
         inv.pop('respuesta', None)
     for clave in ('aviso', 'report', 'reportCampos'):
         inv.pop(clave, None)
     recibo.update(invocacion=inv, montaje=montaje, estado=(montaje or {}).get('estado'))
+    if montaje:  # el criterio, con el provisional justo antes (E8)
+        paso(recibo, 'criterio', juzgar, c, caso, plan, base, montaje, carpeta, recibo, lambda: provisional(recibo))
     if estado.get('hilo'):
         estado['hilo'].join(10)
     recibo['cancelacion'] = estado.get('cancelacion')
@@ -347,16 +366,34 @@ def resumen(recibo):
     return '\n'.join(lineas) + '\n'
 
 
-def publicar(recibo):
+def publicar(recibo, provisional_=False):
+    """El recibo a la salida, a RECIBO (el artefacto) y, con su resumen, a GITHUB_STEP_SUMMARY. El provisional
+    (E8) no va a la salida, y el que viene detrás lo sustituye en RECIBO y en el resumen."""
     texto = json.dumps(recibo, indent=2, ensure_ascii=False)
-    print(texto)
+    if not provisional_:
+        print(texto)
     if os.environ.get('RECIBO'):  # el artefacto del run
         os.makedirs(os.path.dirname(os.environ['RECIBO']) or '.', exist_ok=True)
         with open(os.environ['RECIBO'], 'w', encoding='utf-8') as fichero:
             fichero.write(texto + '\n')
-    if os.environ.get('GITHUB_STEP_SUMMARY'):
-        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as fichero:
+    ruta = os.environ.get('GITHUB_STEP_SUMMARY')
+    if ruta:
+        antes = RESUMEN.pop(ruta, None)
+        if antes is not None and os.path.isfile(ruta) and os.path.getsize(ruta) >= antes:
+            os.truncate(ruta, antes)  # quita el resumen provisional
+        if provisional_:
+            RESUMEN[ruta] = os.path.getsize(ruta) if os.path.isfile(ruta) else 0
+        with open(ruta, 'a', encoding='utf-8') as fichero:
             fichero.write(resumen(recibo))
+
+
+def provisional(recibo):
+    """E8: RECIBO y el resumen con lo que ya se sabe (ok false y el criterio «sin acabar»), antes de lanzar el
+    criterio. Nunca lanza: si no se puede escribir, queda un aviso y el criterio corre igual."""
+    try:
+        publicar(cubo.limpio({**recibo, 'ok': False, 'provisional': True, 'criterio': {'error': EN_CURSO}}), True)
+    except Exception as error:  # el texto es el dato
+        recibo['avisos'].append(f'el recibo provisional no se escribió: {type(error).__name__}: {error}'[:300])
 
 
 def main(argv, clientes=None):

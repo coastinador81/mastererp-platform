@@ -6,8 +6,8 @@
 # un push a dev de la cuenta uonify sube git-<sha> a uonify-dev-montaje/motor con el rol uonify-dev-gha-montaje. Ese
 # push registra además el workflow: GitHub solo admite el disparo a mano con el fichero en main o tras un primer run.
 # A mano (solo la cuenta uonify y en dev): «configurar» pone un digest y la memoria en la función de pruebas
-# uonify-dev-montaje-medida, «ping» la invoca, «humo» le pide su primer montaje sintético y «caso» (C0, A1 o A2) le
-# da un montaje de S3 a S3 (medida/caso.py) que después pasa el criterio CI-1…CI-13 en la herramienta de medida,
+# uonify-dev-montaje-medida, «ping» la invoca, «humo» le pide su primer montaje sintético y «caso» (C0, A1, A2, R1 o
+# R1n2) le da un montaje de S3 a S3 (medida/caso.py) que después pasa el criterio CI-1…CI-13 en la herramienta de medida,
 # sin red (I1a; uonify-montaje-herramienta.yml la prueba y la deja en caché); el recibo queda como artefacto. Nada
 # toca la api, la base ni el producto. Reglas como en uonify-backend-ci.yml: acciones fijadas por SHA,
 # persist-credentials: false, timeouts, datos del evento solo por env:, permissions: {} e id-token solo en
@@ -49,7 +49,7 @@ on:
         type: string
         default: '10240'
       caso:
-        description: 'Solo con caso: C0 (4 s, un PNG en V1 y un WAV en A1), A1 (3×8 s como el adaptador) o A2 (3×8 s, vídeo y audio en V1)'
+        description: 'Solo con caso: C0 (4 s, un PNG en V1 y un WAV en A1), A1 (3×8 s como el adaptador), A2 (3×8 s, vídeo y audio en V1), R1 (A2 a 1920×1080) o R1n2 (R1 con 2 núcleos)'
         required: false
         type: string
         default: ''
@@ -378,7 +378,7 @@ jobs:
               [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::digest: sha256:<64 hex>"; exit 1; }
               [[ "$MEMORIA" =~ ^[0-9]{4,5}$ ]] && (( 10#$MEMORIA >= 3008 && 10#$MEMORIA <= 10240 )) \
                 || { echo "::error::memoria: MB de 3008 a 10240"; exit 1; } ;;
-            caso) [ -z "$DIGEST" ] && [[ "$CASO" =~ ^(C0|A1|A2)$ ]] || { echo "::error::caso: C0, A1 o A2, sin digest"; exit 1; } ;;
+            caso) [ -z "$DIGEST" ] && [[ "$CASO" =~ ^(C0|A1|A2|R1|R1n2)$ ]] || { echo "::error::caso: C0, A1, A2, R1 o R1n2, sin digest"; exit 1; } ;;
             *) echo "::error::accion: ping, humo, configurar o caso"; exit 1 ;;
           esac
           echo "Acción: $ACCION${CASO:+ $CASO}"
@@ -405,7 +405,7 @@ jobs:
           path: ${{ runner.temp }}/herramienta
           key: uonify-herramienta-x64-5c434aded474bf64
 
-      # Antes de las credenciales: la herramienta (3 intentos), los vectores de A1 y A2 (sin red) y el plan del caso.
+      # Antes de las credenciales: la herramienta (3 intentos), los vectores del caso (sin red) y el plan del caso.
       - name: Entradas del caso, antes de las credenciales
         if: env.ACCION == 'caso'
         timeout-minutes: 30

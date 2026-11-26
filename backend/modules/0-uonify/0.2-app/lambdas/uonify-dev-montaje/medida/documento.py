@@ -1,20 +1,20 @@
 """Documentos de control de los casos de medida (F2, paso 9: I4 e I1a). Corre en el runner (job medida), nunca en
 la imagen.
 
-Cada caso del catálogo (casos.py: C0, A1 y A2) da sus entradas y su documento de control con la forma de
+Cada caso del catálogo (casos.py: C0, A1, A2, R1 y R1n2) da sus entradas y su documento de control con la forma de
 _control_document() del lanzador (app/creative_craft_launcher_postgres.py:176): schemaVersion 1, jobId,
 jobBindingSha256, adapterPlanSha256, commands, nativeProjectRelativePath y outputRelativePath. Los comandos son
 los de _canonical_film_plan() de app/craft_adapter.py, con sus claves: file.newSequence (fps como float, num/den),
 una media_import con todas las rutas, un timeline.place por colocación (seconds = fotograma de inicio en segundos,
 como _seconds(), y duration en ticks), file.saveAs y file.exportMedia con el mismo lienzo y wait true. video y
 audio de cada timeline.place son los de su colocación en el catálogo: como el adaptador (video = la pista no es A;
-audio = sí lo es) en C0 y A1, y vídeo y audio en V1 en A2, como F2-4. Las rutas son las del producto:
-/work/inputs/<assetId>-r1.<ext>, como el nombre de montaje del lanzador. Los ids son uuid5 fijos.
+audio = sí lo es) en C0 y A1, y vídeo y audio en V1 en A2, R1 y R1n2, como F2-4. Las rutas son las del
+producto: /work/inputs/<assetId>-r1.<ext>, como el nombre de montaje del lanzador. Los ids son uuid5 fijos.
 - C0: 4 s a 1280×720 y 24 fps, una imagen PNG en V1 y un WAV en A1, hechos en Python como el humo (las mismas
   png() y wav() que handler.py; test_documento lo compara), sin ffmpeg. Su plan no cambia con I1a.
-- A1 y A2: los 3 clips de 8 s de vectores.py, que la herramienta deja en <carpeta>/vectores con su manifiesto.
-  preparar exige que el manifiesto sea de ese caso, que cada clip tenga el tinte y el tono del catálogo y sus
-  bytes y su sha256, y lo copia a entradas/ con su nombre de producto.
+- A1, A2, R1 y R1n2: los 3 clips de 8 s de vectores.py (a 1920×1080 en R1 y R1n2), que la herramienta deja en
+  <carpeta>/vectores con su manifiesto. preparar exige que el manifiesto sea de ese caso, que cada clip tenga el
+  tinte y el tono del catálogo y sus bytes y su sha256, y lo copia a entradas/ con su nombre de producto.
 preparar() escribe las entradas y plan.json (sin ninguna URL) antes de pedir las credenciales; cargar() lo lee
 en el paso del caso y exige los mismos bytes y sha256 en cada entrada y el sha256 del documento. Solo
 biblioteca estándar.
@@ -148,8 +148,8 @@ def vector(caso, carpeta, nombre, destino):
 
 
 def preparar(caso, carpeta):
-    """Genera (o copia, en A1 y A2) las entradas del caso en <carpeta>/entradas y escribe <carpeta>/plan.json (sin
-    URL). El plan."""
+    """Genera (o copia, en A1, A2, R1 y R1n2) las entradas del caso en <carpeta>/entradas y escribe
+    <carpeta>/plan.json (sin URL). El plan."""
     datos = CASOS[caso]
     os.makedirs(os.path.join(carpeta, 'entradas'), exist_ok=True)
     entradas = []
