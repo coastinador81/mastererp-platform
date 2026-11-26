@@ -34,9 +34,10 @@ it('muestra el catálogo por plataforma, incluidos envíos y pagos, y registra l
   vi.spyOn(api, 'get').mockResolvedValue({ googleCloud: 'disconnected', drive: 'disconnected', projectReady: false });
   mount();
   await screen.findByText('Google Cloud');
-  for (const platform of ['Meta', 'Microsoft', 'Google', 'OpenAI', 'AWS', 'Métodos de envío', 'Métodos de pago', 'Integraciones personalizadas']) expect(screen.getByRole('heading', { name: platform })).toBeInTheDocument();
-  for (const connector of ['CTT Expresso', 'DHL Express', 'DPD', 'MRW', 'GLS', 'Stripe', 'PayPal', 'Klarna', 'MB WAY', 'Payshop']) expect(screen.getByRole('button', { name: `Activar ${connector}` })).toBeInTheDocument();
-  expect(screen.getAllByRole('button', { name: /^Activar / })).toHaveLength(34);
+  for (const platform of ['Meta', 'Microsoft', 'Google', 'OpenAI', 'AWS', 'Métodos de envío', 'Proveedores de pago', 'Integraciones personalizadas']) expect(screen.getByRole('heading', { name: platform })).toBeInTheDocument();
+  for (const connector of ['CTT Expresso', 'DHL Express', 'DPD', 'MRW', 'GLS', 'Stripe', 'PayPal']) expect(screen.getByRole('button', { name: `Activar ${connector}` })).toBeInTheDocument();
+  for (const method of ['Klarna', 'MB WAY', 'Payshop']) expect(screen.queryByRole('button', { name: `Activar ${method}` })).not.toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /^Activar / })).toHaveLength(31);
   fireEvent.click(screen.getByRole('button', { name: 'Activar WhatsApp Business' }));
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByText('Qué podrá hacer Uony')).toBeInTheDocument();
