@@ -2,29 +2,21 @@
 
 Objetivo: centro transversal de integraciones y proveedores (WhatsApp, correo, voz, SMS, sistemas externos). El Centro de Agentes consume conexiones gestionadas aquí; Nexus no sustituye permisos ni credenciales de cada aplicación.
 
-## Fuente del frontend
+## Superficie canónica
 
-Código editable **solo** en Platform: `frontend/modules/0-uonify/0.3-nexus/`. La entrada DEV estática es `nexus-web/index.html`.
+La única interfaz operativa de NEXUS vive en Uonify, ruta `/espacio/nexus`, actualmente compuesta en `frontend/modules/0-uonify/0.2-app`. Esta carpeta `0.3-nexus` conserva el ownership funcional, documentación y, progresivamente, contratos/adaptadores extraíbles; no mantiene una segunda aplicación.
 
-Infrastructure (`mastererp-infrastructure/modules/0-uonify/0.3-nexus`) conserva hosting S3, CloudFront, DNS, certificado ACM y rol OIDC de publicación. **No** almacenar HTML, CSS, JS ni builds editables allí.
+Infrastructure (`mastererp-infrastructure/modules/0-uonify/0.3-nexus`) conserva temporalmente DNS, certificado y CloudFront para compatibilidad. `https://nexus-dev.uonify.com/` redirige a `https://dev.uonify.com/espacio/nexus`; no publica HTML, CSS o JS propios.
 
 ## Estado actual (DEV)
 
-- Página inicial «Hola mundo» en https://nexus-dev.uonify.com/
-- Sin backend, Lambdas, APIs, login ni integraciones activas en esta entrega.
-
-## Ejecución local
-
-```powershell
-cd mastererp-platform
-node scripts/preview_nexus_frontend.mjs --port 5193
-```
-
-Abre http://127.0.0.1:5193/
+- Interfaz canónica: `https://dev.uonify.com/espacio/nexus`.
+- Entrada histórica: `https://nexus-dev.uonify.com/`, redirección sin tokens ni parámetros sensibles.
+- Los conectores reales o parciales existentes se conservan en Uonify; cada proveedor debe documentar por separado si está implementado, probado localmente, probado en DEV o pendiente.
 
 ## Publicación DEV
 
-Workflow: `.github/workflows/publish-nexus-uonify.yml` (rama `dev`, OIDC). Variables del repositorio Platform: `NEXUS_UONIFY_BUCKET`, `NEXUS_UONIFY_DISTRIBUTION_ID` (salidas del stack de hosting).
+NEXUS se publica con el build de Uonify. El workflow histórico `.github/workflows/publish-nexus-uonify.yml` quedó reducido a una comprobación manual sin credenciales ni escritura; ya no publica una aplicación independiente.
 
 Stacks AWS (Infrastructure):
 
