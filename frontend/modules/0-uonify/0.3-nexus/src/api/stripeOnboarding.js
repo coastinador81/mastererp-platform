@@ -28,12 +28,14 @@ export async function startStripeOnboarding(workspace, setupMode) {
   return destination.href;
 }
 
-export function readStripeReturn() {
-  const query = new URLSearchParams(location.search);
+export function readStripeReturn(currentLocation = location, currentHistory = history) {
+  const query = new URLSearchParams(currentLocation.search);
   const state = query.get('state');
-  if (!state) return null;
+  // Stripe states are opaque 32-byte values encoded as lowercase hex by NEXUS.
+  // Cognito uses base64url state on the same callback path and must remain untouched.
+  if (!/^[0-9a-f]{64}$/.test(state || '')) return null;
   const result = {state, authorizationCode: query.get('code'), error: query.get('error')};
-  history.replaceState(null, '', `${location.pathname}${location.hash || '#/payments'}`);
+  currentHistory.replaceState(null, '', `${currentLocation.pathname}${currentLocation.hash || '#/payments'}`);
   return result;
 }
 
