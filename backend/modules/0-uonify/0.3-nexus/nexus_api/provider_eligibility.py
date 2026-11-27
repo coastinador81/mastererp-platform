@@ -15,6 +15,11 @@ STRIPE_COUNTRIES = frozenset({
 # cerrada y evita prometer onboarding sin revisar el contrato regional de PayPal.
 PAYPAL_COUNTRIES = frozenset({'PT', 'VE'})
 
+# Alternativas locales contrastadas para empresas venezolanas. Mercantil y
+# Banesco publican APIs/botones de pago; InstaPago publica su guía de integración
+# y figura como plataforma Merchant autorizada por Mercantil.
+VENEZUELA_PAYMENT_PROVIDERS = frozenset({'mercantil', 'banesco', 'instapago'})
+
 
 def provider_eligibility(company):
     country = str(company.get('country_code') or '').upper()
@@ -26,6 +31,9 @@ def provider_eligibility(company):
                   'Stripe no admite empresas establecidas en este país.'),
         _provider('paypal', country in PAYPAL_COUNTRIES,
                   'PayPal no está habilitado para este país en la política revisada.'),
+        *(_provider(code, country == 'VE',
+                    'Este proveedor local solo está disponible para empresas establecidas en Venezuela.')
+          for code in sorted(VENEZUELA_PAYMENT_PROVIDERS)),
     )
     return {'schema_version': 'payment-provider-eligibility-v1',
             'policy_version': POLICY_VERSION, 'country_code': country,
