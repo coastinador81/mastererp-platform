@@ -4,7 +4,7 @@ import {authorizedFetch,hasStoredSession,restoreSession} from '../../../../share
 import {resolveSuggestionContext} from './suggestionNodes.mjs';
 
 const keys=new Map();
-const message=error=>({401:'Tu sesión ha terminado. Vuelve a acceder.',403:'No tienes permiso para esta operación.',404:'El servicio de sugerencias todavía no está desplegado o el registro no está disponible.',409:'La sugerencia cambió o ya fue decidida. Recarga sus datos antes de reintentar.',400:'Revisa cantidades, costo y moneda. Una orden admite una sola moneda y requiere el tipo de cambio cuando difiere de la moneda base.'}[error.status]||'No se pudo completar la operación. El borrador se conserva.');
+const message=error=>({401:'Tu sesión ha terminado. Vuelve a acceder.',403:'No tienes permiso para esta operación.',404:'El servicio de sugerencias todavía no está desplegado o el registro no está disponible.',409:'La sugerencia cambió o ya fue decidida. Recarga sus datos antes de reintentar.',400:'Revisa las cantidades, los costos y la tasa de cambio. La orden y sus precios se conservarán en una sola moneda.'}[error.status]||'No se pudo completar la operación. El borrador se conserva.');
 async function scope(){
  if(!hasStoredSession(config)||!await restoreSession(config))throw Object.assign(new Error('Accede a Finanzas para consultar las sugerencias guardadas.'),{status:401});
  return resolveSuggestionContext({request:authorizedFetch,identityApi:config.apiUrl,selection:savedSelection()});
@@ -25,6 +25,10 @@ export async function readSavedSuggestions(){
   if(items.length>=2000&&after)throw new Error('El listado supera 2.000 sugerencias; se necesita búsqueda del servidor.');
  }while(after);
  return {scope:context.scope,items};
+}
+export async function readCurrentUsdVesRate(){
+ const context=await scope();
+ return authorizedFetch(config.apiUrl+'/v1/exchange-rates/current',{headers:{'X-Tenant-Id':context.tenant}});
 }
 export async function writeSuggestion(action,row,approvalMetadata={}){
  try{
