@@ -9,6 +9,7 @@ from .onboarding import OnboardingService
 from .completion import CompletionService
 from .stripe_adapter import StripeAdapter, StripeError, StripeSettings
 from .webhook import verified_stripe_event
+from .provider_eligibility import provider_eligibility
 
 LOGGER = logging.getLogger(__name__)
 LOGGER.setLevel(logging.INFO)
@@ -86,6 +87,12 @@ def _request(event, authority):
         event, company_id, mode, key)
 
 
+def _eligibility(event, authority):
+    company_id = (event.get('pathParameters') or {}).get('company_id')
+    UUID(company_id or '')
+    return provider_eligibility(authority.company(event, company_id))
+
+
 def _completion(event, authority):
     company_id = (event.get('pathParameters') or {}).get('company_id'); UUID(company_id or '')
     payload = parse_body(event)
@@ -139,7 +146,12 @@ def lambda_handler(event, context):
         _claims(event)
         tenant = _header(event, 'x-tenant-id')
         UUID(tenant or '')
-        body = _completion(event, authority) if path.endswith('/onboarding/complete') else _request(event, authority)
+        if method == 'GET' and path.endswith('/nexus/payment-providers'):
+            body = _eligibility(event, authority)
+        elif method == 'POST' and path.endswith('/onboarding/complete'):
+            body = _completion(event, authority)
+        else:
+            body = _request(event, authority)
         return api_response(200, body)
     except HttpError as error:
         return api_response(error.status, {'error': {'code': error.code, 'message': error.message},

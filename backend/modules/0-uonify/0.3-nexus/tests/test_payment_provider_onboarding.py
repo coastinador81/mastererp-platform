@@ -70,6 +70,18 @@ class Response:
 
 
 class PaymentProviderOnboardingTests(unittest.TestCase):
+    def test_unsupported_country_stops_before_attempt_or_provider_call(self):
+        class VenezuelaRepository(Repository):
+            def company(self, event, company):
+                return {'legal_name': 'Empresa', 'country_code': 'VE', 'currency_code': 'VES'}
+        repository, stripe = VenezuelaRepository(), Stripe()
+        with self.assertRaises(StripeError) as raised:
+            OnboardingService(repository, stripe, b'x' * 32).start(
+                {}, 'company-1', 'CREATE_NEW', 'request-123')
+        self.assertEqual('provider_country_unsupported', raised.exception.code)
+        self.assertEqual([], repository.states)
+        self.assertEqual([], stripe.states)
+
     def test_new_account_does_not_require_oauth_client_id(self):
         value = _validated_secret({'secret_key': 'test', 'state_hmac_secret': 'x' * 64}, 'CREATE_NEW')
         self.assertEqual('test', value['secret_key'])
