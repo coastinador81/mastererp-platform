@@ -12,6 +12,13 @@ ejemplo, una empresa cuyo país legal no admita cuentas conectadas recibe
 `provider_country_unsupported` y no un falso error de disponibilidad ni el detalle
 interno devuelto por el proveedor.
 
+`GET /v1/companies/{company_id}/nexus/payment-providers` expone la política
+`payment-provider-eligibility-v1`, derivada siempre del país legal que devuelve la
+autoridad de empresa. La revisión `2026-11-27` habilita Stripe y PayPal para Portugal;
+para Venezuela ofrece PayPal y bloquea Stripe antes de crear intentos o llamar al
+proveedor. Klarna no se ofrece en Venezuela; MB WAY y Payshop son métodos portugueses
+que se descubren tras conectar un proveedor compatible, no proveedores independientes.
+
 La finalización vuelve a la SPA de NEXUS y usa la sesión Uonify para resolver el `state`,
 canjear OAuth cuando corresponda y consultar directamente el estado de la cuenta. El
 webhook público solo acepta firmas Stripe vigentes, deduplica eventos en PostgreSQL y
