@@ -14,10 +14,42 @@ function authError(code, message, status = null) {
 
 function transactionBackupKey(state) { return transactionBackupPrefix + state; }
 
+const cookiePrefix = 'mastererp_pkce_';
+
+function saveCookie(state, value) {
+  try {
+    const maxAge = 300;
+    document.cookie = `${cookiePrefix}${state}=${encodeURIComponent(value)}; max-age=${maxAge}; path=/; SameSite=Lax; Secure`;
+  } catch {}
+}
+
+function consumeCookie(state) {
+  if (!state) return null;
+  try {
+    const prefix = `${cookiePrefix}${state}=`;
+    const entry = document.cookie.split('; ').find(c => c.startsWith(prefix));
+    if (!entry) return null;
+    document.cookie = `${cookiePrefix}${state}=; max-age=0; path=/; SameSite=Lax; Secure`;
+    return decodeURIComponent(entry.slice(prefix.length));
+  } catch { return null; }
+}
+
+function clearTransactionCookies() {
+  try {
+    document.cookie.split('; ').forEach(c => {
+      if (c.startsWith(cookiePrefix)) {
+        const name = c.split('=')[0];
+        document.cookie = `${name}=; max-age=0; path=/; SameSite=Lax; Secure`;
+      }
+    });
+  } catch {}
+}
+
 function saveTransaction(transaction) {
   const value=JSON.stringify(transaction);
   sessionStorage.setItem(transactionKey,value);
   try { localStorage.setItem(transactionBackupKey(transaction.state),value); } catch {}
+  saveCookie(transaction.state, value);
 }
 
 function consumeTransaction(state) {
@@ -31,8 +63,12 @@ function consumeTransaction(state) {
     backup=localStorage.getItem(key);
     localStorage.removeItem(key);
   } catch {}
+  const cookieRaw = consumeCookie(state);
+  let cookieTransaction=null;
+  try { cookieTransaction=cookieRaw?JSON.parse(cookieRaw):null; } catch {}
   if(sessionTransaction?.state===state)return sessionTransaction;
-  try { return backup?JSON.parse(backup):sessionTransaction; } catch { return sessionTransaction; }
+  if(backup){ try { const t=JSON.parse(backup); if(t?.state===state)return t; } catch {} }
+  return cookieTransaction;
 }
 
 function clearTransactionBackups() {
@@ -42,6 +78,7 @@ function clearTransactionBackups() {
       if(key?.startsWith(transactionBackupPrefix))localStorage.removeItem(key);
     }
   } catch {}
+  clearTransactionCookies();
 }
 
 async function authFetch(config, url, options) {

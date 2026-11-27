@@ -117,6 +117,24 @@ test('callback consumes a state-bound backup when session storage was lost durin
   clearSession();
 });
 
+test('callback consumes a cookie backup when both sessionStorage and localStorage were lost', async () => {
+  const sessionStore=storage(),localStore=storage();
+  const cookies=new Map();
+  globalThis.sessionStorage=sessionStore;globalThis.localStorage=localStore;
+  Object.defineProperty(globalThis,'document',{value:{get cookie(){return [...cookies.entries()].map(([k,v])=>`${k}=${v}`).join('; ');},set cookie(s){const[kv,...rest]=s.split(';');const[k,v]=kv.split('=');const expired=rest.some(p=>p.trim().startsWith('max-age=0'));expired?cookies.delete(k.trim()):cookies.set(k.trim(),v?.trim()??'');}},configurable:true});
+  globalThis.window={location:{hash:'',assign:()=>{}},history:{replaceState:()=>{}}};
+  const req=await authorizationRequest(config);
+  const tx=JSON.stringify({...req,clientId:config.clientId,callbackUrl:config.callbackUrl});
+  cookies.set('mastererp_pkce_'+req.state,encodeURIComponent(tx));
+  globalThis.fetch=async()=>({ok:true,status:200,json:async()=>({token_type:'Bearer',access_token:'cookie-access',
+    id_token:'cookie-id',refresh_token:'cookie-refresh',expires_in:900})});
+  await completeLogin(config,config.callbackUrl+'?code=test-code&state='+req.state);
+  assert.equal(cookies.has('mastererp_pkce_'+req.state),false);
+  assert.match(sessionStore.getItem('mastererp.dev.refresh'),/cookie-refresh/);
+  clearSession();
+  delete globalThis.document;
+});
+
 test('space discovery uses bearer token and server list; failures never become mock spaces', async () => {
   const store=new Map();
   globalThis.sessionStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};

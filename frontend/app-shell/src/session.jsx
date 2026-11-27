@@ -72,12 +72,6 @@ export function WorkspaceProvider({children}) {
         else if(standalone) {stage='silent_login';rememberFinanceRoute();await login(config,{prompt:'none'});}
       } catch(error) {
         console.error('[workspace-auth]', {stage,code:error?.code||null,status:error?.status||null,name:error?.name||'Error'});
-        // pkce_transaction_invalid en el callback de un dominio standalone significa que el
-        // browser descartó el sessionStorage en la navegación cross-site. Reintentar con
-        // login interactivo en lugar de mostrar un error irrecuperable.
-        if(error?.code==='pkce_transaction_invalid'&&standalone&&stage==='complete_login'){
-          rememberFinanceRoute();await login(config);return;
-        }
         const message=error?.code==='silent_login_required'
           ? 'Tu sesión venció. Accede nuevamente para continuar.'
           : stage==='discover_spaces'
