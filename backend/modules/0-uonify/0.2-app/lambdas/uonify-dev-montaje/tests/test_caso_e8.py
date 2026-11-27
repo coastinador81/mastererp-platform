@@ -9,7 +9,9 @@ punta y los falsos de test_caso.py (sin AWS ni red), y un criterio falso que mir
 - si el provisional no se puede escribir, el criterio corre igual y el recibo lo avisa;
 - (Decisión B) en R1 y R1n2, de punta a punta, el provisional (lo que ve el criterio al lanzarse) y el final llevan
   el prerregistro del modelo de color (prerregistroColor: los tripletes, la tolerancia, la regla, la parada y el
-  convenio de casos.MODELO_COLOR), y nada más cambia; en C0, A1, A2 y K1, el recibo tiene las claves de 47a91fd.
+  convenio de casos.MODELO_COLOR), y nada más cambia; en C0, A1, A2 y K1, el recibo tiene las claves de 47a91fd;
+- (#59) un caso puerta (K1) con el MP4 de más de MAX_BAJAR no se baja, su criterio no corre y el caso FALLA; en C0
+  (dato), solo el aviso.
 """
 import contextlib
 import io
@@ -177,6 +179,27 @@ class ReciboAntesDelCriterio(Base):
         with mock.patch.object(caso, 'publicar', lambda r, p=False: (llamadas.append(p), real(r, p))[1]):
             codigo, _ = self.correr(None)
         self.assertEqual((codigo, llamadas), (0, [False]), 'como en I4: solo el final')
+
+    def test_un_caso_puerta_sin_el_mp4_bajado_falla(self):
+        """(#59) K1 es puerta y su FSIZE (832 MiB) pasa de MAX_BAJAR: con un MP4 de MAX_BAJAR justo, se baja y el
+        criterio corre; con un byte más, no se baja, el criterio no corre y el caso FALLA (antes salía ok y con 0).
+        En C0, que es un dato, solo queda el aviso de siempre."""
+        for nombre, bytes_, salida_, llamado in (('K1', caso.MAX_BAJAR, 0, ['K1']), ('K1', caso.MAX_BAJAR + 1, 1, []),
+                                                 ('C0', caso.MAX_BAJAR + 1, 0, [])):
+            with self.subTest(caso=nombre, bytes_=bytes_):
+                llamados, fallo = [], (f'el criterio no corrió: el MP4 pasa de 512 MiB y no se baja (en {nombre} el '
+                                       'criterio es puerta)')
+                self.s3.tamanos[f'ejecuciones/77-1/{nombre}/salidas/final.mp4'] = bytes_
+                codigo, salida = self.correr(lambda c_, d: (llamados.append(c_), {**PASA, 'caso': c_})[1],
+                                             nombre=nombre, carpeta=self.carpeta_de(nombre))
+                final, resumen = self.leer()
+                self.assertEqual((codigo, final, llamados), (salida_, json.loads(salida), llamado))
+                self.assertEqual(final['mp4Runner']['bajado'], bytes_ <= caso.MAX_BAJAR)
+                if salida_:
+                    self.assertEqual((final['ok'], final['fallos'], 'criterio' in final), (False, [fallo], False))
+                    self.assertIn(fallo, resumen)
+                else:
+                    self.assertEqual((final['ok'], final['fallos']), (True, []))
 
 
 if __name__ == '__main__':

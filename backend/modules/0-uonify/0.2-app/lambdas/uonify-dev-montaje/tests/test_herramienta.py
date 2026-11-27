@@ -190,6 +190,9 @@ class Disciplina(unittest.TestCase):
         for job in re.findall(r'(?m)^  ([a-z0-9]+):$', texto.split('\njobs:\n', 1)[1]):
             texto_job = trabajo(texto, job)
             self.assertRegex(texto_job, r'\n    timeout-minutes: [0-9]+\n', job)
+            self.assertEqual(texto_job.count('\n      - '), texto_job.count('\n      - name: '),
+                             f'{job}: cada paso empieza por name (pasos() parte por él: uno sin name se pegaría al de '
+                             'antes y heredaría su plazo)')
             for paso in pasos(texto_job):
                 self.assertRegex(paso, r'\n        timeout-minutes: [0-9]+\n', f'{job}: {paso.splitlines()[0]}')
                 if 'uses: actions/checkout@' in paso:

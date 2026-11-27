@@ -13,7 +13,8 @@
   descripción, el lienzo y los límites. Sus límites (600 s, 768 MiB, 256 ficheros y 256 hilos, sin núcleos) valen
   para contrato.validar, sobre el evento armado con documento.preparar y vectores falsos, y para el guardián (FSIZE
   de 832 MiB y sin afinidad), con 700,27 s de plazo y margen de subida, por debajo de 1.770; el MP4 a 30 Mbps (91
-  MB) y con el bitrate proporcional a los píxeles (516 MB) caben en la salida, y el de 30 Mbps, en caso.MAX_BAJAR.
+  MB) y con el bitrate proporcional a los píxeles (516 MB: los 19.066 kb/s de A2 ×9, 24 s y el AAC) caben en la
+  salida y en caso.MAX_BAJAR, así que se bajan y su criterio corre.
 - Su frontera es FRONTERA_4K (copiada a mano en test_casos_e2), con «0,10 bpp» = 20 Mbps / (3840 × 2160 × 24), y
   K1 no lleva el modelo de color (ni casos.MODELO_COLOR ni caso.prerregistro).
 """
@@ -135,10 +136,12 @@ class K1(unittest.TestCase):
         total = limites['plazoSegundos'] + contrato.margen_subida(limites['salidaBytes'])
         self.assertEqual(round(total, 2), 700.27, '600 + 2 × 805.306.368 / 40.000.000 + 60')
         self.assertLessEqual(total, contrato.PLAZO_TOTAL)
+        proporcional = round(19066.2e3 * 9 * 24 / 8 + 320e3 * 24 / 8)  # los 19.066 kb/s de A2 ×9 y el AAC
+        self.assertLessEqual(proporcional, 516 * 10 ** 6)
         for bytes_, que in ((91 * 10 ** 6, 'el peor caso: 30 Mbps, 24 s'),
                             (516 * 10 ** 6, 'con el bitrate proporcional a los píxeles')):
             self.assertLessEqual(bytes_, limites['salidaBytes'], que)
-        self.assertLessEqual(91 * 10 ** 6, caso.MAX_BAJAR, 'se baja entero: el criterio completo')
+            self.assertLessEqual(bytes_, caso.MAX_BAJAR, f'{que}: se baja entero y el criterio corre')
 
     def test_frontera_y_sin_modelo_de_color(self):
         self.assertEqual(casos.FRONTERAS['K1'], FRONTERA_4K)

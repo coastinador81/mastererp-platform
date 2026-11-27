@@ -4,16 +4,18 @@ lienzos4k de uonify-montaje-herramienta.yml, en x64.
 - Lo fijado antes de correr (E5): el bloque «4k», K1, K1-ref en PASA y «K1 con level 4.1» → {CI-6}; el level de la
   referencia, «5.1», el de CI-6 de K1 (casos.LEVELS), y su H.264, el de R1-ref (autoprueba_e2.H264: High, 20 Mbps,
   GOP 48 sin B-frames) con solo el level cambiado; montar() lo usa con h264 y, sin él, sigue con el de 1080p.
-- cambiar_level() pone el level en la SPS con h264_metadata, por stream copy (sin recodificar).
+- cambiar_level() pone el level en la SPS con h264_metadata, por stream copy (sin recodificar), como el level_idc
+  entero de level_idc() (41, no «4.1»: h264_metadata lee «5.0» como 5).
 - Las piezas de autoprueba_e2 con K1: comprobar_vector() con el lienzo de 4K (level 51, 3840×2160 y los bordes de
   7.785 kb/s ±15 %: fuera a 0,84× y 1,16×, dentro a 0,86× y 1,14×), otra_vez() con el comando de 4K y probar() con
   solo los datos que da el criterio (None incluido; sin modeloColor, que en K1 no aplica).
 - finita(): SSIM y PSNR medidos y finitos (los de una salida recodificada); ni la identidad ni sin medir.
 - correr() hace, comprueba y repite los vectores con K1 (y no con otro caso) y da «todo casa» solo si casan los 3
   vectores (basta uno fuera de su lienzo para que no case) y su determinismo, cada caso su conjunto exacto (ni el
-  defecto en {CI-6, CI-13} ni K1-ref en CI-6) y K1-ref tiene SSIM y PSNR finitos; monta una vez K1-ref con su
-  H.264, copia el defecto de ella y evalúa los dos uno detrás de otro, con el lienzo del manifiesto y la calidad; su
-  informe no lleva modeloColor; y el resumen pone la frontera de 4K y SSIM y PSNR de K1-ref tras la tabla.
+  defecto en {CI-6, CI-13} ni K1-ref en CI-6), el level medido del defecto es el pedido (levelDefectos) y K1-ref
+  tiene SSIM y PSNR finitos; monta una vez K1-ref con su H.264, copia el defecto de ella y evalúa los dos uno detrás
+  de otro (el falso cuenta cuántas evaluaciones corren a la vez: nunca dos), con el lienzo del manifiesto y la
+  calidad; su informe no lleva modeloColor; y el resumen pone la frontera de 4K y SSIM y PSNR de K1-ref tras la tabla.
 - La previsión de E6 sale de lo medido (162, 72, 55 y 235 s; 117 por evaluación) y cabe con margen ×3 en el plazo del
   paso del job lienzos4k (3 × 524 = 1.572 s, menos de 30 min).
 - No importa la autoprueba de A2 (autoprueba.py).
@@ -26,6 +28,8 @@ import pathlib
 import re
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -91,8 +95,9 @@ class Piezas(unittest.TestCase):
             a4k.cambiar_level('/t/k1-ref.mp4', '/t/k1-1.mp4', '4.1')
         argv = correr.call_args.args[0]
         self.assertEqual(argv, ['ffmpeg', '-nostdin', '-hide_banner', '-v', 'error', '-y', '-i', '/t/k1-ref.mp4',
-                                '-map', '0', '-c', 'copy', '-bsf:v', 'h264_metadata=level=4.1', '-map_metadata', '-1',
+                                '-map', '0', '-c', 'copy', '-bsf:v', 'h264_metadata=level=41', '-map_metadata', '-1',
                                 '-fflags', '+bitexact', '/t/k1-1.mp4'])
+        self.assertEqual([a4k.level_idc(x) for x in ('3.1', '4.1', '5.0', '5.1', '5.2')], [31, 41, 50, 51, 52])
         self.assertEqual(correr.call_args.kwargs, {'check': True})
         for recodificar in ('-c:v', '-vf', '-filter_complex', 'libx264', '-b:v'):
             self.assertNotIn(recodificar, argv, 'sin recodificar')
@@ -151,15 +156,27 @@ class Correr(unittest.TestCase):
     MANIFIESTO = {'ffmpeg': 'ffmpeg version x', 'lienzo': {'level': '5.1', 'kbps': 7785}, 'clips': [
         {'nombre': f'clip{n}', 'fichero': f'clip{n}.mp4', 'bytes': 1, 'sha256': 'a' * 64, 'ms': 1} for n in (1, 2, 3)]}
 
-    def correr(self, fallos=(), deterministas=True, fallan=None, calidad=REF, solo=None):
-        """correr() con ffmpeg falso; fallos, los de cada vector (con solo, los de ese clip, y los otros, ninguno)."""
+    def correr(self, fallos=(), deterministas=True, fallan=None, calidad=REF, solo=None, levels=(None, None)):
+        """correr() con ffmpeg falso; fallos, los de cada vector (con solo, los de ese clip, y los otros, ninguno);
+        levels, el que mide cada evaluación (None: el del veredicto, 51, o 41 si falla CI-6)."""
         hechos = iter(fallan or [x[2] for x in a4k.DEFECTOS])
         calidades = iter([calidad, OTRA])  # la de K1-ref y la del defecto (otra, para ver que el dato es el suyo)
+        medidos = iter(levels)
         self.montados, self.cambiados, self.evaluados, self.casos = [], [], [], []
+        self.a_la_vez, self.pico, cerrojo = 0, 0, threading.Lock()
 
         def evaluar(caso, ruta, fuentes, trabajo, entrada, calidad=False):
+            with cerrojo:
+                self.a_la_vez += 1
+                self.pico = max(self.pico, self.a_la_vez)
+            time.sleep(0.02)  # dos evaluaciones a la vez (en paralelo) se solaparían aquí
             self.evaluados.append((caso, os.path.basename(ruta), len(fuentes), entrada, calidad))
-            return veredicto(next(hechos), next(calidades))
+            hecho, medido = veredicto(next(hechos), next(calidades)), next(medidos)
+            if medido is not None:
+                hecho['datos']['level'] = medido
+            with cerrojo:
+                self.a_la_vez -= 1
+            return hecho
 
         def montar(fuentes, destino, video='', h264=e2.H264):
             self.montados.append((os.path.basename(destino), video, h264))
@@ -197,6 +214,8 @@ class Correr(unittest.TestCase):
         self.assertEqual(self.cambiados, [('k1-ref.mp4', 'k1-1.mp4', '4.1')], 'el defecto, copiado de K1-ref')
         self.assertEqual(self.evaluados, [('K1', 'k1-ref.mp4', 3, self.MANIFIESTO['lienzo'], True),
                                           ('K1', 'k1-1.mp4', 3, self.MANIFIESTO['lienzo'], True)])
+        self.assertEqual(self.pico, 1, 'una evaluación detrás de otra, nunca dos a la vez')
+        self.assertEqual(informe['levelDefectos'], {a4k.DEFECTOS[1][0]: {'pedido': 41, 'medido': 41}})
         self.assertEqual(list(informe['tiempos']), ['vectores', 'comprobarVectores', 'montar', 'criterio'])
         self.assertEqual((informe['prevision'], self.guardado['bien']), (a4k.prevision(), True))
         self.assertEqual([r['datos']['calidad'] for r in informe['casos']], [REF, OTRA], 'cada caso, la suya')
@@ -217,7 +236,7 @@ class Correr(unittest.TestCase):
         for cambio in ({'fallos': ['level: 41 en vez de 51']}, {'fallos': ['bitrate: 9000.0 kb/s'], 'solo': 'clip2'},
                        {'deterministas': False}, {'fallan': [(), ('CI-6', 'CI-13')]},
                        {'fallan': [('CI-6',), ('CI-6',)]}, {'fallan': [(), ()]}, {'calidad': None},
-                       {'calidad': e2.IDENTIDAD}):
+                       {'calidad': e2.IDENTIDAD}, {'levels': (None, 5)}):  # el defecto, con otro level: no es el suyo
             with self.subTest(cambio=cambio):
                 informe = self.correr(**cambio)
                 self.assertFalse(informe['bien'])

@@ -55,7 +55,9 @@ LEVELS = {(1280, 720, 24, 1): 41, (1920, 1080, 24, 1): 41, (3840, 2160, 24, 1): 
 LIMITES_CORTOS = {'plazoSegundos': 120, 'salidaBytes': 256 << 20, 'ficheros': 256, 'hilos': 256}
 LIMITES_3X8 = {'plazoSegundos': 300, 'salidaBytes': 256 << 20, 'ficheros': 256, 'hilos': 256}
 # K1: el MP4 de 24 s a 4K pesa unos 58 MB a los 20 Mbps de exportMedia, 91 MB en el peor caso (a 30) y 516 MB si el
-# bitrate fuera proporcional a los píxeles: FSIZE de 832 MiB. Contrato: 600 + 2 × 805/40 + 60 = 700,3 s ≤ 1.770.
+# bitrate fuera proporcional a los píxeles (los 19.066 kb/s medidos en A2, ×9): FSIZE de 832 MiB. Los tres caben en
+# caso.MAX_BAJAR (512 MiB) y se bajan; uno mayor no se baja y K1, que es puerta, FALLA (caso.juzgar, #59).
+# Contrato: 600 + 2 × 805/40 + 60 = 700,3 s ≤ 1.770.
 LIMITES_4K = {'plazoSegundos': 600, 'salidaBytes': 768 << 20, 'ficheros': 256, 'hilos': 256}
 BORDE = 0.5  # segundos de cada borde de un clip que no entran en la medida de su tono (lejos de los cortes)
 # Los 3 clips de 8 s de A1 y A2: tinte (color de ffmpeg con su opacidad) y tono (Hz y dBFS de pico).

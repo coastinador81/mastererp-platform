@@ -16,7 +16,8 @@ autoprueba.py.
    margen del tinte, SSIM y PSNR (con asterisco) y su frontera (casos.FRONTERAS), un dato sin puerta que el resumen
    pone junto a ella.
 3. El defecto, con su conjunto fijado antes de correr (E5): «K1 con level 4.1 en vez de 5.1», K1-ref con
-   h264_metadata=level=4.1 y sin recodificar (los mismos fotogramas y el mismo audio) → {CI-6}. La copia cambia solo
+   h264_metadata=level=41 (el level_idc entero: h264_metadata lee «5.0» como 5) y sin recodificar (los mismos
+   fotogramas y el mismo audio) → {CI-6}, y su level medido tiene que ser el pedido (#59). La copia cambia solo
    21 bytes del moov (medido el 26 y el 27-11): el level del avcC y de la SPS, el compressorname del avc1 («Lavc
    libx264», que se vacía) y el maxBitrate del audio. Hoy no los mira ninguna otra puerta; si CI-12 llegara a mirar
    el codificador, K1-ref saltaría y el defecto no, y habría que revisar este conjunto.
@@ -64,8 +65,9 @@ DEFECTOS = (
 # visibles): montar, de ×2,7 a ×3,4 (hasta un 20 % por debajo de ESCALA_4K), y las sondas de comprobar, de ×3,9 a
 # ×4,3 (hasta un 10 % por encima); el vector (×4,0 a ×4,2) y la evaluación (×1,8 a ×2,0), menos. Y la evaluación de
 # 1080p que corrió sola ya tenía en caché los centroides de sus fuentes, que la primera de 4K mide (de 3,5 a 7 s en
-# el Mac). El neto es pequeño y del lado seguro (de 500 a 525 s frente a los 524 de prevision()); se recalibra con el
-# primer run de lienzos4k, que deja los tiempos y la previsión juntos en su informe.
+# el Mac). El neto es pequeño y del lado seguro (de 500 a 525 s frente a los 524 de prevision()). El primer run de
+# lienzos4k en x64 (45914834733, 27-11) midió 412,5 s: 122,0 + 56,7 + 36,2 + 197,6, con 103,3 y 94,2 s por
+# evaluación; un 21 % por debajo, del lado seguro. Con un solo run no se recalibra: la previsión se queda.
 X64_1080P = {'vector': 13.2, 'sondasVector': 1.5, 'montar': 15.8, 'evaluacion': 58.7}
 ESCALA_4K = {'vector': 4.1, 'sondasVector': 3.9, 'montar': 3.4, 'evaluacion': 2.0}
 COPIA_X64 = 1
@@ -81,10 +83,16 @@ def prevision():
             'criterio': round(len(DEFECTOS) * evaluacion), 'porEvaluacion': round(evaluacion)}
 
 
+def level_idc(level):
+    """«4.1» → 41: el level_idc de la SPS, el que mide ffprobe."""
+    return round(float(level) * 10)
+
+
 def cambiar_level(origen, destino, level):
-    """origen con otro level en la SPS (h264_metadata), sin recodificar: los mismos fotogramas y el mismo audio."""
-    e2.ffmpeg('-i', origen, '-map', '0', '-c', 'copy', '-bsf:v', f'h264_metadata=level={level}', '-map_metadata', '-1',
-              '-fflags', '+bitexact', destino)
+    """origen con otro level en la SPS (h264_metadata, con el level_idc entero: sus constantes no tienen «X.0» y lee
+    «5.0» como 5), sin recodificar: los mismos fotogramas y el mismo audio."""
+    e2.ffmpeg('-i', origen, '-map', '0', '-c', 'copy', '-bsf:v', f'h264_metadata=level={level_idc(level)}',
+              '-map_metadata', '-1', '-fflags', '+bitexact', destino)
 
 
 def correr(bloque, carpeta):
@@ -111,12 +119,15 @@ def correr(bloque, carpeta):
                   for nombre, ruta, esperado in hechos]
     tiempos['criterio'] = e2.segundos(t)
     calidad = e2.finita(resultados[0]['datos'].get('calidad'))  # DEFECTOS[0]: K1-ref
+    # (#59) Cada defecto es el que dice su nombre: su level medido es el que se le puso.
+    levels = {nombre: {'pedido': level_idc(level), 'medido': r['datos'].get('level')}
+              for (nombre, level, _), r in zip(DEFECTOS, resultados) if level is not None}
     bien = (not any(lienzo['fallos'].values()) and lienzo['deterministas'] and all(r['bien'] for r in resultados)
-            and calidad)
+            and calidad and all(x['medido'] == x['pedido'] for x in levels.values()))
     informe = {'bloque': bloque, 'ffmpeg': manifiesto['ffmpeg'], 'maquina': platform.machine(),
                'nucleos': os.cpu_count(), 'lienzo': manifiesto['lienzo'], 'vectores': manifiesto['clips'],
                'vectoresLienzo': lienzo, 'tiempos': tiempos, 'prevision': prevision(), 'bien': bien,
-               'casos': resultados, 'calidadFinita': calidad}
+               'casos': resultados, 'calidadFinita': calidad, 'levelDefectos': levels}
     with open(os.path.join(carpeta, INFORME), 'w', encoding='utf-8') as fichero:
         json.dump(criterio.json_limpio(informe), fichero, ensure_ascii=False, indent=1, allow_nan=False)
     return informe
