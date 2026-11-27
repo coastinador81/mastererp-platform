@@ -2,11 +2,46 @@ import hashlib
 import hmac
 import json
 import time
+from datetime import datetime, timezone
 
 from .stripe_adapter import StripeError
 
 
-ALLOWED_EVENT_TYPES = {'account.updated', 'capability.updated'}
+V1_EVENT_TYPES = {'account.updated', 'capability.updated'}
+V2_EVENT_TYPES = {
+    'v2.core.account.created',
+    'v2.core.account.updated',
+    'v2.core.account.closed',
+    'v2.core.account[configuration.merchant].capability_status_updated',
+    'v2.core.account[configuration.merchant].updated',
+    'v2.core.account[requirements].updated',
+}
+ALLOWED_EVENT_TYPES = V1_EVENT_TYPES | V2_EVENT_TYPES
+
+
+def _created_at(value):
+    if isinstance(value, int) and value > 0:
+        return datetime.fromtimestamp(value, timezone.utc).isoformat()
+    if isinstance(value, str) and 10 <= len(value) <= 40:
+        try:
+            parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        except ValueError as error:
+            raise StripeError('invalid_webhook_event') from error
+        if parsed.tzinfo is not None:
+            return parsed.astimezone(timezone.utc).isoformat()
+    raise StripeError('invalid_webhook_event')
+
+
+def _account_reference(event):
+    if event.get('type') in V2_EVENT_TYPES:
+        related = event.get('related_object')
+        account_ref = related.get('id') if isinstance(related, dict) else None
+        object_type = related.get('type') if isinstance(related, dict) else None
+        if event.get('object') != 'v2.core.event' or object_type != 'v2.core.account':
+            raise StripeError('invalid_webhook_event')
+        return account_ref
+    resource = (event.get('data') or {}).get('object')
+    return event.get('account') or (resource.get('account') if isinstance(resource, dict) else None)
 
 
 def verified_stripe_event(raw_body, signature, secret, now=None):
@@ -35,11 +70,9 @@ def verified_stripe_event(raw_body, signature, secret, now=None):
     if not isinstance(event, dict) or event.get('type') not in ALLOWED_EVENT_TYPES:
         raise StripeError('unsupported_webhook_event')
     event_id, created = event.get('id'), event.get('created')
-    resource = (event.get('data') or {}).get('object')
-    account_ref = event.get('account') or (resource.get('account') if isinstance(resource, dict) else None)
+    account_ref = _account_reference(event)
     if not isinstance(event_id, str) or not 8 <= len(event_id) <= 200 \
-            or not isinstance(created, int) or created <= 0 \
             or not isinstance(account_ref, str) or not account_ref.startswith('acct_'):
         raise StripeError('invalid_webhook_event')
-    return {'event_id': event_id, 'event_type': event['type'], 'created': created,
+    return {'event_id': event_id, 'event_type': event['type'], 'created_at': _created_at(created),
             'account_ref': account_ref, 'livemode': event.get('livemode') is True}

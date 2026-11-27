@@ -2,7 +2,6 @@ import json
 import logging
 import os
 import base64
-from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from .authority import AuthorityClient, AuthorityError
@@ -121,10 +120,12 @@ def _webhook(event, authority):
     stripe = StripeAdapter(StripeSettings(secret['secret_key'], secret.get('connect_client_id', ''),
                                           os.environ['NEXUS_STRIPE_REDIRECT_URL'],
                                           os.environ['NEXUS_STRIPE_API_VERSION']))
-    status = stripe.account_status(stripe_event['account_ref'])
-    created = datetime.fromtimestamp(stripe_event['created'], timezone.utc).isoformat()
+    closed = stripe_event['event_type'] == 'v2.core.account.closed'
+    status = {'account_ref': stripe_event['account_ref'], 'charges_enabled': False,
+              'payouts_enabled': False, 'details_submitted': False,
+              'requirements_due_count': 1} if closed else stripe.account_status(stripe_event['account_ref'])
     return authority.webhook(stripe_event['account_ref'], stripe_event['event_id'],
-                             stripe_event['event_type'], created, status)
+                             stripe_event['event_type'], stripe_event['created_at'], status)
 
 
 def lambda_handler(event, context):

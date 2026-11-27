@@ -134,8 +134,29 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         signature = hmac.new(b'whsec_fixture', f'1000.{body}'.encode(), hashlib.sha256).hexdigest()
         event = verified_stripe_event(body, f't=1000,v1={signature}', 'whsec_fixture', now=1000)
         self.assertEqual('acct_fixture_123', event['account_ref'])
+        self.assertEqual('1970-01-01T00:16:40+00:00', event['created_at'])
         with self.assertRaises(Exception):
             verified_stripe_event(body, f't=1000,v1={signature}', 'whsec_fixture', now=1400)
+
+    def test_signed_accounts_v2_thin_event_uses_related_account(self):
+        body = json.dumps({'id': 'evt_v2_fixture_123', 'object': 'v2.core.event',
+                           'type': 'v2.core.account[requirements].updated',
+                           'created': '2026-11-26T23:59:00Z', 'livemode': False,
+                           'related_object': {'id': 'acct_portugal', 'type': 'v2.core.account',
+                                              'url': '/v2/core/accounts/acct_portugal'}})
+        signature = hmac.new(b'whsec_fixture', f'2000.{body}'.encode(), hashlib.sha256).hexdigest()
+        event = verified_stripe_event(body, f't=2000,v1={signature}', 'whsec_fixture', now=2000)
+        self.assertEqual('acct_portugal', event['account_ref'])
+        self.assertEqual('2026-11-26T23:59:00+00:00', event['created_at'])
+
+    def test_accounts_v2_thin_event_rejects_wrong_related_object_type(self):
+        body = json.dumps({'id': 'evt_v2_fixture_456', 'object': 'v2.core.event',
+                           'type': 'v2.core.account.updated', 'created': 2000,
+                           'livemode': False,
+                           'related_object': {'id': 'acct_portugal', 'type': 'v2.core.customer'}})
+        signature = hmac.new(b'whsec_fixture', f'2000.{body}'.encode(), hashlib.sha256).hexdigest()
+        with self.assertRaises(Exception):
+            verified_stripe_event(body, f't=2000,v1={signature}', 'whsec_fixture', now=2000)
 
 
 if __name__ == '__main__':
