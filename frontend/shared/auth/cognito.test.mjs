@@ -240,3 +240,18 @@ test('callback identifies a missing PKCE transaction without token exchange', as
     error=>error.code==='pkce_transaction_missing');
   assert.equal(calls,0);
 });
+
+test('concurrent callback initialization exchanges a PKCE code only once', async () => {
+  const sessionStore=storage(),localStore=storage();
+  globalThis.sessionStorage=sessionStore;globalThis.localStorage=localStore;
+  globalThis.document={cookie:''};globalThis.window={history:{replaceState:()=>{}}};
+  const transaction={state:'concurrent-state',verifier:'test-verifier',createdAt:Date.now(),
+    clientId:config.clientId,callbackUrl:config.callbackUrl};
+  sessionStore.setItem('mastererp.dev.pkce',JSON.stringify(transaction));
+  let calls=0;globalThis.fetch=async()=>{calls++;await new Promise(resolve=>setTimeout(resolve,5));return{ok:true,status:200,
+    json:async()=>({token_type:'Bearer',access_token:'access',id_token:'identity',refresh_token:'refresh',expires_in:900})}};
+  const href=config.callbackUrl+'?code=test-code&state=concurrent-state';
+  await Promise.all([completeLogin(config,href),completeLogin(config,href)]);
+  assert.equal(calls,1);
+  clearSession();
+});

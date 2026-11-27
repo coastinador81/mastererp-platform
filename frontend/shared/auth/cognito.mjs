@@ -4,6 +4,7 @@ const transactionBackupPrefix = 'mastererp.dev.pkce.';
 const refreshKey = 'mastererp.dev.refresh';
 let session = null;
 let refreshing = null;
+let completingLogin = null;
 
 function authError(code, message, status = null) {
   const error = new Error(message);
@@ -23,15 +24,20 @@ function saveCookie(state, value) {
   } catch {}
 }
 
-function consumeCookie(state) {
+function readCookie(state) {
   if (!state) return null;
   try {
     const prefix = `${cookiePrefix}${state}=`;
     const entry = document.cookie.split('; ').find(c => c.startsWith(prefix));
     if (!entry) return null;
-    document.cookie = `${cookiePrefix}${state}=; max-age=0; path=/; SameSite=Lax; Secure`;
     return decodeURIComponent(entry.slice(prefix.length));
   } catch { return null; }
+}
+
+function consumeCookie(state) {
+  const value=readCookie(state);
+  if(value)document.cookie=`${cookiePrefix}${state}=; max-age=0; path=/; SameSite=Lax; Secure`;
+  return value;
 }
 
 function clearTransactionCookies() {
@@ -52,24 +58,28 @@ function saveTransaction(transaction) {
   saveCookie(transaction.state, value);
 }
 
-function consumeTransaction(state) {
+function readTransaction(state) {
   const raw=sessionStorage.getItem(transactionKey);
-  sessionStorage.removeItem(transactionKey);
   let sessionTransaction=null;
   try { sessionTransaction=raw?JSON.parse(raw):null; } catch {}
   let backup=null;
   try {
     const key=transactionBackupKey(state||'');
     backup=localStorage.getItem(key);
-    localStorage.removeItem(key);
   } catch {}
-  const cookieRaw = consumeCookie(state);
+  const cookieRaw = readCookie(state);
   let cookieTransaction=null;
   try { cookieTransaction=cookieRaw?JSON.parse(cookieRaw):null; } catch {}
   try { console.debug('[pkce-diag]',{state:state?.slice(0,8),ss:!!sessionTransaction,ls:!!backup,cookie:!!cookieRaw}); } catch {}
   if(sessionTransaction?.state===state)return sessionTransaction;
   if(backup){ try { const t=JSON.parse(backup); if(t?.state===state)return t; } catch {} }
   return cookieTransaction;
+}
+
+function removeTransaction(state) {
+  sessionStorage.removeItem(transactionKey);
+  try { localStorage.removeItem(transactionBackupKey(state||'')); } catch {}
+  consumeCookie(state);
 }
 
 function clearTransactionBackups() {
@@ -129,10 +139,10 @@ export async function login(config, options = {}) {
   window.location.assign(transaction.url);
 }
 
-export async function completeLogin(config, href = window.location.href) {
+async function exchangeLogin(config, href) {
   const callback = new URL(href);
   const callbackState=callback.searchParams.get('state');
-  const transaction = consumeTransaction(callbackState);
+  const transaction = readTransaction(callbackState);
   // Remove the authorization code even on failure. Tokens never enter URLs.
   window.history.replaceState(null, '', '/');
   let invalidReason=null;
@@ -143,37 +153,56 @@ export async function completeLogin(config, href = window.location.href) {
   else if(transaction.callbackUrl!==config.callbackUrl)invalidReason='pkce_redirect_mismatch';
   else if(!Number.isFinite(transaction.createdAt)||Date.now()-transaction.createdAt>300000||transaction.createdAt>Date.now())invalidReason='pkce_transaction_expired';
   if (invalidReason) {
+    removeTransaction(callbackState);
     clearSession();
     throw authError(invalidReason, 'No se pudo validar el inicio de sesión. Vuelve a intentarlo.');
   }
   const providerError = callback.searchParams.get('error');
   if (providerError) {
+    removeTransaction(callbackState);
     const error = new Error('El acceso no se completó.');
     error.code = providerError === 'login_required' && transaction.prompt === 'none'
       ? 'silent_login_required' : 'oauth_access_failed';
     throw error;
   }
   const code = callback.searchParams.get('code');
-  if (!code) throw authError('authorization_code_missing', 'El acceso no se completó.');
+  if (!code) {
+    removeTransaction(callbackState);
+    throw authError('authorization_code_missing', 'El acceso no se completó.');
+  }
   const result = await authFetch(config, new URL('/oauth2/token', config.loginBaseUrl), {
     method: 'POST', credentials: 'omit', cache: 'no-store',
     headers: {'Content-Type': 'application/x-www-form-urlencoded'},
     body: new URLSearchParams({grant_type: 'authorization_code', client_id: config.clientId,
       redirect_uri: config.callbackUrl, code, code_verifier: transaction.verifier})});
-  if (!result.ok) throw authError('token_exchange_rejected', 'No se pudo completar el acceso.', result.status);
+  if (!result.ok) {
+    removeTransaction(callbackState);
+    throw authError('token_exchange_rejected', 'No se pudo completar el acceso.', result.status);
+  }
   let body;
   try { body = await result.json(); }
-  catch { throw authError('token_response_invalid', 'Respuesta de acceso no válida.'); }
-  if (body.token_type !== 'Bearer' || typeof body.access_token !== 'string' || typeof body.id_token !== 'string' || typeof body.refresh_token !== 'string' ||
-      !Number.isFinite(body.expires_in) || body.expires_in <= 0 || body.expires_in > 3600) {
+  catch {
+    removeTransaction(callbackState);
     throw authError('token_response_invalid', 'Respuesta de acceso no válida.');
   }
+  if (body.token_type !== 'Bearer' || typeof body.access_token !== 'string' || typeof body.id_token !== 'string' || typeof body.refresh_token !== 'string' ||
+      !Number.isFinite(body.expires_in) || body.expires_in <= 0 || body.expires_in > 3600) {
+    removeTransaction(callbackState);
+    throw authError('token_response_invalid', 'Respuesta de acceso no válida.');
+  }
+  removeTransaction(callbackState);
   session = {accessToken: body.access_token, idToken: body.id_token,
     expiresAt: Date.now() + body.expires_in * 1000};
   sessionStorage.setItem(refreshKey, JSON.stringify({refreshToken:body.refresh_token,
     clientId:config.clientId,callbackUrl:config.callbackUrl,createdAt:Date.now()}));
   if (transaction.returnHash?.startsWith('#/')) window.history.replaceState(null, '', '/' + transaction.returnHash);
   sessionStorage.setItem('mastererp.dev.returning', 'true');
+}
+
+export function completeLogin(config, href = window.location.href) {
+  if(completingLogin)return completingLogin;
+  completingLogin=exchangeLogin(config,href).finally(()=>{completingLogin=null;});
+  return completingLogin;
 }
 
 export async function restoreSession(config) {
