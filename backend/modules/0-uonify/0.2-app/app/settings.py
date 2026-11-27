@@ -78,6 +78,11 @@ class Settings:
     creative_clips_only_rate_snapshots: dict | None = None
     # Login simple de admin (correo+contraseña) SOLO local/desarrollo, detrás de flag; por defecto 2FA (prod).
     admin_dev_simple_login: bool = False
+    admin_email_transport: str = 'mailpit'
+    admin_email_from: str = 'Uonify <acceso@uonify.test>'
+    admin_email_region: str = ''
+    admin_email_access_key_file: str = ''
+    admin_email_secret_key_file: str = ''
 
     @property
     def callback(self):
@@ -100,6 +105,14 @@ def load_settings():
     # Producción necesita otra configuración.
     if origin not in ('http://127.0.0.1:5173', 'https://dev.uonify.com'):
         raise RuntimeError('Origen no permitido')
+    email_transport = os.environ.get('UONIFY_ADMIN_EMAIL_TRANSPORT', 'mailpit').strip().lower()
+    email_from = os.environ.get('UONIFY_ADMIN_EMAIL_FROM', 'Uonify <acceso@uonify.test>').strip()
+    email_region = os.environ.get('UONIFY_ADMIN_EMAIL_REGION', '').strip()
+    if email_transport not in ('mailpit', 'ses'):
+        raise RuntimeError('UONIFY_ADMIN_EMAIL_TRANSPORT no permitido')
+    if email_transport == 'ses' and (email_from != 'Uonify <acceso-dev@uonify.com>'
+                                     or email_region != 'eu-west-1'):
+        raise RuntimeError('El correo SES de DEV necesita remitente y región autorizados')
     try:
         active_limit = int(os.environ.get('UONIFY_CONVERSATION_ACTIVE_LIMIT', '256'))
     except ValueError as exc:
@@ -202,4 +215,9 @@ def load_settings():
         admin_dev_simple_login=(os.environ.get('UONIFY_ADMIN_DEV_SIMPLE_LOGIN', '') == '1'
                                 and urlsplit(origin).scheme == 'http'
                                 and urlsplit(origin).hostname in ('127.0.0.1', 'localhost', '::1')),
+        admin_email_transport=email_transport,
+        admin_email_from=email_from,
+        admin_email_region=email_region,
+        admin_email_access_key_file=str(directory / 'ses-access-key-id'),
+        admin_email_secret_key_file=str(directory / 'ses-secret-access-key'),
     )

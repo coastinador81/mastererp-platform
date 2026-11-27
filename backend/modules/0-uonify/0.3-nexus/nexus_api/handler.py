@@ -9,6 +9,7 @@ from .onboarding import OnboardingService
 from .completion import CompletionService
 from .stripe_adapter import StripeAdapter, StripeError, StripeSettings
 from .webhook import verified_stripe_event
+from .provider_eligibility import provider_eligibility
 
 LOGGER = logging.getLogger(__name__)
 LOGGER.setLevel(logging.INFO)
@@ -86,6 +87,12 @@ def _request(event, authority):
         event, company_id, mode, key)
 
 
+def _eligibility(event, authority):
+    company_id = (event.get('pathParameters') or {}).get('company_id')
+    UUID(company_id or '')
+    return provider_eligibility(authority.company(event, company_id))
+
+
 def _completion(event, authority):
     company_id = (event.get('pathParameters') or {}).get('company_id'); UUID(company_id or '')
     payload = parse_body(event)
@@ -139,7 +146,12 @@ def lambda_handler(event, context):
         _claims(event)
         tenant = _header(event, 'x-tenant-id')
         UUID(tenant or '')
-        body = _completion(event, authority) if path.endswith('/onboarding/complete') else _request(event, authority)
+        if method == 'GET' and path.endswith('/nexus/payment-providers'):
+            body = _eligibility(event, authority)
+        elif method == 'POST' and path.endswith('/onboarding/complete'):
+            body = _completion(event, authority)
+        else:
+            body = _request(event, authority)
         return api_response(200, body)
     except HttpError as error:
         return api_response(error.status, {'error': {'code': error.code, 'message': error.message},
@@ -149,12 +161,14 @@ def lambda_handler(event, context):
                                   'correlation_id': correlation})
     except (StripeError, AuthorityError) as error:
         LOGGER.exception('nexus_stripe_failed correlation_id=%s', correlation)
-        code = error.code if isinstance(error, AuthorityError) else 'provider_unavailable'
+        code = error.code
         stripe_rejection = isinstance(error, StripeError) and str(error) in {
             'invalid_webhook_body', 'invalid_webhook_signature', 'expired_webhook_signature',
             'unsupported_webhook_event', 'invalid_webhook_event', 'invalid_authorization_code'}
-        status = 400 if stripe_rejection else 403 if code == 'forbidden' else 409 if code in (
-            'conflict', 'stale_version', 'invalid_state') else 404 if code == 'not_found' else 502
+        provider_rejection = code in ('provider_country_unsupported', 'provider_request_rejected')
+        status = 400 if stripe_rejection else 422 if provider_rejection else 403 if code == 'forbidden' \
+            else 409 if code in ('conflict', 'stale_version', 'invalid_state') \
+            else 404 if code == 'not_found' else 502
         return api_response(status, {'error': {'code': code, 'message': str(error)},
                                   'correlation_id': correlation})
     except Exception:

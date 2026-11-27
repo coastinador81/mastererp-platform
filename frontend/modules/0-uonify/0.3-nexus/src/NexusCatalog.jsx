@@ -5,12 +5,15 @@ import {startStripeOnboarding} from './api/stripeOnboarding.js';
 const ACTIVE_IN_UONIFY = new Set(['cloud', 'drive', 'blender', 'amazon']);
 const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
-function ConnectorDialog({item, onClose, canManage, workspace}) {
+function ConnectorDialog({item, onClose, canManage, workspace, eligibility}) {
   const [setupMode, setSetupMode] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   if (!item) return null;
   const active = ACTIVE_IN_UONIFY.has(item.id);
+  const providerCode = item.id.startsWith('payments-') ? item.id.slice('payments-'.length) : null;
+  const provider = eligibility?.value?.providers?.find(value => value.provider_code === providerCode);
+  const unavailable = provider && !provider.eligible;
   const beginStripe = async () => {
     if (!setupMode || submitting) return;
     setSubmitting(true); setError('');
@@ -28,7 +31,8 @@ function ConnectorDialog({item, onClose, canManage, workspace}) {
       <p>{item.does || item.description}</p>
       {item.uony?.length ? <><h3>Qué podrá hacer Uony</h3><ul>{item.uony.map(value => <li key={value}>{value}</li>)}</ul></> : null}
       {item.permissions?.length ? <><h3>Permisos que controlarás</h3><ul>{item.permissions.map(value => <li key={value}>{value}</li>)}</ul></> : null}
-      {item.id === 'payments-stripe' && canManage ? <section className="nexus-provider-setup" aria-labelledby="nexus-provider-setup-title">
+      {unavailable ? <p className="nexus-dialog-note" role="status">No disponible para empresas con país legal {eligibility.value.country_code}. {provider.reason}</p>
+        : item.id === 'payments-stripe' && canManage ? <section className="nexus-provider-setup" aria-labelledby="nexus-provider-setup-title">
         <h3 id="nexus-provider-setup-title">¿Cómo quieres empezar?</h3>
         <p>La cuenta pertenece a tu empresa. NEXUS solo conservará una referencia segura y el estado de la autorización.</p>
         <div className="nexus-setup-options" role="radiogroup" aria-label="Tipo de cuenta Stripe">{STRIPE_SETUP_OPTIONS.map(option => <button key={option.id} type="button" role="radio" aria-checked={setupMode === option.id} className={setupMode === option.id ? 'is-selected' : ''} onClick={() => setSetupMode(option.id)}><strong>{option.title}</strong><span>{option.description}</span></button>)}</div>
@@ -51,28 +55,35 @@ function Card({item, platform, onOpen}) {
   </button></li>;
 }
 
-export default function NexusCatalog({section, canManage, workspace}) {
+export default function NexusCatalog({section, canManage, workspace, eligibility}) {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
   const groups = useMemo(() => {
     const query = normalize(search.trim());
     const matches = item => !query || normalize(`${item.name} ${item.description} ${item.category || ''}`).includes(query);
+    const eligible = item => {
+      if (item.platform !== 'payments') return true;
+      const code = item.id.slice('payments-'.length);
+      return eligibility?.status === 'READY'
+        && eligibility.value.providers.some(provider => provider.provider_code === code && provider.eligible);
+    };
     const applicationItems = section === 'all' ? NEXUS_APPS.filter(matches) : [];
     const connectorGroups = NEXUS_PLATFORMS.filter(platform => section === 'all' || section === platform.id).map(platform => ({
       platform,
-      items: NEXUS_CONNECTORS.filter(item => item.platform === platform.id && matches(item)),
+      items: NEXUS_CONNECTORS.filter(item => item.platform === platform.id && eligible(item) && matches(item)),
     })).filter(group => group.items.length);
     return {applicationItems, connectorGroups};
-  }, [search, section]);
+  }, [search, section, eligibility]);
   const count = groups.applicationItems.length + groups.connectorGroups.reduce((total, group) => total + group.items.length, 0);
   return <div className="nexus-catalog">
     <header className="nexus-page-header"><div><p className="eyebrow">TUS HERRAMIENTAS, CONECTADAS</p><h1>NEXUS</h1><p>Conecta proveedores una vez y habilita sus capacidades en los módulos autorizados.</p></div>
       <label className="nexus-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Buscar conexiones" placeholder="Buscar conexiones" value={search} onChange={event => setSearch(event.target.value)} /></label>
     </header>
+    {section === 'payments' && eligibility?.status === 'LOADING' ? <div className="notice" role="status">Comprobando proveedores disponibles para el país legal de esta empresa…</div> : null}
+    {section === 'payments' && eligibility?.status === 'ERROR' ? <div className="notice is-error" role="alert">No se pudo comprobar la disponibilidad regional. NEXUS no habilitará proveedores hasta validarla.</div> : null}
     {!count ? <div className="nexus-empty" role="status"><h2>No encontramos esa conexión</h2><p>Prueba con otro nombre o consulta todas las secciones.</p></div> : null}
     {groups.applicationItems.length ? <section className="nexus-group"><header><h2>Conexiones disponibles</h2><span>{groups.applicationItems.length}</span></header><ul>{groups.applicationItems.map(item => <Card key={item.id} item={item} onOpen={setSelected} />)}</ul></section> : null}
     {groups.connectorGroups.map(({platform, items}) => <section className="nexus-group" key={platform.id}><header><div><h2>{platform.name}</h2><p>{platform.summary}</p></div><span>{items.length}</span></header><ul>{items.map(item => <Card key={item.id} item={item} platform={platform} onOpen={setSelected} />)}</ul></section>)}
-    <footer className="nexus-security">Tus permisos se validan por empresa. NEXUS no publica métodos en E-commerce ni Transporte automáticamente.</footer>
-    <ConnectorDialog item={selected} canManage={canManage} workspace={workspace} onClose={() => setSelected(null)} />
+    <ConnectorDialog item={selected} canManage={canManage} workspace={workspace} eligibility={eligibility} onClose={() => setSelected(null)} />
   </div>;
 }

@@ -15,7 +15,7 @@ imagen (condición 2.a de REA).
   python3 -I imagen.py inventario <tar de docker export> <requirements.lock> <carpeta de la ficha>
       Escribe dpkg.txt (paquetes de Debian instalados), pip.txt (cada distribución de site-packages con
       el sha256 de su RECORD y las etiquetas y el generador de su rueda) e inventario.json. Exige los
-      paquetes del sistema del Dockerfile; en site-packages, exactamente las 73 de requirements.lock con
+      paquetes del sistema del Dockerfile; en site-packages, exactamente las 78 de requirements.lock con
       su versión, más el pip de la base; y que ningún .pth, sitecustomize ni usercustomize (código que
       Python ejecuta al arrancar) quede fuera de un RECORD. Comprueba el sha256 de cada fichero que lista
       un RECORD y cuenta lo que no está en ninguno: lo avisa, sin parar, hasta que REA revise el primer run.

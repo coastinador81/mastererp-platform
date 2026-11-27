@@ -7,6 +7,22 @@ El primer corte implementa el inicio de Stripe mediante el contrato
 mediante Accounts v2 + onboarding alojado por Stripe. El backend deriva el `state` con
 HMAC, PostgreSQL conserva solo su hash y AWS Secrets Manager custodia la configuración.
 No se guardan códigos OAuth, tokens ni claves en el frontend o en tablas funcionales.
+Los rechazos de validación de Stripe se traducen a errores funcionales saneados: por
+ejemplo, una empresa cuyo país legal no admita cuentas conectadas recibe
+`provider_country_unsupported` y no un falso error de disponibilidad ni el detalle
+interno devuelto por el proveedor.
+
+`GET /v1/companies/{company_id}/nexus/payment-providers` expone la política
+`payment-provider-eligibility-v1`, derivada siempre del país legal que devuelve la
+autoridad de empresa. La revisión `2026-11-27` habilita Stripe y PayPal para Portugal;
+para Venezuela ofrece PayPal y bloquea Stripe antes de crear intentos o llamar al
+proveedor. Mercantil Banco, Banesco e InstaPago quedan documentados como alternativas
+futuras, pero no se publican en la elegibilidad operativa hasta implementar y certificar
+sus adaptadores. Klarna no se ofrece en Venezuela; MB WAY y Payshop son métodos portugueses
+que se descubren tras conectar un proveedor compatible, no proveedores independientes.
+Fuentes de esta revisión: listas oficiales de Stripe y PayPal, Portal API de Mercantil,
+Comercio Electrónico de Banesco y guía API de InstaPago. La disponibilidad se vuelve a
+revisar antes de implementar cada adaptador y no se deriva únicamente del catálogo.
 
 La finalización vuelve a la SPA de NEXUS y usa la sesión Uonify para resolver el `state`,
 canjear OAuth cuando corresponda y consultar directamente el estado de la cuenta. El

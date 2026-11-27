@@ -13,7 +13,7 @@ Código: 0.2. Nombre/ruta: `0-uonify/0.2-app`. Propietario funcional: Uonify, cu
 
 Capa: backend. Gemelas: `frontend/modules/0-uonify/0.2-app` (web), infrastructure `modules/0-uonify/0.2-app` (host, compose y borde de DEV) y database `modules/0-uonify/0.2-app/migrations` (D4).
 
-Dependencias: PostgreSQL 17 y Redis 7.4 propios; Google (inicio de sesión OIDC, Drive, Google Cloud y Vertex AI); Stripe en modo de pruebas; Amazon SP-API (sin credenciales en DEV); Mailpit, que retiene el correo de DEV; y ERP · Finanzas de MasterERP en solo lectura, por su API y con el token Cognito del usuario (desde `5c4aaca`, 10-11-2026). Exclusiones: `backend/shared`, la RDS del equipo y cualquier otro recurso del equipo.
+Dependencias: PostgreSQL 17 y Redis 7.4 propios; Google (inicio de sesión OIDC, Drive, Google Cloud y Vertex AI); Stripe en modo de pruebas; Amazon SP-API (sin credenciales en DEV); Mailpit para desarrollo local y Amazon SES para los códigos del Admin en DEV; y ERP · Finanzas de MasterERP en solo lectura, por su API y con el token Cognito del usuario (desde `5c4aaca`, 10-11-2026). Exclusiones: `backend/shared`, la RDS del equipo y cualquier otro recurso del equipo.
 
 APIs/eventos/MCP: HTTP bajo `https://dev.uonify.com/api/*` y voz por WebSocket en `/api/uony/live`, detrás de CloudFront y del nginx de la EC2. Sin OpenAPI público (`app/main.py:72`), eventos ni MCP.
 
@@ -79,7 +79,7 @@ Configuración no secreta por variables de entorno (`UONIFY_ORIGIN`, `UONIFY_SES
 | Paquetes del sistema | tesseract-ocr (eng, spa, fra, deu, ita y por), ghostscript, libcairo2, libseccomp2 y fonts-dejavu-core; en la imagen de la CI, los de snapshot.debian.org a `20261014T212506Z`, la hora de la capa apt de la imagen de DEV |
 | Imagen base | `python:3.12-slim@sha256:a6e34c598f24…`, la de las imágenes de DEV |
 
-Las 73 versiones están en `requirements.lock`, un fichero de bloqueo generado: no cuenta para las 500 líneas y no se edita a mano (`docs/DEVELOPMENT_STANDARD.md:5-7`). Subir google-adk o google-genai pasa antes por la revisión técnica Google AI.
+Las 78 versiones están en `requirements.lock`, un fichero de bloqueo generado: no cuenta para las 500 líneas. Subir google-adk o google-genai pasa antes por la revisión técnica Google AI.
 
 ## Migraciones (base propia)
 
