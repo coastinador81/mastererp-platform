@@ -3,10 +3,8 @@
 Contrato EmailChallenge / MfaChallenge / AdminSession con el frontend (admin/model/types.ts).
 El código va por correo real (Mailpit local); sin `preview` del mock. Sesión de panel propia (cookie separada).
 """
-import smtplib
 import secrets as pysecrets
 from datetime import datetime, timedelta, timezone
-from email.message import EmailMessage
 from hmac import compare_digest
 from typing import Literal
 from uuid import UUID, uuid4
@@ -19,6 +17,7 @@ from .security import digest, random_token, require_origin, limit_start
 from .admin_security import (ADMIN_COOKIE, FLOW_COOKIE, ADMIN_SESSION_SECONDS, audit, verify_password,
                              set_admin_cookie, clear_admin_cookie, set_flow_cookie, clear_flow_cookie)
 from .admin_totp import verify_totp
+from .admin_email import EmailDeliveryError, send_admin_code
 
 
 class EmailStartBody(StrictBody):
@@ -62,18 +61,6 @@ def _mask(email):
         return '***'
     head = name[0] if name else ''
     return head + '*' * max(1, len(name) - 1) + '@' + domain
-
-
-def _send_code(to_email, code):
-    # Buzón de pruebas local (Mailpit); nunca afirma entrega al correo real. Sin salida a Internet.
-    message = EmailMessage()
-    message['From'] = 'Uonify <acceso@uonify.test>'
-    message['To'] = to_email
-    message['Subject'] = 'Tu código de acceso a la consola de Uonify'
-    message.set_content('Tu código de acceso a la consola es ' + code + '.\n'
-                        'Caduca en 10 minutos. Si no has sido tú, ignora este mensaje.\n')
-    with smtplib.SMTP('mailpit', 1025, timeout=10) as smtp:
-        smtp.send_message(message)
 
 
 def routes(settings, database):
@@ -122,8 +109,8 @@ def routes(settings, database):
                 masked = _mask(admin['email'])
         if code:  # Enviado fuera de la transacción; nunca se revela si el correo existe.
             try:
-                _send_code(email, code)
-            except OSError:
+                send_admin_code(settings, email, code)
+            except EmailDeliveryError:
                 raise HTTPException(503, detail={'error': 'email_unavailable', 'message': 'No hemos podido enviar el código. Inténtalo de nuevo.'})
         response = JSONResponse({'challengeId': str(challenge_id), 'maskedEmail': masked,
                                  'expiresAt': expires.isoformat(), 'resendAfter': 30})
@@ -151,8 +138,8 @@ def routes(settings, database):
                                (digest(code), _now() + timedelta(seconds=30), cid))
             email, expires = ch['email'], ch['expires_at']
         try:
-            _send_code(email, code)
-        except OSError:
+            send_admin_code(settings, email, code)
+        except EmailDeliveryError:
             raise HTTPException(503, detail={'error': 'email_unavailable', 'message': 'No hemos podido enviar el código. Inténtalo de nuevo.'})
         return {'challengeId': str(cid), 'maskedEmail': _mask(email), 'expiresAt': expires.isoformat(), 'resendAfter': 30}
 

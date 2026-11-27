@@ -38,7 +38,7 @@ RUN set -eux; \
       tesseract-ocr-deu tesseract-ocr-ita tesseract-ocr-por fonts-dejavu-core ghostscript libseccomp2; \
     rm -rf /var/lib/apt/lists/* /tmp/uonify-fuentes.list
 
-# Las 73 dependencias fijadas, que son el cierre completo en Linux con Python 3.12, y el usuario de la
+# Las 78 dependencias fijadas, que son el cierre completo en Linux con Python 3.12, y el usuario de la
 # imagen (en DEV, el compose corre como 1000:1000). --require-hashes llega en F1.10 (README de 0.2-app).
 # Los reintentos de pip solo valen para este RUN: no quedan en la config de la imagen.
 COPY requirements.lock .
