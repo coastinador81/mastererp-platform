@@ -14,9 +14,14 @@ Infrastructure (`mastererp-infrastructure/modules/0-uonify/0.3-nexus`) conserva 
 - Evidencia DEV (26-11-2026): workflow `45891570324`, bundle `assets/index-CHYlqlqU.js`, `https://nexus-dev.uonify.com` y `/auth/callback` con HTTP 200. El proxy de Identity responde 401 sin token. Callback/logout del subdominio comprobados en Cognito.
 - Pendiente de smoke autenticado: login, selección tenant/empresa y visibilidad según `uonify.connections.manage` desde el subdominio.
 - Los conectores Google Cloud, Drive, Blender y Amazon continúan operando en la vista integrada durante la extracción. El resto del catálogo no acredita adaptadores, credenciales ni transacciones reales.
-- Pagos distingue proveedores de métodos: el catálogo muestra proveedores conectables (actualmente Stripe y PayPal); tarjetas, Klarna, MB WAY o Payshop son capacidades que deberán detectarse y configurarse después de conectar un proveedor compatible, no conexiones independientes por defecto.
+- Pagos distingue proveedores de métodos: Portugal ofrece Stripe y PayPal; Venezuela
+  ofrece PayPal. Mercantil Banco, Banesco e InstaPago quedan documentados como opciones
+  futuras, sin mostrarse como conexiones operativas hasta implementar y certificar sus
+  adaptadores. Tarjetas, Pago Móvil C2P, Klarna, MB WAY o Payshop son capacidades que se
+  configuran después mediante un proveedor compatible, no conexiones independientes.
 - Stripe retorna a la raíz de NEXUS sin tokens Uonify en la URL. La SPA limpia `state` y el código OAuth, recupera la sesión y completa la verificación mediante la API autenticada; muestra estados verificando, conectado, acción requerida y error sin simular éxito.
-- El catálogo consulta `payment-provider-eligibility-v1` por empresa. Un proveedor no elegible permanece visible para explicar la restricción regional, pero no ofrece acciones de alta; el backend repite la validación antes de crear cualquier intento.
+- El catálogo consulta `payment-provider-eligibility-v1` por empresa y muestra solo los
+  proveedores elegibles. El backend repite la validación antes de crear cualquier intento.
 
 ## Publicación DEV
 

@@ -16,8 +16,13 @@ interno devuelto por el proveedor.
 `payment-provider-eligibility-v1`, derivada siempre del país legal que devuelve la
 autoridad de empresa. La revisión `2026-11-27` habilita Stripe y PayPal para Portugal;
 para Venezuela ofrece PayPal y bloquea Stripe antes de crear intentos o llamar al
-proveedor. Klarna no se ofrece en Venezuela; MB WAY y Payshop son métodos portugueses
+proveedor. Mercantil Banco, Banesco e InstaPago quedan documentados como alternativas
+futuras, pero no se publican en la elegibilidad operativa hasta implementar y certificar
+sus adaptadores. Klarna no se ofrece en Venezuela; MB WAY y Payshop son métodos portugueses
 que se descubren tras conectar un proveedor compatible, no proveedores independientes.
+Fuentes de esta revisión: listas oficiales de Stripe y PayPal, Portal API de Mercantil,
+Comercio Electrónico de Banesco y guía API de InstaPago. La disponibilidad se vuelve a
+revisar antes de implementar cada adaptador y no se deriva únicamente del catálogo.
 
 La finalización vuelve a la SPA de NEXUS y usa la sesión Uonify para resolver el `state`,
 canjear OAuth cuando corresponda y consultar directamente el estado de la cuenta. El
