@@ -7,6 +7,10 @@ El primer corte implementa el inicio de Stripe mediante el contrato
 mediante Accounts v2 + onboarding alojado por Stripe. El backend deriva el `state` con
 HMAC, PostgreSQL conserva solo su hash y AWS Secrets Manager custodia la configuración.
 No se guardan códigos OAuth, tokens ni claves en el frontend o en tablas funcionales.
+Los rechazos de validación de Stripe se traducen a errores funcionales saneados: por
+ejemplo, una empresa cuyo país legal no admita cuentas conectadas recibe
+`provider_country_unsupported` y no un falso error de disponibilidad ni el detalle
+interno devuelto por el proveedor.
 
 La finalización vuelve a la SPA de NEXUS y usa la sesión Uonify para resolver el `state`,
 canjear OAuth cuando corresponda y consultar directamente el estado de la cuenta. El

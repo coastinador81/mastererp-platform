@@ -3,8 +3,10 @@ import hashlib
 import hmac
 import sys
 import unittest
+from io import BytesIO
 from datetime import datetime
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 from nexus_api.onboarding import OnboardingService
 from nexus_api.completion import CompletionService
 from nexus_api.handler import HttpError, _validated_secret
-from nexus_api.stripe_adapter import StripeAdapter, StripeSettings
+from nexus_api.stripe_adapter import StripeAdapter, StripeError, StripeSettings
 from nexus_api.webhook import verified_stripe_event
 
 
@@ -119,6 +121,37 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         self.assertEqual('https://api.stripe.com/v2/core/accounts', requests[0].full_url)
         self.assertEqual('https://api.stripe.com/v1/account_links', requests[1].full_url)
         self.assertEqual('2026-11-18.endive', requests[0].headers['Stripe-version'])
+
+    def test_country_rejection_is_sanitized_for_the_company(self):
+        def opener(request, timeout):
+            raise HTTPError(request.full_url, 400, 'Bad Request', {}, BytesIO(json.dumps({
+                'error': {
+                    'code': 'country_unsupported',
+                    'message': 'Provider diagnostic must not reach the client',
+                    'param': 'identity.country',
+                    'type': 'invalid_request_error',
+                },
+            }).encode()))
+        adapter = StripeAdapter(StripeSettings('secret', 'ca_test', 'https://nexus.test/callback',
+                                               '2026-11-18.endive'), opener)
+        with self.assertRaises(StripeError) as raised:
+            adapter.start('CREATE_NEW', 'safe-state',
+                          {'legal_name': 'Empresa', 'country_code': 'VE', 'currency_code': 'VES'}, 'request-123')
+        self.assertEqual('provider_country_unsupported', raised.exception.code)
+        self.assertNotIn('Provider diagnostic', str(raised.exception))
+
+    def test_other_provider_validation_error_is_sanitized(self):
+        def opener(request, timeout):
+            raise HTTPError(request.full_url, 400, 'Bad Request', {}, BytesIO(json.dumps({
+                'error': {'code': 'parameter_invalid', 'message': 'Internal provider detail'},
+            }).encode()))
+        adapter = StripeAdapter(StripeSettings('secret', 'ca_test', 'https://nexus.test/callback',
+                                               '2026-11-18.endive'), opener)
+        with self.assertRaises(StripeError) as raised:
+            adapter.start('CREATE_NEW', 'safe-state',
+                          {'legal_name': 'Empresa', 'country_code': 'PT', 'currency_code': 'EUR'}, 'request-123')
+        self.assertEqual('provider_request_rejected', raised.exception.code)
+        self.assertNotIn('Internal provider detail', str(raised.exception))
 
     def test_authenticated_completion_never_persists_oauth_code(self):
         repository = CompletionRepository('CONNECT_EXISTING')

@@ -7,7 +7,9 @@ from urllib.request import Request, urlopen
 
 
 class StripeError(RuntimeError):
-    pass
+    def __init__(self, code, message=None):
+        super().__init__(message or code)
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -98,11 +100,39 @@ class StripeAdapter:
         try:
             with self.opener(request, timeout=8) as response:
                 value = json.loads(response.read())
-        except (HTTPError, OSError, ValueError) as error:
-            raise StripeError('stripe_request_failed') from error
+        except HTTPError as error:
+            raise self._http_error(error) from error
+        except (OSError, ValueError) as error:
+            raise StripeError('provider_unavailable',
+                              'Stripe no está disponible temporalmente. Intenta nuevamente.') from error
         if not isinstance(value, dict):
             raise StripeError('invalid_stripe_response')
         return value
+
+    @staticmethod
+    def _http_error(error):
+        try:
+            value = json.loads(error.read())
+        except (OSError, TypeError, ValueError):
+            value = {}
+        detail = value.get('error') if isinstance(value, dict) else None
+        detail = detail if isinstance(detail, dict) else {}
+        provider_code = detail.get('code') if isinstance(detail.get('code'), str) else ''
+        parameter = detail.get('param') if isinstance(detail.get('param'), str) else ''
+        country_rejected = provider_code in {'country_unsupported', 'invalid_country'} \
+            or parameter == 'identity.country' or parameter.endswith('[country]')
+        if error.code == 400 and country_rejected:
+            return StripeError(
+                'provider_country_unsupported',
+                'Stripe no permite crear una cuenta conectada para el país legal configurado en esta empresa.',
+            )
+        if 400 <= error.code < 500:
+            return StripeError(
+                'provider_request_rejected',
+                'Stripe rechazó la configuración de esta empresa. Revisa sus datos legales e inténtalo nuevamente.',
+            )
+        return StripeError('provider_unavailable',
+                           'Stripe no está disponible temporalmente. Intenta nuevamente.')
 
     def _json(self, url, payload, key):
         return self._send(Request(url, data=json.dumps(payload).encode(), method='POST',
