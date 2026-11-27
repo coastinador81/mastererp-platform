@@ -69,7 +69,6 @@ export function WorkspaceProvider({children}) {
           stage='restore_route';window.dispatchEvent(new Event('hashchange'));
         }
         else if(await restoreSession(config)) {stage='discover_spaces';await discover();}
-        else if(standalone) {stage='silent_login';rememberFinanceRoute();await login(config,{prompt:'none'});}
       } catch(error) {
         console.error('[workspace-auth]', {stage,code:error?.code||null,status:error?.status||null,name:error?.name||'Error'});
         const message=error?.code==='silent_login_required'

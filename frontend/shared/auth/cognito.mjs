@@ -131,15 +131,20 @@ export async function login(config, options = {}) {
 
 export async function completeLogin(config, href = window.location.href) {
   const callback = new URL(href);
-  const transaction = consumeTransaction(callback.searchParams.get('state'));
+  const callbackState=callback.searchParams.get('state');
+  const transaction = consumeTransaction(callbackState);
   // Remove the authorization code even on failure. Tokens never enter URLs.
   window.history.replaceState(null, '', '/');
-  if (!transaction || callback.origin + callback.pathname !== config.callbackUrl ||
-      callback.searchParams.get('state') !== transaction.state ||
-      transaction.clientId !== config.clientId || transaction.callbackUrl !== config.callbackUrl ||
-      Date.now() - transaction.createdAt > 300000 || transaction.createdAt > Date.now()) {
+  let invalidReason=null;
+  if(!transaction)invalidReason='pkce_transaction_missing';
+  else if(callback.origin+callback.pathname!==config.callbackUrl)invalidReason='pkce_callback_mismatch';
+  else if(callbackState!==transaction.state)invalidReason='pkce_state_mismatch';
+  else if(transaction.clientId!==config.clientId)invalidReason='pkce_client_mismatch';
+  else if(transaction.callbackUrl!==config.callbackUrl)invalidReason='pkce_redirect_mismatch';
+  else if(!Number.isFinite(transaction.createdAt)||Date.now()-transaction.createdAt>300000||transaction.createdAt>Date.now())invalidReason='pkce_transaction_expired';
+  if (invalidReason) {
     clearSession();
-    throw authError('pkce_transaction_invalid', 'No se pudo validar el inicio de sesión. Vuelve a intentarlo.');
+    throw authError(invalidReason, 'No se pudo validar el inicio de sesión. Vuelve a intentarlo.');
   }
   const providerError = callback.searchParams.get('error');
   if (providerError) {
