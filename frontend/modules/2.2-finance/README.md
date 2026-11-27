@@ -110,9 +110,9 @@ El selector de tema en la cabecera ofrece Automatico, Claro y Oscuro. Se aplica 
 
 Entrada directa: https://finanzas-dev.uonify.com/?vista=sugerencias-compras.
 Crear: añadir accion=crear. Esta pantalla usa la API real de Compras; no carga
-filas ficticias como respaldo. El formulario conserva un borrador local hasta
-confirmar Guardar sugerencia en base de datos. La ficha permite ajustar cantidades,
-cancelar y aprobar; únicamente muestra el enlace a la orden tras confirmación
+filas ficticias como respaldo. El formulario conserva los datos mientras se completa; al confirmar Crear compra
+aprobada desde Finanzas, el servidor guarda y aprueba en una transacción.
+La ficha permite editar productos y cantidades si la orden sigue editable; únicamente muestra el enlace a la orden tras confirmación
 del servidor. La recarga consulta el registro persistido.
 
 Las propuestas originales del sistema/operador se conservan separadas de la
@@ -161,3 +161,11 @@ Dependencias: Database 120 (flujo del jefe) y 121 (autorización también en rei
 El frontend antiguo puede seguir consultando el mismo contrato; el nuevo marcador
 hace que un backend anterior rechace la creación antes de guardar un pendiente por
 error. No se necesitan rutas, Lambdas, stacks o permisos IAM adicionales.
+
+
+Verificación 27-11-2026: SQL 120/121 aplicado y reaplicado con pruebas reales como
+mastererp_app. API con sesiones concurrentes: una sola orden al crear, edición
+con un ganador y un conflicto, replay y rollback ante producto inválido. Navegador
+publicado: POST 201 crea ya aprobado sin llamar /aprobar; PATCH 200 añade producto
+y cambia cantidades manteniendo la misma orden; recarga y móvil correctos.
+La fixture QA quedó suspendida (403) y no se modificaron datos de Tumandaito.

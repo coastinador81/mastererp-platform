@@ -68,88 +68,63 @@ La tabla prevista es `administracion.sugerencias_compra`, de Finanzas. La Lambda
 a reutilizar es `mastererp-dev-adm-compras`; su existencia no acredita que las
 rutas de sugerencias esten implementadas. El SQL candidato queda en Database.
 
-## Creacion manual de sugerencias desde Finanzas
+## Sugerencias: estado vigente conectado
 
-El boton Crear sugerencia abre `?vista=sugerencias-compras&accion=crear`.
-Tres pasos: Destino y necesidad, Proveedor y productos, Revision. Reutiliza los
-estilos del asistente administrativo. El nodo se selecciona del directorio real de la empresa activa, previa
-revalidacion de sesion y contexto por los servicios existentes. Proveedor y productos se seleccionan del maestro autorizado; las cantidades
-se capturan por linea y el costo base se lee de la ficha, sin crear maestros. No hay filas iniciales, datos generados ni stock ficticio.
-El borrador se identifica como local y vive en memoria del contenedor; permite
-volver al listado y a la ficha, pero se pierde al recargar. No realiza escrituras de negocio ni
-simula una respuesta de la Lambda. La creacion persistida requerira contexto
-autorizado, seleccion de IDs reales e idempotencia mediante adm-compras.
+Aunque esta carpeta conserva el nombre técnico local, Sugerencias usa la API y
+RDS DEV reales. No carga filas ficticias ni respuestas de respaldo. Otros
+prototipos de Compras en este directorio mantienen su estado documental propio.
 
-### Selector de nodos real
+### Creación del jefe de compras desde Finanzas
 
-Crear sugerencia consulta GET `/v1/companies/{company_id}/nodes?limit=100`
-mediante el proxy local, JWT y X-Tenant-Id. Reutiliza la sesion Cognito y
-revalida tenant/empresa con `/v1/uonify/spaces` antes de leer nodos. El valor
-del select es el UUID real, no el nombre ni una referencia local. No se usan
-nodos de ejemplo como respaldo. Sin sesion, contexto o permiso, el selector
-queda cerrado con mensaje y reintento. Sin filas, informa lista vacia. Al
-cambiar contexto se invalida la carga y el nodo previo. El endpoint vigente
-no pagina: si devuelve 100 filas se muestra ese limite. No se habilitan
-permisos ni se cambia backend. Los borradores de sugerencias siguen locales.
+Entrada: ?vista=sugerencias-compras&accion=crear. Tres pasos: Destino y necesidad,
+Proveedor y productos, Revisión. Origen fijo Jefe de compras · Finanzas. Fecha,
+nodo y motivo se capturan antes de seleccionar un proveedor y sus productos.
 
-### Proveedor, productos y costo en la sugerencia
+Crear compra aprobada guarda sugerencia, aprobación, responsable y orden en una
+transacción. No hay segundo botón de aprobación para este caso. La identidad y
+read/write/approve se validan en backend; la etiqueta de origen no autoriza.
+La confirmación solo aparece al recibir status=aprobada y orderId reales.
+Los errores conservan el formulario y los reintentos mantienen la clave lógica.
 
-El segundo paso selecciona un proveedor activo del maestro canónico de Catálogo
-(`/v1/catalog/suppliers`). Consulta los productos activos y sus detalles para
-comprobar la asociación real `suppliers[].id`, incluyendo proveedores secundarios.
-No filtra únicamente por proveedor preferido. El catálogo actual no ofrece
-filtro servidor por proveedor: se pagina el directorio y se leen detalles con
-concurrencia de cuatro; se rechaza un directorio mayor de 2.000 sin devolver una
-lista parcial. Una API filtrada será necesaria para un catálogo de mayor tamaño.
+### Datos reales y costos
 
-Permite seleccionar varios productos e introducir una cantidad por línea. Los
-UUID, códigos y versiones se conservan en el borrador. El costo usado es el base
-de la ficha (`attributes.cost_price`) y la moneda explícita
-`attributes.pricing_currency`; nunca `price` (venta), valores demo ni una tasa
-inventada. La relación proveedor-producto dispone de `cost` sin moneda propia:
-no se asume que ese precio pactado tiene la misma divisa. Usarlo requiere
-completar ese contrato; por ahora se identifica el costo como base de Catálogo.
+Nodo: GET /v1/companies/{company_id}/nodes?limit=100, JWT y X-Tenant-Id, tras
+revalidar tenant/empresa con /v1/uonify/spaces. UUID reales; no hay nodos demo de
+respaldo. El directorio limita a 100 y muestra ese límite si corresponde.
 
-Subtotales y totales usan cálculo decimal con BigInt, sin sumar monedas distintas,
-sin impuestos ni conversión. Costo o moneda ausentes quedan pendientes, nunca
-se convierten en cero. Cambiar proveedor limpia las líneas; cambiar contexto
-invalida proveedores y productos. Fallos de API no usan datos de respaldo.
-Las revisiones antiguas de una sola línea no se aplican a estos borradores de
-varios productos; la aprobación y persistencia requerirán comandos del backend.
-La tabla 113 sigue como candidato sin aplicar: antes de persistir se debe fijar
-el contrato de cabecera/líneas o agrupación de recomendaciones por producto.
+Proveedor: /v1/catalog/suppliers. Productos: directorio paginado y detalles para
+verificar suppliers[].id, incluyendo asociaciones secundarias. El catálogo no
+ofrece aún filtro por proveedor: se leen detalles con concurrencia cuatro y se
+rechazan más de 2.000 productos antes de presentar un listado parcial.
 
-## Flujo vigente de Sugerencias: fecha, origen y responsable
+Costo base: attributes.cost_price y moneda explícita attributes.pricing_currency;
+nunca precio de venta ni costo de la asociación sin contrato de moneda. Totales
+con BigInt, sin sumar monedas distintas ni usar cero para datos ausentes. Cuando
+se requiere conversión, el backend captura la tasa canónica, fecha y fuente;
+no se usan tasas locales ni de ejemplo. Sin tasa, revierte toda la creación.
 
-El listado muestra sugerencia, fecha, nodo, proveedor, productos (sin otra columna
-redundante de cantidad de productos), origen, responsable, estimado, estado y
-acciones. Se retiran Stock disponible, Revision del nodo y Jefe de compras como
-columnas de decision. Jefe de compras sigue siendo una opcion de origen junto a
-Operador de nodo; esa etiqueta no concede permisos ni autentica un rol.
+### Edición
 
-La fecha y el origen son obligatorios al crear. La ficha compara cantidad
-original del sistema (Inventario), propuesta original del operador y cantidad
-final a comprar. Cantidades ausentes se muestran como Sin propuesta, no cero.
-Los ajustes finales conservan los originales. El responsable real se obtiene
-del actor confirmado por el servidor al aprobar, sin usuarios inventados.
+Editar productos permite añadir los asociados al mismo proveedor y cambiar
+cantidades. Los productos originales no se retiran; sus propuestas y costos
+capturados se conservan. La orden enlazada se sincroniza en la misma transacción
+si es borrador, sin documentos posteriores y con versión coincidente. Cambios
+externos producen conflicto. La autorización editable del servidor se respeta.
 
-Eliminar solicita confirmacion: borra un borrador local o cancela logicamente
-un registro persistido. No elimina ordenes aprobadas. Guardar en base de datos
-usa la API candidata y solo sustituye el borrador tras confirmacion del servidor;
-un fallo conserva el contenido. Aprobar se bloquea en borradores locales o con
-ajustes pendientes. Reintentos usan la misma Idempotency-Key para igual contenido.
-El enlace a la orden aparece solo al recibir orderId confirmado. No se simula
-el exito ni se inserta una fila ficticia en Ordenes de compra.
+### Caso nodo: segundo paso
 
-Candidatos: 114 cabecera/lineas y 115 comandos en Database; adaptador
-purchase_suggestions.py en la Lambda existente mastererp-dev-adm-compras;
-seis rutas JWT nativas y permisos en el YAML propietario de Gestion de compras.
-Se conservan API Gateway, autorizador, CORS y circuito solicitud interna → orden.
-SQL 114/115 validado, aplicado y reaplicado en AWS DEV mediante el migrador oficial.
-La evidencia HTTP y la concurrencia se documentan al completar la verificacion del despliegue.
+Conserva su aprobación posterior existente. No se implementa aquí ingestión
+automática de Inventario ni otra etapa de revisión. Cantidades del sistema y
+operador permanecen separadas; ausentes significa Sin propuesta, no cero.
 
-El ingreso automatico de Inventario y su captura confiable de propuestas originales
-queda pendiente; el formulario no fabrica recomendaciones del sistema. El caso
-de orden con moneda distinta de la base exige tipo, fecha y fuente de cambio
-introducidos explicitamente en la decision; el UI bloquea aprobar si faltan. Varias monedas no se suman ni
-se convierten automaticamente para una sola orden.
+### Implementación y validación
+
+API: mastererp-dev-adm-compras; seis rutas nativas JWT ya existentes. Database
+120/121 amplía 114/115 sin reejecutarlas. No se crean recursos AWS adicionales.
+El marcador approval_mode=on_create hace rechazar al backend antiguo antes de
+insertar un pendiente. No se aprueban ni concilian registros antiguos en lote.
+
+Validado en RDS DEV, API concurrente y navegador publicado: creación aprobada,
+agregado de producto, cantidades, orden única, conflictos, recarga y móvil.
+La fixture QA se suspendió y quedó denegada; no se añadieron datos a Tumandaito.
+Ver el contrato y las evidencias del [módulo](../../README.md).
