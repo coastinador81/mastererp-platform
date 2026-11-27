@@ -7,6 +7,12 @@ const config = {clientId:'test-client',loginBaseUrl:'https://identity.invalid',
   scopes:['openid','mastererp-dev/identity.spaces.read'],apiUrl:'https://api.invalid'};
 // app-dev.uonify.com: alias de transición; conserva su propio callback mientras exista.
 const alias = {...config,callbackUrl:'https://app-dev.uonify.com/auth/callback',logoutUrl:'https://app-dev.uonify.com/'};
+const storage = entries => {
+  const values=new Map(entries);
+  return {get length(){return values.size;},getItem:key=>values.get(key)??null,
+    setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key),
+    key:index=>[...values.keys()][index]??null,values};
+};
 
 test('S256 matches RFC 7636 vector', async () => {
   assert.equal(await pkceChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'),
@@ -93,6 +99,22 @@ test('callback reports malformed successful token response', async () => {
   globalThis.fetch=async()=>({ok:true,status:200,json:async()=>({token_type:'Bearer'})});
   await assert.rejects(completeLogin(config,config.callbackUrl+'?code=test-code&state=invalid-token-state'),
     error=>error.code==='token_response_invalid');
+});
+
+test('callback consumes a state-bound backup when session storage was lost during redirect', async () => {
+  const sessionStore=storage(),localStore=storage();
+  globalThis.sessionStorage=sessionStore;globalThis.localStorage=localStore;
+  globalThis.window={location:{hash:'',assign:()=>{}},history:{replaceState:()=>{}}};
+  const request=await authorizationRequest(config);
+  sessionStore.setItem('mastererp.dev.pkce',JSON.stringify({...request,clientId:config.clientId,callbackUrl:config.callbackUrl}));
+  localStore.setItem('mastererp.dev.pkce.'+request.state,sessionStore.getItem('mastererp.dev.pkce'));
+  sessionStore.removeItem('mastererp.dev.pkce');
+  globalThis.fetch=async()=>({ok:true,status:200,json:async()=>({token_type:'Bearer',access_token:'backup-access',
+    id_token:'backup-id',refresh_token:'backup-refresh',expires_in:900})});
+  await completeLogin(config,config.callbackUrl+'?code=test-code&state='+request.state);
+  assert.equal(localStore.getItem('mastererp.dev.pkce.'+request.state),null);
+  assert.match(sessionStore.getItem('mastererp.dev.refresh'),/backup-refresh/);
+  clearSession();
 });
 
 test('space discovery uses bearer token and server list; failures never become mock spaces', async () => {

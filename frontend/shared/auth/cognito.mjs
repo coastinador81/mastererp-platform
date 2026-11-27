@@ -1,5 +1,6 @@
 // Access tokens live only in memory. PKCE transaction data is one-use session storage.
 const transactionKey = 'mastererp.dev.pkce';
+const transactionBackupPrefix = 'mastererp.dev.pkce.';
 const refreshKey = 'mastererp.dev.refresh';
 let session = null;
 let refreshing = null;
@@ -9,6 +10,38 @@ function authError(code, message, status = null) {
   error.code = code;
   if (Number.isInteger(status)) error.status = status;
   return error;
+}
+
+function transactionBackupKey(state) { return transactionBackupPrefix + state; }
+
+function saveTransaction(transaction) {
+  const value=JSON.stringify(transaction);
+  sessionStorage.setItem(transactionKey,value);
+  try { localStorage.setItem(transactionBackupKey(transaction.state),value); } catch {}
+}
+
+function consumeTransaction(state) {
+  const raw=sessionStorage.getItem(transactionKey);
+  sessionStorage.removeItem(transactionKey);
+  let sessionTransaction=null;
+  try { sessionTransaction=raw?JSON.parse(raw):null; } catch {}
+  let backup=null;
+  try {
+    const key=transactionBackupKey(state||'');
+    backup=localStorage.getItem(key);
+    localStorage.removeItem(key);
+  } catch {}
+  if(sessionTransaction?.state===state)return sessionTransaction;
+  try { return backup?JSON.parse(backup):sessionTransaction; } catch { return sessionTransaction; }
+}
+
+function clearTransactionBackups() {
+  try {
+    for(let index=localStorage.length-1;index>=0;index--){
+      const key=localStorage.key(index);
+      if(key?.startsWith(transactionBackupPrefix))localStorage.removeItem(key);
+    }
+  } catch {}
 }
 
 async function authFetch(config, url, options) {
@@ -53,20 +86,16 @@ export async function login(config, options = {}) {
   clearSession();
   if (selection) sessionStorage.setItem('mastererp.dev.selection', selection);
   const transaction = await authorizationRequest(config, options);
-  sessionStorage.setItem(transactionKey, JSON.stringify({...transaction,
-    clientId: config.clientId, callbackUrl: config.callbackUrl, returnHash: window.location.hash?.startsWith('#/') ? window.location.hash : '#/'}));
+  saveTransaction({...transaction,clientId:config.clientId,callbackUrl:config.callbackUrl,
+    returnHash:window.location.hash?.startsWith('#/')?window.location.hash:'#/'});
   window.location.assign(transaction.url);
 }
 
 export async function completeLogin(config, href = window.location.href) {
   const callback = new URL(href);
-  const raw = sessionStorage.getItem(transactionKey);
-  sessionStorage.removeItem(transactionKey);
+  const transaction = consumeTransaction(callback.searchParams.get('state'));
   // Remove the authorization code even on failure. Tokens never enter URLs.
   window.history.replaceState(null, '', '/');
-  let transaction = null;
-  try { transaction = raw ? JSON.parse(raw) : null; }
-  catch { throw authError('pkce_transaction_invalid', 'No se pudo validar el inicio de sesión.'); }
   if (!transaction || callback.origin + callback.pathname !== config.callbackUrl ||
       callback.searchParams.get('state') !== transaction.state ||
       transaction.clientId !== config.clientId || transaction.callbackUrl !== config.callbackUrl ||
@@ -131,6 +160,7 @@ export function hasStoredSession(config) {
 export function clearSession() {
   session = null;
   sessionStorage.removeItem(transactionKey);
+  clearTransactionBackups();
   sessionStorage.removeItem(refreshKey);
   sessionStorage.removeItem('mastererp.dev.returning');
   sessionStorage.removeItem('mastererp.dev.selection');
