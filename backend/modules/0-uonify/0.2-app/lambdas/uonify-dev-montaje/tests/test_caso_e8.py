@@ -11,7 +11,7 @@ punta y los falsos de test_caso.py (sin AWS ni red), y un criterio falso que mir
   el prerregistro del modelo de color (prerregistroColor: los tripletes, la tolerancia, la regla, la parada y el
   convenio de casos.MODELO_COLOR), y nada más cambia; en C0, A1, A2 y K1, el recibo tiene las claves de 47a91fd;
 - (#59) un caso puerta (K1) con el MP4 de más de MAX_BAJAR no se baja, su criterio no corre y el caso FALLA; en C0
-  (dato), solo el aviso.
+  (dato), solo el aviso; y sin el MP4 en las subidas del recibo, K1 FALLA igual y C0 no cambia.
 """
 import contextlib
 import io
@@ -200,6 +200,28 @@ class ReciboAntesDelCriterio(Base):
                     self.assertIn(fallo, resumen)
                 else:
                     self.assertEqual((final['ok'], final['fallos']), (True, []))
+                if bytes_ > caso.MAX_BAJAR:
+                    self.assertIn('el MP4 pasa de 512 MiB: no se baja; queda el mp4_check estructural de la Lambda',
+                                  final['avisos'])
+
+    def test_un_caso_puerta_sin_el_mp4_en_el_recibo_falla(self):
+        """(#59) Si el recibo de la Lambda acaba en completed sin el MP4 en sus subidas, comprobar_mp4 vuelve sin
+        bajarlo: en K1, que es puerta, el criterio no corre y el caso FALLA; en C0, nada cambia."""
+        real = caso.comprobar_mp4
+
+        def sin_mp4(c, plan, base, montaje, carpeta, recibo):
+            (montaje.get('subidas') or {}).pop('mp4', None)
+            return real(c, plan, base, montaje, carpeta, recibo)
+        for nombre, salida_ in (('K1', 1), ('C0', 0)):
+            with self.subTest(caso=nombre):
+                llamados = []
+                with mock.patch.object(caso, 'comprobar_mp4', sin_mp4):
+                    codigo, salida = self.correr(lambda c_, d: (llamados.append(c_), {**PASA, 'caso': c_})[1],
+                                                 nombre=nombre, carpeta=self.carpeta_de(nombre))
+                final = json.loads(salida)
+                self.assertEqual((codigo, llamados, 'mp4Runner' in final), (salida_, [], False))
+                self.assertEqual(final['fallos'], [f'el criterio no corrió: el MP4 no se bajó (en {nombre} el criterio '
+                                                   'es puerta)'] if salida_ else [])
 
 
 if __name__ == '__main__':

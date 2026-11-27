@@ -144,7 +144,10 @@ def resumen(informe):
               '- Vectores: ' + '; '.join(f'{c["nombre"]} {c["bytes"]} B sha256 {c["sha256"][:16]}… ({c["ms"]} ms)'
                                          for c in informe['vectores']),
               f'- Vectores como su lienzo: {informe["vectoresLienzo"]["fallos"]}; deterministas (el clip 1 otra vez, '
-              f'el mismo sha256): {informe["vectoresLienzo"]["deterministas"]}', '',
+              f'el mismo sha256): {informe["vectoresLienzo"]["deterministas"]}',
+              '- Level de cada defecto (pedido → medido; tienen que casar): ' + '; '.join(
+                  f'{nombre}: {x["pedido"]} → {x["medido"]}{"" if x["medido"] == x["pedido"] else " **NO**"}'
+                  for nombre, x in informe.get('levelDefectos', {}).items()), '',
               '| Caso | Defecto | Tienen que fallar | Fallan | Casa | s | Level | bpp | SSIM All | PSNR medio |',
               '|---|---|---|---|---|---|---|---|---|---|']
     for r in informe['casos']:

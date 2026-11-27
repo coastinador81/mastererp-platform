@@ -19,7 +19,8 @@ correr, en este orden:
    función y busca el REPORT por FilterLogEvents con el requestId (cubo.buscar_report).
 7. recibo.json del cubo tiene que ser la respuesta, sin subidaRecibo. El MP4, si pesa 512 MiB o menos, se baja
    con su sha256 y pasa mp4_check en el runner; va al artefacto si pesa 50 MB o menos. Si pesa más, no se baja: en
-   un caso puerta es un fallo, porque sin el MP4 el criterio no corre (#59); en C0, un aviso.
+   un caso puerta es un fallo, porque sin el MP4 el criterio no corre (#59); en C0, un aviso. Un caso puerta sin el
+   MP4 bajado por otra causa (el recibo no lo trae en sus subidas) también falla.
 8. (I1a) El .fcproj se baja y sus pistas van al recibo como dato (veredicto.pistas: en A2, dónde cae el audio
    enlazado). Con el MP4 bajado, el criterio CI-1…CI-13 y el de audio corren en la herramienta de medida, sin
    red y sin credenciales en su entorno (veredicto.criterio); su veredicto va al recibo y al resumen. Es puerta
@@ -285,10 +286,11 @@ def juzgar(c, caso, plan, base, montaje, carpeta, recibo, antes=None):
             recibo['pistas'] = {**veredicto.pistas(fichero.read(), nombres, plan['lienzo']['fps']),
                                 'sha256Igual': hecho['sha256'] == subidas['proyecto'].get('sha256')}
     bajado = (recibo.get('mp4Runner') or {}).get('bajado')
-    if bajado is False and montaje.get('estado') == 'completed' and documento.CASOS[caso]['criterio'] == 'puerta':
-        # (#59) Un caso puerta sin el MP4 bajado no tiene veredicto: nunca sale ok en silencio.
-        recibo['fallos'].append(f'el criterio no corrió: el MP4 pasa de {MAX_BAJAR >> 20} MiB y no se baja (en {caso} '
-                                'el criterio es puerta)')
+    if bajado is not True and montaje.get('estado') == 'completed' and documento.CASOS[caso]['criterio'] == 'puerta':
+        # (#59) Un caso puerta sin el MP4 bajado (más de MAX_BAJAR, o sin el MP4 en las subidas del recibo) no tiene
+        # veredicto: nunca sale ok en silencio.
+        motivo = f'el MP4 pasa de {MAX_BAJAR >> 20} MiB y no se baja' if bajado is False else 'el MP4 no se bajó'
+        recibo['fallos'].append(f'el criterio no corrió: {motivo} (en {caso} el criterio es puerta)')
     if c.get('criterio') is None or not bajado:
         return
     if antes:
