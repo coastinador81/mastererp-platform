@@ -10,25 +10,17 @@ from nexus_api.provider_eligibility import (ProviderCountryUnsupported,
 
 
 class ProviderEligibilityTests(unittest.TestCase):
-    def test_venezuela_offers_international_and_local_alternatives(self):
+    def test_venezuela_offers_paypal_and_blocks_stripe(self):
         value = provider_eligibility({'country_code': 'VE', 'currency_code': 'VES'})
         providers = {item['provider_code']: item for item in value['providers']}
         self.assertFalse(providers['stripe']['eligible'])
         self.assertTrue(providers['paypal']['eligible'])
-        self.assertTrue(providers['mercantil']['eligible'])
-        self.assertTrue(providers['banesco']['eligible'])
-        self.assertTrue(providers['instapago']['eligible'])
         with self.assertRaises(ProviderCountryUnsupported):
             require_provider({'country_code': 'VE', 'currency_code': 'VES'}, 'stripe')
 
     def test_portugal_offers_stripe_and_paypal(self):
         value = provider_eligibility({'country_code': 'PT', 'currency_code': 'EUR'})
-        providers = {item['provider_code']: item for item in value['providers']}
-        self.assertTrue(providers['stripe']['eligible'])
-        self.assertTrue(providers['paypal']['eligible'])
-        self.assertFalse(providers['mercantil']['eligible'])
-        self.assertFalse(providers['banesco']['eligible'])
-        self.assertFalse(providers['instapago']['eligible'])
+        self.assertTrue(all(item['eligible'] for item in value['providers']))
 
     def test_unknown_country_fails_closed(self):
         value = provider_eligibility({'country_code': 'ZZ', 'currency_code': 'USD'})

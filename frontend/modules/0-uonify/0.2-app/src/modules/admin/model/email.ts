@@ -3,6 +3,7 @@
  * de Uonify), un código enviado al correo y la verificación en dos pasos.
  */
 export const COMPANY_DOMAIN = 'uonify.com';
+export const EXTERNAL_ADMIN_EMAILS = new Set(['eticayservicios@gmail.com']);
 
 /** Minúsculas y sin espacios alrededor. */
 export function normalizeEmail(value: string): string {
@@ -12,8 +13,8 @@ export function normalizeEmail(value: string): string {
 const LOCAL_PART = /^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9])?$/;
 
 /**
- * Correo de empresa: parte local válida y dominio exacto «uonify.com» (ni subdominios
- * ni dominios que solo lo contienen, como «uonify.com.otro.es»).
+ * Correo autorizado: dominio corporativo exacto o una excepción nominativa aprobada.
+ * Nunca se permite un proveedor completo, como gmail.com.
  */
 export function isCompanyEmail(value: string): boolean {
   const email = normalizeEmail(value);
@@ -21,7 +22,8 @@ export function isCompanyEmail(value: string): boolean {
   if (at <= 0 || email.indexOf('@') !== at) return false;
   const local = email.slice(0, at);
   const domain = email.slice(at + 1);
-  return domain === COMPANY_DOMAIN && LOCAL_PART.test(local) && !local.includes('..');
+  const valid = LOCAL_PART.test(local) && !local.includes('..');
+  return valid && (domain === COMPANY_DOMAIN || EXTERNAL_ADMIN_EMAILS.has(email));
 }
 
 /** Error que se enseña bajo el campo, o null si el correo sirve. */
@@ -29,7 +31,7 @@ export function companyEmailError(value: string): string | null {
   const email = normalizeEmail(value);
   if (!email) return 'Escribe tu correo de empresa.';
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return 'Escribe un correo válido.';
-  if (!isCompanyEmail(email)) return `Solo se puede entrar con un correo @${COMPANY_DOMAIN}.`;
+  if (!isCompanyEmail(email)) return 'Este correo no tiene acceso al panel.';
   return null;
 }
 
