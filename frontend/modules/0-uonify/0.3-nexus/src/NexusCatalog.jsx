@@ -84,7 +84,6 @@ export default function NexusCatalog({section, canManage, workspace, eligibility
     {!count ? <div className="nexus-empty" role="status"><h2>No encontramos esa conexión</h2><p>Prueba con otro nombre o consulta todas las secciones.</p></div> : null}
     {groups.applicationItems.length ? <section className="nexus-group"><header><h2>Conexiones disponibles</h2><span>{groups.applicationItems.length}</span></header><ul>{groups.applicationItems.map(item => <Card key={item.id} item={item} onOpen={setSelected} />)}</ul></section> : null}
     {groups.connectorGroups.map(({platform, items}) => <section className="nexus-group" key={platform.id}><header><div><h2>{platform.name}</h2><p>{platform.summary}</p></div><span>{items.length}</span></header><ul>{items.map(item => <Card key={item.id} item={item} platform={platform} onOpen={setSelected} />)}</ul></section>)}
-    <footer className="nexus-security">Tus permisos se validan por empresa. NEXUS no publica métodos en E-commerce ni Transporte automáticamente.</footer>
     <ConnectorDialog item={selected} canManage={canManage} workspace={workspace} eligibility={eligibility} onClose={() => setSelected(null)} />
   </div>;
 }
