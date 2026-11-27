@@ -5,6 +5,7 @@ import NexusCatalog from './NexusCatalog.jsx';
 import NexusNavigation from './NexusNavigation.jsx';
 import {NEXUS_PLATFORMS} from './model/nexusCatalog.ts';
 import {completeStripeOnboarding, readStripeReturn} from './api/stripeOnboarding.js';
+import {readProviderEligibility} from './api/providerEligibility.js';
 
 const sections = new Set(['all', ...NEXUS_PLATFORMS.map(item => item.id)]);
 const currentSection = () => {
@@ -17,6 +18,7 @@ export default function NexusApp() {
   const [section, setSection] = useState(currentSection);
   const [stripeReturn] = useState(readStripeReturn);
   const [stripeResult, setStripeResult] = useState(stripeReturn ? {status: 'VERIFYING'} : null);
+  const [eligibility, setEligibility] = useState(null);
   const stripeCompletionStarted = useRef(false);
   useEffect(() => {
     const change = () => setSection(currentSection());
@@ -33,6 +35,14 @@ export default function NexusApp() {
       setStripeResult({status: 'ERROR', message: error?.message || 'No se pudo verificar Stripe.'});
     });
   }, [stripeReturn, workspace.signedIn, workspace.loading, workspace.tenant, workspace.company]);
+  useEffect(() => {
+    if (!workspace.signedIn || workspace.loading || !workspace.tenant || !workspace.company) return;
+    let current = true;
+    setEligibility({status: 'LOADING'});
+    readProviderEligibility(workspace).then(value => current && setEligibility({status: 'READY', value}))
+      .catch(() => current && setEligibility({status: 'ERROR'}));
+    return () => { current = false; };
+  }, [workspace.signedIn, workspace.loading, workspace.tenant, workspace.company]);
   const permissions = workspace.context?.permissions || [];
   const canManage = permissions.includes('uonify.connections.manage');
   const navigate = value => { location.hash = `/${value}`; };
@@ -41,7 +51,7 @@ export default function NexusApp() {
   else if (!workspace.signedIn) content = <section className="nexus-welcome"><p className="eyebrow">NEXUS</p><h1>Todas tus conexiones, bajo tu control.</h1><p>Accede con tu cuenta Uonify para consultar las integraciones disponibles.</p><button className="primary" onClick={workspace.startLogin}>Acceder</button></section>;
   else if (workspace.loading) content = <section className="nexus-loading" role="status"><span aria-hidden="true" /><p>Preparando tu espacio de trabajo…</p></section>;
   else if (!workspace.tenant || !workspace.company) content = <div className="notice">Selecciona un espacio y una empresa para continuar.</div>;
-  else content = <><StripeReturnNotice result={stripeResult} /><NexusCatalog section={section} canManage={canManage} workspace={workspace} /></>;
+  else content = <><StripeReturnNotice result={stripeResult} /><NexusCatalog section={section} canManage={canManage} workspace={workspace} eligibility={eligibility} /></>;
   return <ApplicationShell workspace={workspace} currentApp="nexus" brand="NEXUS" brandHref="#/all" contextLabel={section} contextKey={[workspace.signedIn, workspace.tenant, workspace.company].join(':')} className="nexus-application" navigation={<NexusNavigation section={section} navigate={navigate} />} error={workspace.error}>
     {content}
   </ApplicationShell>;
