@@ -4,7 +4,8 @@ ficheros de verdad cumplan F0.6 (ffprobe) y salgan iguales dos veces lo prueba l
 Desde I1b-1a, el level y el bitrate van por lienzo (720p como antes; 1080p con 4.0 y 1.946 kb/s; otro lienzo, sin
 vectores) y el manifiesto lleva los del lienzo, con sus parámetros (generar() de A2 y de R1: el de R1, el de 1080p,
 con el texto entero de su vídeo literal, no el de 720p); que A1 y A2 no cambian lo fija además
-tests/test_casos_e2.py.
+tests/test_casos_e2.py. Desde I1b-1b, el de 4K: 5.1 y 7.785 kb/s (los 865 kb/s de 720p por 9, un SUPUESTO), con el
+argv, el texto de su vídeo y generar() de K1.
 """
 import contextlib
 import hashlib
@@ -66,9 +67,30 @@ class Comando(unittest.TestCase):
         self.assertEqual(vectores.PARAMETROS['video'], 'H.264 High 3.1, 24/1 CFR, yuv420p, BT.709 limitado, 865 kb/s de '
                                                        'media sin VBV, GOP 48 cerrado, 2 B-frames, 4 hilos de x264')
         self.assertIn('H.264 High 4.0, 24/1 CFR', vectores.parametros(1920, 1080, 24, 1)['video'])
-        for lienzo in ((3840, 2160, 24, 1), (1280, 720, 25, 1)):  # sin decidir su level y su bitrate, sin vectores
+        for lienzo in ((2560, 1440, 24, 1), (1280, 720, 25, 1)):  # sin decidir su level y su bitrate, sin vectores
             with self.subTest(lienzo=lienzo), self.assertRaises(KeyError):
                 vectores.comando(casos.CLIPS_3X8[0], 0, *lienzo, '/x.mp4')
+
+    def test_el_lienzo_de_4k(self):
+        argv = vectores.comando(casos.CLIPS_3X8[0], 0, 3840, 2160, 24, 1, '/caso/vectores/clip1.mp4')
+        self.assertEqual((valor(argv, '-level:v'), valor(argv, '-b:v'), valor(argv, '-threads:v')),
+                         ('5.1', '7785k', '4'))
+        self.assertTrue(argv[argv.index('-i') + 1].startswith('testsrc2=size=3840x2160:rate=24/1:duration=8,'))
+        de_720p = vectores.comando(casos.CLIPS_3X8[0], 0, 1280, 720, 24, 1, '/caso/vectores/clip1.mp4')
+        distintos = [i for i, (a, b) in enumerate(zip(argv, de_720p)) if a != b]
+        self.assertEqual((len(argv), [argv[i - 1] for i in distintos]), (len(de_720p), ['-i', '-level:v', '-b:v']),
+                         'frente a 720p, solo cambian la imagen, el level y los kb/s')
+        self.assertEqual(argv[distintos[0]], de_720p[distintos[0]].replace('size=1280x720:', 'size=3840x2160:'),
+                         'la imagen, solo en su tamaño')
+        lienzo = vectores.LIENZOS[(3840, 2160, 24, 1)]
+        self.assertEqual((lienzo['level'], lienzo['kbps']), ('5.1', round(865 * 9)))
+        self.assertEqual(lienzo['kbps'], round(865 * 3840 * 2160 / (1280 * 720)),
+                         'los 865 kb/s de 720p por los píxeles')
+        self.assertEqual(lienzo['origen'], 'SUPUESTO: los 865 kb/s de 720p por los píxeles (×9); el Veo de 4K no '
+                                           'existe (Veo no da 4K nativo)')
+        self.assertEqual(vectores.parametros(3840, 2160, 24, 1)['video'],
+                         'H.264 High 5.1, 24/1 CFR, yuv420p, BT.709 limitado, 7785 kb/s de media sin VBV, GOP 48 '
+                         'cerrado, 2 B-frames, 4 hilos de x264')
 
 
 class Generar(unittest.TestCase):
@@ -114,6 +136,17 @@ class Generar(unittest.TestCase):
                          'H.264 High 4.0, 24/1 CFR, yuv420p, BT.709 limitado, 1946 kb/s de media sin VBV, GOP 48 '
                          'cerrado, 2 B-frames, 4 hilos de x264', 'el texto entero de 1080p, literal: ni el de 720p ni '
                          'sus kb/s')
+
+    def test_k1_con_el_lienzo_y_los_parametros_de_4k(self):
+        hechos, guardado = self.generar('K1')
+        self.assertEqual([(valor(argv, '-level:v'), valor(argv, '-b:v')) for argv in hechos], [('5.1', '7785k')] * 3)
+        self.assertEqual([argv[argv.index('-i') + 1].split(',')[0] for argv in hechos],
+                         ['testsrc2=size=3840x2160:rate=24/1:duration=8'] * 3)
+        self.assertEqual(guardado['lienzo'], {'ancho': 3840, 'alto': 2160, 'fps': '24/1', 'level': '5.1', 'kbps': 7785,
+                                              'origen': 'SUPUESTO: los 865 kb/s de 720p por los píxeles (×9); el Veo '
+                                                        'de 4K no existe (Veo no da 4K nativo)'})
+        self.assertEqual(guardado['parametros'], vectores.parametros(3840, 2160, 24, 1))
+        self.assertEqual([c['fotogramas'] for c in guardado['clips']], [192] * 3)
 
     def test_c0_no_lleva_vectores_y_argumentos(self):
         with self.assertRaisesRegex(ValueError, 'no lleva vectores'):

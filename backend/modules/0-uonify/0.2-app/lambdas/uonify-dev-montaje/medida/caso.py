@@ -22,7 +22,7 @@ correr, en este orden:
 8. (I1a) El .fcproj se baja y sus pistas van al recibo como dato (veredicto.pistas: en A2, dónde cae el audio
    enlazado). Con el MP4 bajado, el criterio CI-1…CI-13 y el de audio corren en la herramienta de medida, sin
    red y sin credenciales en su entorno (veredicto.criterio); su veredicto va al recibo y al resumen. Es puerta
-   donde el catálogo lo dice (A1, A2, R1 y R1n2: un FALLA es un fallo del caso); en C0, un dato. (I1b-1a, E8)
+   donde el catálogo lo dice (A1, A2, R1, R1n2 y K1: un FALLA es un fallo del caso); en C0, un dato. (I1b-1a, E8)
    Justo antes de lanzarlo, RECIBO y el resumen se escriben ya, provisionales (ok false y el criterio «sin
    acabar»): si el paso vence mientras corre, el artefacto no se queda sin recibo. Al acabar, el final los sustituye.
    (Decisión B) En R1 y R1n2, el recibo lleva desde que se crea el prerregistro del modelo de color

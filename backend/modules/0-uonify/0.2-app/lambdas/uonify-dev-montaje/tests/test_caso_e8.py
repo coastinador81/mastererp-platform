@@ -9,7 +9,7 @@ punta y los falsos de test_caso.py (sin AWS ni red), y un criterio falso que mir
 - si el provisional no se puede escribir, el criterio corre igual y el recibo lo avisa;
 - (Decisión B) en R1 y R1n2, de punta a punta, el provisional (lo que ve el criterio al lanzarse) y el final llevan
   el prerregistro del modelo de color (prerregistroColor: los tripletes, la tolerancia, la regla, la parada y el
-  convenio de casos.MODELO_COLOR), y nada más cambia; en C0, A1 y A2, el recibo tiene las claves de 47a91fd.
+  convenio de casos.MODELO_COLOR), y nada más cambia; en C0, A1, A2 y K1, el recibo tiene las claves de 47a91fd.
 """
 import contextlib
 import io
@@ -152,10 +152,10 @@ class ReciboAntesDelCriterio(Base):
 
     def test_prerregistro_del_modelo_de_color_antes_del_criterio(self):
         """Decisión B: en R1 y R1n2, el prerregistro va en el provisional, antes de correr el criterio, y en el final;
-        en C0, A1 y A2, nada cambia."""
+        en C0, A1, A2 y K1 (que no lo lleva), nada cambia."""
         esperado = json.loads(json.dumps(casos.MODELO_COLOR['R1']))
         self.assertEqual(esperado['modelos']['BT.601'], [[10.0, -7.4], [-4.3, 0.8], [-11.5, 7.4]])
-        for nombre in ('C0', 'A1', 'A2', 'R1', 'R1n2'):
+        for nombre in ('C0', 'A1', 'A2', 'R1', 'R1n2', 'K1'):
             with self.subTest(caso=nombre):
                 codigo, salida = self.correr(self.criterio, nombre=nombre, carpeta=self.carpeta_de(nombre))
                 (provisional, resumen), (final, _) = self.vistos[-1], self.leer()

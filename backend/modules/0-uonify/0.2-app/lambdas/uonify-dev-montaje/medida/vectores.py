@@ -1,5 +1,6 @@
-"""Vectores de los casos A1, A2, R1 y R1n2 (F2, I1a e I1b-1a): clips parecidos a los de Veo (F0.6), hechos con
-ffmpeg DENTRO de la herramienta de medida (medida/herramienta.sh vectores), sin red y antes de pedir credenciales.
+"""Vectores de los casos A1, A2, R1, R1n2 y K1 (F2, I1a, I1b-1a e I1b-1b): clips parecidos a los de Veo (F0.6),
+hechos con ffmpeg DENTRO de la herramienta de medida (medida/herramienta.sh vectores), sin red y antes de pedir
+credenciales.
 Nunca se suben a git (el job los genera en cada run) y nunca entran en la imagen del motor.
 
 Cada clip de casos.CLIPS_3X8 (8 s):
@@ -16,8 +17,9 @@ Cada clip de casos.CLIPS_3X8 (8 s):
   deterministas por arquitectura: en x64, el mismo sha256 en cada run; arm64 da otros bytes.
 El level y el bitrate van por lienzo (LIENZOS; I1b-1a): 720p como en I1a (3.1 y 865 kb/s: los mismos bytes) y
 1080p con 4.0 y 1.946 kb/s, los 865 kb/s escalados por los píxeles (SUPUESTO del plan: el Veo de 1080p no está
-medido; con 3.1, x264 escribiría un level en el que no cabe). Un lienzo que no está en LIENZOS no tiene vectores
-(KeyError): el 4K es de I1b-1b.
+medido; con 3.1, x264 escribiría un level en el que no cabe); desde I1b-1b, 4K con 5.1 y 7.785 kb/s, los 865 kb/s
+por los píxeles (×9), otro SUPUESTO: el Veo de 4K no existe (Veo no da 4K nativo). Un lienzo que no está en
+LIENZOS no tiene vectores (KeyError).
 Deja <carpeta>/vectores/<clip>.mp4 y manifiesto.json: la versión de ffmpeg, los parámetros, los del lienzo (level,
 kb/s y de dónde salen), y de cada clip sus bytes, sha256, tinte, tono y lo que tardó. documento.preparar lo
 comprueba antes de usarlos y el criterio toma de ahí el bitrate de entrada (un dato).
@@ -44,6 +46,9 @@ LIENZOS = {
     (1920, 1080, 24, 1): {'level': '4.0', 'kbps': 1946,
                           'origen': 'SUPUESTO: los 865 kb/s de 720p por los píxeles (×2,25); el Veo de 1080p no está '
                                     'medido'},
+    (3840, 2160, 24, 1): {'level': '5.1', 'kbps': 7785,
+                          'origen': 'SUPUESTO: los 865 kb/s de 720p por los píxeles (×9); el Veo de 4K no existe (Veo '
+                                    'no da 4K nativo)'},
 }
 
 
