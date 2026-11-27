@@ -48,7 +48,9 @@ con su opacidad (ALFAS), su tono y su nivel. R2c es la prueba previa de B1 y R2 
 96k−1|96k y 19 puntos de control; es puerta y su frontera, FRONTERA_PROXY. SEPARABILIDAD (aparte de CASOS) lleva el
 prerregistro de SEP-1 (SEPARABILIDAD_18, separabilidad.py) en R2c, con PRUEBA_PREVIA, que decide si se lanzan B1 y
 R2; LINEA_BASE_AU8, la regla de la línea base de AU-8 de B1 y R2 (I1b-2b). Los literales prerregistrados van con el
-texto exacto del diseño y tests/test_casos_tintes.py fija su huella.
+texto exacto del diseño, salvo el convenio de SEP-1, que desde la decisión de revision-videos
+decision_pa_sep1_extremos_27_11 (C-A1…C-A5) lleva su texto nuevo: la guarda de 1 solo en los 17 cortes. Y
+tests/test_casos_tintes.py fija la huella de cada uno.
 """
 import math
 
@@ -208,16 +210,28 @@ ALFA_MOTIVO = ('0,8, con el visto de revision-videos del 27-11-2026 (pregunta 1 
                'PASAN (ffmpeg 7.1.5 de la herramienta, arm64, 27-11). 0,8 separa menos (fuentes ×6,7 frente a '
                '×11,6-12,6), con el ×2 de sobra; holgura frente a n: ×1,2 a 1080p y ×1,5 a 720p. R2c lo valida tras '
                'FilmCraft antes de B1 (C2 y C3)')
-# SEP-1 (pregunta 4: lectura (b) y nombre SEP-1; solo en los casos de SEPARABILIDAD, ni como NO_APLICA en otros).
+# SEP-1 (pregunta 4: lectura (b) y nombre SEP-1; solo en los casos de SEPARABILIDAD, ni como NO_APLICA en otros). Su
+# convenio es el texto escrito desde la decisión de revision-videos decision_pa_sep1_extremos_27_11 (C-A1, C-A2, C-A3
+# y C-A5), con su visto (visto_texto_convenio_pa_y_recibos_r1_pb_27_11, F2-e2-i1b-revision-videos.json): la guarda
+# de 1 solo en los 17 cortes, por la ambigüedad real de ±1 en su frontera; el fotograma 0 y el último de la salida,
+# también el de más de CI-4, se miden (separabilidad.rangos).
 SEPARABILIDAD_18 = {
     'id': 'SEP-1',
     'puerta': 'SEP-1 PASA si peor ≤ r/2 (margen = r/peor ≥ 2), sin redondear; FALLA si no, o si no se puede medir',
     'convenio': 'r = dMinFuentes/2, con dMinFuentes la menor distancia (U, V) entre los centroides de las 18 FUENTES '
-                '(todos sus fotogramas: el radio de etiquetar()); cada fotograma de la salida va al clip que el '
-                'catálogo coloca en su sitio (casos.clips), sin el primero ni el último de cada clip (los de los '
-                'cortes, que miran CI-8 y AU-4) y sin etiquetar(); peor = la mayor distancia de un fotograma de la '
-                'salida al centroide de la fuente de su clip. Es la lectura (b), la que ve el colapso que vería '
-                'etiquetar(); dMinSalida, con los centroides de la salida, es un dato y no decide',
+                '(todos sus fotogramas: el radio de etiquetar()); cada fotograma de la salida va, por su posición y '
+                'sin etiquetar(), al clip que el catálogo coloca en su sitio (casos.clips), y se miden todos menos los '
+                'dos de cada uno de los 17 cortes (el último de un clip y el primero del siguiente): la guarda de 1 '
+                'cubre la ambigüedad real de ±1 en la frontera de un corte. El fotograma 0 es del clip 1, y el último '
+                'de la salida, del clip 18, también si es el de más que admite CI-4: su ±1 es del recuento y no exime '
+                'de la medida a ningún fotograma que exista. En R2c (18 clips de 96 fotogramas) se miden [0, 95) en el '
+                'clip 1, [96(k−1)+1, 96k−1) en el clip k de 2 a 17 y [1633, n) en el 18, con n los fotogramas de la '
+                'salida (de 1727 a 1729): 95, 94 y de 94 a 96 (95 con los 1728 del catálogo). Esos son los fotogramas '
+                'interiores de un clip. En las fuentes rige la misma regla, en el orden del catálogo: la 1 sin su '
+                'último fotograma, de la 2 a la 17 sin el primero ni el último, y la 18 sin el primero. peor = la '
+                'mayor distancia de un fotograma interior de la salida al centroide de la fuente de su clip. Es la '
+                'lectura (b), la que ve el colapso que vería etiquetar(); dMinSalida, con los centroides de la salida, '
+                'es un dato y no decide',
     'muestra': 'UAVG y VAVG de signalstats sobre la muestra de 160×90 de sondas.MUESTRA, la de etiquetar(), con las '
                'fuentes y la salida medidas en la misma máquina',
     'noSePuedeMedir': 'la salida no tiene los fotogramas del catálogo ±1 (CI-4), falta una fuente o un clip se queda '

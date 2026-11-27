@@ -3,7 +3,9 @@
 Diseño F2-I1B-2-DISENO-20261127 con el visto de revision-videos (visto_diseno_i1b_2). No importa autoprueba.py; de
 autoprueba_e2.py reutiliza H264, AAC, FIJO, COLOR, ffmpeg, comprobar_vector, otra_vez, unir y segundos. Lleva su
 ORDEN (el de E2 más SEP-1), su probar() (los datos de SEP-1: separabilidad, holgura y lineaBaseAu8; la calidad, solo
-en las referencias) y su montar() (solo el vídeo en V1 y la pista muda de FilmCraft, como R2c y A1).
+en las referencias) y su montar() (solo el vídeo en V1 y la pista muda de FilmCraft, como R2c y A1). Los fotogramas
+interiores de SEP-1, en la salida y en las fuentes, son los de separabilidad.rangos(): sin los dos de cada uno de los
+17 cortes, con el 0 en el clip 1 y el último en el 18 (decision_pa_sep1_extremos_27_11 de revision-videos).
 «tintes»:
 1. La receta conocida (C4, por la matriz): rojo y azul puros (α 1) a 1080p por vectores.comando() con la receta
    «rgb» dan el (U, V) medio de BT.709 limitado en códigos enteros, (102, 240) y (240, 118), a ±0,3 (RECETA; BT.601
@@ -16,7 +18,8 @@ en las referencias) y su montar() (solo el vídeo en V1 y la pista muda de FilmC
    malEtiquetados 0 y congelados [].
 «conocidas» (sobre los vectores de «tintes»: antes, sus sha256 contra su manifiesto), fijadas antes de correr (E5):
 5. Identidad: las 18 fuentes por concat -c copy (solo el vídeo), por el camino del criterio (criterio.medir_video):
-   SEP-1, el de las fuentes a EXACTA (1e-6) o menos; Δ = (0, 0) exacto en cada clip; malEtiquetados 0.
+   SEP-1, el de las fuentes a EXACTA (1e-6) o menos; Δ = (0, 0) exacto en cada clip, también en el 1 y el 18 (la
+   referencia sale de los mismos fotogramas de cada fuente por su posición); malEtiquetados 0.
 6. Los clips 9 y 10 cambiados de sitio (stream copy), solo SEP-1: el margen, el que se predice desde las fuentes, y
    margenCercano, el de las fuentes, a EXACTA o menos; malEtiquetados = 2 × 94 = 188.
 7. Un corrimiento de ±3 de U y V hacia 128 en cada clip (lutyuv, x264 a 20 Mbps y la pista muda), el criterio
@@ -168,15 +171,15 @@ def vectores_de_tintes(carpeta):
 
 def medir_fuentes(fuentes, carpeta):
     """Los [(U, V)] de cada fuente (sondas.estadisticas, una vez), con los que se llenan también las cachés del criterio
-    (CENTROIDES e INTERIORES: lo mismo que mediría criterio.medir_video con esos cuadros)."""
+    por fichero (CENTROIDES y PUNTOS: lo mismo que mediría criterio.medir_video con esos cuadros). Sus interiores, la
+    referencia del Δ, dependen de su posición (decision_pa_sep1_extremos_27_11): los saca medir_video cada vez."""
     por_fuente = []
     for n, ruta in enumerate(fuentes):
         cuadros = sondas.estadisticas(ruta, carpeta, f'fuente{n}') or []
-        clave = (ruta, os.path.getsize(ruta))
+        puntos, clave = [(c['UAVG'], c['VAVG']) for c in cuadros], (ruta, os.path.getsize(ruta))
         if cuadros:
-            criterio.CENTROIDES[clave] = criterio.centroide(cuadros)
-            criterio.INTERIORES[clave] = separabilidad.centroide_interior(cuadros)
-        por_fuente.append([(c['UAVG'], c['VAVG']) for c in cuadros])
+            criterio.CENTROIDES[clave], criterio.PUNTOS[clave] = criterio.centroide(cuadros), list(puntos)
+        por_fuente.append(puntos)
     return por_fuente
 
 

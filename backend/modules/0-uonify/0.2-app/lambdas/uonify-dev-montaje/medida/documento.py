@@ -156,18 +156,23 @@ def vector(caso, carpeta, nombre, destino):
 def separabilidad_fuente(caso, carpeta):
     """El previo de las fuentes (E14) de un caso de casos.SEPARABILIDAD: manifiesto.separabilidadFuente, que va a
     plan.json. ValueError si falta o si, en un caso puerta, no cumple (las fuentes sin margen ×2) o tiene un congelado
-    de CI-8 a n 0,001 (o no se contaron): la segunda capa de vectores.parar, con la misma condición
-    (casos.SEPARABILIDAD_18['previo'])."""
+    de CI-8 a n 0,001 (o no se contaron): la segunda capa de vectores.parar, la misma condición
+    (casos.SEPARABILIDAD_18['previo']) con los datos que escribe vectores.previo. Como vectores.parar, solo lee los
+    congelados en un caso puerta (AL1 de la ronda de arreglos de la relectura): en uno dato no los mira y copia el
+    previo tal cual, y en uno puerta, unos congelados que no son un dict dan el ValueError de E14 (no se contaron),
+    no un AttributeError."""
     with open(os.path.join(carpeta, VECTORES, MANIFIESTO), encoding='utf-8') as fichero:
         fuente = json.load(fichero).get('separabilidadFuente')
     if not isinstance(fuente, dict):
         raise ValueError(f'faltan las medidas de las fuentes de {caso} (separabilidadFuente, de vectores.previo)')
-    if CASOS[caso]['criterio'] == 'puerta' and fuente.get('cumple') is not True:
-        raise ValueError(f'las fuentes de {caso} no separan los 18 tintes con margen ×2 (E14): no se prepara')
-    congelados = (fuente.get('congelados') or {}).get('0.001')
-    if CASOS[caso]['criterio'] == 'puerta' and congelados != 0:
-        raise ValueError(f'las fuentes de {caso} tienen congelados de CI-8 o no se contaron (a n 0,001: {congelados}) '
-                         '(E14): no se prepara')
+    if CASOS[caso]['criterio'] == 'puerta':
+        if fuente.get('cumple') is not True:
+            raise ValueError(f'las fuentes de {caso} no separan los 18 tintes con margen ×2 (E14): no se prepara')
+        congelados = fuente.get('congelados')
+        congelados = congelados.get('0.001') if isinstance(congelados, dict) else None
+        if congelados != 0:
+            raise ValueError(f'las fuentes de {caso} tienen congelados de CI-8 o no se contaron (a n 0,001: '
+                             f'{congelados}) (E14): no se prepara')
     return fuente
 
 

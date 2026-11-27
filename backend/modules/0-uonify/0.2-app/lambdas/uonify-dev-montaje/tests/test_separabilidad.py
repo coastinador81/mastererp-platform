@@ -4,15 +4,20 @@ centroide (en enteros: las cuentas salen exactas).
 - radio() da el radio de etiquetar() (criterio.radio_tinte) y el par de clips; el borde exacto: peor = r/2 PASA y
   r/2 + 1e-6 FALLA, sin redondear, en salida(), en el estado que da juzgar() (P-F de la relectura de 6d6f985: los
   dos van al recibo como ×2,0) y en fuente() (la puerta del previo, con su propia comparación), y el peor de fuente()
-  cae en un fotograma interior (sin el primero ni el último de cada fuente).
+  cae en un fotograma interior, con la regla de la salida (la guarda solo en los cortes, desde la decisión
+  decision_pa_sep1_extremos_27_11 de revision-videos): la primera sin su último, las de en medio sin el primero ni
+  el último y la última sin el primero. Lo que ve en los extremos, en tests/test_separabilidad_guarda.py.
 - Por posición (lectura (b)) frente a etiquetar() y frente a la lectura (a), con sus mutantes: los clips 9 y 10
   cambiados FALLAN, aunque asignar por etiquetar() o mirar los centroides de la salida (margenSalida, un dato) los
   dejarían pasar; malEtiquetados = 2 × 94; margenCercano, el de las fuentes. Un corrimiento de ±3 hacia 128 PASA y
   uno de ±7 FALLA, con el umbral ×2 (×1 dejaría pasar el ±7 y ×4 haría fallar el ±3), y el Δ firmado de cada clip es
   su corrimiento, con su signo y en su orden.
 - La guarda: un repetido en el corte no es de SEP-1 (lo ve CI-8); sin la guarda, SEP-1 fallaría. peorCortes lo ve.
-- El ±1 de CI-4, la salida con fotogramas de menos o de más, una fuente que falta y un clip sin fotogramas interiores:
-  no se puede medir y SEP-1 FALLA con su motivo; y solo en los casos de casos.SEPARABILIDAD (en A2 no aparece).
+  Cada clip mide sus fotogramas interiores (porClip n = 95, 94 × 16 y 95) y su Δ, frente a la referencia de su
+  fuente por su posición, es (0, 0) exacto en la identidad, también en el 1 y el 18.
+- El ±1 de CI-4, la salida con fotogramas de menos o de más, una fuente que falta y un clip sin fotogramas interiores
+  (el 1 con uno solo o uno de en medio con dos): no se puede medir y SEP-1 FALLA con su motivo; y solo en los casos
+  de casos.SEPARABILIDAD (en A2 no aparece).
 - holgura() lee un metadata grabado (ffmpeg 7.1.5 de la herramienta), en una pasada con split en 6 freezedetect, y
   no lee lo de una pasada anterior; FREEZEDETECT no cambia, criterio.medir llama a congelados(mp4) con un argumento
   y mide la holgura sobre el MP4 evaluado.
@@ -71,7 +76,12 @@ def fuente(c, n=FOTOGRAMAS, corrimiento=(0, 0), grano=1):
 CENTROIDES = rueda()
 COLOCACIONES = [(FOTOGRAMAS * k, FOTOGRAMAS) for k in range(N)]
 POR_FUENTE = [fuente(c) for c in CENTROIDES]
-INTERIORES = [sep.centroide(p[1:-1]) for p in POR_FUENTE]
+# La guarda solo en los 17 cortes (decision_pa_sep1_extremos_27_11), a mano: los fotogramas interiores de R2c
+# ([0, 95), [96(k−1)+1, 96k−1) de 2 a 17 y [1633, 1728)) y la referencia del Δ, por la posición de cada fuente (la 1
+# sin su último fotograma, las de en medio sin el primero ni el último y la 18 sin el primero).
+RANGOS = [range(0, 95), *(range(96 * k + 1, 96 * k + 95) for k in range(1, N - 1)), range(1633, 1728)]
+INTERIORES = ([sep.centroide(POR_FUENTE[0][:-1])] + [sep.centroide(p[1:-1]) for p in POR_FUENTE[1:-1]]
+              + [sep.centroide(POR_FUENTE[-1][1:])])
 
 
 def salida(orden=range(N), corrimientos=None):
@@ -88,10 +98,9 @@ def hacia_128(paso):
 
 
 def por_etiqueta(puntos):
-    """El mutante: cada fotograma interior al clip que le da etiquetar(), no al de su sitio. Su margen."""
-    r, _ = sep.radio(CENTROIDES)
-    peor = max(math.dist(puntos[i], CENTROIDES[e]) for a, n in COLOCACIONES for i in range(a + 1, a + n - 1)
-               for e in [etiquetas(puntos)[i]] if e is not None)
+    """El mutante: cada fotograma interior (RANGOS) al clip que le da etiquetar(), no al de su sitio. Su margen."""
+    r, dadas = sep.radio(CENTROIDES)[0], etiquetas(puntos)
+    peor = max(math.dist(puntos[i], CENTROIDES[dadas[i]]) for dentro in RANGOS for i in dentro if dadas[i] is not None)
     return r / peor
 
 
@@ -106,7 +115,13 @@ class Medida(unittest.TestCase):
                                                                                        r / math.sqrt(2), True))
         self.assertEqual((f['centroides'], f['interiores']), ([tuple(map(float, c)) for c in CENTROIDES], INTERIORES))
         self.assertEqual(sep.fuente(POR_FUENTE[:1])['cumple'], False, 'una sola fuente: no se mide')
-        self.assertIn('error', sep.fuente([*POR_FUENTE[:17], POR_FUENTE[17][:2]]), 'sin fotogramas interiores')
+        # Sin fotogramas interiores (la guarda solo en los cortes): la 18 con 1 (sin su primero, ninguno) o una de en
+        # medio con 2 no se miden; la 1 o la 18 con 2 sí tienen uno (con la guarda de antes, no).
+        for por_fuente, sin in (([*POR_FUENTE[:17], POR_FUENTE[17][:1]], True),
+                                ([POR_FUENTE[0], POR_FUENTE[1][:2], *POR_FUENTE[2:]], True),
+                                ([*POR_FUENTE[:17], POR_FUENTE[17][:2]], False),
+                                ([POR_FUENTE[0][:2], *POR_FUENTE[1:]], False)):
+            self.assertEqual('error' in sep.fuente(por_fuente), sin, [len(p) for p in por_fuente])
 
     def test_borde_exacto_sin_redondear(self):
         centros, colocaciones = [(0.0, 0.0), (10.0, 0.0)], [(0, 4), (4, 4)]
@@ -131,14 +146,22 @@ class Medida(unittest.TestCase):
     def test_fuente_borde_exacto_y_guarda(self):
         """fuente(), la puerta del previo (E14), decide con su propia comparación: peor = r/2 cumple y r/2 + 1e-6 no,
         sin redondear (mutantes: cumple siempre, umbral ×1 o el margen redondeado); y su peor cae en un fotograma
-        interior (mutante: sin la guarda, el 3,0 del primero)."""
+        interior con la regla de la salida (decision_pa_sep1_extremos_27_11): la primera fuente desde su 0 y sin su
+        último, que es de corte, y la última sin su primero y hasta su último (mutantes: con la guarda de antes, a los
+        dos lados, no se ven el 3,0 del 0 de la primera ni el 4,0 del último de la segunda; sin la guarda, salen el 4,0
+        del último de la primera y el 5,0 del 0 de la segunda)."""
         otra = [(10.0, 0.0)] * 4  # r = 5: su centroide, a 10 del de la primera, que es (0, 0) exacto
         for desvio, cumple in ((2.5, True), (2.5 + 1e-6, False), (2.4999999, True)):
             f = sep.fuente([[(0.0, 0.0), (desvio, 0.0), (-desvio, 0.0), (0.0, 0.0)], otra])
             self.assertEqual((f['radio'], f['peor'], f['peorEn'], f['cumple']),
                              (5.0, desvio, {'clip': 1, 'fotograma': 1}, cumple), desvio)
         f = sep.fuente([[(3.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (-3.0, 0.0)], otra])
-        self.assertEqual((f['peor'], f['peorEn']), (1.0, {'clip': 1, 'fotograma': 1}), 'sin el primero ni el último')
+        self.assertEqual((f['peor'], f['peorEn']), (3.0, {'clip': 1, 'fotograma': 0}), 'la primera, desde su 0')
+        f = sep.fuente([[(1.0, 0.0), (2.0, 0.0), (1.0, 0.0), (-4.0, 0.0)], otra])
+        self.assertEqual((f['peor'], f['peorEn']), (2.0, {'clip': 1, 'fotograma': 1}), 'sin su último, de corte')
+        f = sep.fuente([[(0.0, 0.0)] * 4, [(15.0, 0.0), (10.0, 0.0), (9.0, 0.0), (6.0, 0.0)]])
+        self.assertEqual((f['radio'], f['peor'], f['peorEn']), (5.0, 4.0, {'clip': 2, 'fotograma': 3}),
+                         'la última, sin su primero (de corte) y hasta su último')
 
     def test_identidad_y_datos(self):
         puntos = salida()
@@ -147,8 +170,10 @@ class Medida(unittest.TestCase):
         self.assertEqual((s['margen'], s['margenCercano'], s['malEtiquetados']), (f['margen'], f['margenCercano'], 0))
         self.assertAlmostEqual(s['dMinSalida'], f['dMinFuentes'], delta=0.1,
                                msg='la lectura (a), con los centroides interiores de la salida: un dato, casi igual')
-        self.assertEqual([x['delta'] for x in s['porClip']], [[0.0, 0.0]] * N, 'Δ = (0, 0) exacto')
-        self.assertEqual([x['n'] for x in s['porClip']], [FOTOGRAMAS - 2] * N)
+        self.assertEqual([x['delta'] for x in s['porClip']], [[0.0, 0.0]] * N,
+                         'Δ = (0, 0) exacto, también en el 1 y el 18')
+        self.assertEqual([x['n'] for x in s['porClip']], [len(x) for x in RANGOS])
+        self.assertEqual([x['n'] for x in s['porClip']], [95] + [94] * 16 + [95], 'la guarda solo en los cortes')
         self.assertEqual((s['peorCortes'], s['margenCortes']), (math.sqrt(2), s['radio'] / math.sqrt(2)))
         self.assertEqual((s['n'], s['esperados'], s['umbral'], s['guarda']), (1728, 1728, 2.0, 1))
         self.assertIsNone(sep.salida(puntos, CENTROIDES, COLOCACIONES)['malEtiquetados'], 'sin etiquetas, None')
@@ -198,8 +223,13 @@ class Medida(unittest.TestCase):
             self.assertEqual('error' not in hecho, bien, n)
         self.assertIn('(CI-4)', sep.salida(puntos[:1726], CENTROIDES, COLOCACIONES)['error'])
         self.assertIn('falta una fuente', sep.salida(puntos, CENTROIDES[:17], COLOCACIONES)['error'])
+        # Sin fotogramas interiores (la guarda solo en los cortes): el clip 1 con 1 fotograma o uno de en medio con 2;
+        # el primero y el último con 2 sí tienen uno (con la guarda de antes, no).
         self.assertIn('el clip 1 se queda sin fotogramas interiores',
-                      sep.salida(puntos[:4], CENTROIDES[:2], [(0, 2), (2, 2)])['error'])
+                      sep.salida(puntos[:4], CENTROIDES[:2], [(0, 1), (1, 3)])['error'])
+        self.assertIn('el clip 2 se queda sin fotogramas interiores',
+                      sep.salida(puntos[:6], CENTROIDES[:3], [(0, 2), (2, 2), (4, 2)])['error'])
+        self.assertNotIn('error', sep.salida(puntos[:4], CENTROIDES[:2], [(0, 2), (2, 2)]))
         e = casos.esperado('R2c')
         for m, motivo in (({'video': {'error': 'sin las fuentes de los clips'}}, 'sin las fuentes de los clips'),
                           ({'video': {'separabilidad': {'error': 'x (CI-4)', 'cumple': False}}}, 'x (CI-4)'),
@@ -300,7 +330,7 @@ class Previo(unittest.TestCase):
         r, par = sep.radio(CENTROIDES)
         self.assertEqual({k: fuente_[k] for k in ('dMinFuentes', 'par', 'radio', 'peor', 'peorEn', 'margen', 'cumple')},
                          {'dMinFuentes': round(2 * r, 4), 'par': par, 'radio': round(r, 4),
-                          'peor': round(math.sqrt(2), 4), 'peorEn': {'clip': 1, 'fotograma': 1},
+                          'peor': round(math.sqrt(2), 4), 'peorEn': {'clip': 1, 'fotograma': 0},  # la 1, desde su 0
                           'margen': round(r / math.sqrt(2), 4), 'cumple': True})
         self.assertEqual(fuente_['congelados'], {'0.001': 0, **dict.fromkeys(('0.0011', '0.0012', '0.0013', '0.0015',
                                                                                 '0.002'), 18)})

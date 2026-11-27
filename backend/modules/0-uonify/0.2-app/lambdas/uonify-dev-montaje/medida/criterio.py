@@ -49,7 +49,8 @@ Desde I1b-1a (E2: R1 y R1n2 a 1080p, y K1 a 4K desde I1b-1b; CI-2 toma el lienzo
   desvioCroma), n y su dispersión, la distancia de cada clip a cada modelo y si casa, casan y pararAntesDeB1 con su
   motivo (modelo_color.py). Sin puerta: no cambia el veredicto (None si no se pudo medir).
 Desde I1b-2a, en los casos de casos.SEPARABILIDAD (R2c) y solo en ellos, SEP-1 (separabilidad.py): la puerta de la
-separabilidad de los 18 tintes tras FilmCraft (margen ×2, por posición, con los mismos cuadros que etiquetar()); y
+separabilidad de los 18 tintes tras FilmCraft (margen ×2, por posición, con los mismos cuadros que etiquetar(), y
+sin los dos fotogramas de cada corte; el 0 y el último sí: decision_pa_sep1_extremos_27_11 de revision-videos); y
 como datos, separabilidad (lo demás de SEP-1) y holgura (los congelados a 6 n en una pasada); lineaBaseAu8, en los
 que la lleva su prerregistro (B1 y R2, I1b-2b). Ningún otro caso ve SEP-1, la holgura ni esos datos; FREEZEDETECT,
 congelados() y el texto del veredicto no cambian.
@@ -76,7 +77,10 @@ import separabilidad  # noqa: E402
 import sondas  # noqa: E402
 
 CENTROIDES = {}  # (ruta, bytes) de cada fuente: su tinte medio, que no cambia entre evaluaciones
-INTERIORES = {}  # (ruta, bytes) de cada fuente: el de sus fotogramas interiores (el Δ de SEP-1, separabilidad.py)
+# (ruta, bytes) de cada fuente: sus (U, V) por fotograma, que tampoco cambian. Sus interiores (la referencia del Δ de
+# SEP-1) dependen además de su POSICIÓN en el catálogo (separabilidad.centroides_interiores, por la decisión
+# decision_pa_sep1_extremos_27_11 de revision-videos): no se guardan, se sacan de aquí en cada evaluación.
+PUNTOS = {}
 NOMBRES = {
     'CI-1': 'Contenedor MP4 y pistas', 'CI-2': 'Resolución y píxel cuadrado', 'CI-3': 'Frame rate',
     'CI-4': 'Recuento de fotogramas', 'CI-5': 'Duración del formato (dato)',
@@ -235,16 +239,16 @@ def instante(cuadros, frontera, ritmo):
 def medir_video(e, mp4, fuentes, trabajo, s):
     if len(fuentes) < 2:
         return {'error': 'sin las fuentes de los clips'}
-    centroides, interiores = [], []
+    centroides, por_fuente = [], []
     for n, fuente in enumerate(fuentes):
         clave = (fuente, os.path.getsize(fuente))
-        if clave not in CENTROIDES:
+        if clave not in CENTROIDES or clave not in PUNTOS:
             cuadros = s.estadisticas(fuente, trabajo, f'fuente{n}')
             if not cuadros:
                 return {'error': f'no se pueden medir los fotogramas de la fuente {n + 1}'}
-            CENTROIDES[clave], INTERIORES[clave] = centroide(cuadros), separabilidad.centroide_interior(cuadros)
+            CENTROIDES[clave], PUNTOS[clave] = centroide(cuadros), [(c['UAVG'], c['VAVG']) for c in cuadros]
         centroides.append(CENTROIDES[clave])
-        interiores.append(INTERIORES.get(clave))
+        por_fuente.append(PUNTOS[clave])
     cuadros = s.estadisticas(mp4, trabajo)
     if not cuadros:
         return {'error': 'no se pueden medir los fotogramas del MP4'}
@@ -257,7 +261,7 @@ def medir_video(e, mp4, fuentes, trabajo, s):
             'fronteras': [[clip(a), clip(b)] for a, b in e['cortes']],
             'tramos': tramos(etiquetas), 'sinClip': sum(1 for x in etiquetas if x is None),
             **tinte(cuadros, etiquetas, centroides), **color(e['caso'], cuadros, etiquetas, centroides),
-            **separabilidad.medir(e, cuadros, centroides, etiquetas, interiores)}
+            **separabilidad.medir(e, cuadros, centroides, etiquetas, por_fuente)}
 
 
 def juzgar(e, m):

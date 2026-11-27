@@ -27,9 +27,11 @@ Desde I1b-2a, la receta RGB (E14, con visto): un clip con receta «rgb» (casos.
 sobre rgb24 y vuelve a BT.709 de rango tv (RGB), dentro de gama; sin receta, el argv de antes (los mismos bytes), y
 con otra, ValueError. generar() exige que su α esté en casos.ALFAS y el manifiesto lleva la receta solo si el clip
 la tiene. En los casos de casos.SEPARABILIDAD (R2c), previo() mide además las fuentes (E14, pregunta 6 del visto):
-SEP-1 sobre sus fotogramas interiores (separabilidad.fuente) y los congelados a 6 n (separabilidad.holgura), y los
-deja en manifiesto.separabilidadFuente; en un caso puerta, sin ×2 o con un congelado de CI-8, main() sale con 1 y
-se para antes de pedir las credenciales.
+SEP-1 sobre sus fotogramas interiores (separabilidad.fuente, con la regla de la salida en el orden del catálogo: la
+1 sin su último fotograma, de la 2 a la 17 sin el primero ni el último y la 18 sin el primero, por la decisión
+decision_pa_sep1_extremos_27_11 de revision-videos) y los congelados a 6 n (separabilidad.holgura), y los deja en
+manifiesto.separabilidadFuente; en un caso puerta, sin ×2 o con un congelado de CI-8, main() sale con 1 y se para
+antes de pedir las credenciales.
 Uso (en la herramienta): python3 -I -B vectores.py <caso> <carpeta>. Sale con 2 si los argumentos no valen.
 """
 import hashlib

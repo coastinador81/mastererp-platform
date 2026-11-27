@@ -9,6 +9,11 @@ sitio de la rueda de test_separabilidad y su tono de casos.TONOS_18 con su nivel
   en el corte del clip 9 al 10 → {CI-8} (SEP-1 no lo ve: la guarda); un clic en el corte de 12 dB → {AU-8}; y los
   clips 9 y 10 cambiados de sitio (vídeo y audio) → el conjunto que dio el «cambio» de B1-ref con ffmpeg real en
   arm64 (c.json del diseñador A: CI-8, AU-3, AU-4, AU-5, AU-7, AU-8, AU-9 y SEP-1).
+- Con clips de 4 s, como R2c (decision_pa_sep1_extremos_27_11 de revision-videos: la guarda solo en los 17 cortes),
+  de lado que falla: el fotograma 0 o el último (1727) con el croma de otro clip, uno de más (1.729 fotogramas) con
+  el de otro clip y el 0 de su propio clip desviado entre r/2 y r fallan justo en {SEP-1} (con la guarda de antes,
+  a los dos lados de cada clip, PASABAN); uno de más que duplica el último PASA; y el mismo croma en un fotograma de
+  corte (el 95) solo lo ve CI-8.
 - Con lineaBaseAu8 en el prerregistro (la de B1 y R2, I1b-2b), criterio.veredicto la lleva a datos (T6).
 - fuentes_del_plan (el orden de las fuentes con el que SEP-1 compara en el job medida) da las 18 de R2c en el orden
   del catálogo, con los nombres de producto de verdad (uuid5) y el plan en cualquier orden (F01 de la relectura de
@@ -18,6 +23,7 @@ import array
 import contextlib
 import copy
 import json
+import math
 import os
 import pathlib
 import re
@@ -37,6 +43,7 @@ if str(AQUI / 'medida') not in sys.path:
 import casos  # noqa: E402
 import criterio  # noqa: E402
 import documento  # noqa: E402
+import separabilidad  # noqa: E402
 import sondas  # noqa: E402
 
 N, SEGUNDOS, FOTOGRAMAS = 18, 2, 48
@@ -45,9 +52,10 @@ CAMBIO_B1 = ['CI-8', 'AU-3', 'AU-4', 'AU-5', 'AU-7', 'AU-8', 'AU-9', 'SEP-1']  #
 
 
 @contextlib.contextmanager
-def catalogo(**prerregistro):
-    """El catálogo con P18 (y SEP-1 con el prerregistro de R2c, más lo que se pida) solo mientras dura."""
-    p18 = casos._18_en(1280, 720, casos.clips_18(SEGUNDOS, 0.8), casos.LIMITES_18X4, 'la prueba de E7', audio=True)
+def catalogo(segundos=SEGUNDOS, **prerregistro):
+    """El catálogo con P18 de clips de segundos (y SEP-1 con el prerregistro de R2c, más lo que se pida) solo mientras
+    dura."""
+    p18 = casos._18_en(1280, 720, casos.clips_18(segundos, 0.8), casos.LIMITES_18X4, 'la prueba de E7', audio=True)
     with mock.patch.dict(casos.CASOS, {'P18': p18}), \
             mock.patch.dict(casos.SEPARABILIDAD, {'P18': {**casos.SEPARABILIDAD['R2c'], **prerregistro}}):
         yield p18
@@ -60,16 +68,21 @@ def punto(k, j):
 
 
 class SondasFalsas18:
-    """Lo que darían ffprobe y ffmpeg sobre un montaje de P18: bueno o con un defecto (repetido: el fotograma que
-    repite al de antes; orden: el de los clips, en vídeo y en audio; croma: {clip: (ΔU, ΔV)} en su interior; clic: la
-    muestra con un impulso). Anota cada congelados() y cada pasada de la holgura."""
+    """Lo que darían ffprobe y ffmpeg sobre un montaje de P18 de clips de segundos: bueno o con un defecto (repetido:
+    el fotograma que repite al de antes; orden: el de los clips, en vídeo y en audio; croma: {clip: (ΔU, ΔV)} en su
+    interior, sin el primero ni el último; clic: la muestra con un impulso; fijos: {fotograma: (U, V)}; de_mas: un
+    fotograma de más al final, con su (U, V) o «duplicado», que repite el último). Anota cada congelados() y cada
+    pasada de la holgura."""
 
-    def __init__(self, repetido=None, orden=None, croma=None, clic=None):
+    def __init__(self, repetido=None, orden=None, croma=None, clic=None, segundos=SEGUNDOS, fijos=None, de_mas=None):
         self.repetido, self.orden, self.croma = repetido, orden or list(range(N)), croma or {}
+        self.segundos, self.fijos, self.de_mas = segundos, fijos or {}, de_mas
+        self.por_clip = segundos * 24
+        self.total = N * self.por_clip + (de_mas is not None)
         self.congelados_vistos, self.holguras, self.ruta = [], [], None
-        clips, sonido = casos.clips_18(SEGUNDOS, 0.8), array.array('h')
+        clips, sonido = casos.clips_18(segundos, 0.8), array.array('h')
         for k in self.orden:
-            sonido += tono(clips[k]['hz'], clips[k]['dbfs'], SEGUNDOS)
+            sonido += tono(clips[k]['hz'], clips[k]['dbfs'], segundos)
         if clic is not None:
             sonido[clic] = 20000
         self.sonido = sonido
@@ -87,10 +100,10 @@ class SondasFalsas18:
         return rutas
 
     def probe(self, mp4):
-        return probe(N * FOTOGRAMAS, f'{N * SEGUNDOS:.6f}'), None
+        return probe(self.total, f'{N * self.segundos:.6f}'), None
 
     def tipos_de_cuadro(self, mp4):
-        return [(i % 48 == 0, 'I' if i % 48 == 0 else 'B') for i in range(N * FOTOGRAMAS)]
+        return [(i % 48 == 0, 'I' if i % 48 == 0 else 'B') for i in range(self.total)]
 
     def ebur128(self, mp4):
         return sondas.leer_ebur128(EBUR)
@@ -106,7 +119,7 @@ class SondasFalsas18:
         return []
 
     def md5s(self, mp4):
-        return [f'md5-{i}' for i in range(N * FOTOGRAMAS)]
+        return [f'md5-{i}' for i in range(self.total)]
 
     def control(self, mp4, segundos, trabajo):
         return {'segundos': segundos, 'extraido': True, 'pblack': 0.0, 'negro': False}
@@ -120,13 +133,17 @@ class SondasFalsas18:
     def estadisticas(self, ruta, trabajo, nombre='croma'):
         if nombre.startswith('fuente'):  # fuente0 … fuente17: el número entero, no nombre[-1]
             k = int(nombre[len('fuente'):])
-            return [{'pts': j / 24, 'UAVG': punto(k, j)[0], 'VAVG': punto(k, j)[1]} for j in range(FOTOGRAMAS)]
+            return [{'pts': j / 24, 'UAVG': punto(k, j)[0], 'VAVG': punto(k, j)[1]} for j in range(self.por_clip)]
         salida = []
-        for i in range(N * FOTOGRAMAS):
-            sitio, j = divmod(i - (i == self.repetido), FOTOGRAMAS)
+        for i in range(N * self.por_clip):
+            sitio, j = divmod(i - (i == self.repetido), self.por_clip)
             k = self.orden[sitio]
-            du, dv = self.croma.get(k, (0, 0)) if 0 < j < FOTOGRAMAS - 1 else (0, 0)
-            salida.append({'pts': i / 24, 'UAVG': punto(k, j)[0] + du, 'VAVG': punto(k, j)[1] + dv})
+            du, dv = self.croma.get(k, (0, 0)) if 0 < j < self.por_clip - 1 else (0, 0)
+            u, v = self.fijos.get(i, (punto(k, j)[0] + du, punto(k, j)[1] + dv))
+            salida.append({'pts': i / 24, 'UAVG': u, 'VAVG': v})
+        if self.de_mas is not None:  # el de más que admite CI-4 (±1)
+            u, v = (salida[-1]['UAVG'], salida[-1]['VAVG']) if self.de_mas == 'duplicado' else self.de_mas
+            salida.append({'pts': len(salida) / 24, 'UAVG': u, 'VAVG': v})
         return salida
 
     def pcm(self, mp4):
@@ -146,7 +163,7 @@ class Criterio18(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.carpeta, True)
 
     def veredicto(self, falsas, **prerregistro):
-        with catalogo(**prerregistro):
+        with catalogo(falsas.segundos, **prerregistro):
             criterio.CENTROIDES.clear()
             m = criterio.medir('P18', falsas.mp4(self.carpeta), falsas.fuentes(self.carpeta), self.carpeta, falsas)
             return criterio.veredicto('P18', copy.deepcopy(m)), m
@@ -213,6 +230,58 @@ class Criterio18(unittest.TestCase):
             self.assertIn('P18', casos.SEPARABILIDAD)
         self.assertNotIn('P18', casos.CASOS, 'el parche no se queda')
         self.assertEqual(list(casos.SEPARABILIDAD), ['R2c'])
+
+
+class Extremos18(unittest.TestCase):
+    """(P-A de la relectura de 6d6f985; decision_pa_sep1_extremos_27_11 de revision-videos, C-A2 y C-A4) El criterio
+    entero de P18 con clips de 4 s, como R2c (1.728 fotogramas y cortes 96k−1|96k): con la guarda de 1 solo en los 17
+    cortes, SEP-1 mira el fotograma 0, el último y el de más que admite CI-4, que ninguna otra puerta mira por su
+    tinte. De lado que falla: con la guarda de antes (a los dos lados de cada clip), los cuatro defectos PASAN."""
+
+    def setUp(self):
+        self.carpeta = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.carpeta, True)
+        self.r = separabilidad.radio(CENTROIDES)[0]
+
+    def veredicto(self, falsas):
+        with catalogo(4):
+            criterio.CENTROIDES.clear()
+            m = criterio.medir('P18', falsas.mp4(self.carpeta), falsas.fuentes(self.carpeta), self.carpeta, falsas)
+            return criterio.veredicto('P18', m)
+
+    def test_un_extremo_con_el_croma_de_otro_clip_falla_solo_en_sep1(self):
+        propio = punto(0, 0)[0] + 10, punto(0, 0)[1]  # el 0 de su clip con U + 10: entre r/2 y r de su centroide
+        self.assertTrue(self.r / 2 < math.dist(propio, CENTROIDES[0]) < self.r)
+        for nombre, falsas, clip, fotograma, centro, mal in (
+                ('el 0 al croma del clip 18', SondasFalsas18(segundos=4, fijos={0: CENTROIDES[17]}), 1, 0,
+                 CENTROIDES[17], 1),
+                ('el último (1727) al del clip 1', SondasFalsas18(segundos=4, fijos={1727: CENTROIDES[0]}), 18, 1727,
+                 CENTROIDES[0], 1),
+                ('uno de más (1.729 fotogramas) al del clip 3', SondasFalsas18(segundos=4, de_mas=CENTROIDES[2]), 18,
+                 1728, CENTROIDES[2], 1),
+                ('el 0 de su clip con U + 10', SondasFalsas18(segundos=4, fijos={0: propio}), 1, 0, propio, 0)):
+            with self.subTest(defecto=nombre):
+                v = self.veredicto(falsas)
+                s, ci = v['datos']['separabilidad'], {x['id']: x for x in v['ci']}
+                self.assertEqual(v['fallan'], ['SEP-1'])
+                self.assertEqual((s['peorEn'], s['malEtiquetados'], v['datos']['sinClip']),
+                                 ({'clip': clip, 'fotograma': fotograma}, mal, 0))
+                self.assertEqual(s['margen'], round(self.r / math.dist(centro, CENTROIDES[clip - 1]), 4))
+                self.assertEqual(ci['CI-4']['medido'], falsas.total)
+                self.assertEqual(ci['CI-8']['estado'], 'PASA', 'no es un fotograma de corte')
+
+    def test_uno_de_mas_que_duplica_el_ultimo_pasa(self):
+        v = self.veredicto(SondasFalsas18(segundos=4, de_mas='duplicado'))
+        s = v['datos']['separabilidad']
+        self.assertEqual((v['veredicto'], v['fallan'], v['datos']['sinClip']), ('PASA', [], 0))
+        self.assertEqual(([x['n'] for x in s['porClip']], s['n']), ([95] + [94] * 16 + [96], 1729), 'el de más, medido')
+
+    def test_el_control_en_un_corte_solo_lo_ve_ci8(self):
+        """El mismo croma en el 95, el último del clip 1, que es de corte: la guarda lo deja para CI-8 (no cambia)."""
+        v = self.veredicto(SondasFalsas18(segundos=4, fijos={95: CENTROIDES[9]}))
+        self.assertEqual(v['fallan'], ['CI-8'])
+        self.assertEqual({x['id']: x for x in v['ci']}['CI-8']['medido']['tinte']['95'], 10)
+        self.assertEqual(v['datos']['separabilidad']['porClip'][0]['n'], 95)
 
 
 class FuentesDelPlan(unittest.TestCase):

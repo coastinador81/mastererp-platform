@@ -12,15 +12,20 @@
   entradas y 22 comandos, que contrato.validar admite) y el guardián (NOFILE 512, FSIZE de 603.979.776 B y NPROC =
   hilos del uid + 512). preparar() exige el previo de las fuentes (en un caso puerta, con cumple y, desde P-B de la
   relectura de 6d6f985, 0 congelados de CI-8 a n 0,001, como vectores.parar; en uno dato, nada) y lo copia a
-  plan.json; caso.prerregistro() lo lleva al recibo con el prerregistro de SEP-1 y el α.
+  plan.json; caso.prerregistro() lo lleva al recibo con el prerregistro de SEP-1 y el α. De la ronda de arreglos de
+  esa relectura: caso.py preparar no sale bien sin el previo (L2), y los congelados se leen solo en un caso puerta, y
+  si no son un dict, fallan cerrado con el ValueError de E14 (AL1).
 - HUELLAS (F7): el sha256 del JSON canónico de cada literal prerregistrado, del TEXTO del diseño (sha256 daeef036…0944,
-  con <fecha> = 27-11-2026). ALFA_MOTIVO conserva el descarte de 0,9 (237 y 179 congelados y «B1-ref con 0,9 FALLA en
-  CI-8»), como pide el visto a la pregunta 1.
+  con <fecha> = 27-11-2026), salvo el convenio de SEPARABILIDAD_18, que desde decision_pa_sep1_extremos_27_11 de
+  revision-videos es el texto nuevo con su visto. ALFA_MOTIVO conserva el descarte de 0,9 (237 y 179 congelados y
+  «B1-ref con 0,9 FALLA en CI-8»), como pide el visto a la pregunta 1.
 - C0, A1, A2, R1, R1n2 y K1 no ven ninguna puerta ni ningún dato nuevo (ni SEP-1, ni la holgura, ni separabilidad,
   ni lineaBaseAu8), ni su prerregistro.
 """
 import colorsys
+import contextlib
 import hashlib
+import io
 import json
 import pathlib
 import shutil
@@ -48,9 +53,10 @@ import vectores  # noqa: E402
 # El grafo de E14 (con visto), a mano: la caja sobre rgb24 y vuelta a BT.709 de rango tv.
 E14 = ('format=rgb24,drawbox=x=0:y=0:w=iw:h=ih:color={}:t=fill,scale=out_color_matrix=bt709:out_range=tv:'
        'flags=bicubic+accurate_rnd+full_chroma_int,format=yuv420p')
-# sha256 del JSON canónico de cada literal, sacado del texto del diseño (F2-I1B-2-DISENO-20261127, campo «diseno»).
+# sha256 del JSON canónico de cada literal, sacado del texto del diseño (F2-I1B-2-DISENO-20261127, campo «diseno»); el
+# de SEPARABILIDAD_18, con el convenio nuevo (decision_pa_sep1_extremos_27_11, C-A5).
 HUELLAS = {'FRONTERA_PROXY': '8445e794e8853c374e4ffb42dd5c5a2defa4856ed9f60cb75c45bd034d537839',
-           'SEPARABILIDAD_18': 'fac31dc6b1175f5340751711e776dd3c798955812e4c3c191530d545505dfffb',
+           'SEPARABILIDAD_18': 'ae4e0cc34e61fd1585b2d7b530874546e7280353e5ebec1bc657ec3528241c4a',
            'PRUEBA_PREVIA': '2e5e29ac0a3c11612f07cd1578f9d0f37f776193510b9d24269da424beb75f7a',
            'LINEA_BASE_AU8': '1b58873395b27b8e13fcffaa6eafa96d15822cdeb97d03d4c1108021d450f027',
            'ALFA': 'a744adcf5f637ece4b2b8cbd96b41f40e7a497488354830f68bb330314aff27a'}  # {valor ALFA_18, motivo}
@@ -215,6 +221,46 @@ class R2c(unittest.TestCase):
         with mock.patch.dict(casos.CASOS, {'R2c': {**casos.CASOS['R2c'], 'criterio': 'dato'}}):
             self.assertEqual(documento.preparar('R2c', self.carpeta)['separabilidadFuente'], malo,
                              'un dato pasa, aunque no cumpla y tenga congelados')
+
+    def test_caso_preparar_no_sale_bien_sin_el_previo(self):
+        """(L2 de la ronda de arreglos de la relectura de 6d6f985) El último eslabón hasta el paso «Entradas del caso»:
+        con el previo congelado o sin ×2, caso.main(preparar) no sale con 0 (deja salir el ValueError de documento, y
+        el paso sale con 1) y no queda plan.json (mutante: tragarse el error y salir con 0). Con el previo bueno, 0."""
+        congelado = {**PREVIO, 'congelados': {**PREVIO['congelados'], '0.001': 1}}
+        for previo, motivo in ((congelado, r'tienen congelados de CI-8 o no se contaron \(a n 0,001: 1\) \(E14\)'),
+                               ({**PREVIO, 'cumple': False}, 'no separan los 18 tintes con margen ×2 \\(E14\\)')):
+            with self.subTest(motivo=motivo):
+                vectores_falsos(self.carpeta, 'R2c', previo=previo)
+                pathlib.Path(self.carpeta, 'plan.json').unlink(missing_ok=True)
+                with contextlib.redirect_stdout(io.StringIO()) as impreso, self.assertRaisesRegex(ValueError, motivo):
+                    caso.main(['caso.py', 'preparar', 'R2c', self.carpeta])
+                self.assertEqual(impreso.getvalue(), '')
+                self.assertFalse(pathlib.Path(self.carpeta, 'plan.json').exists(), 'sin plan')
+        vectores_falsos(self.carpeta, 'R2c')
+        with contextlib.redirect_stdout(io.StringIO()) as impreso:
+            self.assertEqual(caso.main(['caso.py', 'preparar', 'R2c', self.carpeta]), 0)
+        self.assertIn('controlSha256', impreso.getvalue())
+        self.assertTrue(pathlib.Path(self.carpeta, 'plan.json').exists())
+
+    def test_los_congelados_solo_se_leen_en_un_caso_puerta(self):
+        """(AL1 de la ronda de arreglos de la relectura de 6d6f985) documento lee los congelados del previo solo en un
+        caso puerta, como vectores.parar: en R2c como dato, unos congelados que no son un dict ni None (una lista, un
+        número o un texto) no hacen caer preparar(), que deja plan.json; como puerta, dan el ValueError de E14 (no se
+        contaron), no un AttributeError (mutante: leerlos antes de mirar si es puerta, como en 2dd10ba)."""
+        for raros in ([0], 1, 'x'):
+            previo = {**PREVIO, 'congelados': raros}
+            with self.subTest(congelados=raros):
+                vectores_falsos(self.carpeta, 'R2c', previo=previo)
+                pathlib.Path(self.carpeta, 'plan.json').unlink(missing_ok=True)
+                with mock.patch.dict(casos.CASOS, {'R2c': {**casos.CASOS['R2c'], 'criterio': 'dato'}}):
+                    self.assertFalse(vectores.parar('R2c', previo))
+                    self.assertEqual(documento.separabilidad_fuente('R2c', self.carpeta), previo)
+                    self.assertEqual(documento.preparar('R2c', self.carpeta)['separabilidadFuente'], previo)
+                self.assertTrue(pathlib.Path(self.carpeta, 'plan.json').exists())
+                pathlib.Path(self.carpeta, 'plan.json').unlink()
+                with self.assertRaisesRegex(ValueError, r'no se contaron \(a n 0,001: None\) \(E14\): no se prepara'):
+                    documento.preparar('R2c', self.carpeta)
+                self.assertFalse(pathlib.Path(self.carpeta, 'plan.json').exists(), 'sin plan')
 
 
 class Prerregistro(unittest.TestCase):

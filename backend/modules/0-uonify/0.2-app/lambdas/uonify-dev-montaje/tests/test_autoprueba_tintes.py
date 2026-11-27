@@ -10,7 +10,9 @@ de uonify-montaje-herramienta.yml, en x64 (y aquí, a mano, en la herramienta de
   holgura; un FALLA de otra puerta, como CI-6, no casa: P-D de la relectura de 6d6f985); y correr('conocidas'), solo
   si los vectores de «tintes» casan con su manifiesto (si no, no usa nada) y casan la identidad (exacta y sin mal
   etiquetados), el cambio (con sus 188, y el margen previsto y el margenCercano de las fuentes a EXACTA: 2e-6 de más
-  no casan, R3) y los dos corrimientos, cada uno con sus signos hacia 128 y su previsión.
+  o de menos no casan, R3 y L1, y lo mismo el margen de la identidad) y los dos corrimientos, cada uno con sus signos
+  hacia 128 y su previsión. Las medidas falsas llevan la referencia del Δ por la posición de cada fuente (la guarda
+  solo en los cortes, decision_pa_sep1_extremos_27_11).
 - prevision() sale de lo medido y, en cada paso, 3 veces la previsión cabe en su plazo, que es de 30 min o menos.
 - La forma del job tintes: needs x64, sin AWS, solo restaura la caché del job x64, el if: plegado que unido es el de
   lienzos, la guarda en bloque, los dos pasos con la misma carpeta y su artefacto (los dos informes, 14 días).
@@ -224,17 +226,18 @@ class Correr(unittest.TestCase):
         siete_al_reves = corrido(7, ('SEP-1',))
         siete_al_reves['datos']['separabilidad']['porClip'] = [{'delta': [-a, -b]} for a, b in signos(7)]
         self.assertTrue(self.conocidas(corridos=[corrido(3), siete_al_reves])['bien'], 'en ±7, el Δ es un dato')
-        # R3 de la relectura de 6d6f985: el margen y el margenCercano del cambio, en el borde de EXACTA (a 2e-6).
+        # R3 de la relectura de 6d6f985 y L1 de su ronda de arreglos: el margen y el margenCercano del cambio, y el
+        # margen de la identidad, en el borde de EXACTA a los dos lados (2e-6 de más y de menos: |Δ| ≤ 1e-6).
         previsto, cercano = medida(CAMBIO_ORDEN)['margen'], at.separabilidad.fuente(POR_FUENTE)['margenCercano']
-        for nombre, cambio in (('identidad sin Δ exacto', {'identidad': identidad_mal}),
-                               ('identidad con otro margen', {'identidad': {**medida(), 'margen': medida()['margen']
-                                                                             + 2e-6}}),
+        bordes = [(f'{que} ({lado})', {clave: {**medida(orden), campo: valor + signo * 2e-6}})
+                  for que, clave, orden, campo, valor in (
+                      ('identidad con otro margen', 'identidad', range(18), 'margen', medida()['margen']),
+                      ('cambio con otro margen', 'cambio', CAMBIO_ORDEN, 'margen', previsto),
+                      ('cambio con otro margenCercano', 'cambio', CAMBIO_ORDEN, 'margenCercano', cercano))
+                  for lado, signo in (('de más', 1), ('de menos', -1))]
+        for nombre, cambio in (('identidad sin Δ exacto', {'identidad': identidad_mal}), *bordes,
                                ('identidad con mal etiquetados', {'identidad': {**medida(), 'malEtiquetados': 1}}),
                                ('cambio sin sus 188', {'cambio': {**medida(CAMBIO_ORDEN), 'malEtiquetados': 187}}),
-                               ('cambio con otro margen', {'cambio': {**medida(CAMBIO_ORDEN),
-                                                                      'margen': previsto + 2e-6}}),
-                               ('cambio con otro margenCercano', {'cambio': {**medida(CAMBIO_ORDEN),
-                                                                             'margenCercano': cercano + 2e-6}}),
                                ('±3 con el signo al revés', {'corridos': [al_reves, corrido(7, ('SEP-1',))]}),
                                ('±3 lejos de su previsión', {'corridos': [corrido(3, margen=0.06),
                                                                           corrido(7, ('SEP-1',))]}),
@@ -252,11 +255,13 @@ CAMBIO_ORDEN = [*range(8), 9, 8, *range(10, 18)]
 
 
 def medida(orden=range(18)):
-    """La medida de SEP-1 (separabilidad.salida, sin redondear) de las fuentes de la rueda seguidas en orden."""
-    from test_separabilidad import COLOCACIONES, POR_FUENTE as fuentes
+    """La medida de SEP-1 (separabilidad.salida, sin redondear) de las fuentes de la rueda seguidas en orden, con la
+    referencia del Δ de cada sitio por su posición (test_separabilidad.INTERIORES, a mano: la guarda solo en los
+    cortes, decision_pa_sep1_extremos_27_11)."""
+    from test_separabilidad import COLOCACIONES, INTERIORES, POR_FUENTE as fuentes
     sep, orden = at.separabilidad, list(orden)
     return sep.salida([x for k in orden for x in fuentes[k]], [sep.centroide(p) for p in fuentes], COLOCACIONES,
-                      [k for k in orden for _ in range(96)], [sep.centroide(p[1:-1]) for p in fuentes])
+                      [k for k in orden for _ in range(96)], INTERIORES)
 
 
 def signos(paso):
