@@ -7,8 +7,8 @@ en la imagen del motor.
 Lo esperado sale del catálogo (casos.esperado): en A1, A2, R1, R1n2 y K1, 576±1 fotogramas, cortes 191|192 y
 383|384 y control a 0,5, 8,5, 16,5 y 23,5 s. Puertas, sin aflojar F0.7:
 - CI-1 contenedor MP4: major_brand de la familia MP4 (isom, mp41, mp42 o iso2; un MOV, «qt  », no pasa), un vídeo
-  y las pistas de audio del caso. CI-2 el lienzo del caso exacto (1280×720 en C0, A1 y A2; 1920×1080 en R1 y R1n2;
-  3840×2160 en K1) y píxel cuadrado (SAR 1:1). CI-3 24/1 de ritmo y de media.
+  y las pistas de audio del caso. CI-2 el lienzo del caso exacto (1280×720 en C0, A1 y A2; 1920×1080 en R1, R1n2 y
+  R2c; 3840×2160 en K1) y píxel cuadrado (SAR 1:1). CI-3 24/1 de ritmo y de media.
 - CI-4 la longitud, por recuento (nb_read_frames ±1). CI-5 es un dato, no una puerta: format.duration frente a
   nb_read_frames/24 (±1 fotograma), como la cola del AAC.
 - CI-6 el vídeo como lo da FilmCraft (C0): avc1, H.264 High y el level de su lienzo (casos.LEVELS, desde I1b-1b:
@@ -48,6 +48,11 @@ Desde I1b-1a (E2: R1 y R1n2 a 1080p, y K1 a 4K desde I1b-1b; CI-2 toma el lienzo
   etiquetas y centroides que desvioCroma, el (ΔU, ΔV) firmado de cada clip (salida − fuente; su módulo es su
   desvioCroma), n y su dispersión, la distancia de cada clip a cada modelo y si casa, casan y pararAntesDeB1 con su
   motivo (modelo_color.py). Sin puerta: no cambia el veredicto (None si no se pudo medir).
+Desde I1b-2a, en los casos de casos.SEPARABILIDAD (R2c) y solo en ellos, SEP-1 (separabilidad.py): la puerta de la
+separabilidad de los 18 tintes tras FilmCraft (margen ×2, por posición, con los mismos cuadros que etiquetar()); y
+como datos, separabilidad (lo demás de SEP-1) y holgura (los congelados a 6 n en una pasada); lineaBaseAu8, en los
+que la lleva su prerregistro (B1 y R2, I1b-2b). Ningún otro caso ve SEP-1, la holgura ni esos datos; FREEZEDETECT,
+congelados() y el texto del veredicto no cambian.
 Uso (en la herramienta): python3 -I -B criterio.py <caso> <carpeta del caso> [mp4]: lee plan.json para las
 fuentes y vectores/manifiesto.json, si está, para el bitrate de entrada; imprime el veredicto en JSON y sale con 0
 (PASA), 1 (FALLA) o 2 (argumentos).
@@ -67,16 +72,18 @@ if AQUI not in sys.path:  # con -I, medida/ no está en sys.path
 import audio  # noqa: E402
 import casos  # noqa: E402
 import modelo_color  # noqa: E402
+import separabilidad  # noqa: E402
 import sondas  # noqa: E402
 
 CENTROIDES = {}  # (ruta, bytes) de cada fuente: su tinte medio, que no cambia entre evaluaciones
+INTERIORES = {}  # (ruta, bytes) de cada fuente: el de sus fotogramas interiores (el Δ de SEP-1, separabilidad.py)
 NOMBRES = {
     'CI-1': 'Contenedor MP4 y pistas', 'CI-2': 'Resolución y píxel cuadrado', 'CI-3': 'Frame rate',
     'CI-4': 'Recuento de fotogramas', 'CI-5': 'Duración del formato (dato)',
     'CI-6': 'Códec de vídeo del montaje (avc1, High, level del lienzo)', 'CI-7': 'Cortes secos sin fotogramas negros',
     'CI-8': 'Cortes sin fotogramas repetidos ni congelados', 'CI-9': 'Fotogramas de control',
     'CI-10': 'Audio', 'CI-11': 'Sonoridad medida', 'CI-12': 'Metadatos que no deben salir',
-    'CI-13': 'Integridad del fichero', **audio.NOMBRES}
+    'CI-13': 'Integridad del fichero', **audio.NOMBRES, **separabilidad.NOMBRES}
 EPSILON = audio.EPSILON
 MARCAS_MP4 = ('isom', 'mp41', 'mp42', 'iso2')  # CI-1: la familia MP4 («qt  », un MOV, no)
 REGLAS = tuple((nombre, re.compile(patron, re.I)) for nombre, patron in (  # CI-12: puerta
@@ -207,6 +214,8 @@ def medir(caso, mp4, fuentes, trabajo, s=sondas, calidad=False):
     m['video'] = medir_video(e, mp4, fuentes, trabajo, s) if e['cortes'] else None
     m['calidad'] = s.calidad(mp4, fuentes) if calidad and e['cortes'] and len(fuentes) > 1 else None
     m['audio'] = audio.medir(caso, e, mp4, s)
+    if caso in casos.SEPARABILIDAD:  # la holgura de CI-8, un dato de SEP-1
+        m['holgura'] = separabilidad.holgura(mp4, trabajo, s)
     return m
 
 
@@ -226,15 +235,16 @@ def instante(cuadros, frontera, ritmo):
 def medir_video(e, mp4, fuentes, trabajo, s):
     if len(fuentes) < 2:
         return {'error': 'sin las fuentes de los clips'}
-    centroides = []
+    centroides, interiores = [], []
     for n, fuente in enumerate(fuentes):
         clave = (fuente, os.path.getsize(fuente))
         if clave not in CENTROIDES:
             cuadros = s.estadisticas(fuente, trabajo, f'fuente{n}')
             if not cuadros:
                 return {'error': f'no se pueden medir los fotogramas de la fuente {n + 1}'}
-            CENTROIDES[clave] = centroide(cuadros)
+            CENTROIDES[clave], INTERIORES[clave] = centroide(cuadros), separabilidad.centroide_interior(cuadros)
         centroides.append(CENTROIDES[clave])
+        interiores.append(INTERIORES.get(clave))
     cuadros = s.estadisticas(mp4, trabajo)
     if not cuadros:
         return {'error': 'no se pueden medir los fotogramas del MP4'}
@@ -246,7 +256,8 @@ def medir_video(e, mp4, fuentes, trabajo, s):
             'cortes': [instante(cuadros, corte_video(etiquetas, k, b), ritmo) for k, (_, b) in enumerate(e['cortes'])],
             'fronteras': [[clip(a), clip(b)] for a, b in e['cortes']],
             'tramos': tramos(etiquetas), 'sinClip': sum(1 for x in etiquetas if x is None),
-            **tinte(cuadros, etiquetas, centroides), **color(e['caso'], cuadros, etiquetas, centroides)}
+            **tinte(cuadros, etiquetas, centroides), **color(e['caso'], cuadros, etiquetas, centroides),
+            **separabilidad.medir(e, cuadros, centroides, etiquetas, interiores)}
 
 
 def juzgar(e, m):
@@ -314,6 +325,7 @@ def juzgar(e, m):
         and nombres[:1] == ['ftyp'] and 'moov' in nombres and 'mdat' in nombres,
         {'errores': integra.get('errores'), 'cajas': nombres, 'completo': cajas.get('completo')})
     audio.juzgar(e, m, pon, integrada, pico, ritmo)
+    separabilidad.juzgar(e, m, pon)  # SEP-1, solo en los casos de casos.SEPARABILIDAD
     return r
 
 
@@ -381,7 +393,7 @@ def datos(m, e):
             **{k: video.get(k) for k in ('desvioCroma', 'radioTinte', 'margenTinte')},
             'calidad': {**m['calidad'], 'nota': ASTERISCO} if m.get('calidad') else None,
             **({'modeloColor': video.get('modeloColor')} if e['caso'] in casos.MODELO_COLOR else {}),
-            **({'frontera': frontera} if frontera else {})}
+            **({'frontera': frontera} if frontera else {}), **separabilidad.datos(e, m)}
 
 
 def veredicto(caso, m):
@@ -391,8 +403,8 @@ def veredicto(caso, m):
     resultados = juzgar(e, m)
     fallan = [x['id'] for x in resultados if x['estado'] == 'FALLA']
     return {'caso': caso, 'veredicto': 'FALLA' if fallan else 'PASA', 'puerta': e['puerta'], 'fallan': fallan,
-            'avisoEntrega': tags_con(m['probe'], AVISOS) if m.get('probe') else [],
-            'ci': resultados, 'datos': datos(m, e), 'esperado': e}
+            'avisoEntrega': tags_con(m['probe'], AVISOS) if m.get('probe') else [], 'ci': resultados,
+            'datos': {**datos(m, e), **separabilidad.linea_base_au8(e, resultados)}, 'esperado': e}
 
 
 def evaluar(caso, mp4, fuentes, trabajo=None, entrada=None, calidad=False):

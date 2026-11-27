@@ -1,8 +1,8 @@
 """Pruebas de lo que añade I4 a uonify-montaje-medida.yml y de medida/venv.sh (F2, paso 9), sin red ni AWS.
 
 El job medida: 75 min y un plazo en cada paso; la entrada «caso» validada en bash (solo los del catálogo, desde
-I1b-1a también R1 y R1n2 y desde I1b-1b K1, y sin digest; nada que no case llega a AWS ni se repite en el log); las
-entradas del caso antes de las credenciales; caso.py con exec
+I1b-1a también R1 y R1n2, desde I1b-1b K1 y desde I1b-2a R2c, con B1 y R2 aún fuera, y sin digest; nada que no
+case llega a AWS ni se repite en el log); las entradas del caso antes de las credenciales; caso.py con exec
 (para que le lleguen SIGINT y SIGTERM al cancelar el run) y el paso if: cancelled() que escribe la marca. El job
 pruebas: test_firma en el venv de medida/venv.sh. venv.sh, con un python3 falso: el venv, pip con
 --require-hashes, --only-binary=:all: y --no-deps sobre medida/requirements.txt, pip check y el import de boto3.
@@ -84,7 +84,10 @@ class Flujo(unittest.TestCase):
                  (('caso', '', 'R1'), 0), (('caso', '', 'R1n2'), 0), (('caso', '', 'R1n3'), 1), (('caso', '', 'K1'), 0),
                  (('caso', '', 'K2'), 1), (('caso', '', 'B1'), 1), (('caso', '', 'R1 $(id)'), 1),
                  (('caso', DIGEST, 'R1n2'), 1), (('caso', '', 'K1n2'), 1), (('caso', '', 'K1 $(id)'), 1),
-                 (('caso', DIGEST, 'K1'), 1), (('caso', '', 'k1'), 1))
+                 (('caso', DIGEST, 'K1'), 1), (('caso', '', 'k1'), 1),
+                 (('caso', '', 'R2c'), 0), (('caso', '', 'r2c'), 1), (('caso', '', 'R2C'), 1),
+                 (('caso', '', 'R2c $(id)'), 1), (('caso', DIGEST, 'R2c'), 1), (('caso', '', 'R2c9'), 1),
+                 (('caso', '', 'R2'), 1))
         for (accion, digest, caso), salida in casos:
             with self.subTest(accion=accion, digest=digest, caso=caso):
                 entorno = {'PATH': '/bin:/usr/bin', 'ACCION': accion, 'DIGEST': digest, 'MEMORIA': '10240',

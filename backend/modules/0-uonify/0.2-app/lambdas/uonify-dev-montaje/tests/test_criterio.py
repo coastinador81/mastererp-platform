@@ -122,7 +122,8 @@ class Literales(unittest.TestCase):
         self.assertEqual(sondas.PCM_POR_PTS, 'aresample=async=1:min_hard_comp=1000:first_pts=0')
         self.assertEqual(sondas.MUESTRA, 'scale=160:90:flags=bicubic+accurate_rnd+bitexact',
                          'sin el redondeo exacto, en x64 un croma corrido en un entero no sale corrido en ese entero')
-        self.assertEqual(list(criterio.NOMBRES), [f'CI-{n}' for n in range(1, 14)] + [f'AU-{n}' for n in range(1, 10)])
+        self.assertEqual(list(criterio.NOMBRES),  # desde I1b-2a, SEP-1 (solo en los casos de casos.SEPARABILIDAD)
+                         [f'CI-{n}' for n in range(1, 14)] + [f'AU-{n}' for n in range(1, 10)] + ['SEP-1'])
         self.assertEqual(criterio.MARCAS_MP4, ('isom', 'mp41', 'mp42', 'iso2'))
         self.assertEqual(casos.VIDEO_MONTAJE, {'codec': 'h264', 'etiqueta': 'avc1', 'perfil': 'High'})
         self.assertEqual(casos.esperado('A2')['level'], 41, 'el level de 720p24, el de C0 (casos.LEVELS)')

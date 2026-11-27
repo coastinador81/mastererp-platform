@@ -6,7 +6,9 @@ comandos de _canonical_film_plan() (sus claves, las de contrato.CLAVES): una med
 timeline.place por clip en V1, a 0, 8 y 16 s y de 8 s en ticks; en A1, vídeo sin audio, como el adaptador; en
 A2, vídeo y audio, como F2-4. El evento con unas URL de ejemplo cumple el contrato, la secuencia da 576 fotogramas
 y plan.json no lleva URL. preparar() no usa un vector que no case con su manifiesto o con el catálogo. El plan de
-C0 no cambia con I1a (su controlSha256, fijado aquí).
+C0 no cambia con I1a (su controlSha256, fijado aquí). Desde I1b-2a, vectores_falsos() da los vectores de cualquier caso
+(los de 3 clips, con los mismos bytes que antes) y, en los de casos.SEPARABILIDAD, el previo de sus fuentes (PREVIO);
+sus pruebas con R2c, en tests/test_casos_tintes.py.
 """
 import hashlib
 import json
@@ -29,23 +31,32 @@ import documento  # noqa: E402
 
 URL = f'https://{contrato.HOST_CUBO}/ejecuciones/1-1/A2/' + '{}?X-Amz-Signature=' + 'b' * 64
 C0_CONTROL = '424e1cf3f10a644591c22ff07d5737c709dfb6ddc0349a16636b153fcadc690e'
+# El previo de las fuentes de un caso de casos.SEPARABILIDAD (vectores.previo), de ejemplo: cumple y sin congelados.
+PREVIO = {'dMinFuentes': 29.8442, 'par': [2, 15], 'radio': 14.9221, 'peor': 2.2207,
+          'peorEn': {'clip': 5, 'fotograma': 84}, 'margen': 6.7196, 'cumple': True,
+          'congelados': dict.fromkeys(('0.001', '0.0011', '0.0012', '0.0013', '0.0015', '0.002'), 0),
+          'congeladosPorClip': []}
 
 
-def vectores_falsos(carpeta, caso, cambiar=None):
-    """Tres «MP4» de prueba y su manifiesto, como los deja vectores.py; cambiar(clip) toca la entrada del manifiesto."""
+def vectores_falsos(carpeta, caso, cambiar=None, previo=PREVIO):
+    """Los «MP4» de prueba de los vectores del caso y su manifiesto, como los deja vectores.py (en los casos de
+    casos.SEPARABILIDAD, con previo como separabilidadFuente, si no es None); cambiar(clip) toca la entrada del
+    manifiesto. En los casos de 3 clips, los mismos bytes y el mismo manifiesto que antes de I1b-2a."""
     destino = os.path.join(carpeta, 'vectores')
     os.makedirs(destino, exist_ok=True)
     clips = []
-    for n, clip in enumerate(casos.CLIPS_3X8):
+    for n, clip in enumerate(casos.CASOS[caso]['vectores']):
         datos = f'vector {caso} {clip["nombre"]} '.encode() * (100 + n)
         pathlib.Path(destino, clip['nombre'] + '.mp4').write_bytes(datos)
         entrada = {'nombre': clip['nombre'], 'fichero': clip['nombre'] + '.mp4', 'bytes': len(datos),
-                   'sha256': hashlib.sha256(datos).hexdigest(), 'segundos': 8, 'fotogramas': 192,
-                   'tinte': clip['tinte'], 'hz': clip['hz'], 'dbfs': clip['dbfs'], 'ms': 1}
+                   'sha256': hashlib.sha256(datos).hexdigest(), 'segundos': clip['segundos'],
+                   'fotogramas': clip['segundos'] * 24, 'tinte': clip['tinte'], 'hz': clip['hz'], 'dbfs': clip['dbfs'],
+                   **({'receta': clip['receta']} if 'receta' in clip else {}), 'ms': 1}
         clips.append(cambiar(entrada) if cambiar else entrada)
-    pathlib.Path(destino, 'manifiesto.json').write_text(json.dumps({'caso': caso, 'ffmpeg': 'ffmpeg version x',
-                                                                    'parametros': {}, 'clips': clips}),
-                                                        encoding='utf-8')
+    manifiesto = {'caso': caso, 'ffmpeg': 'ffmpeg version x', 'parametros': {}, 'clips': clips}
+    if caso in casos.SEPARABILIDAD and previo is not None:
+        manifiesto['separabilidadFuente'] = previo
+    pathlib.Path(destino, 'manifiesto.json').write_text(json.dumps(manifiesto), encoding='utf-8')
 
 
 class DocumentoA(unittest.TestCase):

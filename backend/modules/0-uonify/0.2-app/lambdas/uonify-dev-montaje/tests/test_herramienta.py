@@ -16,7 +16,11 @@
   en cada paso, y cada checkout con persist-credentials: false.
 - herramienta.sh con un docker falso: de la caché si la etiqueta casa; si no, construye y guarda; 3 intentos y
   para; y cada docker run sin red, sin bajar nada, de solo lectura y sin capacidades. Sin argumentos sale con 2, sin
-  llamar a docker, y su uso nombra autoprueba-e2 lienzos (I1b-1a) y autoprueba-e2 4k (I1b-1b).
+  llamar a docker, y su uso nombra autoprueba-e2 lienzos (I1b-1a), autoprueba-e2 4k (I1b-1b) y, desde I1b-2a,
+  autoprueba-e2 tintes|conocidas (líneas 3 a 11), que corren autoprueba_tintes.py («clips» sigue sin valer).
+- Desde I1b-2a, el job tintes (x64, detrás del job x64, solo restaura su caché; su forma, en
+  tests/test_autoprueba_tintes.py) y, en cada job del workflow de la herramienta (B2 de la relectura de #59), la
+  guarda literal de RUNNER_ENVIRONMENT, el if: del fork y ningún continue-on-error, en una línea o plegados.
 """
 import hashlib
 import pathlib
@@ -35,8 +39,13 @@ SHA = hashlib.sha256(RECETA.read_bytes()).hexdigest()
 CACHE = 'actions/cache/{}@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0'
 NUEVOS = ('casos.py', 'vectores.py', 'sondas.py', 'criterio.py', 'audio.py', 'autoprueba.py', 'veredicto.py',
           'herramienta.sh', 'herramienta.Dockerfile', 'documento.py', 'keepalive.sh', 'autoprueba_e2.py',
-          'modelo_color.py', 'autoprueba_4k.py')
+          'modelo_color.py', 'autoprueba_4k.py', 'separabilidad.py', 'autoprueba_tintes.py')
 VERSION = '7:7.1.5-0+deb13u1'
+# La guarda y el if: de cada job del workflow de la herramienta, unidos (en una línea o plegados: valor_yaml()).
+GUARDA = ('[ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || { echo "::error::Este workflow solo corre en runners '
+          'alojados por GitHub."; exit 1; }')
+IF_FORK = ("github.event_name == 'push' || (github.event_name == 'pull_request' && "
+           "github.event.pull_request.head.repo.full_name == github.repository)")
 
 
 def trabajo(texto, nombre):
@@ -46,6 +55,25 @@ def trabajo(texto, nombre):
 
 def sin_comentarios(texto):
     return '\n'.join(x for x in texto.split('\n') if not x.lstrip().startswith('#'))
+
+
+def valor_yaml(texto, clave):
+    """El valor de la primera clave de texto (con su sangría: «    if»), como lo leen YAML y bash en estos workflows: en
+    una línea, sin las comillas simples de fuera; plegado (>-), sus líneas unidas por un espacio; literal (|), sus
+    líneas, y una barra al final de una la une con la siguiente (como bash)."""
+    lineas = texto.split('\n')
+    i = next(n for n, x in enumerate(lineas) if x.startswith(clave + ': '))
+    sangria, valor = len(clave) - len(clave.lstrip()), lineas[i][len(clave) + 2:]
+    if valor not in ('>-', '|'):
+        return valor[1:-1] if valor[:1] == valor[-1:] == "'" else valor
+    cuerpo = []
+    for linea in lineas[i + 1:]:
+        if linea.strip() and len(linea) - len(linea.lstrip()) <= sangria:
+            break
+        cuerpo.append(linea.strip())
+    if valor == '>-':
+        return ' '.join(x for x in cuerpo if x)
+    return re.sub(r'\\\n', '', '\n'.join(cuerpo).strip())
 
 
 class Receta(unittest.TestCase):
@@ -84,7 +112,7 @@ class Cache(unittest.TestCase):
         herramienta, flujo = HERRAMIENTA.read_text(encoding='utf-8'), FLUJO.read_text(encoding='utf-8')
         self.assertEqual(self.claves(trabajo(herramienta, 'arm64')), [f'uonify-herramienta-arm64-{SHA[:16]}'] * 2)
         self.assertEqual(self.claves(trabajo(herramienta, 'x64')), [f'uonify-herramienta-x64-{SHA[:16]}'] * 2)
-        for job in ('lienzos', 'lienzos4k'):
+        for job in ('lienzos', 'lienzos4k', 'tintes'):
             self.assertEqual(self.claves(trabajo(herramienta, job)), [f'uonify-herramienta-x64-{SHA[:16]}'],
                              f'{job}: solo restaura la caché que deja el job x64')
         self.assertEqual(self.claves(trabajo(flujo, 'medida')), [f'uonify-herramienta-x64-{SHA[:16]}'] * 2)
@@ -134,10 +162,10 @@ class FueraDelMotor(unittest.TestCase):
         self.assertNotIn('aws-actions', texto)
         self.assertNotRegex(texto, r'(?m)^\s+[a-z-]+: write\s*$')
         self.assertEqual(re.findall(r'(?m)^  ([a-z0-9]+):$', texto.split('\njobs:\n', 1)[1]),
-                         ['arm64', 'x64', 'lienzos', 'lienzos4k'])
-        self.assertEqual((texto.count('runs-on: ubuntu-24.04-arm'), texto.count('runs-on: ubuntu-24.04\n')), (1, 3))
+                         ['arm64', 'x64', 'lienzos', 'lienzos4k', 'tintes'])
+        self.assertEqual((texto.count('runs-on: ubuntu-24.04-arm'), texto.count('runs-on: ubuntu-24.04\n')), (1, 4))
         self.assertEqual(texto.count('medida/herramienta.sh" autoprueba "$RUNNER_TEMP/autoprueba"'), 2)
-        self.assertEqual(texto.count('\n          persist-credentials: false\n'), 4)
+        self.assertEqual(texto.count('\n          persist-credentials: false\n'), 5)
         # x64, detrás del job x64 (su caché), con la autoprueba de E2: lienzos (1080p) y lienzos4k (4K, I1b-1b).
         for job, bloque, carpeta, informe in (('lienzos', 'lienzos', 'autoprueba-e2', 'autoprueba-e2.json'),
                                               ('lienzos4k', '4k', 'autoprueba-4k', 'autoprueba-4k.json')):
@@ -161,6 +189,39 @@ def clave(linea):
 
 
 class Disciplina(unittest.TestCase):
+    def test_cada_job_con_la_guarda_el_if_del_fork_y_sin_continue_on_error(self):
+        """(B2 de la relectura de #59) En cada job del workflow de la herramienta: el primer paso es la guarda literal
+        (RUNNER_ENVIRONMENT = github-hosted), el if: es el del fork (un PR desde un fork no corre) y nada lleva
+        continue-on-error. Los 4 de antes, en una línea; tintes, plegados (>- y |): unidos, lo mismo. Una copia rota
+        (otra guarda, otro if: o un continue-on-error en un job) no pasa."""
+        texto = HERRAMIENTA.read_text(encoding='utf-8')
+        jobs = re.findall(r'(?m)^  ([a-z0-9]+):$', texto.split('\njobs:\n', 1)[1])
+        self.assertEqual(jobs, ['arm64', 'x64', 'lienzos', 'lienzos4k', 'tintes'])
+
+        def malos(flujo):
+            salida = []
+            for job in jobs:
+                texto_job = sin_comentarios(trabajo(flujo, job))
+                guarda = pasos(texto_job)[0]
+                if (valor_yaml(texto_job, '    if') != IF_FORK or 'continue-on-error' in texto_job
+                        or not guarda.startswith('Guarda · solo en un runner alojado por GitHub\n')
+                        or valor_yaml(guarda, '        run') != GUARDA):
+                    salida.append(job)
+            return salida
+        self.assertEqual(malos(texto), [])
+        for job in jobs:
+            plegado, texto_job = job == 'tintes', trabajo(texto, job)
+            self.assertEqual(('\n    if: >-\n' in texto_job, '\n        run: |\n' in pasos(texto_job)[0]),
+                             (plegado, plegado), job)
+        for roto, job in ((texto.replace('github-hosted ] \\', 'self-hosted ] \\'), 'tintes'),
+                          (texto.replace('\n      && github.event.pull_request.head', '\n      && true || github', 1),
+                           'tintes'),
+                          (texto.replace('  lienzos:\n    name:', '  lienzos:\n    continue-on-error: true\n    name:'),
+                           'lienzos'),
+                          (texto.replace("    if: github.event_name == 'push'", "    if: github.event_name != ''", 1),
+                           'arm64')):
+            self.assertEqual(malos(roto), [job])
+
     def test_lienzos4k_es_lienzos_salvo_lo_suyo(self):
         """Sin comentarios y línea a línea (como K1 frente a R1 en test_casos_4k), solo cambian el nombre del job, el
         nombre y el run de la autoprueba, y el nombre del paso del informe, el del artefacto y su ruta: lienzos4k lleva
@@ -277,19 +338,26 @@ class Script(unittest.TestCase):
         caso.mkdir()
         for argumentos in (('vectores', 'A2', str(caso)), ('criterio', 'A2', str(caso)),
                            ('autoprueba', str(self.sim / 'auto')), ('autoprueba-e2', 'lienzos', str(self.sim / 'e2')),
-                           ('autoprueba-e2', '4k', str(self.sim / 'k'))):
+                           ('autoprueba-e2', '4k', str(self.sim / 'k')),
+                           ('autoprueba-e2', 'tintes', str(self.sim / 't')),
+                           ('autoprueba-e2', 'conocidas', str(self.sim / 't'))):
             self.assertEqual(self.bash(*argumentos).returncode, 0)
         corridas = [x for x in self.llamadas() if x.startswith('docker run')]
-        self.assertEqual(len(corridas), 5)
+        self.assertEqual(len(corridas), 7)
+        for n, bloque in ((5, 'tintes'), (6, 'conocidas')):  # I1b-2a: los dos pasos del job tintes, la misma carpeta
+            self.assertIn(f'-v {self.sim / "t"}:/trabajo uonify-herramienta:{SHA[:16]} python3 -I -B '
+                          f'/medida/autoprueba_tintes.py {bloque} /trabajo', corridas[n])
         self.assertIn(f'-v {self.sim / "e2"}:/trabajo uonify-herramienta:{SHA[:16]} python3 -I -B '
                       '/medida/autoprueba_e2.py lienzos /trabajo', corridas[3])
         self.assertIn(f'-v {self.sim / "k"}:/trabajo uonify-herramienta:{SHA[:16]} python3 -I -B '
                       '/medida/autoprueba_4k.py 4k /trabajo', corridas[4])
         for malos in (('autoprueba-e2', 'clips', str(self.sim / 'e2')), ('autoprueba-e2', 'lienzos'),
                       ('autoprueba-e2', str(self.sim / 'e2')), ('autoprueba-e2', '4k'),
-                      ('autoprueba-e2', '4K', str(self.sim / 'k')), ('autoprueba-e2', '4k', str(self.sim / 'k'), 'x')):
+                      ('autoprueba-e2', '4K', str(self.sim / 'k')), ('autoprueba-e2', '4k', str(self.sim / 'k'), 'x'),
+                      ('autoprueba-e2', 'tintes'), ('autoprueba-e2', 'Tintes', str(self.sim / 't')),
+                      ('autoprueba-e2', 'tintes|conocidas', str(self.sim / 't')), ('autoprueba-e2', 'conocida', 'x')):
             self.assertEqual(self.bash(*malos).returncode, 2, malos)
-        self.assertEqual(len([x for x in self.llamadas() if x.startswith('docker run')]), 5, 'los malos no corren')
+        self.assertEqual(len([x for x in self.llamadas() if x.startswith('docker run')]), 7, 'los malos no corren')
         for corrida in corridas:
             for opcion in ('--pull never', '--network none', '--read-only', '--cap-drop ALL',
                            '--security-opt no-new-privileges', f'-v {MEDIDA}:/medida:ro',
@@ -307,6 +375,9 @@ class Script(unittest.TestCase):
                       '(I1b-1a, 1080p)', hecho.stderr)
         self.assertIn('\n     bash herramienta.sh autoprueba-e2 4k <carpeta>         la de E2: el bloque del 4K '
                       '(I1b-1b, K1)\n', hecho.stderr)
+        self.assertTrue(hecho.stderr.endswith('\n     bash herramienta.sh autoprueba-e2 tintes|conocidas <carpeta>  la '
+                                              'de E2: los 18 tintes (I1b-2a, R2c)\n'), hecho.stderr[-200:])
+        self.assertEqual(len(hecho.stderr.splitlines()), 9, 'las líneas 3 a 11 de herramienta.sh')
         self.assertEqual(self.llamadas(), [], 'sin argumentos no llama a docker')
 
 

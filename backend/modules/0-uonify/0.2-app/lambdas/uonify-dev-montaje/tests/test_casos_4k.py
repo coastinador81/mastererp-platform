@@ -7,7 +7,7 @@
   la de Main): el level más bajo que cabe con el VBV de 30 Mbps de FilmCraft da justo LEVELS; y sin VBV, con los
   kb/s de los vectores, el level de vectores.LIENZOS (3.1, 4.0 y 5.1).
 - Un lienzo que no está en LEVELS no tiene esperado (KeyError en level() y en esperado()), y cada caso del catálogo
-  tiene el suyo: nadie añade un lienzo sin decidir su level.
+  tiene el suyo: nadie añade un lienzo sin decidir su level (desde I1b-2a, también R2c, a 1080p24: 41).
 - K1: los 3 clips de A2 a 3840×2160, con lo esperado de A2 salvo el lienzo y el level (576±1 fotogramas, cortes
   191|192 y 383|384, control a 0,5, 8,5, 16,5 y 23,5 s y los tonos de A2), y su catálogo, el de R1 salvo la
   descripción, el lienzo y los límites. Sus límites (600 s, 768 MiB, 256 ficheros y 256 hilos, sin núcleos) valen
@@ -62,7 +62,7 @@ class LevelPorLienzo(unittest.TestCase):
     def test_tabla_y_catalogo(self):
         self.assertEqual(casos.LEVELS, LEVELS)
         self.assertEqual(casos.VIDEO_MONTAJE, {'codec': 'h264', 'etiqueta': 'avc1', 'perfil': 'High'}, 'sin level')
-        self.assertEqual([casos.level(c) for c in casos.CASOS], [41, 41, 41, 41, 41, 51])
+        self.assertEqual([casos.level(c) for c in casos.CASOS], [41, 41, 41, 41, 41, 51, 41])
         for nombre in casos.CASOS:  # cada caso del catálogo tiene su level: un lienzo sin decidir no carga
             with self.subTest(caso=nombre):
                 e = casos.esperado(nombre)
@@ -149,7 +149,7 @@ class K1(unittest.TestCase):
         self.assertEqual(f'{20e6 / (3840 * 2160 * 24):.2f}'.replace('.', ','), '0,10')
         self.assertIn('(0,10 bpp)', FRONTERA_4K)
         self.assertNotIn('K1', casos.MODELO_COLOR)
-        self.assertEqual(caso.prerregistro('K1'), {})
+        self.assertEqual(caso.prerregistro('K1', {}), {})
 
 
 if __name__ == '__main__':

@@ -1,0 +1,200 @@
+"""Pruebas de medida/criterio.py con 18 clips (F2, I1b-2a, E7), sin ffmpeg: un catálogo parcheado (P18: los 18 clips
+de la receta, clips_18(2, 0,8), de 2 s a 1280×720 con vídeo y audio, y SEP-1 con el prerregistro de R2c) y unas
+sondas falsas NUEVAS para N clips (las de test_criterio están atadas a 3 clips y a nombre[-1]): cada fuente en su
+sitio de la rueda de test_separabilidad y su tono de casos.TONOS_18 con su nivel en ciclo (−18, −24 y −30 dBFS).
+- Un buen montaje PASA en todas sus puertas (CI-1…CI-13, AU-1…AU-5, AU-7…AU-9 y SEP-1; AU-6 no aplica): CI-8 en los
+  17 cortes, AU-7 y AU-8 en los 17 cortes con saltos de nivel de 6 y 12 dB, AU-9 en los 18 clips y SEP-1 con sus
+  datos (separabilidad y holgura).
+- Cada defecto falla justo en su conjunto: el croma del interior del clip 5 corrido +10 en U → {SEP-1}; un repetido
+  en el corte del clip 9 al 10 → {CI-8} (SEP-1 no lo ve: la guarda); un clic en el corte de 12 dB → {AU-8}; y los
+  clips 9 y 10 cambiados de sitio (vídeo y audio) → el conjunto que dio el «cambio» de B1-ref con ffmpeg real en
+  arm64 (c.json del diseñador A: CI-8, AU-3, AU-4, AU-5, AU-7, AU-8, AU-9 y SEP-1).
+"""
+import array
+import contextlib
+import copy
+import os
+import pathlib
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+from apoyo import AQUI
+from test_criterio import EBUR, probe, tono
+from test_separabilidad import CENTROIDES, RIZO
+
+if str(AQUI / 'medida') not in sys.path:
+    sys.path.insert(0, str(AQUI / 'medida'))
+import casos  # noqa: E402
+import criterio  # noqa: E402
+import sondas  # noqa: E402
+
+N, SEGUNDOS, FOTOGRAMAS = 18, 2, 48
+CAMBIO = [*range(8), 9, 8, *range(10, N)]
+CAMBIO_B1 = ['CI-8', 'AU-3', 'AU-4', 'AU-5', 'AU-7', 'AU-8', 'AU-9', 'SEP-1']  # c.json, a mano
+
+
+@contextlib.contextmanager
+def catalogo():
+    """El catálogo con P18 (y SEP-1 con el prerregistro de R2c) solo mientras dura."""
+    p18 = casos._18_en(1280, 720, casos.clips_18(SEGUNDOS, 0.8), casos.LIMITES_18X4, 'la prueba de E7', audio=True)
+    with mock.patch.dict(casos.CASOS, {'P18': p18}), \
+            mock.patch.dict(casos.SEPARABILIDAD, {'P18': casos.SEPARABILIDAD['R2c']}):
+        yield p18
+
+
+def punto(k, j):
+    """El (U, V) del fotograma j de la fuente k: su centroide de la rueda y su grano."""
+    du, dv = RIZO[j % 4]
+    return CENTROIDES[k][0] + du, CENTROIDES[k][1] + dv
+
+
+class SondasFalsas18:
+    """Lo que darían ffprobe y ffmpeg sobre un montaje de P18: bueno o con un defecto (repetido: el fotograma que
+    repite al de antes; orden: el de los clips, en vídeo y en audio; croma: {clip: (ΔU, ΔV)} en su interior; clic: la
+    muestra con un impulso). Anota cada congelados() y cada pasada de la holgura."""
+
+    def __init__(self, repetido=None, orden=None, croma=None, clic=None):
+        self.repetido, self.orden, self.croma = repetido, orden or list(range(N)), croma or {}
+        self.congelados_vistos, self.holguras, self.ruta = [], [], None
+        clips, sonido = casos.clips_18(SEGUNDOS, 0.8), array.array('h')
+        for k in self.orden:
+            sonido += tono(clips[k]['hz'], clips[k]['dbfs'], SEGUNDOS)
+        if clic is not None:
+            sonido[clic] = 20000
+        self.sonido = sonido
+
+    def mp4(self, carpeta):
+        self.ruta = os.path.join(carpeta, 'final.mp4')
+        pathlib.Path(self.ruta).write_bytes(b'mp4')
+        return self.ruta
+
+    @staticmethod
+    def fuentes(carpeta):
+        rutas = [os.path.join(carpeta, f'clip{k + 1}.mp4') for k in range(N)]
+        for ruta in rutas:
+            pathlib.Path(ruta).write_bytes(ruta.encode())
+        return rutas
+
+    def probe(self, mp4):
+        return probe(N * FOTOGRAMAS, f'{N * SEGUNDOS:.6f}'), None
+
+    def tipos_de_cuadro(self, mp4):
+        return [(i % 48 == 0, 'I' if i % 48 == 0 else 'B') for i in range(N * FOTOGRAMAS)]
+
+    def ebur128(self, mp4):
+        return sondas.leer_ebur128(EBUR)
+
+    def negros(self, mp4):
+        return []
+
+    def cuadros_negros(self, mp4):
+        return []
+
+    def congelados(self, mp4):
+        self.congelados_vistos.append((mp4,))
+        return []
+
+    def md5s(self, mp4):
+        return [f'md5-{i}' for i in range(N * FOTOGRAMAS)]
+
+    def control(self, mp4, segundos, trabajo):
+        return {'segundos': segundos, 'extraido': True, 'pblack': 0.0, 'negro': False}
+
+    def integridad(self, mp4):
+        return {'codigo': 0, 'errores': ''}
+
+    def cajas(self, mp4):
+        return {'lista': [['ftyp', 8], ['mdat', 8], ['moov', 8]], 'completo': True, 'moov': 'después'}
+
+    def estadisticas(self, ruta, trabajo, nombre='croma'):
+        if nombre.startswith('fuente'):  # fuente0 … fuente17: el número entero, no nombre[-1]
+            k = int(nombre[len('fuente'):])
+            return [{'pts': j / 24, 'UAVG': punto(k, j)[0], 'VAVG': punto(k, j)[1]} for j in range(FOTOGRAMAS)]
+        salida = []
+        for i in range(N * FOTOGRAMAS):
+            sitio, j = divmod(i - (i == self.repetido), FOTOGRAMAS)
+            k = self.orden[sitio]
+            du, dv = self.croma.get(k, (0, 0)) if 0 < j < FOTOGRAMAS - 1 else (0, 0)
+            salida.append({'pts': i / 24, 'UAVG': punto(k, j)[0] + du, 'VAVG': punto(k, j)[1] + dv})
+        return salida
+
+    def pcm(self, mp4):
+        return self.sonido, self.sonido
+
+    def correr(self, argv, binario=False, plazo=sondas.PLAZO):
+        """El ffmpeg de separabilidad.holgura: cada rama deja su fichero, sin congelados."""
+        self.holguras.append(argv)
+        for ruta in re.findall(r'file=([^\[;,]+)', argv[argv.index('-filter_complex') + 1]):
+            pathlib.Path(ruta).write_text('', encoding='utf-8')
+        return 0, '', ''
+
+
+class Criterio18(unittest.TestCase):
+    def setUp(self):
+        self.carpeta = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.carpeta, True)
+
+    def veredicto(self, falsas):
+        with catalogo():
+            criterio.CENTROIDES.clear()
+            m = criterio.medir('P18', falsas.mp4(self.carpeta), falsas.fuentes(self.carpeta), self.carpeta, falsas)
+            return criterio.veredicto('P18', copy.deepcopy(m)), m
+
+    def test_un_buen_montaje_pasa_en_todas_sus_puertas(self):
+        v, m = self.veredicto(SondasFalsas18())
+        self.assertEqual((v['veredicto'], v['fallan']), ('PASA', []), [x for x in v['ci'] if x['estado'] == 'FALLA'])
+        estados = {x['id']: x['estado'] for x in v['ci']}
+        self.assertEqual(list(estados), list(criterio.NOMBRES), 'todas, en su orden, con SEP-1 al final')
+        self.assertEqual(estados['AU-6'], 'NO_APLICA')
+        self.assertEqual({k for k, x in estados.items() if x == 'PASA'}, set(criterio.NOMBRES) - {'CI-5', 'AU-6'})
+        ci = {x['id']: x['medido'] for x in v['ci']}
+        self.assertEqual(len(ci['CI-8']['distintos']), 17, 'CI-8 en los 17 cortes')
+        self.assertEqual(ci['CI-8']['tinte'], ci['CI-8']['tinteEsperado'])
+        self.assertEqual(len(ci['CI-9']), 19, 'los 19 puntos de control')
+        saltos = [round(abs(x['esperado'][0] - x['esperado'][1]), 2) for x in ci['AU-7']]
+        self.assertEqual((len(saltos), sorted(set(saltos))), (17, [6.0, 12.0]), 'AU-7: saltos de 6 y 12 dB')
+        self.assertEqual(len(ci['AU-8']), 17)
+        self.assertTrue(all(x[c] <= 1.2 for x in ci['AU-8'] for c in 'LR'), 'AU-8: sin clic, el salto del tono')
+        self.assertEqual(ci['AU-9']['clipMs'], [0.0] * N, 'AU-9 en los 18 clips')
+        self.assertEqual(len(ci['AU-4']), 17)
+        self.assertTrue(ci['SEP-1']['margen'] > 2 and ci['SEP-1']['peorEn']['clip'] in range(1, N + 1))
+        d = v['datos']
+        self.assertEqual((d['ordenVideo'], d['sinClip'], d['separabilidad']['malEtiquetados']),
+                         (list(range(1, 19)), 0, 0))
+        self.assertEqual(d['holgura'], dict.fromkeys(('0.001', '0.0011', '0.0012', '0.0013', '0.0015', '0.002'), 0))
+        self.assertEqual(d['separabilidad']['porClip'][4]['delta'], [0.0, 0.0])
+        self.assertNotIn('lineaBaseAu8', d, 'el prerregistro de R2c no la lleva')
+        self.assertIn('separabilidad', m['video'], 'la medida sin redondear, en m')
+
+    def test_cada_defecto_falla_justo_en_su_conjunto(self):
+        corte_12db = 3 * SEGUNDOS * 48000  # del clip 3 (−30 dBFS) al 4 (−18)
+        for nombre, falsas, esperado in (
+                ('croma del clip 5 +10 en U en su interior', SondasFalsas18(croma={4: (10, 0)}), ['SEP-1']),
+                ('repetido en el corte del 9 al 10 (el 432)', SondasFalsas18(repetido=9 * FOTOGRAMAS), ['CI-8']),
+                ('un clic en el corte de 12 dB', SondasFalsas18(clic=corte_12db), ['AU-8']),
+                ('clips 9 y 10 cambiados (vídeo y audio)', SondasFalsas18(orden=CAMBIO), CAMBIO_B1)):
+            with self.subTest(defecto=nombre):
+                v, _ = self.veredicto(falsas)
+                self.assertEqual(v['fallan'], esperado)
+        v, _ = self.veredicto(SondasFalsas18(repetido=9 * FOTOGRAMAS))
+        ci = {x['id']: x['medido'] for x in v['ci']}
+        self.assertEqual(ci['CI-8']['tinte']['432'], 9, 'el 432, primero del clip 10, con el tinte del 9')
+        self.assertGreater(v['datos']['separabilidad']['peorCortes'], v['datos']['separabilidad']['radio'])
+        v, _ = self.veredicto(SondasFalsas18(orden=CAMBIO))
+        self.assertEqual((v['datos']['separabilidad']['malEtiquetados'], v['datos']['ordenVideo'][7:11]),
+                         (2 * (FOTOGRAMAS - 2), [8, 10, 9, 11]))
+
+    def test_solo_p18_ve_sep1_con_el_catalogo_parcheado(self):
+        with catalogo():
+            self.assertEqual(casos.esperado('P18')['fotogramas'], 864)
+            self.assertIn('P18', casos.SEPARABILIDAD)
+        self.assertNotIn('P18', casos.CASOS, 'el parche no se queda')
+        self.assertEqual(list(casos.SEPARABILIDAD), ['R2c'])
+
+
+if __name__ == '__main__':
+    unittest.main()

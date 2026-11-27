@@ -23,11 +23,13 @@ correr, en este orden:
 8. (I1a) El .fcproj se baja y sus pistas van al recibo como dato (veredicto.pistas: en A2, dónde cae el audio
    enlazado). Con el MP4 bajado, el criterio CI-1…CI-13 y el de audio corren en la herramienta de medida, sin
    red y sin credenciales en su entorno (veredicto.criterio); su veredicto va al recibo y al resumen. Es puerta
-   donde el catálogo lo dice (A1, A2, R1, R1n2 y K1: un FALLA es un fallo del caso); en C0, un dato. (I1b-1a, E8)
+   donde el catálogo lo dice (A1, A2, R1, R1n2, K1 y R2c: un FALLA es un fallo del caso); en C0, un dato. (I1b-1a, E8)
    Justo antes de lanzarlo, RECIBO y el resumen se escriben ya, provisionales (ok false y el criterio «sin
    acabar»): si el paso vence mientras corre, el artefacto no se queda sin recibo. Al acabar, el final los sustituye.
    (Decisión B) En R1 y R1n2, el recibo lleva desde que se crea el prerregistro del modelo de color
    (prerregistroColor: casos.MODELO_COLOR), así que va en el provisional, antes de correr el criterio, y en el final.
+   (I1b-2a) En R2c (casos.SEPARABILIDAD), igual: el prerregistro de SEP-1 (prerregistroSeparabilidad, con
+   PRUEBA_PREVIA), el α (alfa: ALFA_18 y ALFA_MOTIVO) y el previo de las fuentes del plan (separabilidadFuente).
 Ante SIGINT o SIGTERM (se cancela el run; el paso hace exec de este proceso) escribe la marca «cancelar» desde un
 hilo, con otro cliente, y sigue: la Lambda la mira cada 2 s, para y devuelve su recibo. Si aún no invocó, ya no
 invoca.
@@ -89,11 +91,18 @@ def dormir(segundos):
     time.sleep(segundos)
 
 
-def prerregistro(caso):
-    """Decisión B: en los casos con prerregistro (casos.MODELO_COLOR: R1 y R1n2), {'prerregistroColor': los tripletes,
-    la tolerancia, la regla, la parada y el convenio}, que va al recibo antes de correr; en los demás, {}."""
+def prerregistro(caso, plan):
+    """Lo prerregistrado que va al recibo antes de correr. Decisión B, en los casos de casos.MODELO_COLOR (R1 y R1n2):
+    {'prerregistroColor': los tripletes, la tolerancia, la regla, la parada y el convenio}. I1b-2a, en los de
+    casos.SEPARABILIDAD (R2c): prerregistroSeparabilidad, alfa ({valor, motivo}) y separabilidadFuente (del plan,
+    documento.preparar). En los demás, {}."""
     color = casos.MODELO_COLOR.get(caso)
-    return {'prerregistroColor': color} if color else {}
+    salida = {'prerregistroColor': color} if color else {}
+    if caso in casos.SEPARABILIDAD:
+        salida.update(prerregistroSeparabilidad=casos.SEPARABILIDAD[caso],
+                      alfa={'valor': casos.ALFA_18, 'motivo': casos.ALFA_MOTIVO},
+                      separabilidadFuente=plan.get('separabilidadFuente'))
+    return salida
 
 
 def identificadores(base):
@@ -310,7 +319,7 @@ def correr(caso, carpeta, c, estado, pila):
     base = cubo.prefijo(caso)
     estado['marca'] = base + cubo.MARCA
     recibo = {'accion': 'caso', 'caso': caso, 'descripcion': documento.CASOS[caso]['descripcion'], 'prefijo': base,
-              'ok': False, 'estado': None, 'fallos': [], 'avisos': [], 'corte': None, **prerregistro(caso)}
+              'ok': False, 'estado': None, 'fallos': [], 'avisos': [], 'corte': None, **prerregistro(caso, plan)}
     inv = invocar(c, plan, base, carpeta, estado, pila, recibo)
     recibo['fallos'] = (inv.get('fallos') or []) + recibo['fallos']
     montaje = None

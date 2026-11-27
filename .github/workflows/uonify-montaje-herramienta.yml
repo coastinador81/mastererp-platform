@@ -15,6 +15,11 @@
 # conjunto) y los sha256 de los vectores de A2 en x64, los de E1, para que E2 siga siendo comparable con E1.
 # Desde I1b-1b (E2, 4K), el job lienzos4k, también en x64, detrás del job x64 y en paralelo con lienzos: la autoprueba
 # del 4K (medida/autoprueba_4k.py 4k: K1-ref tiene que PASAR y el defecto del level 4.1 fallar solo en CI-6).
+# Desde I1b-2a (E2, 18 tintes), el job tintes, igual (x64, detrás del job x64): medida/autoprueba_tintes.py en dos
+# pasos con la misma carpeta, «tintes» (la receta RGB, los 18 vectores de R2c y su previo, y R2c-ref, que tiene que
+# PASAR con SEP-1) y «conocidas» (las respuestas conocidas de SEP-1). Los jobs nuevos pliegan if: y la guarda (>-, |)
+# para que ninguna línea pase de 120; tests/test_herramienta.py fija en cada job la guarda, el if: y que no hay
+# continue-on-error.
 name: Uonify · herramienta de medida del montaje
 
 on:
@@ -248,5 +253,67 @@ jobs:
         with:
           name: uonify-montaje-autoprueba-4k
           path: ${{ runner.temp }}/autoprueba-4k/autoprueba-4k.json
+          retention-days: 14
+          if-no-files-found: warn
+
+  tintes:
+    name: Autoprueba de E2 en x64 · los 18 tintes y la prueba previa R2c, con SEP-1 (sin AWS)
+    needs: x64
+    if: >-
+      github.event_name == 'push' || (github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      MOTOR: backend/modules/0-uonify/0.2-app/lambdas/uonify-dev-montaje
+    steps:
+      - name: Guarda · solo en un runner alojado por GitHub
+        timeout-minutes: 1
+        run: |
+          [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] \
+            || { echo "::error::Este workflow solo corre en runners alojados por GitHub."; exit 1; }
+
+      - name: Código del commit, sin credenciales guardadas
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+
+      - name: Herramienta desde la caché de x64 (la deja el job x64)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 10
+        with:
+          path: ${{ runner.temp }}/herramienta
+          key: uonify-herramienta-x64-5c434aded474bf64
+
+      - name: Herramienta cargada o construida (snapshot fijo, 3 intentos y parar), sin subirla a ningún registro
+        timeout-minutes: 25
+        run: bash "$MOTOR/medida/herramienta.sh" construir "$RUNNER_TEMP/herramienta" >> "$GITHUB_STEP_SUMMARY"
+
+      # E6: previsión en este runner, unos 7 min (la receta, los 18 vectores de R2c, comprobarlos y su previo, montar
+      # R2c-ref y evaluarla con calidad; autoprueba_tintes.prevision('tintes')); tiempos al informe.
+      - name: Autoprueba de los 18 tintes (receta, vectores de R2c, previo y R2c-ref con SEP-1), sin red
+        timeout-minutes: 25
+        run: |
+          bash "$MOTOR/medida/herramienta.sh" autoprueba-e2 tintes "$RUNNER_TEMP/autoprueba-tintes" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      # E6: unos 7 min (las fuentes, la identidad, el cambio 9↔10 y los corrimientos de ±3 y ±7, montados y con el
+      # criterio entero; prevision('conocidas')), sobre los vectores del paso anterior, con su sha256 comprobado.
+      - name: Respuestas conocidas de SEP-1 (identidad, 9↔10, ±3 y ±7), sin red
+        timeout-minutes: 25
+        run: |
+          bash "$MOTOR/medida/herramienta.sh" autoprueba-e2 conocidas "$RUNNER_TEMP/autoprueba-tintes" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Informes de la autoprueba al artefacto uonify-montaje-autoprueba-tintes (14 días)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 5
+        with:
+          name: uonify-montaje-autoprueba-tintes
+          path: ${{ runner.temp }}/autoprueba-tintes/autoprueba-*.json
           retention-days: 14
           if-no-files-found: warn

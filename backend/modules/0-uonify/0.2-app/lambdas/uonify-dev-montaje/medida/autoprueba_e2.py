@@ -7,7 +7,9 @@ del 4K (I1b-1b, K1) va aparte, en autoprueba_4k.py, con estas piezas.
    kb/s ±15 %, AAC-LC a 48 kHz en estéreo de 8 s y el moov al final) y deterministas (el clip 1 otra vez, el mismo
    sha256).
 2. Solo en x64: los vectores de A2 con los sha256 de E1 (A2_X64), para que E2 siga siendo comparable con E1. En
-   arm64, x264 y el AAC dan otros bytes: allí no aplica, y el informe lo dice.
+   arm64, x264 y el AAC dan otros bytes: allí no aplica, y el informe lo dice. Desde I1b-2a (pregunta 8 del visto:
+   C1 de R1 por sha256 en x64, sin repetir R1 en la Lambda), también los de R1 con los de los logs de preparar de
+   E2a (R1_X64), sobre los vectores que el bloque ya genera, sin tiempo de más (en_x64).
 3. R1-ref, como debería salir de FilmCraft a 1080p: los 3 clips seguidos en H.264 High 4.1, 20 Mbps de media y GOP
    48 sin B-frames (un fotograma repetido sale idéntico al decodificar), AAC-LC a 320 kb/s, 48 kHz y estéreo, con
    -bitexact. Tiene que PASAR, evaluada como R1, y da lo que tarda el criterio a 1080p (el ensayo del job medida)
@@ -54,7 +56,7 @@ import modelo_color  # noqa: E402
 import sondas  # noqa: E402
 import vectores  # noqa: E402
 
-BLOQUES = ('lienzos',)  # I1b-2 añadirá «clips»
+BLOQUES = ('lienzos',)  # los de I1b-2, aparte: autoprueba_tintes.py (y, en I1b-2b, autoprueba_clips.py)
 INFORME = 'autoprueba-e2.json'
 COLOR = 'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709'
 H264 = ['-c:v', 'libx264', '-profile:v', 'high', '-level:v', '4.1', '-preset', 'veryfast', '-b:v', '20M',
@@ -68,6 +70,10 @@ ORDEN = tuple(f'CI-{n}' for n in range(1, 14)) + tuple(f'AU-{n}' for n in range(
 A2_X64 = {'clip1': '9efa2f2fcb6b139f3b1ca59ca1dd3db2d7ad042a89e88322e3ecc95e2812cdd8',
           'clip2': '33083ea0bb3122fd149e390353ae2787c52cb931b04e12e289d69ae4b2053d4b',
           'clip3': '67576d74f66658af2763799f10a7b9e1b08d76348e1acbcb76edbc7c467bbbf2'}
+# Los vectores de R1 en x64: los logs de preparar de R1 y R1n2 en E2a (runs 45891873036 y 45892278719).
+R1_X64 = {'clip1': 'ede688b5227ebc9b4aea482294a4eea629aa8aa38516b3c19361981d32293c27',
+          'clip2': '287797963df890598d44789351f0b073b7b9e8f1d0837bb51e6f6622a584a7fc',
+          'clip3': '65ffbada4ac1a38472caf30045900c1d9b4fad2aaecb672339f9e469160091a3'}
 # (nombre, caso, filtro de más en el vídeo de la referencia, puertas que tienen que fallar: fijadas antes, E5).
 LIENZOS = (
     ('R1-ref: los 3 clips a 1080p como debería salir de FilmCraft', 'R1', '', ()),
@@ -184,6 +190,23 @@ def a2_en_x64(carpeta, maquina=None):
                 'motivo': 'fuera de x64, x264 y el AAC dan otros bytes: la comprobación es del job lienzos (x64)'}
     medidos = {c['nombre']: c['sha256'] for c in vectores.generar('A2', os.path.join(carpeta, 'a2'))['clips']}
     return {'aplica': True, 'maquina': maquina, 'medidos': medidos, 'iguales': medidos == A2_X64}
+
+
+def en_x64(manifiesto, fijados, job, maquina=None):
+    """Solo en x64: los sha256 de los vectores del manifiesto (los que el bloque ya hizo) frente a los fijados (R1_X64
+    y K1_X64, pregunta 8 del visto). En otra arquitectura no aplica."""
+    maquina = maquina or platform.machine()
+    if maquina not in ('x86_64', 'AMD64'):
+        return {'aplica': False, 'maquina': maquina, 'iguales': None,
+                'motivo': f'fuera de x64, x264 y el AAC dan otros bytes: la comprobación es del job {job} (x64)'}
+    medidos = {c['nombre']: c['sha256'] for c in manifiesto['clips']}
+    return {'aplica': True, 'maquina': maquina, 'medidos': medidos, 'iguales': medidos == fijados}
+
+
+def linea_x64(que, x):
+    """La línea del resumen de una comprobación de en_x64() o a2_en_x64()."""
+    return f'- {que} (x64): ' + (('sí' if x['iguales'] else f'**NO** ({x["medidos"]})') if x['aplica'] else
+                                 f'no aplica en {x["maquina"]} ({x["motivo"]})')
 
 
 def probar(caso, ruta, fuentes, esperado, trabajo, entrada=None):
@@ -322,6 +345,7 @@ def correr(bloque, carpeta, trabajadores=None):
     tiempos['vectores'], t = segundos(t), time.monotonic()
     lienzo = {'fallos': {c['nombre']: comprobar_vector(r, c, 'R1') for r, c in zip(fuentes, manifiesto['clips'])},
               'deterministas': otra_vez('R1', manifiesto, carpeta)}
+    r1 = en_x64(manifiesto, R1_X64, 'lienzos')
     tiempos['comprobarVectores'], t = segundos(t), time.monotonic()
     a2 = a2_en_x64(carpeta)
     tiempos['a2X64'], t = segundos(t), time.monotonic()
@@ -341,18 +365,18 @@ def correr(bloque, carpeta, trabajadores=None):
     color_ = color_conocido(fuentes, resultados[0]['datos'].get('modeloColor'), carpeta)  # LIENZOS[0]: R1-ref
     tiempos['modeloColor'] = segundos(t)
     bien = (not any(lienzo['fallos'].values()) and lienzo['deterministas'] and a2['iguales'] is not False
-            and all(r['bien'] for r in resultados) and conocida['bien'] and color_['bien'])
+            and r1['iguales'] is not False and all(r['bien'] for r in resultados) and conocida['bien']
+            and color_['bien'])
     informe = {'bloque': bloque, 'ffmpeg': manifiesto['ffmpeg'], 'maquina': platform.machine(),
                'nucleos': os.cpu_count(), 'lienzo': manifiesto['lienzo'], 'vectores': manifiesto['clips'],
-               'vectoresLienzo': lienzo, 'a2X64': a2, 'tiempos': tiempos, 'prevision': prevision(), 'bien': bien,
-               'casos': resultados, 'respuestaConocida': conocida, 'modeloColor': color_}
+               'vectoresLienzo': lienzo, 'a2X64': a2, 'r1X64': r1, 'tiempos': tiempos, 'prevision': prevision(),
+               'bien': bien, 'casos': resultados, 'respuestaConocida': conocida, 'modeloColor': color_}
     with open(os.path.join(carpeta, INFORME), 'w', encoding='utf-8') as fichero:
         json.dump(criterio.json_limpio(informe), fichero, ensure_ascii=False, indent=1, allow_nan=False)
     return informe
 
 
 def resumen(informe):
-    a2 = informe['a2X64']
     lineas = [f'### Autoprueba de E2, bloque «{informe["bloque"]}»: {"todo casa" if informe["bien"] else "ALGO NO CASA"}',
               '', f'- {informe["ffmpeg"]}; {informe["maquina"]} con {informe["nucleos"]} núcleos',
               f'- Tiempos en s: {informe["tiempos"]}; previstos en el runner x64 (E6): {informe["prevision"]}',
@@ -361,9 +385,8 @@ def resumen(informe):
                                          for c in informe['vectores']),
               f'- Vectores como su lienzo: {informe["vectoresLienzo"]["fallos"]}; deterministas (el clip 1 otra vez, el '
               f'mismo sha256): {informe["vectoresLienzo"]["deterministas"]}',
-              '- Vectores de A2 con los sha256 de E1 (x64): ' + (
-                  ('sí' if a2['iguales'] else f'**NO** ({a2["medidos"]})') if a2['aplica'] else
-                  f'no aplica en {a2["maquina"]} ({a2["motivo"]})'), '',
+              linea_x64('Vectores de A2 con los sha256 de E1', informe['a2X64']),
+              linea_x64('Vectores de R1 con los sha256 de E2a', informe['r1X64']), '',
               '| Caso | Defecto | Tienen que fallar | Fallan | Casa | s | bpp | SSIM All | PSNR medio | Desvío de croma '
               '| Margen del tinte |', '|---|---|---|---|---|---|---|---|---|---|---|']
     for r in informe['casos']:
