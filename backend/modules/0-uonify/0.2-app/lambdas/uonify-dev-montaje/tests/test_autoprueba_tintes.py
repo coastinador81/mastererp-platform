@@ -8,7 +8,8 @@ de uonify-montaje-herramienta.yml, en x64 (y aquí, a mano, en la herramienta de
 - correr('tintes') casa solo si casan la receta, los 18 vectores como su lienzo y su determinismo, el previo (×2 y
   0 congelados) y R2c-ref (PASA con SEP-1 ≥ ×2, sinClip 0, malEtiquetados 0, congelados [] y la holgura); y
   correr('conocidas'), solo si los vectores de «tintes» casan con su manifiesto (si no, no usa nada) y casan la
-  identidad (exacta), el cambio y los dos corrimientos, cada uno con sus signos hacia 128 y su previsión.
+  identidad (exacta y sin mal etiquetados), el cambio (con sus 188 y el margenCercano de las fuentes) y los dos
+  corrimientos, cada uno con sus signos hacia 128 y su previsión.
 - prevision() sale de lo medido y, en cada paso, 3 veces la previsión cabe en su plazo, que es de 30 min o menos.
 - La forma del job tintes: needs x64, sin AWS, solo restaura la caché del job x64, el if: plegado que unido es el de
   lienzos, la guarda en bloque, los dos pasos con la misma carpeta y su artefacto (los dos informes, 14 días).
@@ -224,8 +225,11 @@ class Correr(unittest.TestCase):
         for nombre, cambio in (('identidad sin Δ exacto', {'identidad': identidad_mal}),
                                ('identidad con otro margen', {'identidad': {**medida(), 'margen': medida()['margen']
                                                                              + 2e-6}}),
+                               ('identidad con mal etiquetados', {'identidad': {**medida(), 'malEtiquetados': 1}}),
                                ('cambio sin sus 188', {'cambio': {**medida(CAMBIO_ORDEN), 'malEtiquetados': 187}}),
                                ('cambio con otro margen', {'cambio': {**medida(CAMBIO_ORDEN), 'margen': 0.5}}),
+                               ('cambio con otro margenCercano', {'cambio': {**medida(CAMBIO_ORDEN),
+                                                                             'margenCercano': 1.0}}),
                                ('±3 con el signo al revés', {'corridos': [al_reves, corrido(7, ('SEP-1',))]}),
                                ('±3 lejos de su previsión', {'corridos': [corrido(3, margen=0.06),
                                                                           corrido(7, ('SEP-1',))]}),

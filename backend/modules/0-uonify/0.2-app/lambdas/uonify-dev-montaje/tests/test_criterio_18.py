@@ -9,6 +9,7 @@ sitio de la rueda de test_separabilidad y su tono de casos.TONOS_18 con su nivel
   en el corte del clip 9 al 10 → {CI-8} (SEP-1 no lo ve: la guarda); un clic en el corte de 12 dB → {AU-8}; y los
   clips 9 y 10 cambiados de sitio (vídeo y audio) → el conjunto que dio el «cambio» de B1-ref con ffmpeg real en
   arm64 (c.json del diseñador A: CI-8, AU-3, AU-4, AU-5, AU-7, AU-8, AU-9 y SEP-1).
+- Con lineaBaseAu8 en el prerregistro (la de B1 y R2, I1b-2b), criterio.veredicto la lleva a datos (T6).
 """
 import array
 import contextlib
@@ -38,11 +39,11 @@ CAMBIO_B1 = ['CI-8', 'AU-3', 'AU-4', 'AU-5', 'AU-7', 'AU-8', 'AU-9', 'SEP-1']  #
 
 
 @contextlib.contextmanager
-def catalogo():
-    """El catálogo con P18 (y SEP-1 con el prerregistro de R2c) solo mientras dura."""
+def catalogo(**prerregistro):
+    """El catálogo con P18 (y SEP-1 con el prerregistro de R2c, más lo que se pida) solo mientras dura."""
     p18 = casos._18_en(1280, 720, casos.clips_18(SEGUNDOS, 0.8), casos.LIMITES_18X4, 'la prueba de E7', audio=True)
     with mock.patch.dict(casos.CASOS, {'P18': p18}), \
-            mock.patch.dict(casos.SEPARABILIDAD, {'P18': casos.SEPARABILIDAD['R2c']}):
+            mock.patch.dict(casos.SEPARABILIDAD, {'P18': {**casos.SEPARABILIDAD['R2c'], **prerregistro}}):
         yield p18
 
 
@@ -138,8 +139,8 @@ class Criterio18(unittest.TestCase):
         self.carpeta = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.carpeta, True)
 
-    def veredicto(self, falsas):
-        with catalogo():
+    def veredicto(self, falsas, **prerregistro):
+        with catalogo(**prerregistro):
             criterio.CENTROIDES.clear()
             m = criterio.medir('P18', falsas.mp4(self.carpeta), falsas.fuentes(self.carpeta), self.carpeta, falsas)
             return criterio.veredicto('P18', copy.deepcopy(m)), m
@@ -187,6 +188,18 @@ class Criterio18(unittest.TestCase):
         v, _ = self.veredicto(SondasFalsas18(orden=CAMBIO))
         self.assertEqual((v['datos']['separabilidad']['malEtiquetados'], v['datos']['ordenVideo'][7:11]),
                          (2 * (FOTOGRAMAS - 2), [8, 10, 9, 11]))
+
+    def test_la_linea_base_de_au8_llega_a_los_datos(self):
+        """(T6, de B1 y R2 en I1b-2b) Con lineaBaseAu8 en el prerregistro, criterio.veredicto la pone en datos: el mayor
+        salto relativo de AU-8 de los 17 cortes, con su corte y su canal; con el clic en el corte de 12 dB, no pasa."""
+        for falsas, linea in ((SondasFalsas18(), {'max': 1.01, 'corte': '383|384', 'canal': 'R', 'pegada': False,
+                                                  'pasa': True}),
+                              (SondasFalsas18(clic=3 * SEGUNDOS * 48000), {'max': 126.64, 'corte': '143|144',
+                                                                           'canal': 'R', 'pegada': False,
+                                                                           'pasa': False})):
+            with self.subTest(linea=linea):
+                v, _ = self.veredicto(falsas, lineaBaseAu8=casos.LINEA_BASE_AU8)
+                self.assertEqual(v['datos']['lineaBaseAu8'], linea)
 
     def test_solo_p18_ve_sep1_con_el_catalogo_parcheado(self):
         with catalogo():

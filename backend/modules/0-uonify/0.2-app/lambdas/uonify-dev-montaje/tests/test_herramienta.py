@@ -20,7 +20,8 @@
   autoprueba-e2 tintes|conocidas (líneas 3 a 11), que corren autoprueba_tintes.py («clips» sigue sin valer).
 - Desde I1b-2a, el job tintes (x64, detrás del job x64, solo restaura su caché; su forma, en
   tests/test_autoprueba_tintes.py) y, en cada job del workflow de la herramienta (B2 de la relectura de #59), la
-  guarda literal de RUNNER_ENVIRONMENT, el if: del fork y ningún continue-on-error, en una línea o plegados.
+  guarda literal de RUNNER_ENVIRONMENT (sin un if: suyo), el if: del fork y ningún continue-on-error, en una línea o
+  plegados.
 """
 import hashlib
 import pathlib
@@ -191,9 +192,10 @@ def clave(linea):
 class Disciplina(unittest.TestCase):
     def test_cada_job_con_la_guarda_el_if_del_fork_y_sin_continue_on_error(self):
         """(B2 de la relectura de #59) En cada job del workflow de la herramienta: el primer paso es la guarda literal
-        (RUNNER_ENVIRONMENT = github-hosted), el if: es el del fork (un PR desde un fork no corre) y nada lleva
-        continue-on-error. Los 4 de antes, en una línea; tintes, plegados (>- y |): unidos, lo mismo. Una copia rota
-        (otra guarda, otro if: o un continue-on-error en un job) no pasa."""
+        (RUNNER_ENVIRONMENT = github-hosted), sin más claves que su plazo y su run (un if: suyo la saltaría), el if:
+        es el del fork (un PR desde un fork no corre) y nada lleva continue-on-error. Los 4 de antes, en una línea;
+        tintes, plegados (>- y |): unidos, lo mismo. Una copia rota (otra guarda, la guarda con un if:, otro if: o un
+        continue-on-error en un job) no pasa."""
         texto = HERRAMIENTA.read_text(encoding='utf-8')
         jobs = re.findall(r'(?m)^  ([a-z0-9]+):$', texto.split('\njobs:\n', 1)[1])
         self.assertEqual(jobs, ['arm64', 'x64', 'lienzos', 'lienzos4k', 'tintes'])
@@ -205,6 +207,7 @@ class Disciplina(unittest.TestCase):
                 guarda = pasos(texto_job)[0]
                 if (valor_yaml(texto_job, '    if') != IF_FORK or 'continue-on-error' in texto_job
                         or not guarda.startswith('Guarda · solo en un runner alojado por GitHub\n')
+                        or re.findall(r'(?m)^ {8}([a-z-]+):', guarda) != ['timeout-minutes', 'run']
                         or valor_yaml(guarda, '        run') != GUARDA):
                     salida.append(job)
             return salida
@@ -213,7 +216,11 @@ class Disciplina(unittest.TestCase):
             plegado, texto_job = job == 'tintes', trabajo(texto, job)
             self.assertEqual(('\n    if: >-\n' in texto_job, '\n        run: |\n' in pasos(texto_job)[0]),
                              (plegado, plegado), job)
+        sin_if, con_if = ('GitHub\n        timeout-minutes: 1\n        run: ',
+                          'GitHub\n        if: false\n        timeout-minutes: 1\n        run: ')
         for roto, job in ((texto.replace('github-hosted ] \\', 'self-hosted ] \\'), 'tintes'),
+                          (texto.replace(sin_if + '|', con_if + '|'), 'tintes'),  # la guarda con un if: suyo
+                          (texto.replace(sin_if + "'[", con_if + "'[", 1), 'arm64'),
                           (texto.replace('\n      && github.event.pull_request.head', '\n      && true || github', 1),
                            'tintes'),
                           (texto.replace('  lienzos:\n    name:', '  lienzos:\n    continue-on-error: true\n    name:'),

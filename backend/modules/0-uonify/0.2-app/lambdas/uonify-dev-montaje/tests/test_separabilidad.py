@@ -2,7 +2,8 @@
 rueda alrededor de (128, 128), en el orden de la receta y con dMinFuentes ≈ 29,8 como R2c, y su grano a √2 del
 centroide (en enteros: las cuentas salen exactas).
 - radio() da el radio de etiquetar() (criterio.radio_tinte) y el par de clips; el borde exacto: peor = r/2 PASA y
-  r/2 + 1e-6 FALLA, sin redondear.
+  r/2 + 1e-6 FALLA, sin redondear, en salida() y en fuente() (la puerta del previo, con su propia comparación), y
+  el peor de fuente() cae en un fotograma interior (sin el primero ni el último de cada fuente).
 - Por posición (lectura (b)) frente a etiquetar() y frente a la lectura (a), con sus mutantes: los clips 9 y 10
   cambiados FALLAN, aunque asignar por etiquetar() o mirar los centroides de la salida (margenSalida, un dato) los
   dejarían pasar; malEtiquetados = 2 × 94; margenCercano, el de las fuentes. Un corrimiento de ±3 hacia 128 PASA y
@@ -12,9 +13,11 @@ centroide (en enteros: las cuentas salen exactas).
 - El ±1 de CI-4, la salida con fotogramas de menos o de más, una fuente que falta y un clip sin fotogramas interiores:
   no se puede medir y SEP-1 FALLA con su motivo; y solo en los casos de casos.SEPARABILIDAD (en A2 no aparece).
 - holgura() lee un metadata grabado (ffmpeg 7.1.5 de la herramienta), en una pasada con split en 6 freezedetect, y
-  no lee lo de una pasada anterior; FREEZEDETECT no cambia y criterio.medir llama a congelados(mp4) con un argumento.
-- vectores.previo() deja separabilidadFuente en el manifiesto, y vectores.main() sale con 1 y su mensaje en un caso
-  puerta sin ×2 o con un congelado, y no en uno dato ni sin SEPARABILIDAD.
+  no lee lo de una pasada anterior; FREEZEDETECT no cambia, criterio.medir llama a congelados(mp4) con un argumento
+  y mide la holgura sobre el MP4 evaluado.
+- vectores.previo() deja separabilidadFuente en el manifiesto, con sus 9 claves; con unas fuentes sin ×2, cumple
+  False, parar() para y documento no prepara; y vectores.main() sale con 1 y su mensaje en un caso puerta sin ×2 o
+  con un congelado, y no en uno dato ni sin SEPARABILIDAD.
 - linea_base_au8() (B1 y R2, I1b-2b) y las 2 líneas del resumen (veredicto.lineas).
 """
 import contextlib
@@ -36,6 +39,7 @@ if str(AQUI / 'medida') not in sys.path:
     sys.path.insert(0, str(AQUI / 'medida'))
 import casos  # noqa: E402
 import criterio  # noqa: E402
+import documento  # noqa: E402
 import separabilidad as sep  # noqa: E402
 import sondas  # noqa: E402
 import vectores  # noqa: E402
@@ -55,8 +59,9 @@ def rueda(n=N, radio=86):
              128 + round(radio * math.sin(math.radians(20 * (7 * k % 18))))) for k in range(n)]
 
 
-def fuente(c, n=FOTOGRAMAS, corrimiento=(0, 0)):
-    return [(c[0] + du + corrimiento[0], c[1] + dv + corrimiento[1]) for du, dv in (RIZO[i % 4] for i in range(n))]
+def fuente(c, n=FOTOGRAMAS, corrimiento=(0, 0), grano=1):
+    return [(c[0] + grano * du + corrimiento[0], c[1] + grano * dv + corrimiento[1])
+            for du, dv in (RIZO[i % 4] for i in range(n))]
 
 
 CENTROIDES = rueda()
@@ -107,6 +112,18 @@ class Medida(unittest.TestCase):
             self.assertEqual((s['cumple'], s['peorEn']), (pasa, {'clip': 1, 'fotograma': 1}), desvio)
             self.assertEqual(s['radio'], 5.0)
         self.assertEqual(sep.salida([(0.0, 0.0)] * 4 + [(10.0, 0.0)] * 4, centros, colocaciones)['margen'], math.inf)
+
+    def test_fuente_borde_exacto_y_guarda(self):
+        """fuente(), la puerta del previo (E14), decide con su propia comparación: peor = r/2 cumple y r/2 + 1e-6 no,
+        sin redondear (mutantes: cumple siempre, umbral ×1 o el margen redondeado); y su peor cae en un fotograma
+        interior (mutante: sin la guarda, el 3,0 del primero)."""
+        otra = [(10.0, 0.0)] * 4  # r = 5: su centroide, a 10 del de la primera, que es (0, 0) exacto
+        for desvio, cumple in ((2.5, True), (2.5 + 1e-6, False), (2.4999999, True)):
+            f = sep.fuente([[(0.0, 0.0), (desvio, 0.0), (-desvio, 0.0), (0.0, 0.0)], otra])
+            self.assertEqual((f['radio'], f['peor'], f['peorEn'], f['cumple']),
+                             (5.0, desvio, {'clip': 1, 'fotograma': 1}, cumple), desvio)
+        f = sep.fuente([[(3.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (-3.0, 0.0)], otra])
+        self.assertEqual((f['peor'], f['peorEn']), (1.0, {'clip': 1, 'fotograma': 1}), 'sin el primero ni el último')
 
     def test_identidad_y_datos(self):
         puntos = salida()
@@ -229,39 +246,63 @@ class Holgura(unittest.TestCase):
             criterio.medir('P18', falsas.mp4(self.carpeta), falsas.fuentes(self.carpeta), self.carpeta, falsas)
         self.assertEqual(falsas.congelados_vistos, [(falsas.ruta,)], 'congelados(mp4), sin n')
         self.assertEqual(len(falsas.holguras), 1, 'y la holgura, en su pasada aparte')
+        argv = falsas.holguras[0]
+        self.assertEqual(argv[argv.index('-i') + 1], falsas.ruta, 'la holgura, del MP4 evaluado (no de una fuente)')
+
+
+class Falsas:
+    """Las sondas de vectores.previo: las estadísticas de cada fuente (por_fuente, en su orden) y, en la pasada de la
+    holgura, un congelado en cada n salvo en el de CI-8."""
+
+    def __init__(self, por_fuente=POR_FUENTE):
+        self.por_fuente = por_fuente
+
+    def estadisticas(self, ruta, trabajo, nombre):
+        k = int(os.path.basename(ruta)[4:-4]) - 1
+        return [{'UAVG': u, 'VAVG': v} for u, v in self.por_fuente[k]]
+
+    @staticmethod
+    def correr(argv, binario=False, plazo=0):
+        for n, ruta in RAMA.findall(argv[argv.index('-filter_complex') + 1]):
+            pathlib.Path(ruta).write_text('' if n == '0.001' else GRABADO, encoding='utf-8')
+        return 0, '', ''
 
 
 class Previo(unittest.TestCase):
     def setUp(self):
         self.carpeta = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.carpeta, True)
-
-    def test_previo_deja_el_previo_en_el_manifiesto(self):
-        manifiesto = {'caso': 'R2c', 'clips': [{'nombre': f'clip{k}', 'fichero': f'clip{k}.mp4'} for k in range(1, 19)]}
+        self.manifiesto = {'caso': 'R2c', 'clips': [{'nombre': f'clip{k}', 'fichero': f'clip{k}.mp4'}
+                                                    for k in range(1, 19)]}
         os.makedirs(os.path.join(self.carpeta, 'vectores'))
 
-        class Falsas:
-            @staticmethod
-            def estadisticas(ruta, trabajo, nombre):
-                k = int(os.path.basename(ruta)[4:-4]) - 1
-                return [{'UAVG': u, 'VAVG': v} for u, v in POR_FUENTE[k]]
-
-            @staticmethod
-            def correr(argv, binario=False, plazo=0):  # un congelado en cada n salvo en el de CI-8
-                for n, ruta in RAMA.findall(argv[argv.index('-filter_complex') + 1]):
-                    pathlib.Path(ruta).write_text('' if n == '0.001' else GRABADO, encoding='utf-8')
-                return 0, '', ''
-        fuente_ = vectores.previo('R2c', manifiesto, self.carpeta, Falsas)
+    def test_previo_deja_el_previo_en_el_manifiesto(self):
+        fuente_ = vectores.previo('R2c', self.manifiesto, self.carpeta, Falsas())
         guardado = json.loads(pathlib.Path(self.carpeta, 'vectores', 'manifiesto.json').read_text(encoding='utf-8'))
         self.assertEqual(guardado['separabilidadFuente'], fuente_)
-        r = sep.radio(CENTROIDES)[0]
-        self.assertEqual({k: fuente_[k] for k in ('radio', 'peor', 'margen', 'cumple')},
-                         {'radio': round(r, 4), 'peor': round(math.sqrt(2), 4), 'margen': round(r / math.sqrt(2), 4),
-                          'cumple': True})
+        self.assertEqual(set(fuente_), {'dMinFuentes', 'par', 'radio', 'peor', 'peorEn', 'margen', 'cumple',
+                                        'congelados', 'congeladosPorClip'}, 'las 9 del diseño (2.1), que van al recibo')
+        r, par = sep.radio(CENTROIDES)
+        self.assertEqual({k: fuente_[k] for k in ('dMinFuentes', 'par', 'radio', 'peor', 'peorEn', 'margen', 'cumple')},
+                         {'dMinFuentes': round(2 * r, 4), 'par': par, 'radio': round(r, 4),
+                          'peor': round(math.sqrt(2), 4), 'peorEn': {'clip': 1, 'fotograma': 1},
+                          'margen': round(r / math.sqrt(2), 4), 'cumple': True})
         self.assertEqual(fuente_['congelados'], {'0.001': 0, **dict.fromkeys(('0.0011', '0.0012', '0.0013', '0.0015',
                                                                                 '0.002'), 18)})
         self.assertEqual(len(fuente_['congeladosPorClip']), 18)
-        self.assertIsNone(vectores.previo('A2', manifiesto, self.carpeta, Falsas), 'solo en casos.SEPARABILIDAD')
+        self.assertIsNone(vectores.previo('A2', self.manifiesto, self.carpeta, Falsas()), 'solo en casos.SEPARABILIDAD')
+
+    def test_unas_fuentes_sin_x2_paran_antes_de_las_credenciales(self):
+        """El lado que falla del previo (E14, pregunta 6 del visto): con el grano a 7√2 de su centroide (peor > r/2) y
+        sin congelados de CI-8, cumple es False por el ×2, parar() para y documento no prepara."""
+        gruesas = Falsas([fuente(c, grano=7) for c in CENTROIDES])
+        fuente_ = vectores.previo('R2c', self.manifiesto, self.carpeta, gruesas)
+        r = sep.radio(CENTROIDES)[0]
+        self.assertEqual((fuente_['cumple'], fuente_['margen'], fuente_['congelados']['0.001']),
+                         (False, round(r / math.hypot(7, 7), 4), 0))
+        self.assertTrue(vectores.parar('R2c', fuente_), 'para antes de pedir las credenciales')
+        with self.assertRaisesRegex(ValueError, 'no separan los 18 tintes con margen ×2'):
+            documento.separabilidad_fuente('R2c', self.carpeta)
 
     def test_main_para_antes_de_las_credenciales(self):
         bueno = {'cumple': True, 'margen': 6.7, 'congelados': {'0.001': 0}}
