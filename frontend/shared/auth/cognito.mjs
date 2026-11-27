@@ -4,6 +4,13 @@ const refreshKey = 'mastererp.dev.refresh';
 let session = null;
 let refreshing = null;
 
+function authError(code, message, status = null) {
+  const error = new Error(message);
+  error.code = code;
+  if (Number.isInteger(status)) error.status = status;
+  return error;
+}
+
 async function authFetch(config, url, options) {
   const timeoutMs = Number(config.requestTimeoutMs || 0);
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return fetch(url, options);
@@ -57,13 +64,15 @@ export async function completeLogin(config, href = window.location.href) {
   sessionStorage.removeItem(transactionKey);
   // Remove the authorization code even on failure. Tokens never enter URLs.
   window.history.replaceState(null, '', '/');
-  const transaction = raw ? JSON.parse(raw) : null;
+  let transaction = null;
+  try { transaction = raw ? JSON.parse(raw) : null; }
+  catch { throw authError('pkce_transaction_invalid', 'No se pudo validar el inicio de sesión.'); }
   if (!transaction || callback.origin + callback.pathname !== config.callbackUrl ||
       callback.searchParams.get('state') !== transaction.state ||
       transaction.clientId !== config.clientId || transaction.callbackUrl !== config.callbackUrl ||
       Date.now() - transaction.createdAt > 300000 || transaction.createdAt > Date.now()) {
     clearSession();
-    throw new Error('No se pudo validar el inicio de sesión. Vuelve a intentarlo.');
+    throw authError('pkce_transaction_invalid', 'No se pudo validar el inicio de sesión. Vuelve a intentarlo.');
   }
   const providerError = callback.searchParams.get('error');
   if (providerError) {
@@ -73,17 +82,19 @@ export async function completeLogin(config, href = window.location.href) {
     throw error;
   }
   const code = callback.searchParams.get('code');
-  if (!code) throw new Error('El acceso no se completó.');
+  if (!code) throw authError('authorization_code_missing', 'El acceso no se completó.');
   const result = await authFetch(config, new URL('/oauth2/token', config.loginBaseUrl), {
     method: 'POST', credentials: 'omit', cache: 'no-store',
     headers: {'Content-Type': 'application/x-www-form-urlencoded'},
     body: new URLSearchParams({grant_type: 'authorization_code', client_id: config.clientId,
       redirect_uri: config.callbackUrl, code, code_verifier: transaction.verifier})});
-  if (!result.ok) throw new Error('No se pudo completar el acceso.');
-  const body = await result.json();
+  if (!result.ok) throw authError('token_exchange_rejected', 'No se pudo completar el acceso.', result.status);
+  let body;
+  try { body = await result.json(); }
+  catch { throw authError('token_response_invalid', 'Respuesta de acceso no válida.'); }
   if (body.token_type !== 'Bearer' || typeof body.access_token !== 'string' || typeof body.id_token !== 'string' || typeof body.refresh_token !== 'string' ||
       !Number.isFinite(body.expires_in) || body.expires_in <= 0 || body.expires_in > 3600) {
-    throw new Error('Respuesta de acceso no válida.');
+    throw authError('token_response_invalid', 'Respuesta de acceso no válida.');
   }
   session = {accessToken: body.access_token, idToken: body.id_token,
     expiresAt: Date.now() + body.expires_in * 1000};

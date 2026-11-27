@@ -73,6 +73,28 @@ test('callback validates state, consumes transaction, removes URL; tokens stay i
   await assert.rejects(loadSpaces(config));
 });
 
+test('callback reports token endpoint rejection without exposing its response', async () => {
+  const store=new Map();
+  globalThis.sessionStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)};
+  globalThis.window={history:{replaceState:()=>{}}};
+  store.set('mastererp.dev.pkce',JSON.stringify({state:'rejected-state',verifier:'test-verifier',
+    createdAt:Date.now(),clientId:config.clientId,callbackUrl:config.callbackUrl}));
+  globalThis.fetch=async()=>({ok:false,status:400,json:async()=>({error:'sensitive-provider-detail'})});
+  await assert.rejects(completeLogin(config,config.callbackUrl+'?code=test-code&state=rejected-state'),
+    error=>error.code==='token_exchange_rejected'&&error.status===400&&!error.message.includes('sensitive'));
+});
+
+test('callback reports malformed successful token response', async () => {
+  const store=new Map();
+  globalThis.sessionStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)};
+  globalThis.window={history:{replaceState:()=>{}}};
+  store.set('mastererp.dev.pkce',JSON.stringify({state:'invalid-token-state',verifier:'test-verifier',
+    createdAt:Date.now(),clientId:config.clientId,callbackUrl:config.callbackUrl}));
+  globalThis.fetch=async()=>({ok:true,status:200,json:async()=>({token_type:'Bearer'})});
+  await assert.rejects(completeLogin(config,config.callbackUrl+'?code=test-code&state=invalid-token-state'),
+    error=>error.code==='token_response_invalid');
+});
+
 test('space discovery uses bearer token and server list; failures never become mock spaces', async () => {
   const store=new Map();
   globalThis.sessionStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
