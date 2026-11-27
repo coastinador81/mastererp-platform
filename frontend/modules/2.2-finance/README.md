@@ -133,3 +133,31 @@ CloudFront reenvía las consultas autorizadas de proveedores/productos sin cach�
 Siete health de Administración respondieron 200; el 401 de Tesorería es ajeno a
 esta entrega y permanece pendiente. Esta entrega no implementa pagos, inventario,
 Contabilidad ni la emisión de órdenes.
+
+
+## Jefe de compras desde Finanzas
+
+El formulario de creación manual pertenece al jefe de compras de Finanzas: usa
+origen jefe_compras y approval_mode=on_create. Al confirmar Crear compra aprobada,
+el servidor guarda sugerencia, aprobación y orden en una misma transacción.
+La pantalla solo confirma aprobación si recibe estado aprobada y orderId. No
+concede permisos por seleccionar un origen: exige read/write/approve en PostgreSQL.
+
+Editar productos permite añadir los del mismo proveedor y cambiar cantidades.
+Conserva los productos y propuestas originales; no cambia proveedor, nodo ni
+identidad del documento. La orden se actualiza en la misma transacción mientras
+siga siendo un borrador sin documentos posteriores y conserve la versión
+sincronizada. Una edición externa de la orden da conflicto, nunca se sobrescribe.
+
+La conversión necesaria se obtiene del catálogo canónico del sistema y conserva
+su tasa, fecha y fuente; no hay campos manuales ni tasas de ejemplo en esta ficha.
+Si no existe una tasa para el par, el servidor revierte la creación completa.
+
+Las sugerencias procedentes del nodo conservan su aprobación posterior. Su
+ampliación funcional y el ingreso automático de Inventario son un segundo paso.
+Las sugerencias antiguas no se aprueban ni se concilian automáticamente.
+
+Dependencias: Database 120 (flujo del jefe) y 121 (autorización también en reintentos).
+El frontend antiguo puede seguir consultando el mismo contrato; el nuevo marcador
+hace que un backend anterior rechace la creación antes de guardar un pendiente por
+error. No se necesitan rutas, Lambdas, stacks o permisos IAM adicionales.

@@ -30,7 +30,7 @@ export async function writeSuggestion(action,row,approvalMetadata={}){
  try{
   const selectionBefore=JSON.stringify(savedSelection()),context=await scope();
   if(context.tenant!==row.tenantId||context.company!==row.companyId)throw Object.assign(new Error('El contexto de la sugerencia no corresponde al espacio activo.'),{status:403});
-  const payload=action==='create'?{date:row.date,node_id:row.node,supplier_id:row.supplierId,origin_role:row.originRole,reason:row.reason,lines:row.lines.map(l=>({product_id:l.id,quantity:String(l.quantity),...(row.originRole==='operador_nodo'&&l.operatorQuantity!=null?{operator_quantity:String(l.operatorQuantity)}:{})}))}:action==='update'?{lines:row.lines.map(l=>({product_id:l.id,quantity:String(l.quantity)}))}:action==='approve'?approvalMetadata:{};
+  const payload=action==='create'?{date:row.date,node_id:row.node,supplier_id:row.supplierId,origin_role:row.originRole,reason:row.reason,...(row.originRole==='jefe_compras'?{approval_mode:'on_create'}:{}),lines:row.lines.map(l=>({product_id:l.id,quantity:String(l.quantity),...(row.originRole==='operador_nodo'&&l.operatorQuantity!=null?{operator_quantity:String(l.operatorQuantity)}:{})}))}:action==='update'?{lines:row.lines.map(l=>({product_id:l.id,quantity:String(l.quantity)}))}:action==='approve'?approvalMetadata:{};
   const method=action==='cancel'?'DELETE':action==='update'?'PATCH':'POST';
   const body={company_id:context.company,payload,...(action==='create'?{}:{version:row.version})};
   const identity=JSON.stringify([context.scope,row.id,action,row.version,body]);
@@ -38,6 +38,7 @@ export async function writeSuggestion(action,row,approvalMetadata={}){
   const path=action==='create'?'':'/'+encodeURIComponent(row.id)+(action==='approve'?'/aprobar':'');
   const result=await authorizedFetch(config.adminApiUrl+'/v1/administration/compras/sugerencias'+path,{method,headers:{'Content-Type':'application/json','X-MasterERP-Tenant-Id':context.tenant,'Idempotency-Key':keys.get(identity)},body:JSON.stringify(body)});
   if(JSON.stringify(savedSelection())!==selectionBefore)throw new Error('El contexto cambió durante la operación. Comprueba el resultado en la empresa original antes de reintentar.');
+  if(action==='create'&&row.originRole==='jefe_compras'&&(result.data?.status!=='aprobada'||!result.data?.orderId))throw new Error('El servidor no confirmó la compra aprobada. Tus datos se conservan.');
   if(!result.data?.id||result.data.localOnly!==false||action==='approve'&&!result.data.orderId)throw new Error('El servidor no confirmó el resultado; reintenta con el mismo contenido.');
   return result.data;
  }catch(error){if(error.status)throw new Error(message(error));throw error;}
