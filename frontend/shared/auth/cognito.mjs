@@ -38,7 +38,7 @@ export async function authorizationRequest(config, options = {}) {
   if (options.screen === 'signup') params.lang = 'es';
   if (options.prompt === 'none' || options.prompt === 'login') params.prompt = options.prompt;
   url.search = new URLSearchParams(params).toString();
-  return {url: url.href, verifier, state, createdAt: Date.now()};
+  return {url: url.href, verifier, state, createdAt: Date.now(), prompt: options.prompt || null};
 }
 
 export async function login(config, options = {}) {
@@ -65,8 +65,15 @@ export async function completeLogin(config, href = window.location.href) {
     clearSession();
     throw new Error('No se pudo validar el inicio de sesión. Vuelve a intentarlo.');
   }
+  const providerError = callback.searchParams.get('error');
+  if (providerError) {
+    const error = new Error('El acceso no se completó.');
+    error.code = providerError === 'login_required' && transaction.prompt === 'none'
+      ? 'silent_login_required' : 'oauth_access_failed';
+    throw error;
+  }
   const code = callback.searchParams.get('code');
-  if (!code || callback.searchParams.has('error')) throw new Error('El acceso no se completó.');
+  if (!code) throw new Error('El acceso no se completó.');
   const result = await authFetch(config, new URL('/oauth2/token', config.loginBaseUrl), {
     method: 'POST', credentials: 'omit', cache: 'no-store',
     headers: {'Content-Type': 'application/x-www-form-urlencoded'},
