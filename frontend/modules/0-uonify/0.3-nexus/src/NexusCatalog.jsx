@@ -32,8 +32,10 @@ function ConnectorDialog({item, onClose, canManage, workspace}) {
         <h3 id="nexus-provider-setup-title">¿Cómo quieres empezar?</h3>
         <p>La cuenta pertenece a tu empresa. NEXUS solo conservará una referencia segura y el estado de la autorización.</p>
         <div className="nexus-setup-options" role="radiogroup" aria-label="Tipo de cuenta Stripe">{STRIPE_SETUP_OPTIONS.map(option => <button key={option.id} type="button" role="radio" aria-checked={setupMode === option.id} className={setupMode === option.id ? 'is-selected' : ''} onClick={() => setSetupMode(option.id)}><strong>{option.title}</strong><span>{option.description}</span></button>)}</div>
-        <button type="button" className="nexus-primary" disabled={!setupMode || submitting} onClick={beginStripe}>{submitting ? 'Abriendo Stripe…' : 'Continuar con Stripe'}</button>
-        {error ? <p className="nexus-dialog-note is-error" role="alert">{error}</p> : <p className="nexus-dialog-note" role="status">Selecciona una opción para continuar en el entorno seguro de Stripe.</p>}
+        <div className="nexus-provider-actions">
+          <button type="button" className="nexus-primary" disabled={!setupMode || submitting} onClick={beginStripe}>{submitting ? 'Abriendo Stripe…' : 'Continuar con Stripe'}</button>
+          {error ? <p className="nexus-dialog-note is-error" role="alert">{error}</p> : <p className="nexus-dialog-note" role="status">{setupMode ? 'Stripe se abrirá en un entorno seguro para continuar el alta.' : 'Selecciona una opción para continuar.'}</p>}
+        </div>
       </section>
         : !canManage ? <p className="nexus-dialog-note">Puedes consultar la conexión, pero tu rol no permite administrarla.</p>
         : active ? <a className="nexus-primary" href={`https://dev.uonify.com/espacio/nexus`}>Gestionar conexión actual</a>
