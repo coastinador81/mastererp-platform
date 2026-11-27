@@ -2,18 +2,20 @@
 
 - R1 y R1n2: lo esperado con la regla de generalización que vio revision-videos (F2-e2-i1b-revision-videos.json,
   punto 1): 1920×1080, 24/1, 576±1 fotogramas, cortes 191|192 y 383|384, control a 0,5, 8,5, 16,5 y 23,5 s, los
-  tonos de A2 y CI-6 en avc1/High/4.1 (FilmCraft elige 4.1 a 1080p24; el level por lienzo es de I1b-1b). Sus
-  límites (300 s, 256 MiB, 256 ficheros y 256 hilos; R1n2, además, 2 núcleos) valen para contrato.validar, sobre el
-  evento armado con documento.preparar y vectores falsos, y para el guardián (exec_guard.ajustes_hijo).
+  tonos de A2 y CI-6 en avc1/High/4.1 (FilmCraft elige 4.1 a 1080p24; desde I1b-1b, el level es el de su lienzo en
+  casos.LEVELS, y sus pruebas y las de K1 van en tests/test_casos_4k.py). Sus límites (300 s, 256 MiB, 256 ficheros
+  y 256 hilos; R1n2, además, 2 núcleos) valen para contrato.validar, sobre el evento armado con documento.preparar y
+  vectores falsos (evento()), y para el guardián (exec_guard.ajustes_hijo).
 - _clips() generalizada: el inicio acumulado y segundos·num/den fotogramas, que tiene que ser entero.
-- La regex de la entrada «caso» del job medida (uonify-montaje-medida.yml) es exactamente el catálogo, y su
-  descripción nombra cada caso.
+- La regex de la entrada «caso» del job medida (uonify-montaje-medida.yml) es exactamente el catálogo; su
+  descripción nombra cada caso (R1 y K1, con el lienzo del catálogo), y su mensaje de error, todos.
 - A1, A2 y C0 no cambian: lo esperado, las colocaciones, los límites, los tramos de audio, el documento de control
   (con los vectores falsos de test_documento_a) y el comando de ffmpeg de cada vector, con las huellas de antes de
   I1b-1a (499491d), fijadas aquí.
 - La frontera (visto con condiciones de revision-videos), un dato sin puerta de cada caso de E2, en casos.FRONTERAS
-  (aparte del catálogo cerrado): R1 y R1n2 llevan la de 1080p, copiada aquí a mano; A1, A2 y C0 no la llevan, y ni
-  su definición ni lo esperado de ningún caso la incluyen (las huellas de arriba no la ven: por eso esta prueba).
+  (aparte del catálogo cerrado): R1 y R1n2 llevan la de 1080p y K1 la de 4K, copiadas aquí a mano; A1, A2 y C0 no
+  la llevan, y ni su definición ni lo esperado de ningún caso la incluyen (las huellas de arriba no la ven: por eso
+  esta prueba).
 - El prerregistro de la Decisión B (casos.MODELO_COLOR, también aparte del catálogo): R1 y R1n2 llevan el mismo, con
   los tripletes (ΔU, ΔV) del CEO copiados aquí a mano (PREDICHOS, en el orden clip1 rojo, clip2 lima y clip3 azul), la
   tolerancia 2,5, la regla conjuntiva, la parada (BT.601 o ninguno; se lleva a revision-videos, con su doble motivo:
@@ -68,6 +70,10 @@ ARGV_720P = ['2d64cc6e0acee5b29a1a7a96e621623c04a431021ebecb337beae1a9313aed2d',
 FRONTERA_1080P = ('capacidad estructural a 20 Mbps (exportMedia por defecto); nunca «apto para entrega»: la entrega '
                   'a 1080p exige la fuente de Veo a 1080p (puerta del Consultor); el bitrate y el preset de entrega, '
                   'F3')
+# La de K1 (enmienda E16 y frontera_entrega del visto de revision-videos: el 4K y el bitrate), a mano.
+FRONTERA_4K = ('capacidad estructural a 20 Mbps (0,10 bpp); nunca apto para entrega; el 4K desde fuentes de 1080p o '
+               'menos es un reescalado (Veo no da 4K nativo): su entrega la deciden el dueño y el Consultor; el '
+               'bitrate y el preset de entrega, F3')
 # sha256 de R1 y R1n2 en 47a91fd (antes de la Decisión B): catálogo, esperado, tramos y el ffmpeg de cada vector.
 ANTES_1080P = {'R1': {'catalogo': 'e5d12d977974b639d2dfe1a61eb81324b8abf73d22c839a93a53b50981bd1f7b',
                       'esperado': 'f92df48a37e4d17e676adb5d8a1a55e9e62c81d4f80dd234b46c61ec21cbec27',
@@ -88,6 +94,18 @@ def huella(valor):
     return hashlib.sha256(json.dumps(valor, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
+def evento(caso, plan):
+    """El evento «montaje» del caso con su plan (documento.preparar) y URL falsas, como lo arma caso.py."""
+    return {'evento': 'montaje', 'dispatchId': documento.ident(caso, 'd'), 'attemptId': documento.ident(caso, 'a'),
+            'controlDocument': plan['documento'], 'controlSha256': plan['controlSha256'],
+            'inputs': [{'relativePath': e['relativePath'], 'expectedSha256': e['sha256'], 'expectedBytes': e['bytes'],
+                        'getUrl': URL.format('entradas/' + e['relativePath']), 'assetId': e['assetId']}
+                       for e in plan['entradas']],
+            'expectedOutputs': [{'relativePath': r, 'putUrl': URL.format('salidas/' + r.rsplit('/')[-1])}
+                                for r in (contrato.SALIDA, contrato.PROYECTO, contrato.RECIBO)],
+            'cancelUrl': URL.format('marcas/cancelar'), 'limites': plan['limites']}
+
+
 class CasosE2(unittest.TestCase):
     def setUp(self):
         self.carpeta = tempfile.mkdtemp()
@@ -100,7 +118,8 @@ class CasosE2(unittest.TestCase):
                 self.assertEqual((e['ancho'], e['alto'], e['fps'], e['fotogramas'], e['segundos']),
                                  (1920, 1080, '24/1', 576, 24.0))
                 self.assertEqual((e['cortes'], e['control']), ([(191, 192), (383, 384)], [0.5, 8.5, 16.5, 23.5]))
-                self.assertEqual({k: e[k] for k in ('codec', 'etiqueta', 'perfil', 'level')}, casos.VIDEO_MONTAJE)
+                self.assertEqual({k: e[k] for k in ('codec', 'etiqueta', 'perfil', 'level')},
+                                 {**casos.VIDEO_MONTAJE, 'level': 41}, 'avc1/High/4.1 a 1080p24')
                 self.assertEqual((e['audio'], e['hz'], e['canales'], e['pistasAudio'], e['fija'], e['puerta']),
                                  ('tonos', 48000, 2, 1, False, True))
                 self.assertEqual(casos.tramos_de_audio(caso), casos.tramos_de_audio('A2'))
@@ -124,16 +143,8 @@ class CasosE2(unittest.TestCase):
                 nueva, exportar = plan['documento']['commands'][0], plan['documento']['commands'][-1]
                 self.assertEqual([(c['params']['width'], c['params']['height']) for c in (nueva, exportar)],
                                  [(1920, 1080)] * 2)
-                evento = {'evento': 'montaje', 'dispatchId': documento.ident(caso, 'd'),
-                          'attemptId': documento.ident(caso, 'a'), 'controlDocument': plan['documento'],
-                          'controlSha256': plan['controlSha256'],
-                          'inputs': [{'relativePath': e['relativePath'], 'expectedSha256': e['sha256'],
-                                      'expectedBytes': e['bytes'], 'getUrl': URL.format('entradas/' + e['relativePath']),
-                                      'assetId': e['assetId']} for e in plan['entradas']],
-                          'expectedOutputs': [{'relativePath': r, 'putUrl': URL.format('salidas/' + r.rsplit('/')[-1])}
-                                              for r in (contrato.SALIDA, contrato.PROYECTO, contrato.RECIBO)],
-                          'cancelUrl': URL.format('marcas/cancelar'), 'limites': plan['limites']}
-                self.assertIs(contrato.validar(evento), evento)
+                armado = evento(caso, plan)
+                self.assertIs(contrato.validar(armado), armado)
                 ajustes = exec_guard.ajustes_hijo('/tmp/craft/work', plan['limites'])
                 self.assertEqual(ajustes['nucleos'], plan['limites'].get('nucleos'))
                 self.assertIn(('RLIMIT_FSIZE', (256 + 64) << 20), ajustes['limites'], 'FSIZE de 320 MiB')
@@ -167,6 +178,12 @@ class CasosE2(unittest.TestCase):
         descripcion = re.search(r"\n      caso:\n        description: '([^']*)'\n", texto).group(1)
         for caso in casos.CASOS:
             self.assertRegex(descripcion, rf'\b{caso} \(', caso)
+        for caso in ('R1', 'K1'):  # los de E2 con los clips de A2: su lienzo, el del catálogo
+            datos = casos.CASOS[caso]
+            self.assertIn(f"{caso} (A2 a {datos['ancho']}×{datos['alto']})", descripcion, caso)
+        mensaje = re.findall(r'::error::caso: ([^"]+), sin digest"', texto)
+        nombres = list(casos.CASOS)
+        self.assertEqual(mensaje, [', '.join(nombres[:-1]) + ' o ' + nombres[-1]], 'el error nombra cada caso')
 
     def test_a1_a2_y_c0_no_cambian(self):
         for caso, antes in ANTES.items():
@@ -188,7 +205,7 @@ class CasosE2(unittest.TestCase):
                                      'el ffmpeg de cada vector de 720p, igual: los mismos bytes')
 
     def test_frontera_solo_en_los_casos_de_e2(self):
-        self.assertEqual(casos.FRONTERAS, {'R1': FRONTERA_1080P, 'R1n2': FRONTERA_1080P})
+        self.assertEqual(casos.FRONTERAS, {'R1': FRONTERA_1080P, 'R1n2': FRONTERA_1080P, 'K1': FRONTERA_4K})
         for caso in ('C0', 'A1', 'A2'):
             self.assertNotIn(caso, casos.FRONTERAS, f'{caso} no la lleva')
         for caso in casos.CASOS:

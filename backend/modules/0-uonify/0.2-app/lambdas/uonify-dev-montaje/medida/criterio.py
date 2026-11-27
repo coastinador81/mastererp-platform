@@ -4,14 +4,15 @@ videos.json), y las puertas de audio de medida/audio.py (AU-1…AU-9). Corre en 
 tras bajar el MP4 (job medida, por medida/herramienta.sh criterio) y en la autoprueba (medida/autoprueba.py). Nunca
 en la imagen del motor.
 
-Lo esperado sale del catálogo (casos.esperado): en A1, A2, R1 y R1n2, 576±1 fotogramas, cortes 191|192 y 383|384
-y control a 0,5, 8,5, 16,5 y 23,5 s. Puertas, sin aflojar F0.7:
+Lo esperado sale del catálogo (casos.esperado): en A1, A2, R1, R1n2 y K1, 576±1 fotogramas, cortes 191|192 y
+383|384 y control a 0,5, 8,5, 16,5 y 23,5 s. Puertas, sin aflojar F0.7:
 - CI-1 contenedor MP4: major_brand de la familia MP4 (isom, mp41, mp42 o iso2; un MOV, «qt  », no pasa), un vídeo
-  y las pistas de audio del caso. CI-2 el lienzo del caso exacto (1280×720 en C0, A1 y A2; 1920×1080 en R1 y R1n2)
-  y píxel cuadrado (SAR 1:1). CI-3 24/1 de ritmo y de media.
+  y las pistas de audio del caso. CI-2 el lienzo del caso exacto (1280×720 en C0, A1 y A2; 1920×1080 en R1 y R1n2;
+  3840×2160 en K1) y píxel cuadrado (SAR 1:1). CI-3 24/1 de ritmo y de media.
 - CI-4 la longitud, por recuento (nb_read_frames ±1). CI-5 es un dato, no una puerta: format.duration frente a
   nb_read_frames/24 (±1 fotograma), como la cola del AAC.
-- CI-6 el vídeo como lo da FilmCraft (C0): avc1, H.264 High, level 4.1.
+- CI-6 el vídeo como lo da FilmCraft (C0): avc1, H.264 High y el level de su lienzo (casos.LEVELS, desde I1b-1b:
+  4.1 a 720p24 y a 1080p24 y 5.1 a 2160p24).
 - CI-7 blackdetect d=0.04 pic_th=0.98 sin ninguna detección y ningún fotograma negro uno a uno (blackframe con el
   mismo umbral: blackdetect no ve un negro en el último fotograma).
 - CI-8 freezedetect n=0.001 d=0.08 sin congelados, el framemd5 distinto a cada lado de cada corte y, como aserción
@@ -29,10 +30,10 @@ y control a 0,5, 8,5, 16,5 y 23,5 s. Puertas, sin aflojar F0.7:
 Datos, sin puerta propia: CI-5, GOP, B-frames, bitrate, pix_fmt, color, posición del moov, las claves (nunca los
 valores) de los tags del formato, cola del AAC, deriva A/V (ppm y ms de cada clip, al final y por la recta de los
 cortes; la puerta es AU-9), orden de los clips en el vídeo y, repetidos para el resumen, el perfil, el level y el SAR.
-Desde I1b-1a (E2: R1 y R1n2 a 1080p; CI-2 toma el lienzo del caso y CI-6 sigue en 4.1), más datos sin puerta:
+Desde I1b-1a (E2: R1 y R1n2 a 1080p, y K1 a 4K desde I1b-1b; CI-2 toma el lienzo del caso), más datos sin puerta:
 - bitrateSalida: los kb/s y los bits por píxel (bitrate / (ancho·alto·fps)) del vídeo, con su objetivo
   («exportMedia por defecto: 20 Mbps, máximo 30», E4); y bitrateEntrada: los de los vectores, del manifiesto, que
-  es un SUPUESTO (el Veo de 1080p no está medido);
+  es un SUPUESTO (el Veo de 1080p no está medido y el de 4K no existe);
 - desvioCroma: por clip, la distancia (U, V) entre el centroide de los fotogramas de la salida etiquetados con ese
   clip y el de su fuente (si FilmCraft mueve el color; en E2a decide si B1 puede ir con 18 tintes); y margenTinte:
   el radio de etiquetar() (la mitad de la menor distancia entre centroides) menos el mayor desvío de un fotograma
@@ -40,9 +41,9 @@ Desde I1b-1a (E2: R1 y R1n2 a 1080p; CI-2 toma el lienzo del caso y CI-6 sigue e
 - calidad: SSIM y PSNR frente a las fuentes seguidas (sondas.calidad; visto de revision-videos a la pregunta 9),
   en el job medida (main) y en la autoprueba de E2; la de A2 no la pide. Contra fuentes sintéticas salen
   pesimistas: un dato con asterisco; el juicio perceptual es de F6;
-- frontera: lo que vale lo que mide el caso, copiada tal cual de casos.FRONTERAS (solo los casos de E2: en R1 y
-  R1n2, capacidad estructural a 20 Mbps, nunca «apto para entrega»; A1, A2 y C0 no la llevan). No cambia el
-  veredicto;
+- frontera: lo que vale lo que mide el caso, copiada tal cual de casos.FRONTERAS (solo los casos de E2: en R1, R1n2
+  y K1, capacidad estructural a 20 Mbps, nunca «apto para entrega», y en K1, además, el 4K desde fuentes de 1080p
+  o menos es un reescalado; A1, A2 y C0 no la llevan). No cambia el veredicto;
 - modeloColor (Decisión B, solo los casos con prerregistro en casos.MODELO_COLOR: R1 y R1n2): con los mismos cuadros,
   etiquetas y centroides que desvioCroma, el (ΔU, ΔV) firmado de cada clip (salida − fuente; su módulo es su
   desvioCroma), n y su dispersión, la distancia de cada clip a cada modelo y si casa, casan y pararAntesDeB1 con su
@@ -72,7 +73,7 @@ CENTROIDES = {}  # (ruta, bytes) de cada fuente: su tinte medio, que no cambia e
 NOMBRES = {
     'CI-1': 'Contenedor MP4 y pistas', 'CI-2': 'Resolución y píxel cuadrado', 'CI-3': 'Frame rate',
     'CI-4': 'Recuento de fotogramas', 'CI-5': 'Duración del formato (dato)',
-    'CI-6': 'Códec de vídeo del montaje (avc1, High, 4.1)', 'CI-7': 'Cortes secos sin fotogramas negros',
+    'CI-6': 'Códec de vídeo del montaje (avc1, High, level del lienzo)', 'CI-7': 'Cortes secos sin fotogramas negros',
     'CI-8': 'Cortes sin fotogramas repetidos ni congelados', 'CI-9': 'Fotogramas de control',
     'CI-10': 'Audio', 'CI-11': 'Sonoridad medida', 'CI-12': 'Metadatos que no deben salir',
     'CI-13': 'Integridad del fichero', **audio.NOMBRES}

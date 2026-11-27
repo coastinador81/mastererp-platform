@@ -124,7 +124,8 @@ class Literales(unittest.TestCase):
                          'sin el redondeo exacto, en x64 un croma corrido en un entero no sale corrido en ese entero')
         self.assertEqual(list(criterio.NOMBRES), [f'CI-{n}' for n in range(1, 14)] + [f'AU-{n}' for n in range(1, 10)])
         self.assertEqual(criterio.MARCAS_MP4, ('isom', 'mp41', 'mp42', 'iso2'))
-        self.assertEqual(casos.VIDEO_MONTAJE, {'codec': 'h264', 'etiqueta': 'avc1', 'perfil': 'High', 'level': 41})
+        self.assertEqual(casos.VIDEO_MONTAJE, {'codec': 'h264', 'etiqueta': 'avc1', 'perfil': 'High'})
+        self.assertEqual(casos.esperado('A2')['level'], 41, 'el level de 720p24, el de C0 (casos.LEVELS)')
         for prohibido in ('gs://b/x', 'a' * 64, 'projects/p', 'project_id=x', '277352717693', 'veo-3.1', 'gemini-2',
                           'models/x', 'mi prompt', '3 USD', '$4', 'a@b.c', 'SKILL_VERSION', 'SOURCE_SHA256'):
             self.assertTrue(criterio.reglas(prohibido), prohibido)

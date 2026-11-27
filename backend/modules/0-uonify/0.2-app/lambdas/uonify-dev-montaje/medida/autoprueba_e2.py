@@ -1,6 +1,7 @@
 """Autoprueba de E2 (F2, I1b-1a «1080p»), en la herramienta de medida y sin red: el bloque «lienzos» (job lienzos de
 uonify-montaje-herramienta.yml, en x64). No repite lo que ya prueba la autoprueba de A2 (autoprueba.py), que no
-depende del lienzo; prueba lo que cambia con él. Lleva sus propias funciones: no importa autoprueba.py.
+depende del lienzo; prueba lo que cambia con él. Lleva sus propias funciones: no importa autoprueba.py. El bloque
+del 4K (I1b-1b, K1) va aparte, en autoprueba_4k.py, con estas piezas.
 1. Los vectores de R1 (vectores.py: los 3 clips de A2 a 1920×1080), cada uno como su lienzo (ffprobe: H.264 High
    4.0, 1920×1080, 24/1, yuv420p, BT.709 limitado, 192 fotogramas, GOP [0, 48, 96, 144], 2 B-frames seguidos, 1.946
    kb/s ±15 %, AAC-LC a 48 kHz en estéreo de 8 s y el moov al final) y deterministas (el clip 1 otra vez, el mismo
@@ -126,12 +127,13 @@ def ffmpeg(*argumentos):
     subprocess.run(['ffmpeg', '-nostdin', '-hide_banner', '-v', 'error', '-y', *argumentos], check=True)
 
 
-def montar(fuentes, destino, video=''):
-    """Los clips seguidos, como debería salir de FilmCraft (H264 y AAC), con un filtro de más en el vídeo."""
+def montar(fuentes, destino, video='', h264=H264):
+    """Los clips seguidos, como debería salir de FilmCraft (el vídeo con h264, por defecto H264, y el audio con AAC),
+    con un filtro de más en el vídeo."""
     n = len(fuentes)
     grafo = (''.join(f'[{i}:v]' for i in range(n)) + f'concat=n={n}:v=1:a=0,{video + "," if video else ""}{COLOR}[v];'
              + ''.join(f'[{i}:a]' for i in range(n)) + f'concat=n={n}:v=0:a=1[a]')
-    ffmpeg(*[x for f in fuentes for x in ('-i', f)], '-filter_complex', grafo, '-map', '[v]', '-map', '[a]', *H264,
+    ffmpeg(*[x for f in fuentes for x in ('-i', f)], '-filter_complex', grafo, '-map', '[v]', '-map', '[a]', *h264,
            *AAC, *FIJO, destino)
 
 
@@ -185,15 +187,17 @@ def a2_en_x64(carpeta, maquina=None):
 
 
 def probar(caso, ruta, fuentes, esperado, trabajo, entrada=None):
-    """El veredicto de un caso frente a lo esperado (las puertas que fallan, ni una más ni una menos) y sus datos."""
+    """El veredicto de un caso frente a lo esperado (las puertas que fallan, ni una más ni una menos) y sus datos, los
+    que da el criterio y tal cual (None: no se pudo medir); los que no da, no aplican y no van (el modelo de color en
+    K1, que no lleva prerregistro)."""
     inicio = time.monotonic()
     resultado = criterio.evaluar(caso, ruta, fuentes, trabajo, entrada, calidad=True)
     fallan, d = sorted(resultado['fallan'], key=ORDEN.index), resultado['datos']
     return {'fallan': fallan, 'esperado': sorted(esperado, key=ORDEN.index), 'veredicto': resultado['veredicto'],
             'bien': set(fallan) == set(esperado), 'ms': round((time.monotonic() - inicio) * 1000),
-            'datos': {k: d.get(k) for k in ('bitrateSalida', 'bitrateEntrada', 'desvioCroma', 'radioTinte',
-                                             'margenTinte', 'calidad', 'sinClip', 'ordenVideo', 'level', 'frontera',
-                                             'modeloColor')},
+            'datos': {k: d[k] for k in ('bitrateSalida', 'bitrateEntrada', 'desvioCroma', 'radioTinte', 'margenTinte',
+                                        'calidad', 'sinClip', 'ordenVideo', 'level', 'frontera', 'modeloColor')
+                      if k in d},
             'medido': {x['id']: x['medido'] for x in resultado['ci'] if x['id'] in esperado or x['id'] in fallan
                        or x['id'] in ('CI-2', 'CI-6', 'CI-7', 'CI-8', 'AU-4')}}
 
@@ -207,19 +211,25 @@ def unir(fuentes, destino):
     ffmpeg('-f', 'concat', '-safe', '0', '-i', lista, '-map', '0:v:0', '-c', 'copy', destino)
 
 
+def finita(calidad):
+    """Si la calidad de una salida recodificada (sondas.calidad) se midió y es finita: PSNR finito en todo y SSIM All
+    < 1. La usan R1-ref aquí y K1-ref en autoprueba_4k.py."""
+    ssim, psnr = ((calidad or {}).get(k) or {} for k in ('ssim', 'psnr'))
+    return (bool(psnr) and all(sondas.finito(x) for x in psnr.values()) and sondas.finito(ssim.get('All'))
+            and ssim['All'] < 1)
+
+
 def respuesta_conocida(fuentes, referencia, carpeta):
     """La sonda de calidad con su respuesta conocida: frente a la identidad (unir()), exactamente IDENTIDAD; y la de
-    R1-ref (referencia: la calidad de su evaluación), finita: PSNR finito en todo y SSIM All < 1 (su valor, un
-    dato)."""
+    R1-ref (referencia: la calidad de su evaluación), finita (finita(); su valor, un dato)."""
     ruta = os.path.join(carpeta, IDENTIDAD_MP4)
     unir(fuentes, ruta)
     identidad = sondas.calidad(ruta, fuentes)
     ssim, psnr = ((referencia or {}).get(k) or {} for k in ('ssim', 'psnr'))
-    finita = (bool(psnr) and all(sondas.finito(x) for x in psnr.values()) and sondas.finito(ssim.get('All'))
-              and ssim['All'] < 1)
+    finita_ = finita(referencia)
     return {'identidad': identidad, 'esperado': IDENTIDAD, 'exacta': identidad == IDENTIDAD,
             'referencia': {'ssimAll': ssim.get('All'), 'psnrMedia': psnr.get('media'), 'psnrPeor': psnr.get('peor')},
-            'finita': finita, 'bien': identidad == IDENTIDAD and finita}
+            'finita': finita_, 'bien': identidad == IDENTIDAD and finita_}
 
 
 def extremos(fuentes, carpeta):

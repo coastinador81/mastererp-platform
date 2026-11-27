@@ -8,10 +8,11 @@ de uonify-montaje-herramienta.yml, en x64.
 - comprobar_vector() da cada fallo con su nombre (también el bitrate justo fuera de 1.946 kb/s ±15 %, a 0,84× y
   1,16×, y ninguno justo dentro, a 0,86× y 1,14×; y claves fuera de [0, 48, 96, 144]); otra_vez() repite el comando
   del clip 1 y es True solo con el mismo sha256 del manifiesto.
-- probar() exige el conjunto exacto (ni una puerta más ni una menos) y lleva a sus datos la frontera del caso;
-  correr() da «todo casa» solo si casan los vectores, su determinismo, A2 en x64, cada caso y la respuesta conocida,
-  y el resumen pone la frontera y la respuesta conocida junto a R1-ref, con la calidad de R1-ref (cada caso da la
-  suya: la de 1088, None; la del negro, otra finita).
+- probar() exige el conjunto exacto (ni una puerta más ni una menos) y lleva a sus datos la frontera del caso (y el
+  modelo de color de R1, None si no se midió); correr() da «todo casa» solo si casan los 3 vectores (basta uno fuera
+  de su lienzo para que no case), su determinismo, A2 en x64, cada caso y la respuesta conocida, y el resumen pone la
+  frontera y la respuesta conocida junto a R1-ref, con la calidad de R1-ref (cada caso da la suya: la de 1088, None;
+  la del negro, otra finita).
 - La respuesta conocida de la sonda de calidad (visto con condiciones de revision-videos): IDENTIDAD es lo que da
   ffmpeg 7.1.5 con entradas idénticas (la salida grabada de test_criterio_e2); unir() une las fuentes por stream
   copy, sin recodificar; casa solo con la identidad exacta y R1-ref finita (PSNR finito en todo y SSIM All < 1); y
@@ -193,6 +194,9 @@ class Piezas(unittest.TestCase):
             r = e2.probar('R1', '/x.mp4', [], (), '/t', {'kbps': 1946})
         self.assertEqual(vistos, [({'kbps': 1946}, {'calidad': True})], 'el lienzo de entrada y SSIM y PSNR')
         self.assertEqual((r['datos']['frontera'], r['datos']['calidad']), (FRONTERA_1080P, REF), 'a los datos')
+        with mock.patch.object(e2.criterio, 'evaluar', lambda *a, **k: veredicto((), color=None)):
+            r = e2.probar('R1', '/x.mp4', [], (), '/t')
+        self.assertIsNone(r['datos']['modeloColor'], 'R1 lo lleva siempre: None, no se midió')
 
     def test_unir_por_stream_copy(self):
         with tempfile.TemporaryDirectory() as carpeta, mock.patch.object(e2.subprocess, 'run') as correr:
@@ -329,7 +333,7 @@ class ColorConocido(unittest.TestCase):
 
 class Correr(unittest.TestCase):
     def correr(self, a2=None, fallos=(), deterministas=True, fallan=None, identidad=e2.IDENTIDAD, referencia=REF,
-               color_ref=COLOR_REF):
+               color_ref=COLOR_REF, solo=None):
         manifiesto = {'ffmpeg': 'ffmpeg version x', 'lienzo': {'level': '4.0'}, 'clips': [
             {'nombre': f'clip{n}', 'fichero': f'clip{n}.mp4', 'bytes': 1, 'sha256': 'a' * 64, 'ms': 1} for n in (1, 2, 3)]}
         hechos = iter(fallan or [x[3] for x in e2.LIENZOS])
@@ -339,7 +343,8 @@ class Correr(unittest.TestCase):
         calidades, colores = iter([referencia, None, OTRA]), iter([color_ref, COLOR_709, COLOR_709])
         with tempfile.TemporaryDirectory() as carpeta, contextlib.ExitStack() as pila:
             pila.enter_context(mock.patch.object(e2.vectores, 'generar', lambda caso, c: manifiesto))
-            pila.enter_context(mock.patch.object(e2, 'comprobar_vector', lambda r, c, caso: list(fallos)))
+            pila.enter_context(mock.patch.object(e2, 'comprobar_vector', lambda r, c, caso: (
+                list(fallos) if solo in (None, c['nombre']) else [])))  # con solo, los de ese clip; los otros, ninguno
             pila.enter_context(mock.patch.object(e2, 'otra_vez', lambda *a: deterministas))
             pila.enter_context(mock.patch.object(e2, 'a2_en_x64', lambda c: a2 or {'aplica': False, 'maquina': 'aarch64',
                                                                                     'iguales': None, 'motivo': 'x'}))
@@ -389,10 +394,10 @@ class Correr(unittest.TestCase):
                                        '-7.0000); (-4.0000, +1.0000); (-12.0000, +7.0000) | BT.601 | PARAR (casa con '
                                        'BT.601) | sí |\n'), texto[-300:])
         for cambio in ({'a2': {'aplica': True, 'maquina': 'x86_64', 'iguales': False, 'medidos': {}}},
-                       {'fallos': ['level: 31 en vez de 40']}, {'deterministas': False},
-                       {'fallan': [(), ('CI-2',), ('CI-7',)]}, {'identidad': REF}, {'identidad': None},
-                       {'referencia': e2.IDENTIDAD}, {'referencia': None}, {'color_ref': COLOR_709},
-                       {'color_ref': None}):
+                       {'fallos': ['level: 31 en vez de 40']}, {'fallos': ['bitrate: 3000.0 kb/s'], 'solo': 'clip2'},
+                       {'deterministas': False}, {'fallan': [(), ('CI-2',), ('CI-7',)]}, {'identidad': REF},
+                       {'identidad': None}, {'referencia': e2.IDENTIDAD}, {'referencia': None},
+                       {'color_ref': COLOR_709}, {'color_ref': None}):
             with self.subTest(cambio=cambio):
                 informe = self.correr(**cambio)
                 self.assertFalse(informe['bien'])

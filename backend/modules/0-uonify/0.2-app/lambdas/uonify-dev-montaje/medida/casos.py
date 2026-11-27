@@ -1,5 +1,5 @@
-"""Catálogo cerrado de los casos de medida del motor de montaje (F2, pasos 8 y 9; I1a e I1b-1a). Solo biblioteca
-estándar.
+"""Catálogo cerrado de los casos de medida del motor de montaje (F2, pasos 8 y 9; I1a, I1b-1a e I1b-1b). Solo
+biblioteca estándar.
 
 Lo leen documento.py (las entradas y el documento de control), vectores.py y criterio.py (en la herramienta de
 medida) y caso.py. Cada caso dice:
@@ -22,23 +22,43 @@ I1b-1a (E2, «1080p»; regla de generalización con el visto de revision-videos,
 recuento = suma de las colocaciones ±1, un corte k−1|k en cada frontera, control a +0,5 s del inicio de cada clip y
 a −0,5 s del final y audio = la duración del caso ±0,1 s): R1 son los 3 clips de A2 a 1920×1080 (576±1
 fotogramas, cortes 191|192 y 383|384 y control a 0,5, 8,5, 16,5 y 23,5 s) y R1n2, R1 con limites.nucleos = 2
-(la afinidad deja el hijo en 2 núcleos). CI-6 sigue en avc1/High/4.1, porque FilmCraft elige 4.1 a 1080p24; el
-level por lienzo y el 4K son de I1b-1b. Las colocaciones salen de _clips(): el inicio acumulado y los fotogramas
-de cada clip, segundos·num/den, que tiene que ser entero.
+(la afinidad deja el hijo en 2 núcleos), con CI-6 en avc1/High/4.1, porque FilmCraft elige 4.1 a 1080p24. Las
+colocaciones salen de _clips(): el inicio acumulado y los fotogramas de cada clip, segundos·num/den, que tiene que
+ser entero.
+I1b-1b (E2, «4K»; visto de revision-videos a la pregunta 3): CI-6 es puerta dura por lienzo sobre (códec avc1,
+perfil High, level), con el level de LEVELS, el más bajo que cabe con el VBV de 30 Mbps de FilmCraft: 4.1 a 720p24
+y a 1080p24 y 5.1 a 2160p24. Un lienzo que no está en LEVELS no tiene esperado (KeyError en level() y esperado()):
+nadie añade un lienzo sin decidir su level. Si el 4K real sale con otro level o perfil, es un hallazgo para
+revision-videos, que lo refija con su visto en LEVELS (una línea), nunca en silencio. K1 son los 3 clips de A2 a
+3840×2160 (576±1 fotogramas, cortes 191|192 y 383|384 y control a 0,5, 8,5, 16,5 y 23,5 s), con 600 s de plazo y
+768 MiB de salida (LIMITES_4K).
 Cada caso de E2 lleva su «frontera» en FRONTERAS (visto con condiciones de revision-videos): lo que vale lo que
 mide, un texto sin puerta que criterio.py copia a datos.frontera (al recibo, al resumen y al informe de la
-autoprueba de E2). Va aparte de CASOS, que es un catálogo cerrado (tests/test_casos.py fija sus claves); K1, B1 y R2
-llevarán la suya. R1 y R1n2: capacidad estructural a 20 Mbps, nunca «apto para entrega». A1, A2 y C0 no la llevan.
+autoprueba de E2). Va aparte de CASOS, que es un catálogo cerrado (tests/test_casos.py fija sus claves); B1 y R2
+llevarán la suya. R1, R1n2 y K1: capacidad estructural a 20 Mbps, nunca «apto para entrega»; en K1, además, el 4K
+desde fuentes de 1080p o menos es un reescalado (FRONTERA_4K). A1, A2 y C0 no la llevan.
 Y R1 y R1n2 llevan en MODELO_COLOR (también aparte de CASOS) el prerregistro de la Decisión B: los (ΔU, ΔV)
 predichos de cada clip con los modelos BT.709, BT.709+curva y BT.601, la tolerancia, la regla, la parada antes de B1
-y el convenio (un dato sin puerta, que mide criterio.py con modelo_color.py y va al recibo antes de correr).
+y el convenio (un dato sin puerta, que mide criterio.py con modelo_color.py y va al recibo antes de correr). K1 no
+lo lleva.
 """
 import math
 
-# El vídeo del montaje en todos los casos (CI-6): el que da FilmCraft con el H.264 de file.exportMedia (C0).
-VIDEO_MONTAJE = {'codec': 'h264', 'etiqueta': 'avc1', 'perfil': 'High', 'level': 41}
+# El vídeo del montaje en todos los casos (CI-6): el que da FilmCraft con el H.264 de file.exportMedia (C0), con el
+# level de su lienzo (LEVELS).
+VIDEO_MONTAJE = {'codec': 'h264', 'etiqueta': 'avc1', 'perfil': 'High'}
+# El level de CI-6 por lienzo, (ancho, alto, num, den) → level × 10. La regla: el más bajo que cabe con el VBV de
+# 30 Mbps de FilmCraft (pick_level, crates/h264enc/src/nal.rs:306). 720p24 y 1080p24 caben en 4.1 (medido en C0, E1
+# y E2a); 2160p24 tiene 32.400 macrobloques, que no caben en los 8.192 de 4.x ni en los 22.080 de 5.0, y sí en los
+# 36.864 de 5.1. Un lienzo que no está aquí no tiene esperado (KeyError).
+LEVELS = {(1280, 720, 24, 1): 41, (1920, 1080, 24, 1): 41, (3840, 2160, 24, 1): 51}
 LIMITES_CORTOS = {'plazoSegundos': 120, 'salidaBytes': 256 << 20, 'ficheros': 256, 'hilos': 256}
 LIMITES_3X8 = {'plazoSegundos': 300, 'salidaBytes': 256 << 20, 'ficheros': 256, 'hilos': 256}
+# K1: el MP4 de 24 s a 4K pesa unos 58 MB a los 20 Mbps de exportMedia, 91 MB en el peor caso (a 30) y 516 MB si el
+# bitrate fuera proporcional a los píxeles (los 19.066 kb/s medidos en A2, ×9): FSIZE de 832 MiB. Los tres caben en
+# caso.MAX_BAJAR (512 MiB) y se bajan; uno mayor no se baja y K1, que es puerta, FALLA (caso.juzgar, #59).
+# Contrato: 600 + 2 × 805/40 + 60 = 700,3 s ≤ 1.770.
+LIMITES_4K = {'plazoSegundos': 600, 'salidaBytes': 768 << 20, 'ficheros': 256, 'hilos': 256}
 BORDE = 0.5  # segundos de cada borde de un clip que no entran en la medida de su tono (lejos de los cortes)
 # Los 3 clips de 8 s de A1 y A2: tinte (color de ffmpeg con su opacidad) y tono (Hz y dBFS de pico).
 CLIPS_3X8 = (
@@ -64,16 +84,18 @@ def _clips(clips, audio, fps):
     return tuple(colocaciones)
 
 
-def _r1(nucleos=None):
-    """R1 (y R1n2 con nucleos): los 3 clips de A2 a 1920×1080, con el plazo y la salida de A2 (el MP4 de 24 s pesa
-    unos 58 MB a los 20 Mbps de exportMedia y 91 MB en el peor caso, con FSIZE de 320 MiB)."""
+def _a2_en(ancho, alto, nombre, limites, nucleos=None):
+    """Los 3 clips de A2 en el lienzo ancho×alto a 24 fps (nombre: el del lienzo en la descripción), con sus límites
+    y, si los hay, limites.nucleos. R1 (y R1n2, con nucleos) a 1920×1080, con el plazo y la salida de A2 (el MP4 de
+    24 s pesa unos 58 MB a los 20 Mbps de exportMedia y 91 MB en el peor caso, con FSIZE de 320 MiB); K1 a
+    3840×2160, con LIMITES_4K."""
     fps = (24, 1)
     sobre = f' y limites.nucleos = {nucleos} (la afinidad deja el hijo en {nucleos} núcleos)' if nucleos else ''
-    return {'descripcion': f'3×8 s a 1920×1080 y 24 fps: los clips de A2 a 1080p, un place por clip en V1 con vídeo '
-                           f'y audio{sobre}',
-            'ancho': 1920, 'alto': 1080, 'fps': fps, 'segundos': 24, 'fija': False,
+    return {'descripcion': f'3×8 s a {ancho}×{alto} y 24 fps: los clips de A2 a {nombre}, un place por clip en V1 '
+                           f'con vídeo y audio{sobre}',
+            'ancho': ancho, 'alto': alto, 'fps': fps, 'segundos': 24, 'fija': False,
             'entradas': _clips(CLIPS_3X8, True, fps), 'vectores': CLIPS_3X8, 'tonos': CLIPS_3X8, 'audio': 'tonos',
-            'limites': {**LIMITES_3X8, **({'nucleos': nucleos} if nucleos else {})}, 'criterio': 'puerta'}
+            'limites': {**limites, **({'nucleos': nucleos} if nucleos else {})}, 'criterio': 'puerta'}
 
 
 CASOS = {
@@ -95,22 +117,27 @@ CASOS = {
            'ancho': 1280, 'alto': 720, 'fps': (24, 1), 'segundos': 24, 'fija': False,
            'entradas': _clips(CLIPS_3X8, True, (24, 1)), 'vectores': CLIPS_3X8, 'tonos': CLIPS_3X8,
            'audio': 'tonos', 'limites': LIMITES_3X8, 'criterio': 'puerta'},
-    'R1': _r1(),
-    'R1n2': _r1(nucleos=2),
+    'R1': _a2_en(1920, 1080, '1080p', LIMITES_3X8),
+    'R1n2': _a2_en(1920, 1080, '1080p', LIMITES_3X8, nucleos=2),
+    'K1': _a2_en(3840, 2160, '4K', LIMITES_4K),
 }
 # La frontera de lo que mide cada caso de E2 (visto con condiciones de revision-videos): un dato sin puerta, nunca un
-# veredicto de entrega, que criterio.py copia a datos.frontera. Va aparte de CASOS, catálogo cerrado; K1, B1 y R2
-# llevarán aquí la suya, y A1, A2 y C0 no la llevan.
+# veredicto de entrega, que criterio.py copia a datos.frontera. Va aparte de CASOS, catálogo cerrado; B1 y R2
+# llevarán aquí la suya, y A1, A2 y C0 no la llevan. La de K1 (0,10 bpp = 20 Mbps / (3840 × 2160 × 24)) dice además
+# que el 4K desde fuentes de 1080p o menos es un reescalado (Veo no da 4K nativo).
 FRONTERA_1080P = ('capacidad estructural a 20 Mbps (exportMedia por defecto); nunca «apto para entrega»: la entrega '
                   'a 1080p exige la fuente de Veo a 1080p (puerta del Consultor); el bitrate y el preset de entrega, '
                   'F3')
-FRONTERAS = {'R1': FRONTERA_1080P, 'R1n2': FRONTERA_1080P}
+FRONTERA_4K = ('capacidad estructural a 20 Mbps (0,10 bpp); nunca apto para entrega; el 4K desde fuentes de 1080p o '
+               'menos es un reescalado (Veo no da 4K nativo): su entrega la deciden el dueño y el Consultor; el '
+               'bitrate y el preset de entrega, F3')
+FRONTERAS = {'R1': FRONTERA_1080P, 'R1n2': FRONTERA_1080P, 'K1': FRONTERA_4K}
 # Decisión B (visto con condiciones de revision-videos: delta_uv_modelo_color_e2a y e14_separabilidad_filmcraft C6): el
 # (ΔU, ΔV) FIRMADO de cada clip distingue el modelo de color de FilmCraft (RGBA8 sRGB recortado a [0, 255]). Un dato
 # sin puerta con regla de PARADA antes de B1, PRERREGISTRADO aquí y en el recibo provisional (E8) antes de correr:
 # los tripletes predichos por el CEO (en el orden de los clips: clip1 rojo, clip2 lima y clip3 azul), la tolerancia,
 # la regla, la parada y el convenio. criterio.py lo mide con modelo_color.py. Va aparte de CASOS, catálogo cerrado; R1
-# y R1n2 (los mismos 3 clips) llevan el mismo, y A1, A2 y C0 no lo llevan.
+# y R1n2 (los mismos 3 clips) llevan el mismo, y A1, A2, C0 y K1 no lo llevan.
 MODELO_COLOR_R1 = {
     'convenio': '(ΔU, ΔV) de un clip = el centroide (U, V) de los fotogramas de la salida etiquetados con él menos el '
                 'centroide de su fuente; los clips en su orden: clip1 rojo, clip2 lima y clip3 azul',
@@ -176,10 +203,16 @@ def eficaz(dbfs):
     return dbfs + 20 * math.log10(1 / math.sqrt(2))
 
 
+def level(caso):
+    """El level de CI-6 del lienzo del caso (LEVELS, × 10: 41 es 4.1); KeyError si su lienzo no está en LEVELS."""
+    datos = CASOS[caso]
+    return LEVELS[(datos['ancho'], datos['alto'], *datos['fps'])]
+
+
 def esperado(caso):
-    """Lo que el criterio espera del MP4 del caso."""
+    """Lo que el criterio espera del MP4 del caso (KeyError si su lienzo no tiene level en LEVELS)."""
     datos = CASOS[caso]
     return {'caso': caso, 'ancho': datos['ancho'], 'alto': datos['alto'], 'fps': '/'.join(map(str, datos['fps'])),
             'fotogramas': fotogramas(caso), 'segundos': fotogramas(caso) / fps(caso), 'cortes': cortes(caso),
             'control': control(caso), 'audio': datos['audio'], 'pistasAudio': 1, 'canales': 2, 'hz': 48000,
-            **VIDEO_MONTAJE, 'fija': datos['fija'], 'puerta': datos['criterio'] == 'puerta'}
+            **VIDEO_MONTAJE, 'level': level(caso), 'fija': datos['fija'], 'puerta': datos['criterio'] == 'puerta'}

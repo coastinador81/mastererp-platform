@@ -3,7 +3,8 @@
 veredicto.criterio llama a herramienta.sh sin ninguna credencial AWS_* en su entorno y lee su JSON; pistas lee el
 .fcproj de FilmCraft (formato filmcraft.project) y dice en qué pista cae cada clip, también el audio enlazado de
 A2; lineas lo pone en el resumen. caso.juzgar baja el .fcproj, pasa el criterio con el MP4 bajado y lo hace puerta
-donde el catálogo lo dice (A1 y A2) y dato en C0. caso.main da el criterio de verdad a correr. Desde I1b-1a, la
+donde el catálogo lo dice (A1 y A2) y dato en C0; sin el MP4 bajado (pesa más de MAX_BAJAR) el criterio no corre, y
+en un caso puerta eso es un fallo (#59). caso.main da el criterio de verdad a correr. Desde I1b-1a, la
 frontera de un caso de E2 (datos.frontera) llega al recibo (compacto) y al resumen en una línea propia, bajo la del
 veredicto, que no cambia; sin frontera (A2), ninguna línea la nombra. Y el modelo de color de la Decisión B
 (datos.modeloColor) llega al recibo y al resumen en su línea, bajo la de la Frontera: «PARAR antes de B1 (motivo)» o
@@ -30,6 +31,8 @@ import caso  # noqa: E402
 import veredicto  # noqa: E402
 
 TICKS = veredicto.TICKS
+SIN_BAJAR = 'el criterio no corrió: el MP4 pasa de 512 MiB y no se baja (en {} el criterio es puerta)'
+NO_BAJADO = 'el criterio no corrió: el MP4 no se bajó (en {} el criterio es puerta)'
 LINEA_FRONTERA = f'  - Frontera (dato sin puerta; no cambia el veredicto): {FRONTERA_1080P}'
 # Un modelo de color que PARA por BT.601 (los números son de ejemplo; la forma, la de modelo_color.medir) y su línea.
 COLOR = {'clips': [{'delta': [10.02, -7.38], 'n': 192, 'dispersion': {'rms': 1.7, 'max': 4.1}},
@@ -204,11 +207,21 @@ class Juzgar(unittest.TestCase):
         recibo, _, pedidas = self.juzgar('A2')
         self.assertNotIn('criterio', recibo)
         self.assertEqual(len(pedidas), 1, 'las pistas sí, como dato')
-        recibo, llamadas, _ = self.juzgar('A2', VEREDICTO, bajado=False)
-        self.assertEqual((llamadas, recibo['fallos']), ([], []))
+        # (#59) Sin el MP4 bajado (pesa más de MAX_BAJAR), el criterio no corre: en un caso puerta, un fallo; en C0,
+        # que es un dato, nada (el aviso lo pone comprobar_mp4).
+        for nombre in ('A2', 'K1'):
+            recibo, llamadas, _ = self.juzgar(nombre, VEREDICTO, bajado=False)
+            self.assertEqual((llamadas, recibo['fallos']), ([], [SIN_BAJAR.format(nombre)]), nombre)
+            # Sin el MP4 en el recibo (mp4Runner sin bajado: comprobar_mp4 volvió antes), tampoco hay veredicto.
+            recibo, llamadas, _ = self.juzgar(nombre, VEREDICTO, bajado=None)
+            self.assertEqual((llamadas, recibo['fallos']), ([], [NO_BAJADO.format(nombre)]), nombre)
+        for bajado in (False, None):
+            recibo, llamadas, _ = self.juzgar('C0', VEREDICTO, bajado=bajado)
+            self.assertEqual((llamadas, recibo['fallos'], recibo['avisos']), ([], [], []), bajado)
         self.montaje['estado'] = 'failed'
         recibo, _, pedidas = self.juzgar('A2', VEREDICTO, bajado=False)
-        self.assertEqual((pedidas, 'pistas' in recibo), ([], False))
+        self.assertEqual((pedidas, 'pistas' in recibo, recibo['fallos']), ([], False, []),
+                         'un montaje que no acabó ya falla por su estado')
 
     def test_el_resumen_lleva_el_criterio_y_las_pistas(self):
         recibo, _, _ = self.juzgar('A2', VEREDICTO)
