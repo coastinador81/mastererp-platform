@@ -18,8 +18,8 @@ producto: /work/inputs/<assetId>-r1.<ext>, como el nombre de montaje del lanzado
   producto.
 - R2c (I1b-2a): los 18 clips de 4 s de la receta RGB a 1920×1080, un place por clip en V1 solo con el vídeo (como
   A1). vector() exige además la receta del catálogo, y preparar(), en los casos de casos.SEPARABILIDAD, el previo de
-  las fuentes (manifiesto.separabilidadFuente, de vectores.previo; en un caso puerta, con cumple), que copia a
-  plan.json.
+  las fuentes (manifiesto.separabilidadFuente, de vectores.previo; en un caso puerta, con cumple y 0 congelados de
+  CI-8 a n 0,001, como vectores.parar), que copia a plan.json.
 preparar() escribe las entradas y plan.json (sin ninguna URL) antes de pedir las credenciales; cargar() lo lee
 en el paso del caso y exige los mismos bytes y sha256 en cada entrada y el sha256 del documento. Solo
 biblioteca estándar.
@@ -155,13 +155,19 @@ def vector(caso, carpeta, nombre, destino):
 
 def separabilidad_fuente(caso, carpeta):
     """El previo de las fuentes (E14) de un caso de casos.SEPARABILIDAD: manifiesto.separabilidadFuente, que va a
-    plan.json. ValueError si falta o si, en un caso puerta, no cumple (las fuentes sin margen ×2)."""
+    plan.json. ValueError si falta o si, en un caso puerta, no cumple (las fuentes sin margen ×2) o tiene un congelado
+    de CI-8 a n 0,001 (o no se contaron): la segunda capa de vectores.parar, con la misma condición
+    (casos.SEPARABILIDAD_18['previo'])."""
     with open(os.path.join(carpeta, VECTORES, MANIFIESTO), encoding='utf-8') as fichero:
         fuente = json.load(fichero).get('separabilidadFuente')
     if not isinstance(fuente, dict):
         raise ValueError(f'faltan las medidas de las fuentes de {caso} (separabilidadFuente, de vectores.previo)')
     if CASOS[caso]['criterio'] == 'puerta' and fuente.get('cumple') is not True:
         raise ValueError(f'las fuentes de {caso} no separan los 18 tintes con margen ×2 (E14): no se prepara')
+    congelados = (fuente.get('congelados') or {}).get('0.001')
+    if CASOS[caso]['criterio'] == 'puerta' and congelados != 0:
+        raise ValueError(f'las fuentes de {caso} tienen congelados de CI-8 o no se contaron (a n 0,001: {congelados}) '
+                         '(E14): no se prepara')
     return fuente
 
 

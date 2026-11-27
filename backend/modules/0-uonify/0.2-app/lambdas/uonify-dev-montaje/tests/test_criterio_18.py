@@ -10,10 +10,14 @@ sitio de la rueda de test_separabilidad y su tono de casos.TONOS_18 con su nivel
   clips 9 y 10 cambiados de sitio (vídeo y audio) → el conjunto que dio el «cambio» de B1-ref con ffmpeg real en
   arm64 (c.json del diseñador A: CI-8, AU-3, AU-4, AU-5, AU-7, AU-8, AU-9 y SEP-1).
 - Con lineaBaseAu8 en el prerregistro (la de B1 y R2, I1b-2b), criterio.veredicto la lleva a datos (T6).
+- fuentes_del_plan (el orden de las fuentes con el que SEP-1 compara en el job medida) da las 18 de R2c en el orden
+  del catálogo, con los nombres de producto de verdad (uuid5) y el plan en cualquier orden (F01 de la relectura de
+  6d6f985).
 """
 import array
 import contextlib
 import copy
+import json
 import os
 import pathlib
 import re
@@ -25,12 +29,14 @@ from unittest import mock
 
 from apoyo import AQUI
 from test_criterio import EBUR, probe, tono
+from test_documento_a import vectores_falsos
 from test_separabilidad import CENTROIDES, RIZO
 
 if str(AQUI / 'medida') not in sys.path:
     sys.path.insert(0, str(AQUI / 'medida'))
 import casos  # noqa: E402
 import criterio  # noqa: E402
+import documento  # noqa: E402
 import sondas  # noqa: E402
 
 N, SEGUNDOS, FOTOGRAMAS = 18, 2, 48
@@ -207,6 +213,25 @@ class Criterio18(unittest.TestCase):
             self.assertIn('P18', casos.SEPARABILIDAD)
         self.assertNotIn('P18', casos.CASOS, 'el parche no se queda')
         self.assertEqual(list(casos.SEPARABILIDAD), ['R2c'])
+
+
+class FuentesDelPlan(unittest.TestCase):
+    def test_las_18_fuentes_de_r2c_en_el_orden_del_catalogo(self):
+        """(F01 de la relectura de 6d6f985) fuentes_del_plan da las 18 fuentes de R2c en el orden del catálogo
+        (casos.clips) con el plan de preparar(): sus nombres de producto (uuid5) ordenados no salen así, y con las
+        entradas del plan en otro orden, lo mismo (mutantes: por relativePath o por el orden del plan). Si no, SEP-1
+        compararía cada clip con otra fuente y un R2c bueno daría FALLA (CI-8 y SEP-1) tras gastar."""
+        with tempfile.TemporaryDirectory() as carpeta:
+            vectores_falsos(carpeta, 'R2c')
+            plan = documento.preparar('R2c', carpeta)
+            por_nombre = {x['nombre']: x['relativePath'] for x in plan['entradas']}
+            esperadas = [os.path.join(carpeta, 'entradas', por_nombre[f'clip{k}']) for k in range(1, N + 1)]
+            self.assertEqual([c['nombre'] for c in casos.clips('R2c')], [f'clip{k}' for k in range(1, N + 1)])
+            self.assertNotEqual(sorted(esperadas), esperadas, 'los uuid5 no salen en el orden del catálogo')
+            self.assertEqual(criterio.fuentes_del_plan('R2c', carpeta), esperadas)
+            plan['entradas'].reverse()
+            pathlib.Path(carpeta, 'plan.json').write_text(json.dumps(plan), encoding='utf-8')
+            self.assertEqual(criterio.fuentes_del_plan('R2c', carpeta), esperadas, 'con el plan en otro orden')
 
 
 if __name__ == '__main__':

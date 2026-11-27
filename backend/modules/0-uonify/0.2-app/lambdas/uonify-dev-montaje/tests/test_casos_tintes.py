@@ -10,7 +10,8 @@
 - R2c: lo esperado (1.728±1 fotogramas, 17 cortes 96k−1|96k, 19 puntos de control, audio «silencio», CI-6 en
   avc1/High/4.1 y puerta), sus colocaciones (solo el vídeo en V1, como A1), sus límites (contrato de 386,84 s, 18
   entradas y 22 comandos, que contrato.validar admite) y el guardián (NOFILE 512, FSIZE de 603.979.776 B y NPROC =
-  hilos del uid + 512). preparar() exige el previo de las fuentes (en un caso puerta, con cumple) y lo copia a
+  hilos del uid + 512). preparar() exige el previo de las fuentes (en un caso puerta, con cumple y, desde P-B de la
+  relectura de 6d6f985, 0 congelados de CI-8 a n 0,001, como vectores.parar; en uno dato, nada) y lo copia a
   plan.json; caso.prerregistro() lo lleva al recibo con el prerregistro de SEP-1 y el α.
 - HUELLAS (F7): el sha256 del JSON canónico de cada literal prerregistrado, del TEXTO del diseño (sha256 daeef036…0944,
   con <fecha> = 27-11-2026). ALFA_MOTIVO conserva el descarte de 0,9 (237 y 179 congelados y «B1-ref con 0,9 FALLA en
@@ -196,16 +197,24 @@ class R2c(unittest.TestCase):
             'prerregistroSeparabilidad': casos.SEPARABILIDAD['R2c'], 'separabilidadFuente': PREVIO,
             'alfa': {'valor': 0.8, 'motivo': casos.ALFA_MOTIVO}})
         self.assertEqual(casos.SEPARABILIDAD['R2c'], {**casos.SEPARABILIDAD_18, 'siguiente': casos.PRUEBA_PREVIA})
+        congelado = {**PREVIO, 'congelados': {**PREVIO['congelados'], '0.001': 1}}
+        sin_contar = {**PREVIO, 'congelados': None}
         for previo, motivo in ((None, 'faltan las medidas de las fuentes de R2c'),
                                ({**PREVIO, 'cumple': False}, 'no separan los 18 tintes con margen ×2'),
-                               ({'error': 'x', 'cumple': False}, 'no separan')):
+                               ({'error': 'x', 'cumple': False}, 'no separan'),
+                               (congelado, r'tienen congelados de CI-8 o no se contaron \(a n 0,001: 1\) \(E14\)'),
+                               (sin_contar, r'tienen congelados de CI-8 o no se contaron \(a n 0,001: None\) \(E14\)')):
             with self.subTest(motivo=motivo):
                 vectores_falsos(self.carpeta, 'R2c', previo=previo)
+                pathlib.Path(self.carpeta, 'plan.json').unlink(missing_ok=True)
                 with self.assertRaisesRegex(ValueError, motivo):
                     documento.preparar('R2c', self.carpeta)
-        vectores_falsos(self.carpeta, 'R2c', previo={**PREVIO, 'cumple': False})
+                self.assertFalse(pathlib.Path(self.carpeta, 'plan.json').exists(), 'sin plan')
+        malo = {**congelado, 'cumple': False}
+        vectores_falsos(self.carpeta, 'R2c', previo=malo)
         with mock.patch.dict(casos.CASOS, {'R2c': {**casos.CASOS['R2c'], 'criterio': 'dato'}}):
-            self.assertFalse(documento.preparar('R2c', self.carpeta)['separabilidadFuente']['cumple'], 'un dato pasa')
+            self.assertEqual(documento.preparar('R2c', self.carpeta)['separabilidadFuente'], malo,
+                             'un dato pasa, aunque no cumpla y tenga congelados')
 
 
 class Prerregistro(unittest.TestCase):

@@ -2,7 +2,9 @@
 
 El job medida: 75 min y un plazo en cada paso; la entrada «caso» validada en bash (solo los del catálogo, desde
 I1b-1a también R1 y R1n2, desde I1b-1b K1 y desde I1b-2a R2c, con B1 y R2 aún fuera, y sin digest; nada que no
-case llega a AWS ni se repite en el log); las entradas del caso antes de las credenciales; caso.py con exec
+case llega a AWS ni se repite en el log); las entradas del caso antes de las credenciales (desde P-B de la relectura
+de 6d6f985, sus líneas exactas, sin nada detrás que se trague la parada de E14, y ni las credenciales ni la acción
+con un if:); caso.py con exec
 (para que le lleguen SIGINT y SIGTERM al cancelar el run) y el paso if: cancelled() que escribe la marca. El job
 pruebas: test_firma en el venv de medida/venv.sh. venv.sh, con un python3 falso: el venv, pip con
 --require-hashes, --only-binary=:all: y --no-deps sobre medida/requirements.txt, pip check y el import de boto3.
@@ -39,6 +41,11 @@ def bloque(paso):
     return textwrap.dedent('\n'.join(lineas))
 
 
+def claves(paso):
+    """Las claves de un paso (sangría 8), con comillas o sin ellas («'if': x» o «if : x», que YAML lee igual)."""
+    return re.findall(r'''(?m)^ {8}['"]?([A-Za-z_-]+)['"]?\s*:''', paso)
+
+
 class Flujo(unittest.TestCase):
     def setUp(self):
         self.texto = FLUJO.read_text(encoding='utf-8')
@@ -66,6 +73,24 @@ class Flujo(unittest.TestCase):
         self.assertLess(nombres.index('Acción sobre uonify-dev-montaje-medida'),
                         nombres.index(marca[0].split('\n')[0]), 'justo después de la acción')
         self.assertIn('run: bash "$MOTOR/medida/venv.sh" "$RUNNER_TEMP/venv"', self.medida)
+
+    def test_las_entradas_del_caso_paran_antes_de_las_credenciales(self):
+        """(P-B de la relectura de 6d6f985) La parada de E14 (vectores sale con 1) llega al job: el paso «Entradas del
+        caso» es set -euo pipefail y sus tres órdenes, exactas y sin nada detrás (un «|| true» o un «|| echo» tras
+        vectores se tragarían el 1), sin más claves que su if:, su plazo y su run (ni continue-on-error ni otra
+        shell); y ni las credenciales ni la acción llevan if: (con las entradas en rojo, se saltan)."""
+        nombres = [x.split('\n')[0] for x in pasos(self.medida)]
+        entradas = pasos(self.medida)[nombres.index('Entradas del caso, antes de las credenciales')]
+        self.assertEqual(bloque(entradas).strip().split('\n'), [
+            'set -euo pipefail',
+            'bash "$MOTOR/medida/herramienta.sh" construir "$RUNNER_TEMP/herramienta" >> "$GITHUB_STEP_SUMMARY"',
+            'bash "$MOTOR/medida/herramienta.sh" vectores "$CASO" "$RUNNER_TEMP/caso"',
+            '"$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/caso.py" preparar "$CASO" "$RUNNER_TEMP/caso"'])
+        self.assertEqual(claves(entradas), ['if', 'timeout-minutes', 'run'])
+        for nombre, sus_claves in (('Credenciales de AWS por OIDC (uonify-dev-gha-montaje, 1 h)',
+                                    ['id', 'uses', 'timeout-minutes', 'with']),
+                                   ('Acción sobre uonify-dev-montaje-medida', ['id', 'timeout-minutes', 'env', 'run'])):
+            self.assertEqual(claves(pasos(self.medida)[nombres.index(nombre)]), sus_claves, f'{nombre}: sin if:')
 
     def test_job_pruebas_corre_test_firma_en_el_venv(self):
         paso = [x for x in pasos(trabajo(self.texto, 'pruebas')) if x.startswith('Firma de las URL')]

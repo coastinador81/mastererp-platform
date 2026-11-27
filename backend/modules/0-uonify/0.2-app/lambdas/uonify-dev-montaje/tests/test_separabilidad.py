@@ -2,8 +2,9 @@
 rueda alrededor de (128, 128), en el orden de la receta y con dMinFuentes ≈ 29,8 como R2c, y su grano a √2 del
 centroide (en enteros: las cuentas salen exactas).
 - radio() da el radio de etiquetar() (criterio.radio_tinte) y el par de clips; el borde exacto: peor = r/2 PASA y
-  r/2 + 1e-6 FALLA, sin redondear, en salida() y en fuente() (la puerta del previo, con su propia comparación), y
-  el peor de fuente() cae en un fotograma interior (sin el primero ni el último de cada fuente).
+  r/2 + 1e-6 FALLA, sin redondear, en salida(), en el estado que da juzgar() (P-F de la relectura de 6d6f985: los
+  dos van al recibo como ×2,0) y en fuente() (la puerta del previo, con su propia comparación), y el peor de fuente()
+  cae en un fotograma interior (sin el primero ni el último de cada fuente).
 - Por posición (lectura (b)) frente a etiquetar() y frente a la lectura (a), con sus mutantes: los clips 9 y 10
   cambiados FALLAN, aunque asignar por etiquetar() o mirar los centroides de la salida (margenSalida, un dato) los
   dejarían pasar; malEtiquetados = 2 × 94; margenCercano, el de las fuentes. Un corrimiento de ±3 hacia 128 PASA y
@@ -17,7 +18,10 @@ centroide (en enteros: las cuentas salen exactas).
   y mide la holgura sobre el MP4 evaluado.
 - vectores.previo() deja separabilidadFuente en el manifiesto, con sus 9 claves; con unas fuentes sin ×2, cumple
   False, parar() para y documento no prepara; y vectores.main() sale con 1 y su mensaje en un caso puerta sin ×2 o
-  con un congelado, y no en uno dato ni sin SEPARABILIDAD.
+  con un congelado, y no en uno dato ni sin SEPARABILIDAD. Desde la relectura de 6d6f985: unas fuentes con fotogramas
+  en el centroide de otra paran por el de SU fuente, no por el más cercano (R1); con un congelado de CI-8, documento
+  tampoco prepara (P-B: la segunda capa, como la del ×2); y si una sonda falla en una fuente (sus estadísticas o su
+  holgura), el previo falla cerrado (P-E).
 - linea_base_au8() (B1 y R2, I1b-2b) y las 2 líneas del resumen (veredicto.lineas).
 """
 import contextlib
@@ -112,6 +116,17 @@ class Medida(unittest.TestCase):
             self.assertEqual((s['cumple'], s['peorEn']), (pasa, {'clip': 1, 'fotograma': 1}), desvio)
             self.assertEqual(s['radio'], 5.0)
         self.assertEqual(sep.salida([(0.0, 0.0)] * 4 + [(10.0, 0.0)] * 4, centros, colocaciones)['margen'], math.inf)
+
+    def test_juzgar_da_el_estado_sin_redondear(self):
+        """(P-F de la relectura de 6d6f985) El estado de SEP-1 sale de cumple, sin redondear: con r = 5, peor = 2,5
+        PASA y 2,5 + 1e-6 (×1,9999992) FALLA, aunque los dos van al recibo como ×2,0 (mutantes: decidir con el margen
+        redondeado, o con margen > 2)."""
+        e = casos.esperado('R2c')
+        for desvio, pasa in ((2.5, True), (2.5 + 1e-6, False)):
+            puntos = [(0.0, 0.0), (desvio, 0.0), (0.0, 0.0), (0.0, 0.0)] + [(10.0, 0.0)] * 4
+            s, puestos = sep.salida(puntos, [(0.0, 0.0), (10.0, 0.0)], [(0, 4), (4, 4)]), []
+            sep.juzgar(e, {'video': {'separabilidad': s}}, lambda *a: puestos.append(a))
+            self.assertEqual([(x[0], x[1], x[2]['margen']) for x in puestos], [('SEP-1', pasa, 2.0)], desvio)
 
     def test_fuente_borde_exacto_y_guarda(self):
         """fuente(), la puerta del previo (E14), decide con su propia comparación: peor = r/2 cumple y r/2 + 1e-6 no,
@@ -290,6 +305,7 @@ class Previo(unittest.TestCase):
         self.assertEqual(fuente_['congelados'], {'0.001': 0, **dict.fromkeys(('0.0011', '0.0012', '0.0013', '0.0015',
                                                                                 '0.002'), 18)})
         self.assertEqual(len(fuente_['congeladosPorClip']), 18)
+        self.assertEqual(documento.separabilidad_fuente('R2c', self.carpeta), fuente_, '×2 y 0 congelados: se prepara')
         self.assertIsNone(vectores.previo('A2', self.manifiesto, self.carpeta, Falsas()), 'solo en casos.SEPARABILIDAD')
 
     def test_unas_fuentes_sin_x2_paran_antes_de_las_credenciales(self):
@@ -302,6 +318,65 @@ class Previo(unittest.TestCase):
                          (False, round(r / math.hypot(7, 7), 4), 0))
         self.assertTrue(vectores.parar('R2c', fuente_), 'para antes de pedir las credenciales')
         with self.assertRaisesRegex(ValueError, 'no separan los 18 tintes con margen ×2'):
+            documento.separabilidad_fuente('R2c', self.carpeta)
+
+    def test_unas_fuentes_con_el_tinte_de_otra_paran_por_su_centroide(self):
+        """(R1 de la relectura de 6d6f985) La puerta de fuente() mira el centroide de SU fuente, no el más cercano: con
+        tres fotogramas interiores de la fuente 1 en el centroide de la 2, margen ×0,0871 < 2 ≤ margenCercano ×2,1392,
+        así que cumple es False, parar() para y documento no prepara (mutantes: decidir con margenCercano, o medir el
+        peor frente al centroide más cercano)."""
+        contaminadas = [fuente(c) for c in CENTROIDES]
+        contaminadas[0][40:43] = [CENTROIDES[1]] * 3
+        f = sep.fuente(contaminadas)
+        self.assertEqual((f['cumple'], round(f['margen'], 4), round(f['margenCercano'], 4), f['peorEn']),
+                         (False, 0.0871, 2.1392, {'clip': 1, 'fotograma': 40}))
+        self.assertTrue(f['margen'] < sep.UMBRAL <= f['margenCercano'])
+        fuente_ = vectores.previo('R2c', self.manifiesto, self.carpeta, Falsas(contaminadas))
+        self.assertEqual((fuente_['cumple'], fuente_['margen'], fuente_['congelados']['0.001']), (False, 0.0871, 0))
+        self.assertTrue(vectores.parar('R2c', fuente_), 'para antes de pedir las credenciales')
+        with self.assertRaisesRegex(ValueError, 'no separan los 18 tintes con margen ×2'):
+            documento.separabilidad_fuente('R2c', self.carpeta)
+
+    def test_un_congelado_de_ci8_para_y_documento_tampoco_prepara(self):
+        """(P-B de la relectura de 6d6f985) Con ×2 y un congelado de CI-8 (n 0,001) en una fuente, cumple es True pero
+        el previo para (vectores.parar) y documento tampoco prepara: la segunda capa, como la del ×2, por si el código
+        de salida de vectores se perdiera por el camino (docker, herramienta.sh o el paso del YAML)."""
+        class Congelada(Falsas):
+            @staticmethod
+            def correr(argv, binario=False, plazo=0):
+                Falsas.correr(argv)
+                if argv[argv.index('-i') + 1].endswith('/clip5.mp4'):  # su rama de n 0,001 también ve un congelado
+                    ramas = dict(RAMA.findall(argv[argv.index('-filter_complex') + 1]))
+                    pathlib.Path(ramas['0.001']).write_text(GRABADO, encoding='utf-8')
+                return 0, '', ''
+        fuente_ = vectores.previo('R2c', self.manifiesto, self.carpeta, Congelada())
+        self.assertEqual((fuente_['cumple'], fuente_['congelados']['0.001']), (True, 1))
+        self.assertTrue(vectores.parar('R2c', fuente_))
+        with self.assertRaisesRegex(ValueError, r'tienen congelados de CI-8 o no se contaron \(a n 0,001: 1\) \(E14\)'):
+            documento.separabilidad_fuente('R2c', self.carpeta)
+
+    def test_si_una_sonda_falla_el_previo_falla_cerrado(self):
+        """(P-E de la relectura de 6d6f985) Si una sonda falla en una fuente, el previo no la salta: sin sus
+        estadísticas, fuente() da su error y cumple False; sin los ficheros de su holgura, los congelados son None (no
+        la suma de las demás). En los dos casos, parar() para y documento no prepara."""
+        class SinEstadisticas(Falsas):
+            def estadisticas(self, ruta, trabajo, nombre):
+                return None if ruta.endswith('/clip5.mp4') else super().estadisticas(ruta, trabajo, nombre)
+
+        class SinHolgura(Falsas):
+            @staticmethod
+            def correr(argv, binario=False, plazo=0):  # corre, pero no deja los 6 ficheros de la holgura del clip 5
+                return (0, '', '') if argv[argv.index('-i') + 1].endswith('/clip5.mp4') else Falsas.correr(argv)
+        fuente_ = vectores.previo('R2c', self.manifiesto, self.carpeta, SinEstadisticas())
+        self.assertEqual((fuente_['cumple'], 'error' in fuente_, fuente_['congelados']['0.001']), (False, True, 0))
+        self.assertTrue(vectores.parar('R2c', fuente_))
+        with self.assertRaisesRegex(ValueError, 'no separan los 18 tintes con margen ×2'):
+            documento.separabilidad_fuente('R2c', self.carpeta)
+        fuente_ = vectores.previo('R2c', self.manifiesto, self.carpeta, SinHolgura())
+        self.assertEqual((fuente_['cumple'], fuente_['congelados'], fuente_['congeladosPorClip'][4]),
+                         (True, None, None))
+        self.assertTrue(vectores.parar('R2c', fuente_))
+        with self.assertRaisesRegex(ValueError, r'congelados de CI-8 o no se contaron \(a n 0,001: None\)'):
             documento.separabilidad_fuente('R2c', self.carpeta)
 
     def test_main_para_antes_de_las_credenciales(self):

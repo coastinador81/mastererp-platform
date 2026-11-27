@@ -15,9 +15,10 @@
   cada acción fijada por SHA y con su versión, una sola por acción; en el de la herramienta, un plazo en cada job y
   en cada paso, y cada checkout con persist-credentials: false.
 - herramienta.sh con un docker falso: de la caché si la etiqueta casa; si no, construye y guarda; 3 intentos y
-  para; y cada docker run sin red, sin bajar nada, de solo lectura y sin capacidades. Sin argumentos sale con 2, sin
-  llamar a docker, y su uso nombra autoprueba-e2 lienzos (I1b-1a), autoprueba-e2 4k (I1b-1b) y, desde I1b-2a,
-  autoprueba-e2 tintes|conocidas (líneas 3 a 11), que corren autoprueba_tintes.py («clips» sigue sin valer).
+  para; y cada docker run sin red, sin bajar nada, de solo lectura y sin capacidades, y cada rama sale con el código
+  de su docker run (P-B y P-C de la relectura de 6d6f985). Sin argumentos sale con 2, sin llamar a docker, y su uso
+  nombra autoprueba-e2 lienzos (I1b-1a), autoprueba-e2 4k (I1b-1b) y, desde I1b-2a, autoprueba-e2 tintes|conocidas
+  (líneas 3 a 11), que corren autoprueba_tintes.py («clips» sigue sin valer).
 - Desde I1b-2a, el job tintes (x64, detrás del job x64, solo restaura su caché; su forma, en
   tests/test_autoprueba_tintes.py) y, en cada job del workflow de la herramienta (B2 de la relectura de #59), la
   guarda literal de RUNNER_ENVIRONMENT (sin un if: suyo), el if: del fork y ningún continue-on-error, en una línea o
@@ -189,12 +190,19 @@ def clave(linea):
     return re.match(r' *(?:- )?(?:[a-z-]+:)?', linea).group(0)
 
 
+def lineas_de_claves(paso):
+    """Las líneas de sangría 8 de un paso (sus claves), con el valor de run: fuera: una de más se ve, la escriba como
+    la escriba («if: false», «'if': false», «"if": false» o «if : false», que YAML y GitHub leen igual)."""
+    return [re.sub(r'^( {8}run:).*$', r'\1', x) for x in paso.split('\n')[1:] if re.match(r' {8}\S', x)]
+
+
 class Disciplina(unittest.TestCase):
     def test_cada_job_con_la_guarda_el_if_del_fork_y_sin_continue_on_error(self):
         """(B2 de la relectura de #59) En cada job del workflow de la herramienta: el primer paso es la guarda literal
-        (RUNNER_ENVIRONMENT = github-hosted), sin más claves que su plazo y su run (un if: suyo la saltaría), el if:
-        es el del fork (un PR desde un fork no corre) y nada lleva continue-on-error. Los 4 de antes, en una línea;
-        tintes, plegados (>- y |): unidos, lo mismo. Una copia rota (otra guarda, la guarda con un if:, otro if: o un
+        (RUNNER_ENVIRONMENT = github-hosted), sin más claves que su plazo y su run (un if: suyo la saltaría, también
+        con la clave entre comillas: R2 de la relectura de 6d6f985), el if: es el del fork (un PR desde un fork no
+        corre) y nada lleva continue-on-error. Los 4 de antes, en una línea; tintes, plegados (>- y |): unidos, lo
+        mismo. Una copia rota (otra guarda, la guarda con un if: con comillas o sin ellas, otro if: o un
         continue-on-error en un job) no pasa."""
         texto = HERRAMIENTA.read_text(encoding='utf-8')
         jobs = re.findall(r'(?m)^  ([a-z0-9]+):$', texto.split('\njobs:\n', 1)[1])
@@ -207,7 +215,7 @@ class Disciplina(unittest.TestCase):
                 guarda = pasos(texto_job)[0]
                 if (valor_yaml(texto_job, '    if') != IF_FORK or 'continue-on-error' in texto_job
                         or not guarda.startswith('Guarda · solo en un runner alojado por GitHub\n')
-                        or re.findall(r'(?m)^ {8}([a-z-]+):', guarda) != ['timeout-minutes', 'run']
+                        or lineas_de_claves(guarda) != ['        timeout-minutes: 1', '        run:']
                         or valor_yaml(guarda, '        run') != GUARDA):
                     salida.append(job)
             return salida
@@ -228,6 +236,10 @@ class Disciplina(unittest.TestCase):
                           (texto.replace("    if: github.event_name == 'push'", "    if: github.event_name != ''", 1),
                            'arm64')):
             self.assertEqual(malos(roto), [job])
+        cabeza, x64 = texto.split('\n  x64:\n', 1)
+        for escrita in ("'if': false", '"if": false', 'if : false'):  # R2: la guarda de x64 (en una línea)
+            roto = cabeza + '\n  x64:\n' + x64.replace(sin_if + "'[", con_if.replace('if: false', escrita) + "'[", 1)
+            self.assertEqual(malos(roto), ['x64'], escrita)
 
     def test_lienzos4k_es_lienzos_salvo_lo_suyo(self):
         """Sin comentarios y línea a línea (como K1 frente a R1 en test_casos_4k), solo cambian el nombre del job, el
@@ -279,7 +291,7 @@ DOCKER = '''case "$*" in
           for x in "$@"; do case "$x" in uonify.herramienta.dockerfile=*) echo "${x#*=}" > "$SIM/etiqueta" ;; esac; done ;;
   run*ffmpeg*-version*) echo "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers" ;;
   run*ffprobe*-version*) echo "ffprobe version 7.1.5-0+deb13u1 Copyright (c) 2007-2026 the FFmpeg developers" ;;
-  run*) echo '{"veredicto": "PASA"}' ;;
+  run*) echo '{"veredicto": "PASA"}'; exit "$(cat "$SIM/codigo" 2> /dev/null || echo 0)" ;;
   *) echo "no simulado: $*" >&2; exit 125 ;;
 esac'''
 
@@ -374,6 +386,22 @@ class Script(unittest.TestCase):
         self.assertIn(f'-v {caso}:/caso ', corridas[0])
         self.assertEqual(self.bash('otra').returncode, 2)
         self.assertEqual(self.bash('criterio', 'A2').returncode, 2)
+
+    def test_cada_rama_sale_con_el_codigo_del_contenedor(self):
+        """(P-B y P-C de la relectura de 6d6f985) El docker falso sale de run con el código que se le pide ($SIM/codigo)
+        y herramienta.sh sale con ese mismo código en vectores, criterio, autoprueba y autoprueba-e2: un 1 del
+        contenedor (la parada de E14 de vectores o un «ALGO NO CASA») llega al paso del workflow, y un 7, tal cual. Un
+        «|| true» o un «|| exit 1» tras un docker run no pasan."""
+        caso = self.sim / 'caso'
+        caso.mkdir()
+        corridas = (('vectores', 'R2c', str(caso)), ('criterio', 'R2c', str(caso)), ('autoprueba', str(self.sim / 'a')),
+                    *(('autoprueba-e2', b, str(self.sim / b)) for b in ('lienzos', '4k', 'tintes', 'conocidas')))
+        for codigo in (1, 7):
+            (self.sim / 'codigo').write_text(str(codigo))
+            for argumentos in corridas:
+                with self.subTest(codigo=codigo, argumentos=argumentos[:2]):
+                    self.assertEqual(self.bash(*argumentos).returncode, codigo)
+        self.assertEqual(len([x for x in self.llamadas() if x.startswith('docker run')]), 2 * len(corridas))
 
     def test_el_uso_nombra_autoprueba_e2(self):
         hecho = self.bash()

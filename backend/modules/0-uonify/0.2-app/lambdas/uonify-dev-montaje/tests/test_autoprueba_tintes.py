@@ -6,10 +6,11 @@ de uonify-montaje-herramienta.yml, en x64 (y aquí, a mano, en la herramienta de
 - montar() pone solo el vídeo (con un filtro por clip si se pide) y la pista muda de 72 s; probar() exige el
   conjunto exacto, copia los datos de SEP-1 y casa la holgura con CI-8, con calidad solo si se pide.
 - correr('tintes') casa solo si casan la receta, los 18 vectores como su lienzo y su determinismo, el previo (×2 y
-  0 congelados) y R2c-ref (PASA con SEP-1 ≥ ×2, sinClip 0, malEtiquetados 0, congelados [] y la holgura); y
-  correr('conocidas'), solo si los vectores de «tintes» casan con su manifiesto (si no, no usa nada) y casan la
-  identidad (exacta y sin mal etiquetados), el cambio (con sus 188 y el margenCercano de las fuentes) y los dos
-  corrimientos, cada uno con sus signos hacia 128 y su previsión.
+  0 congelados) y R2c-ref (PASA en todas sus puertas, con SEP-1 ≥ ×2, sinClip 0, malEtiquetados 0, congelados [] y la
+  holgura; un FALLA de otra puerta, como CI-6, no casa: P-D de la relectura de 6d6f985); y correr('conocidas'), solo
+  si los vectores de «tintes» casan con su manifiesto (si no, no usa nada) y casan la identidad (exacta y sin mal
+  etiquetados), el cambio (con sus 188, y el margen previsto y el margenCercano de las fuentes a EXACTA: 2e-6 de más
+  no casan, R3) y los dos corrimientos, cada uno con sus signos hacia 128 y su previsión.
 - prevision() sale de lo medido y, en cada paso, 3 veces la previsión cabe en su plazo, que es de 30 min o menos.
 - La forma del job tintes: needs x64, sin AWS, solo restaura la caché del job x64, el if: plegado que unido es el de
   lienzos, la guarda en bloque, los dos pasos con la misma carpeta y su artefacto (los dos informes, 14 días).
@@ -153,6 +154,7 @@ class Correr(unittest.TestCase):
         for cambio in ({'receta': False}, {'fallos': ['bitrate: 9 kb/s']}, {'deterministas': False},
                        {'previo': {**PREVIO, 'cumple': False}}, {'previo': {**PREVIO, 'congelados': {'0.001': 1}}},
                        {'ref': veredicto(('CI-8',), congelados=(1.0,), holgura=1)}, {'ref': veredicto(sin_clip=1)},
+                       {'ref': veredicto(('CI-6',))},  # P-D: R2c-ref casa solo si PASA en todas sus puertas
                        {'ref': veredicto(sep={**SEP, 'margen': 1.99})},
                        {'ref': veredicto(sep={**SEP, 'malEtiquetados': 1})},
                        {'ref': veredicto(holgura=1)}, {'ref': veredicto(sep={'error': 'x'})}):
@@ -222,14 +224,17 @@ class Correr(unittest.TestCase):
         siete_al_reves = corrido(7, ('SEP-1',))
         siete_al_reves['datos']['separabilidad']['porClip'] = [{'delta': [-a, -b]} for a, b in signos(7)]
         self.assertTrue(self.conocidas(corridos=[corrido(3), siete_al_reves])['bien'], 'en ±7, el Δ es un dato')
+        # R3 de la relectura de 6d6f985: el margen y el margenCercano del cambio, en el borde de EXACTA (a 2e-6).
+        previsto, cercano = medida(CAMBIO_ORDEN)['margen'], at.separabilidad.fuente(POR_FUENTE)['margenCercano']
         for nombre, cambio in (('identidad sin Δ exacto', {'identidad': identidad_mal}),
                                ('identidad con otro margen', {'identidad': {**medida(), 'margen': medida()['margen']
                                                                              + 2e-6}}),
                                ('identidad con mal etiquetados', {'identidad': {**medida(), 'malEtiquetados': 1}}),
                                ('cambio sin sus 188', {'cambio': {**medida(CAMBIO_ORDEN), 'malEtiquetados': 187}}),
-                               ('cambio con otro margen', {'cambio': {**medida(CAMBIO_ORDEN), 'margen': 0.5}}),
+                               ('cambio con otro margen', {'cambio': {**medida(CAMBIO_ORDEN),
+                                                                      'margen': previsto + 2e-6}}),
                                ('cambio con otro margenCercano', {'cambio': {**medida(CAMBIO_ORDEN),
-                                                                             'margenCercano': 1.0}}),
+                                                                             'margenCercano': cercano + 2e-6}}),
                                ('±3 con el signo al revés', {'corridos': [al_reves, corrido(7, ('SEP-1',))]}),
                                ('±3 lejos de su previsión', {'corridos': [corrido(3, margen=0.06),
                                                                           corrido(7, ('SEP-1',))]}),

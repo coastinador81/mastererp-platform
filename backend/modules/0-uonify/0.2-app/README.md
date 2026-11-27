@@ -198,7 +198,8 @@ El motor de montaje FilmCraft para Lambda vive aquí por decisión del dueño (D
   Los literales prerregistrados (`SEPARABILIDAD_18`, `PRUEBA_PREVIA`, `LINEA_BASE_AU8`, `FRONTERA_PROXY` y el α) van
   con el texto exacto del diseño y `tests/test_casos_tintes.py` fija su huella. `vectores.py` hace la receta RGB de
   E14 (sin receta, el argv de antes) y, en «Entradas del caso», el previo de las fuentes: sin ×2 o con un congelado de
-  CI-8 para antes de pedir las credenciales. `separabilidad.py` es SEP-1, solo en R2c (en los demás casos no aparece,
+  CI-8 para antes de pedir las credenciales, y `documento.preparar` tampoco prepara (la segunda capa, para los dos
+  motivos). `separabilidad.py` es SEP-1, solo en R2c (en los demás casos no aparece,
   ni como NO_APLICA): cada fotograma de la salida frente a la fuente que el catálogo pone en su sitio, sin los de los
   cortes, PASA con margen ×2; sus datos (la lectura (a), malEtiquetados, el Δ de cada clip, los cortes y la holgura
   de CI-8 a 6 n) van al recibo y su línea al resumen, y el recibo lleva desde el provisional el prerregistro de
