@@ -28,6 +28,19 @@ test('silent authorization preserves PKCE and requests no interactive login', as
   const url=new URL(request.url);
   assert.equal(url.searchParams.get('prompt'),'none');
   assert.equal(url.searchParams.get('code_challenge_method'),'S256');
+  assert.equal(request.prompt,'none');
+});
+
+test('silent callback reports an expired login session without exchanging tokens', async () => {
+  const store=new Map();
+  globalThis.sessionStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)};
+  globalThis.window={history:{replaceState:()=>{}}};
+  store.set('mastererp.dev.pkce',JSON.stringify({state:'silent-state',verifier:'test-verifier',
+    createdAt:Date.now(),clientId:config.clientId,callbackUrl:config.callbackUrl,prompt:'none'}));
+  let calls=0;globalThis.fetch=async()=>{calls++;return {ok:false}};
+  await assert.rejects(completeLogin(config,config.callbackUrl+'?error=login_required&state=silent-state'),
+    error=>error.code==='silent_login_required');
+  assert.equal(calls,0);
 });
 
 test('callback validates state, consumes transaction, removes URL; tokens stay in memory', async () => {
