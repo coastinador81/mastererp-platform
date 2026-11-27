@@ -211,3 +211,14 @@ test('callback arriving on another origin is rejected before any token exchange'
   assert.equal(calls,0);
   assert.equal(store.size,0);
 });
+
+test('callback identifies a missing PKCE transaction without token exchange', async () => {
+  const sessionStore=storage(),localStore=storage();
+  globalThis.sessionStorage=sessionStore;globalThis.localStorage=localStore;
+  globalThis.document={cookie:''};
+  globalThis.window={history:{replaceState:()=>{}}};
+  let calls=0;globalThis.fetch=async()=>{calls++;return{ok:false,status:500}};
+  await assert.rejects(completeLogin(config,config.callbackUrl+'?code=test-code&state=missing-state'),
+    error=>error.code==='pkce_transaction_missing');
+  assert.equal(calls,0);
+});
