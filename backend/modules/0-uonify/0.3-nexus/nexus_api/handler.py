@@ -1,11 +1,14 @@
 import json
 import logging
 import os
+import base64
 from uuid import UUID, uuid4
 
 from .authority import AuthorityClient, AuthorityError
 from .onboarding import OnboardingService
+from .completion import CompletionService
 from .stripe_adapter import StripeAdapter, StripeError, StripeSettings
+from .webhook import verified_stripe_event
 
 LOGGER = logging.getLogger(__name__)
 LOGGER.setLevel(logging.INFO)
@@ -42,14 +45,21 @@ def _claims(event):
     return claims
 
 
-def _secret():
+def _validated_secret(data, mode):
+    required = ('secret_key', 'state_hmac_secret') if mode != 'WEBHOOK' else ('secret_key', 'webhook_secret')
+    if mode == 'CONNECT_EXISTING':
+        required += ('connect_client_id',)
+    if not isinstance(data, dict) or not all(isinstance(data.get(key), str) and data[key] for key in required):
+        raise HttpError(503, 'Stripe todavía no está configurado en NEXUS. Configura Stripe Connect en DEV y vuelve a intentarlo.',
+                        code='provider_configuration_required')
+    return data
+
+
+def _secret(mode):
     import boto3
     value = boto3.client('secretsmanager').get_secret_value(SecretId=os.environ['NEXUS_STRIPE_SECRET_ARN'])
     data = json.loads(value['SecretString'])
-    required = ('secret_key', 'connect_client_id', 'state_hmac_secret')
-    if not all(isinstance(data.get(key), str) and data[key] for key in required):
-        raise RuntimeError('invalid Stripe secret configuration')
-    return data
+    return _validated_secret(data, mode)
 
 
 def _request(event, authority):
@@ -67,20 +77,69 @@ def _request(event, authority):
     key = _header(event, 'idempotency-key')
     if not isinstance(key, str) or not 8 <= len(key) <= 128:
         raise HttpError(400, 'A valid Idempotency-Key is required', code='invalid_request')
-    secret = _secret()
-    stripe = StripeAdapter(StripeSettings(secret['secret_key'], secret['connect_client_id'],
-                                          os.environ['NEXUS_STRIPE_REDIRECT_URL']))
+    mode = payload['setup_mode']
+    secret = _secret(mode)
+    stripe = StripeAdapter(StripeSettings(secret['secret_key'], secret.get('connect_client_id', ''),
+                                          os.environ['NEXUS_STRIPE_REDIRECT_URL'],
+                                          os.environ['NEXUS_STRIPE_API_VERSION']))
     return OnboardingService(authority, stripe, secret['state_hmac_secret'].encode()).start(
-        event, company_id, payload['setup_mode'], key)
+        event, company_id, mode, key)
+
+
+def _completion(event, authority):
+    company_id = (event.get('pathParameters') or {}).get('company_id'); UUID(company_id or '')
+    payload = parse_body(event)
+    allowed = {'schema_version', 'company_ref', 'provider_code', 'state', 'authorization_code'}
+    state = payload.get('state'); code = payload.get('authorization_code')
+    if payload.get('schema_version') != 'payment-provider-onboarding-v1' \
+            or payload.get('company_ref') != company_id or payload.get('provider_code') != 'stripe' \
+            or set(payload) - allowed or not isinstance(state, str) or len(state) != 64 \
+            or any(character not in '0123456789abcdef' for character in state) \
+            or code is not None and (not isinstance(code, str) or not 3 <= len(code) <= 500):
+        raise HttpError(400, 'Invalid payment provider completion request', 'invalid_request')
+    key = _header(event, 'idempotency-key')
+    if not isinstance(key, str) or not 8 <= len(key) <= 128:
+        raise HttpError(400, 'A valid Idempotency-Key is required', 'invalid_request')
+    secret = _secret('CONNECT_EXISTING' if code else 'CREATE_NEW')
+    stripe = StripeAdapter(StripeSettings(secret['secret_key'], secret.get('connect_client_id', ''),
+                                          os.environ['NEXUS_STRIPE_REDIRECT_URL'],
+                                          os.environ['NEXUS_STRIPE_API_VERSION']))
+    return CompletionService(authority, stripe).complete(event, company_id, state, code, key)
+
+
+def _webhook(event, authority):
+    raw = event.get('body') or ''
+    if event.get('isBase64Encoded'):
+        try: raw = base64.b64decode(raw, validate=True).decode()
+        except (ValueError, UnicodeDecodeError) as error:
+            raise HttpError(400, 'Invalid webhook body', 'invalid_request') from error
+    secret = _secret('WEBHOOK')
+    stripe_event = verified_stripe_event(raw, _header(event, 'stripe-signature'), secret['webhook_secret'])
+    if stripe_event['livemode'] or not secret['secret_key'].startswith('sk_test_'):
+        raise HttpError(400, 'Stripe mode mismatch', 'invalid_request')
+    stripe = StripeAdapter(StripeSettings(secret['secret_key'], secret.get('connect_client_id', ''),
+                                          os.environ['NEXUS_STRIPE_REDIRECT_URL'],
+                                          os.environ['NEXUS_STRIPE_API_VERSION']))
+    closed = stripe_event['event_type'] == 'v2.core.account.closed'
+    status = {'account_ref': stripe_event['account_ref'], 'charges_enabled': False,
+              'payouts_enabled': False, 'details_submitted': False,
+              'requirements_due_count': 1} if closed else stripe.account_status(stripe_event['account_ref'])
+    return authority.webhook(stripe_event['account_ref'], stripe_event['event_id'],
+                             stripe_event['event_type'], stripe_event['created_at'], status)
 
 
 def lambda_handler(event, context):
     correlation = _header(event, 'x-correlation-id') or str(uuid4())
     try:
+        path = event.get('requestContext', {}).get('http', {}).get('path', '')
+        method = event.get('requestContext', {}).get('http', {}).get('method', '').upper()
+        authority = AuthorityClient(os.environ['NEXUS_AUTHORITY_FUNCTION'])
+        if method == 'POST' and path.endswith('/nexus/webhooks/stripe'):
+            return api_response(200, _webhook(event, authority))
         _claims(event)
         tenant = _header(event, 'x-tenant-id')
         UUID(tenant or '')
-        body = _request(event, AuthorityClient(os.environ['NEXUS_AUTHORITY_FUNCTION']))
+        body = _completion(event, authority) if path.endswith('/onboarding/complete') else _request(event, authority)
         return api_response(200, body)
     except HttpError as error:
         return api_response(error.status, {'error': {'code': error.code, 'message': error.message},
@@ -91,7 +150,11 @@ def lambda_handler(event, context):
     except (StripeError, AuthorityError) as error:
         LOGGER.exception('nexus_stripe_failed correlation_id=%s', correlation)
         code = error.code if isinstance(error, AuthorityError) else 'provider_unavailable'
-        status = 403 if code == 'forbidden' else 409 if code in ('conflict', 'stale_version') else 404 if code == 'not_found' else 502
+        stripe_rejection = isinstance(error, StripeError) and str(error) in {
+            'invalid_webhook_body', 'invalid_webhook_signature', 'expired_webhook_signature',
+            'unsupported_webhook_event', 'invalid_webhook_event', 'invalid_authorization_code'}
+        status = 400 if stripe_rejection else 403 if code == 'forbidden' else 409 if code in (
+            'conflict', 'stale_version', 'invalid_state') else 404 if code == 'not_found' else 502
         return api_response(status, {'error': {'code': code, 'message': str(error)},
                                   'correlation_id': correlation})
     except Exception:

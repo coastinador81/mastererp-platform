@@ -15,6 +15,7 @@ Infrastructure (`mastererp-infrastructure/modules/0-uonify/0.3-nexus`) conserva 
 - Pendiente de smoke autenticado: login, selección tenant/empresa y visibilidad según `uonify.connections.manage` desde el subdominio.
 - Los conectores Google Cloud, Drive, Blender y Amazon continúan operando en la vista integrada durante la extracción. El resto del catálogo no acredita adaptadores, credenciales ni transacciones reales.
 - Pagos distingue proveedores de métodos: el catálogo muestra proveedores conectables (actualmente Stripe y PayPal); tarjetas, Klarna, MB WAY o Payshop son capacidades que deberán detectarse y configurarse después de conectar un proveedor compatible, no conexiones independientes por defecto.
+- Stripe retorna a la raíz de NEXUS sin tokens Uonify en la URL. La SPA limpia `state` y el código OAuth, recupera la sesión y completa la verificación mediante la API autenticada; muestra estados verificando, conectado, acción requerida y error sin simular éxito.
 
 ## Publicación DEV
 

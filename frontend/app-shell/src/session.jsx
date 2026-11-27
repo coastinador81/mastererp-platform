@@ -61,11 +61,23 @@ export function WorkspaceProvider({children}) {
   useEffect(()=>{
     if(started.current)return;started.current=true;
     (async()=>{
+      let stage='restore_session';
       try {
-        if(window.location.pathname==='/auth/callback') {await completeLogin(config);await discover();window.dispatchEvent(new HashChangeEvent('hashchange'));}
-        else if(await restoreSession(config)) await discover();
-        else if(standalone) {rememberFinanceRoute();await login(config,{prompt:'none'});}
-      } catch {end('No se pudo validar el acceso. Vuelve a intentarlo.');}
+        if(window.location.pathname==='/auth/callback') {
+          stage='complete_login';await completeLogin(config);
+          stage='discover_spaces';await discover();
+          stage='restore_route';window.dispatchEvent(new Event('hashchange'));
+        }
+        else if(await restoreSession(config)) {stage='discover_spaces';await discover();}
+      } catch(error) {
+        console.error('[workspace-auth]', {stage,code:error?.code||null,status:error?.status||null,name:error?.name||'Error'});
+        const message=error?.code==='silent_login_required'
+          ? 'Tu sesión venció. Accede nuevamente para continuar.'
+          : stage==='discover_spaces'
+            ? 'El acceso se completó, pero no se pudo cargar tu espacio autorizado.'
+            : 'No se pudo validar el acceso. Vuelve a intentarlo.';
+        end(message);
+      }
       finally {setAuthenticating(false);}
     })();
     return invalidate;

@@ -1,4 +1,6 @@
 import json
+import hashlib
+import hmac
 import sys
 import unittest
 from datetime import datetime
@@ -9,7 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from nexus_api.onboarding import OnboardingService
+from nexus_api.completion import CompletionService
+from nexus_api.handler import HttpError, _validated_secret
 from nexus_api.stripe_adapter import StripeAdapter, StripeSettings
+from nexus_api.webhook import verified_stripe_event
 
 
 class Repository:
@@ -36,6 +41,25 @@ class Stripe:
         return {'url': 'https://connect.stripe.test/action', 'account_ref': None}
 
 
+class CompletionRepository:
+    def __init__(self, mode='CREATE_NEW'):
+        self.mode = mode; self.completed = None
+    def resolve(self, event, company, state_hash):
+        return {'setup_mode': self.mode, 'status': 'ACTION_REQUIRED',
+                'provider_account_ref': 'acct_portugal'}
+    def complete(self, event, company, state_hash, status):
+        self.completed = status
+        return {'connection_ref': 'connection.stripe.fixture', 'provider_code': 'stripe',
+                'status': 'CONNECTED', **status, 'version': 3}
+
+
+class CompletionStripe:
+    def exchange_code(self, code): return 'acct_existing'
+    def account_status(self, account):
+        return {'account_ref': account, 'charges_enabled': True, 'payouts_enabled': True,
+                'details_submitted': True, 'requirements_due_count': 0}
+
+
 class Response:
     def __init__(self, value): self.value = value
     def __enter__(self): return self
@@ -44,6 +68,20 @@ class Response:
 
 
 class PaymentProviderOnboardingTests(unittest.TestCase):
+    def test_new_account_does_not_require_oauth_client_id(self):
+        value = _validated_secret({'secret_key': 'test', 'state_hmac_secret': 'x' * 64}, 'CREATE_NEW')
+        self.assertEqual('test', value['secret_key'])
+
+    def test_existing_account_requires_connect_client_id(self):
+        with self.assertRaises(HttpError) as raised:
+            _validated_secret({'secret_key': 'test', 'state_hmac_secret': 'x' * 64}, 'CONNECT_EXISTING')
+        self.assertEqual(503, raised.exception.status)
+        self.assertEqual('provider_configuration_required', raised.exception.code)
+
+    def test_webhook_requires_its_signing_secret(self):
+        with self.assertRaises(HttpError):
+            _validated_secret({'secret_key': 'sk_test_fixture'}, 'WEBHOOK')
+
     def test_state_is_deterministic_and_only_its_hash_reaches_repository(self):
         repository, stripe = Repository(), Stripe()
         service = OnboardingService(repository, stripe, b'x' * 32)
@@ -56,7 +94,8 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         self.assertIsInstance(datetime.fromisoformat(first['action']['expires_at']), datetime)
 
     def test_existing_account_uses_csrf_state_and_fixed_redirect(self):
-        adapter = StripeAdapter(StripeSettings('secret', 'ca_test', 'https://nexus.test/callback'))
+        adapter = StripeAdapter(StripeSettings('secret', 'ca_test', 'https://nexus.test/callback',
+                                               '2026-11-18.endive'))
         result = adapter.start('CONNECT_EXISTING', 'state-value', {}, 'request-123')
         query = parse_qs(urlparse(result['url']).query)
         self.assertEqual(['state-value'], query['state'])
@@ -69,7 +108,8 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
             requests.append(request)
             return Response({'id': 'acct_portugal'} if len(requests) == 1
                             else {'url': 'https://connect.stripe.test/onboarding'})
-        adapter = StripeAdapter(StripeSettings('secret', 'ca_test', 'https://nexus.test/callback'), opener)
+        adapter = StripeAdapter(StripeSettings('secret', 'ca_test', 'https://nexus.test/callback',
+                                               '2026-11-18.endive'), opener)
         result = adapter.start('CREATE_NEW', 'safe-state',
                                {'legal_name': 'Loja', 'country_code': 'PT', 'currency_code': 'EUR'}, 'request-123')
         account_payload = json.loads(requests[0].data)
@@ -78,6 +118,45 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         self.assertEqual('acct_portugal', result['account_ref'])
         self.assertEqual('https://api.stripe.com/v2/core/accounts', requests[0].full_url)
         self.assertEqual('https://api.stripe.com/v1/account_links', requests[1].full_url)
+        self.assertEqual('2026-11-18.endive', requests[0].headers['Stripe-version'])
+
+    def test_authenticated_completion_never_persists_oauth_code(self):
+        repository = CompletionRepository('CONNECT_EXISTING')
+        result = CompletionService(repository, CompletionStripe()).complete(
+            {}, 'company-1', 'a' * 64, 'ac_fixture_once', 'request-123')
+        self.assertEqual('CONNECTED', result['status'])
+        self.assertEqual('acct_existing', repository.completed['account_ref'])
+        self.assertNotIn('ac_fixture_once', json.dumps(repository.completed))
+
+    def test_signed_webhook_rejects_replay_window_and_accepts_valid_signature(self):
+        body = json.dumps({'id': 'evt_fixture_123', 'type': 'account.updated', 'created': 1000,
+                           'livemode': False, 'account': 'acct_fixture_123', 'data': {'object': {}}})
+        signature = hmac.new(b'whsec_fixture', f'1000.{body}'.encode(), hashlib.sha256).hexdigest()
+        event = verified_stripe_event(body, f't=1000,v1={signature}', 'whsec_fixture', now=1000)
+        self.assertEqual('acct_fixture_123', event['account_ref'])
+        self.assertEqual('1970-01-01T00:16:40+00:00', event['created_at'])
+        with self.assertRaises(Exception):
+            verified_stripe_event(body, f't=1000,v1={signature}', 'whsec_fixture', now=1400)
+
+    def test_signed_accounts_v2_thin_event_uses_related_account(self):
+        body = json.dumps({'id': 'evt_v2_fixture_123', 'object': 'v2.core.event',
+                           'type': 'v2.core.account[requirements].updated',
+                           'created': '2026-11-26T23:59:00Z', 'livemode': False,
+                           'related_object': {'id': 'acct_portugal', 'type': 'v2.core.account',
+                                              'url': '/v2/core/accounts/acct_portugal'}})
+        signature = hmac.new(b'whsec_fixture', f'2000.{body}'.encode(), hashlib.sha256).hexdigest()
+        event = verified_stripe_event(body, f't=2000,v1={signature}', 'whsec_fixture', now=2000)
+        self.assertEqual('acct_portugal', event['account_ref'])
+        self.assertEqual('2026-11-26T23:59:00+00:00', event['created_at'])
+
+    def test_accounts_v2_thin_event_rejects_wrong_related_object_type(self):
+        body = json.dumps({'id': 'evt_v2_fixture_456', 'object': 'v2.core.event',
+                           'type': 'v2.core.account.updated', 'created': 2000,
+                           'livemode': False,
+                           'related_object': {'id': 'acct_portugal', 'type': 'v2.core.customer'}})
+        signature = hmac.new(b'whsec_fixture', f'2000.{body}'.encode(), hashlib.sha256).hexdigest()
+        with self.assertRaises(Exception):
+            verified_stripe_event(body, f't=2000,v1={signature}', 'whsec_fixture', now=2000)
 
 
 if __name__ == '__main__':

@@ -22,6 +22,9 @@ def _claims(event):
 
 
 def _execute(repository, command, values):
+    if command == 'webhook':
+        return repository.webhook(values['account_ref'], values['event_id'], values['event_type'],
+                                  datetime.fromisoformat(values['created_at']), values)
     company = values['company_id']; UUID(company)
     if command == 'start':
         return repository.start(company, values['provider'], values['mode'], values['state_hash'],
@@ -31,6 +34,10 @@ def _execute(repository, command, values):
     if command == 'action':
         UUID(values['attempt_id'])
         return repository.mark_action(company, values['attempt_id'], values['version'], values.get('account_ref'))
+    if command == 'resolve':
+        return repository.resolve(company, values['state_hash'])
+    if command == 'complete':
+        return repository.complete(company, values['state_hash'], values)
     raise ValueError('unsupported authority command')
 
 
@@ -38,15 +45,20 @@ def lambda_handler(payload, context):
     from tenant_security.db import db_connection
     try:
         event = payload['event']; command = payload['command']; values = payload['values']
-        claims = _claims(event); tenant = _header(event, 'x-tenant-id'); UUID(tenant or '')
-        correlation = _header(event, 'x-correlation-id')
-        operation = 'integrations.provider_onboarding.action' if command == 'action' else 'integrations.provider_onboarding.start'
+        webhook = command == 'webhook'
+        claims = None if webhook else _claims(event)
+        tenant = None if webhook else _header(event, 'x-tenant-id')
+        if not webhook: UUID(tenant or '')
+        correlation = None if webhook else _header(event, 'x-correlation-id')
+        operation = f'integrations.provider_onboarding.{command}'
         with db_connection(tenant_id=tenant, correlation_id=correlation, operation=operation) as connection:
-            auth = resolve_auth(event, connection, verified_claims=claims)
-            connection.execute("SELECT set_config('app.current_user_id',%s,true)", (str(auth.user_id),))
+            if not webhook:
+                auth = resolve_auth(event, connection, verified_claims=claims)
+                connection.execute("SELECT set_config('app.current_user_id',%s,true)", (str(auth.user_id),))
             return {'ok': True, 'value': _execute(NexusRepository(connection), command, values)}
     except Exception as error:
         LOGGER.exception('nexus_authority_failed command=%s sqlstate=%s', payload.get('command'), getattr(error, 'sqlstate', None))
-        code = {'23505': 'conflict', '40001': 'stale_version', '42501': 'forbidden', 'P0002': 'not_found'}.get(
+        code = {'23505': 'conflict', '23514': 'invalid_state', '40001': 'stale_version',
+                '42501': 'forbidden', 'P0002': 'not_found'}.get(
             getattr(error, 'sqlstate', None), 'authority_failed')
         return {'ok': False, 'error': {'code': code, 'message': 'NEXUS authority rejected the request'}}

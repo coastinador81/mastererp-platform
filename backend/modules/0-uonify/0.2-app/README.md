@@ -175,15 +175,20 @@ El motor de montaje FilmCraft para Lambda vive aquí por decisión del dueño (D
   `uonify-montaje-herramienta.yml`, en x64, con `needs: x64` y en paralelo con `lienzos`) prueba los vectores de K1
   como su lienzo y deterministas, K1-ref («como debería salir de FilmCraft»: H.264 High 5.1, 20 Mbps, GOP 48 sin
   B-frames y AAC a 320 kb/s) en PASA con SSIM y PSNR medidos y finitos, y el defecto «K1 con level 4.1»
-  (h264_metadata, sin recodificar) → {CI-6}, con el conjunto fijado antes de correr; reutiliza las piezas de
+  (h264_metadata con el level_idc entero, sin recodificar) → {CI-6}, con el conjunto fijado antes de correr y su
+  level medido igual al pedido (`levelDefectos`); reutiliza las piezas de
   `autoprueba_e2.py` (montar, comprobar_vector, otra_vez, probar y finita; probar copia solo los datos que da el
   criterio: None es «no se pudo medir», y una clave que no está, «no aplica», como el modelo de color en K1) y deja lo
   que tarda cada fase junto a su previsión (E6: unos 9 min en x64; montar y comprobar los vectores varían hasta un
-  20 % con el montaje de las 2 CPU, y el primer run la recalibra). Sus piezas, sin ffmpeg, las prueba
+  20 % con el montaje de las 2 CPU; el primer run en x64, 412,5 s, quedó un 21 % por debajo, y con un solo run no
+  se recalibra). Sus piezas, sin ffmpeg, las prueba
   `tests/test_autoprueba_4k.py`; el catálogo y el level, `tests/test_casos_4k.py`; el criterio a 4K,
   `tests/test_criterio_4k.py`; y `tests/test_herramienta.py`, que `lienzos4k` sea `lienzos` línea a línea salvo sus
   nombres, el run de su autoprueba y su informe, y que en los dos workflows cada acción vaya fijada por SHA y con su
-  versión. En el job `medida`, `-f caso=K1` también vale.
+  versión. En el job `medida`, `-f caso=K1` también vale. Y desde #59, en un caso puerta, un MP4 que no se baja al
+  runner (pesa más de 512 MiB, `caso.MAX_BAJAR`, o no llegó) es un fallo, porque su criterio no corre: ningún caso
+  puerta sale bien sin veredicto; en C0, que es un dato, queda el aviso. Los 516 MB de la hipótesis de K1 caben en
+  ese tope (`tests/test_veredicto.py` y, de punta a punta, `tests/test_caso_e8.py`).
 - `medida/` desde I1b-2a (paso 8, E2 «18 tintes y prueba previa»; el diseño `F2-I1B-2-DISENO-20261127` con el visto
   de revision-videos a sus 13 preguntas, `visto_diseno_i1b_2` de `F2-e2-i1b-revision-videos.json`): `casos.clips_18()`
   da los 18 clips de la receta RGB (el tinte k de la rueda HSV, 140° entre seguidos, con una opacidad de

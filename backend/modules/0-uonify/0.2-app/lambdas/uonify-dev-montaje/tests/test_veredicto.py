@@ -32,6 +32,7 @@ import veredicto  # noqa: E402
 
 TICKS = veredicto.TICKS
 SIN_BAJAR = 'el criterio no corrió: el MP4 pasa de 512 MiB y no se baja (en {} el criterio es puerta)'
+NO_BAJADO = 'el criterio no corrió: el MP4 no se bajó (en {} el criterio es puerta)'
 LINEA_FRONTERA = f'  - Frontera (dato sin puerta; no cambia el veredicto): {FRONTERA_1080P}'
 # Un modelo de color que PARA por BT.601 (los números son de ejemplo; la forma, la de modelo_color.medir) y su línea.
 COLOR = {'clips': [{'delta': [10.02, -7.38], 'n': 192, 'dispersion': {'rms': 1.7, 'max': 4.1}},
@@ -211,8 +212,12 @@ class Juzgar(unittest.TestCase):
         for nombre in ('A2', 'K1', 'R2c'):  # R2c (I1b-2a), que es puerta, lo hereda
             recibo, llamadas, _ = self.juzgar(nombre, VEREDICTO, bajado=False)
             self.assertEqual((llamadas, recibo['fallos']), ([], [SIN_BAJAR.format(nombre)]), nombre)
-        recibo, llamadas, _ = self.juzgar('C0', VEREDICTO, bajado=False)
-        self.assertEqual((llamadas, recibo['fallos'], recibo['avisos']), ([], [], []))
+            # Sin el MP4 en el recibo (mp4Runner sin bajado: comprobar_mp4 volvió antes), tampoco hay veredicto.
+            recibo, llamadas, _ = self.juzgar(nombre, VEREDICTO, bajado=None)
+            self.assertEqual((llamadas, recibo['fallos']), ([], [NO_BAJADO.format(nombre)]), nombre)
+        for bajado in (False, None):
+            recibo, llamadas, _ = self.juzgar('C0', VEREDICTO, bajado=bajado)
+            self.assertEqual((llamadas, recibo['fallos'], recibo['avisos']), ([], [], []), bajado)
         self.montaje['estado'] = 'failed'
         recibo, _, pedidas = self.juzgar('A2', VEREDICTO, bajado=False)
         self.assertEqual((pedidas, 'pistas' in recibo, recibo['fallos']), ([], False, []),

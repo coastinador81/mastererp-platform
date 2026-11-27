@@ -1,13 +1,13 @@
 # Revisión local de Gestión de compras
 
-Propietario: Finanzas → Administración → Gestión de compras. Estado: prototipo visual local, sin backend, SQL, permisos efectivos ni persistencia.
+Propietario: Finanzas → Administración → Gestión de compras. Estado: interfaz local con candidatos de backend, SQL y rutas sin desplegar. Las sugerencias locales siguen sin persistencia hasta publicar el backend.
 
 ## Entradas Vite DEV
 
 - `/?vista=resumen-compras`: Resumen, primero en el menú. Indicadores sin cifras y tablas vacías; filtros de nodo, fechas y moneda.
 - `/?vista=solicitudes-compra`: Compras con doce fixtures DEMO. Búsqueda y filtros de nodo, fechas y moneda.
 - `/?vista=ordenes-compra`: Órdenes DEMO con filtros adicionales de estado, origen y entrega prevista.
-- `/?vista=sugerencias-compras`: Sugerencias inmediatamente debajo de Compras, con tres fixtures estáticas; no se ejecuta IA ni se consulta Inventario.
+- `/?vista=sugerencias-compras`: Sugerencias inmediatamente debajo de Compras, sin fixtures; la tabla se muestra vacia hasta conectar la API de Compras. No se ejecuta IA ni se consulta Inventario.
 
 Bolívares (Bs.) por defecto; alternativas USD y EUR. No hay Todas las monedas ni conversiones. Nodos de ejemplo identificados. Rangos de fechas invertidos conservan el contenido y muestran error.
 
@@ -17,7 +17,7 @@ Clic de fila o enlace accesible en referencia abre `compra_demo`, `orden_demo` o
 
 Estados de órdenes ilustrativos: Borrador, Pendiente de aprobación, Aprobada, Enviada al proveedor, En tránsito, Recibida parcialmente, Completado y Cancelada. No implementan transiciones reales.
 
-## Sugerencias y dos revisiones
+## Historico: sugerencias con dos revisiones (sustituido)
 
 La ficha muestra stock de ejemplo, producto, proveedor, cantidad e importe estimados y observaciones opcionales del Jefe de nodo. Primero el operador del nodo confirma la revisión; después el Jefe de compras aprueba. No existe selector de rol. Las fases secuenciales son visuales: no representan separación autenticada de personas ni permisos.
 
@@ -62,3 +62,69 @@ No se crea una orden de compra real ni se ejecutan servicios. Todas las versione
 La lista demo de Compras utiliza filtros compactos y automaticos: Nodo, fechas, moneda y busqueda se aplican al cambiar, sin boton Aplicar. La busqueda propone referencias, proveedores y conceptos de los ejemplos que respetan el resto de filtros; permite elegir con mouse o flechas/Enter y cerrar con Escape. Un rango de fechas invalido conserva los ultimos resultados validos y lo indica sin borrar lo escrito. Los filtros mantienen el orden Nodo, Desde, Hasta, Estado, Moneda y buscador; Nodo siempre va primero. El titulo accesible de la tabla no se muestra como texto duplicado. No se muestran Aplicar, Restablecer, avisos de actualizacion automatica ni la linea de resumen de filtros. Cada filtro se limpia desde su propio control; la moneda inicial sigue siendo Bs. Ordenes conserva su comportamiento anterior. Solo frontend demo: no hay consultas ni persistencia backend.
 
 Estado filtra automaticamente y ofrece los estados presentes en los documentos demo, sin inventar transiciones ni modificar documentos. Los controles comparten margenes y alturas para mantener el buscador alineado.
+
+Sugerencias: se retiraron las tres filas ficticias por decision del propietario.
+La tabla prevista es `administracion.sugerencias_compra`, de Finanzas. La Lambda
+a reutilizar es `mastererp-dev-adm-compras`; su existencia no acredita que las
+rutas de sugerencias esten implementadas. El SQL candidato queda en Database.
+
+## Sugerencias: estado vigente conectado
+
+Aunque esta carpeta conserva el nombre técnico local, Sugerencias usa la API y
+RDS DEV reales. No carga filas ficticias ni respuestas de respaldo. Otros
+prototipos de Compras en este directorio mantienen su estado documental propio.
+
+### Creación del jefe de compras desde Finanzas
+
+Entrada: ?vista=sugerencias-compras&accion=crear. Tres pasos: Destino y necesidad,
+Proveedor y productos, Revisión. Origen fijo Jefe de compras · Finanzas. Fecha,
+nodo y motivo se capturan antes de seleccionar un proveedor y sus productos.
+
+Crear compra aprobada guarda sugerencia, aprobación, responsable y orden en una
+transacción. No hay segundo botón de aprobación para este caso. La identidad y
+read/write/approve se validan en backend; la etiqueta de origen no autoriza.
+La confirmación solo aparece al recibir status=aprobada y orderId reales.
+Los errores conservan el formulario y los reintentos mantienen la clave lógica.
+
+### Datos reales y costos
+
+Nodo: GET /v1/companies/{company_id}/nodes?limit=100, JWT y X-Tenant-Id, tras
+revalidar tenant/empresa con /v1/uonify/spaces. UUID reales; no hay nodos demo de
+respaldo. El directorio limita a 100 y muestra ese límite si corresponde.
+
+Proveedor: /v1/catalog/suppliers. Productos: directorio paginado y detalles para
+verificar suppliers[].id, incluyendo asociaciones secundarias. El catálogo no
+ofrece aún filtro por proveedor: se leen detalles con concurrencia cuatro y se
+rechazan más de 2.000 productos antes de presentar un listado parcial.
+
+Costo base: attributes.cost_price y moneda explícita attributes.pricing_currency;
+nunca precio de venta ni costo de la asociación sin contrato de moneda. Totales
+con BigInt, sin sumar monedas distintas ni usar cero para datos ausentes. Cuando
+se requiere conversión, el backend captura la tasa canónica, fecha y fuente;
+no se usan tasas locales ni de ejemplo. Sin tasa, revierte toda la creación.
+
+### Edición
+
+Editar productos permite añadir los asociados al mismo proveedor y cambiar
+cantidades. Los productos originales no se retiran; sus propuestas y costos
+capturados se conservan. La orden enlazada se sincroniza en la misma transacción
+si es borrador, sin documentos posteriores y con versión coincidente. Cambios
+externos producen conflicto. La autorización editable del servidor se respeta.
+
+### Caso nodo: segundo paso
+
+Conserva su aprobación posterior existente. No se implementa aquí ingestión
+automática de Inventario ni otra etapa de revisión. Cantidades del sistema y
+operador permanecen separadas; ausentes significa Sin propuesta, no cero.
+
+### Implementación y validación
+
+API: mastererp-dev-adm-compras; seis rutas nativas JWT ya existentes. Database
+120/121 amplía 114/115 sin reejecutarlas. No se crean recursos AWS adicionales.
+El marcador approval_mode=on_create hace rechazar al backend antiguo antes de
+insertar un pendiente. No se aprueban ni concilian registros antiguos en lote.
+
+Validado en RDS DEV, API concurrente y navegador publicado: creación aprobada,
+agregado de producto, cantidades, orden única, conflictos, recarga y móvil.
+La fixture QA se suspendió y quedó denegada; no se añadieron datos a Tumandaito.
+Ver el contrato y las evidencias del [módulo](../../README.md).

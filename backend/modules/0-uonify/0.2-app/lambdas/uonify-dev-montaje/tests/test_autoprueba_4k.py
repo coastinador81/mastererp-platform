@@ -235,8 +235,9 @@ class Correr(unittest.TestCase):
                          [['bitrateSalida', 'calidad', 'frontera', 'level']] * 2, 'sin modeloColor: en K1 no aplica')
         texto = a4k.resumen(informe)
         self.assertIn('### Autoprueba de E2, bloque «4k»: todo casa', texto)
-        self.assertIn('\n- Vectores de K1 con los sha256 del primer run de lienzos4k (x64): no aplica en aarch64 (x)\n',
-                      texto)
+        self.assertIn('\n- Vectores de K1 con los sha256 del primer run de lienzos4k (x64): no aplica en aarch64 (x)\n'
+                      '- Level de cada defecto (pedido → medido; tienen que casar): K1 con level 4.1 en vez de 5.1 '
+                      '(h264_metadata, sin recodificar): 41 → 41\n', texto)
         self.assertIn('\n| K1 | K1-ref: los 3 clips a 4K como debería salir de FilmCraft | ninguna (PASA) | '
                       'ninguna (PASA) | sí | ', texto)
         self.assertIn('\n| K1 | K1 con level 4.1 en vez de 5.1 (h264_metadata, sin recodificar) | CI-6 | CI-6 | sí | ',
@@ -262,6 +263,8 @@ class Correr(unittest.TestCase):
                 if 'calidad' in cambio:
                     self.assertFalse(informe['calidadFinita'])
                     self.assertTrue(a4k.resumen(informe).endswith(', **NO** medidos y finitos\n'))
+                if 'levels' in cambio:
+                    self.assertIn(': 41 → 5 **NO**\n', a4k.resumen(informe), 'el resumen dice por qué no casa')
 
     def test_argumentos_y_salida(self):
         with contextlib.redirect_stderr(io.StringIO()):

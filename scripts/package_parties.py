@@ -24,6 +24,7 @@ def main():
             files['parties.py'] = ROOT/'backend/modules/2.2-finance/2.2.1-administration/shared/parties.py'
         if cap == 'compras':
             files['purchases.py'] = ROOT/'backend/modules/2.2-finance/2.2.1-administration/shared/purchases.py'
+            files['purchase_suggestions.py'] = ROOT/'backend/modules/2.2-finance/2.2.1-administration/shared/purchase_suggestions.py'
         shared = ROOT/'backend/shared/tenant-security/tenant_security'
         files.update({'tenant_security/'+p.name: p for p in shared.glob('*') if p.suffix in ('.py', '.pem')})
         allowed = {'pg8000', 'scramp', 'asn1crypto', 'dateutil', 'six.py'}
@@ -32,6 +33,8 @@ def main():
             if p.is_file() and (rel.parts[0] in allowed or rel.parts[0].endswith('.dist-info')) and '__pycache__' not in rel.parts:
                 files[rel.as_posix()] = p
         assert any(n.startswith('pg8000/') for n in files)
+        for distribution in ('pg8000','scramp'):
+            assert any(n.startswith(distribution+'-') and n.endswith('.dist-info/METADATA') for n in files), 'Missing dependency distribution metadata: '+distribution
         artifact = args.output/('mastererp-dev-adm-'+cap+'.zip')
         with zipfile.ZipFile(artifact, 'w') as z:
             for name, file in sorted(files.items()):

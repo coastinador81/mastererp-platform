@@ -29,6 +29,16 @@ class AuthorityClient:
         return self._call('action', event, {'company_id': company, 'attempt_id': attempt,
                           'version': version, 'account_ref': account_ref})
 
+    def resolve(self, event, company, state_hash):
+        return self._call('resolve', event, {'company_id': company, 'state_hash': state_hash})
+
+    def complete(self, event, company, state_hash, status):
+        return self._call('complete', event, {'company_id': company, 'state_hash': state_hash, **status})
+
+    def webhook(self, account_ref, event_id, event_type, created_at, status):
+        return self._call('webhook', {}, {'account_ref': account_ref, 'event_id': event_id,
+                          'event_type': event_type, 'created_at': created_at, **status})
+
 
 class AuthorityError(RuntimeError):
     def __init__(self, code, message):
