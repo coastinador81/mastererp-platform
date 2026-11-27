@@ -12,7 +12,8 @@ de uonify-montaje-herramienta.yml, en x64 (y aquí, a mano, en la herramienta de
   etiquetados), el cambio (con sus 188, y el margen previsto y el margenCercano de las fuentes a EXACTA: 2e-6 de más
   o de menos no casan, R3 y L1, y lo mismo el margen de la identidad) y los dos corrimientos, cada uno con sus signos
   hacia 128 y su previsión. Las medidas falsas llevan la referencia del Δ por la posición de cada fuente (la guarda
-  solo en los cortes, decision_pa_sep1_extremos_27_11).
+  solo en los cortes, decision_pa_sep1_extremos_27_11). La identidad no casa con un Δ de 1e-12 en el clip 4 (en V)
+  ni en el 1 o el 18 (en U), los dos cuya referencia depende de su posición (LM2 de 2ebc3fb).
 - prevision() sale de lo medido y, en cada paso, 3 veces la previsión cabe en su plazo, que es de 30 min o menos.
 - La forma del job tintes: needs x64, sin AWS, solo restaura la caché del job x64, el if: plegado que unido es el de
   lienzos, la guarda en bloque, los dos pasos con la misma carpeta y su artefacto (los dos informes, 14 días).
@@ -219,8 +220,14 @@ class Correr(unittest.TestCase):
         self.assertEqual(list(informe['tiempos']), ['fuentes', 'identidad', 'cambio', 'corrimientos'])
         self.assertEqual(informe['cambio']['medido']['malEtiquetados'], 188)
         self.assertTrue(at.resumen(informe).startswith('### Autoprueba de E2, bloque «conocidas» (R2c): todo casa'))
-        identidad_mal = medida()
-        identidad_mal['porClip'][3] = {**identidad_mal['porClip'][3], 'delta': [0.0, 1e-12]}
+        # El Δ de la identidad, exacto en cada clip: 1e-12 en V en el 4, y en U en el 1 y el 18, los dos cuya
+        # referencia depende de su posición (LM2 de la lente de mutantes de 2ebc3fb: un control del Δ que se saltara
+        # el 1 y el 18, M21, vivía; con la U, muere también uno que solo mire la V).
+        sin_delta = []
+        for clip, delta in ((4, [0.0, 1e-12]), (1, [1e-12, 0.0]), (18, [1e-12, 0.0])):
+            identidad_mal = medida()
+            identidad_mal['porClip'][clip - 1] = {**identidad_mal['porClip'][clip - 1], 'delta': delta}
+            sin_delta.append((f'identidad sin Δ exacto en el clip {clip}', {'identidad': identidad_mal}))
         al_reves = corrido(3)
         al_reves['datos']['separabilidad']['porClip'] = [{'delta': [-a, -b]} for a, b in signos(3)]
         siete_al_reves = corrido(7, ('SEP-1',))
@@ -235,7 +242,7 @@ class Correr(unittest.TestCase):
                       ('cambio con otro margen', 'cambio', CAMBIO_ORDEN, 'margen', previsto),
                       ('cambio con otro margenCercano', 'cambio', CAMBIO_ORDEN, 'margenCercano', cercano))
                   for lado, signo in (('de más', 1), ('de menos', -1))]
-        for nombre, cambio in (('identidad sin Δ exacto', {'identidad': identidad_mal}), *bordes,
+        for nombre, cambio in (*sin_delta, *bordes,
                                ('identidad con mal etiquetados', {'identidad': {**medida(), 'malEtiquetados': 1}}),
                                ('cambio sin sus 188', {'cambio': {**medida(CAMBIO_ORDEN), 'malEtiquetados': 187}}),
                                ('±3 con el signo al revés', {'corridos': [al_reves, corrido(7, ('SEP-1',))]}),

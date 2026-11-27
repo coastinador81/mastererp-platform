@@ -26,7 +26,8 @@ centroide (en enteros: las cuentas salen exactas).
   con un congelado, y no en uno dato ni sin SEPARABILIDAD. Desde la relectura de 6d6f985: unas fuentes con fotogramas
   en el centroide de otra paran por el de SU fuente, no por el más cercano (R1); con un congelado de CI-8, documento
   tampoco prepara (P-B: la segunda capa, como la del ×2); y si una sonda falla en una fuente (sus estadísticas o su
-  holgura), el previo falla cerrado (P-E).
+  holgura), el previo falla cerrado (P-E). Y mide con la regla de la salida (LM1 de 2ebc3fb): un fotograma lejos en
+  un corte no cuenta, y en el 0 de la 1, en el último de la 18 o junto a un corte, sí.
 - linea_base_au8() (B1 y R2, I1b-2b) y las 2 líneas del resumen (veredicto.lineas).
 """
 import contextlib
@@ -322,6 +323,11 @@ class Previo(unittest.TestCase):
         os.makedirs(os.path.join(self.carpeta, 'vectores'))
 
     def test_previo_deja_el_previo_en_el_manifiesto(self):
+        """Con la rueda: las 9 claves, el peor (√2) en el 0 de la 1 y documento prepara. Y mide con la regla de la
+        salida, rangos() (LM1 de la lente de mutantes de 2ebc3fb): un fotograma a más de 10 de su centroide
+        (r/2 ≈ 7,36) en un corte (el último de la 1, el primero de la 2 o el de la 18) no cuenta, y en el 0 de la 1,
+        el último de la 18 o junto a un corte (el 94 de la 1 o el 1 de la 18) cuenta y es el peor (mutantes: el previo
+        sin guarda, M23, con la de antes o con una de 2)."""
         fuente_ = vectores.previo('R2c', self.manifiesto, self.carpeta, Falsas())
         guardado = json.loads(pathlib.Path(self.carpeta, 'vectores', 'manifiesto.json').read_text(encoding='utf-8'))
         self.assertEqual(guardado['separabilidadFuente'], fuente_)
@@ -337,6 +343,15 @@ class Previo(unittest.TestCase):
         self.assertEqual(len(fuente_['congeladosPorClip']), 18)
         self.assertEqual(documento.separabilidad_fuente('R2c', self.carpeta), fuente_, '×2 y 0 congelados: se prepara')
         self.assertIsNone(vectores.previo('A2', self.manifiesto, self.carpeta, Falsas()), 'solo en casos.SEPARABILIDAD')
+        for clip, fotograma, cuenta in ((1, 95, False), (2, 0, False), (18, 0, False), (1, 0, True), (18, 95, True),
+                                        (1, 94, True), (18, 1, True)):
+            fuentes = [list(p) for p in POR_FUENTE]
+            u, v = fuentes[clip - 1][fotograma]
+            fuentes[clip - 1][fotograma] = (u + 12, v)
+            with self.subTest(clip=clip, fotograma=fotograma):
+                fuente_ = vectores.previo('R2c', self.manifiesto, self.carpeta, Falsas(fuentes))
+                self.assertEqual((fuente_['cumple'], fuente_['peorEn'] == {'clip': clip, 'fotograma': fotograma}),
+                                 (not cuenta, cuenta), fuente_['peorEn'])
 
     def test_unas_fuentes_sin_x2_paran_antes_de_las_credenciales(self):
         """El lado que falla del previo (E14, pregunta 6 del visto): con el grano a 7√2 de su centroide (peor > r/2) y
