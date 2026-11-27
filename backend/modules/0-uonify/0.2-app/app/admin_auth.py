@@ -1,4 +1,4 @@
-"""Acceso de la consola de admin (/api/admin/auth/*): correo @uonify.com + código + 2FA (TOTP/recuperación).
+"""Acceso de la consola de admin: administrador activo + código + 2FA.
 
 Contrato EmailChallenge / MfaChallenge / AdminSession con el frontend (admin/model/types.ts).
 El código va por correo real (Mailpit local); sin `preview` del mock. Sesión de panel propia (cookie separada).

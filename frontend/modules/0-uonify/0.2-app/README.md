@@ -25,6 +25,9 @@ Copia exacta del árbol aprobado del que sale el dist publicado: React 19, TypeS
 - Configuración: `package.json`, `package-lock.json`, `index.html`, `vite.config.ts`, `tsconfig.json`, `tsconfig.app.json`, `tsconfig.node.json` y `eslint.config.js`.
 - `src/`: 1448 ficheros (741 `.ts`, 583 `.tsx`, 122 `.css` y 2 `.json`); los 5 `README.md` internos del árbol local no se subieron. `scripts/`: `check-lines.mjs`, `check-live-contract.mjs`, `prerender.mjs` y `export-uony-mark.mjs`.
 - NEXUS reutiliza un único catálogo y patrón de tarjetas. Sus secciones «Métodos de envío» y «Métodos de pago» muestran proveedores externos y registran solicitudes de activación; no acreditan todavía adaptadores, credenciales ni transacciones reales.
+- El Admin admite el dominio corporativo y excepciones externas nominativas; no abre dominios
+  completos. El backend sigue autorizando únicamente filas activas de `admin_users` y exige
+  código por correo más 2FA.
 - `public/`: 104 ficheros, todos por debajo de 1 MiB salvo `assets/vendor/model-viewer-4.3.1.min.js`, que es código: está en git con su licencia (`model-viewer-LICENSE.txt`) y figura en la lista de excepción. Vite copia `public/` tal cual al dist, así que todo lo que esté ahí se publica: ni previews ni maquetas.
 - La media de más de 1 MiB (37 ficheros: 30 PNG, 6 GLB y 1 MP4; 139 MiB) no está en git: vive en el bucket de la web y `media-fuera-de-git.sha256` guarda su sha256. Para un build completo, se restaura en su ruta y se comprueba con `shasum -a 256 -c media-fuera-de-git.sha256`. Esos 37 ficheros nunca se añaden a git.
 - `edge/`: la puerta (`gate-default.js`, `gate-api.js` y su generador `build_gate.mjs`), las páginas legales sin JS (`edge/public-pages/`), la publicación (`upload_dist.mjs`, `deploy_edge.mjs`, `run_test_function.mjs` y `set_gate_credentials.sh`) y sus pruebas (`test_gate.mjs` y `test/`).

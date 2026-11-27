@@ -1,6 +1,6 @@
 import { http } from 'msw';
 import { fail, HttpResponse, latency, mock } from '@/shared/mocks/utils';
-import { cleanCode, COMPANY_DOMAIN, isCompanyEmail, isRecoveryCode, isSixDigitCode, maskEmail, normalizeEmail, normalizeRecoveryCode } from '../model/email';
+import { cleanCode, isCompanyEmail, isRecoveryCode, isSixDigitCode, maskEmail, normalizeEmail, normalizeRecoveryCode } from '../model/email';
 import type { AdminSession, EmailChallenge, MfaChallenge } from '../model/types';
 import {
   CODE_MINUTES,
@@ -96,7 +96,7 @@ export const authHandlers = [
     const email = normalizeEmail(str((await readJson(request)).email));
     await latency(600);
     if (!isCompanyEmail(email)) {
-      return fail(400, `Solo puede entrar el equipo de Uonify, con su correo @${COMPANY_DOMAIN}.`, 'domain_not_allowed');
+      return fail(400, 'Este correo no tiene acceso al panel.', 'email_not_allowed');
     }
     const challenge: ChallengeRecord = {
       id: newId('chl'),
