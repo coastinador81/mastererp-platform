@@ -38,8 +38,10 @@ DESVIACIONES = [
     'Manifiesto Docker v2 suelto, sin attestations; las imágenes de DEV son OCI (la api viva, un índice con '
     'provenance: REA compara la config de su manifiesto linux/arm64)',
     'Sin .pyc en /app (las anclas traen 272): cada proceso compila en memoria al arrancar',
-    'clips usará este mismo manifiesto con command python -m app.run_clips_only_worker (compose); su ancla '
-    'tenía ese Cmd en la imagen (F1.9)',
+    'clips usa este mismo manifiesto con el command del compose (python -m app.run_clips_only_worker) y conv lo '
+    'usará igual (python -m app.run_conversation_worker); el ancla de clips tenía ese Cmd en la imagen (F1.9) y '
+    'la de conv (erp-20261110c, montada a mano el 10-11) trae otro /app: al desplegar este digest, el chat corre '
+    'el de git',
     'No reproducible bit a bit: dos builds del mismo commit dan otro Id (fechas de git archive y de las '
     'migraciones, created, history, logs y cachés de apt y pip). Lo fijado es /app (FsManifiesto), la base, la '
     'config de arranque y las versiones; en F1.5b, un re-run con git-<sha> ya en ECR prueba ese digest, no '
@@ -160,6 +162,8 @@ def main():
              ('Manifiesto completo (fs-todo.txt)', f"{ficha['fs_todo']['entradas']} entradas" if ficha['fs_todo'] else '?'),
              ('Cadena dos veces', json.dumps(pruebas.get('cadena', 'sin resultado'), ensure_ascii=False)),
              ('Humo', json.dumps(pruebas.get('humo', 'sin resultado'), ensure_ascii=False)),
+             ('Humo del worker de conversación', json.dumps(pruebas.get('humo_conversacion', 'sin resultado'),
+                                                            ensure_ascii=False)),
              ('Huella de las migraciones', ficha['migraciones']['lock'].get('huella', '?') if isinstance(
                  ficha['migraciones']['lock'], dict) else '?')]
     (carpeta / 'resumen.md').write_text('### Imagen del backend (F1.5a, sin push)\n\n| Dato | Valor |\n| --- | --- |\n'

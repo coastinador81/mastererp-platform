@@ -3,10 +3,10 @@
 
 Uso: python3 -I probar.py   (lo lanza el job comprobaciones; también corre en un Mac con python3 y git)
 Monta en una carpeta temporal repos de git, tarballs del puente, tars de «docker export», manifiestos y
-configs de imagen y un servidor HTTP falso, y exige a cada script un resultado exacto: que pase, o que
-pare con su código y su mensaje. No usa red, docker ni el repo real. Lo que parece un secreto se monta
-al vuelo, para que el escaneo del propio cambio no lo vea. Los casos de comprobaciones.py están en
-probar_comprobaciones.py, que se carga desde aquí.
+configs de imagen, un servidor HTTP falso y un aws y un docker falsos (para subir_ecr.sh), y exige a cada
+script un resultado exacto: que pase, o que pare con su código y su mensaje. No usa red, docker ni el repo
+real. Lo que parece un secreto se monta al vuelo, para que el escaneo del propio cambio no lo vea. Los casos
+de comprobaciones.py están en probar_comprobaciones.py, que se carga desde aquí.
 """
 import base64
 import gzip
@@ -374,6 +374,67 @@ def probar_sonda():
         servidor.shutdown()
 
 
+# aws y docker falsos para subir_ecr.sh: ECR es un JSON {repo: {etiqueta: digest}} y cada push se anota.
+FALSOS_ECR = '''import json, os, sys
+herramienta, args, ruta = os.path.basename(sys.argv[0]), sys.argv[1:], os.environ['FALSO_ECR']
+ecr = json.load(open(ruta))
+if herramienta == 'aws' and args[:2] == ['sts', 'get-caller-identity']:
+    print('arn:aws:sts::277352717693:assumed-role/uonify-dev-gha-build/prueba')
+elif herramienta == 'aws' and args[0] == 'ecr' and args[1].startswith('get-login'):
+    print('falsa')
+elif herramienta == 'aws' and args[:2] == ['ecr', 'describe-images']:
+    repo, etiqueta = args[args.index('--repository-name') + 1], args[args.index('--image-ids') + 1].split('=', 1)[1]
+    print(ecr.get(repo, {}).get(etiqueta) or sys.exit('ImageNotFoundException'))
+elif herramienta == 'docker' and args[:2] == ['image', 'inspect']:
+    print(os.environ['FALSO_ID'])
+elif herramienta == 'docker' and args[0] in ('login', 'logout', 'tag'):
+    sys.stdin.read() if args[0] == 'login' else None
+elif herramienta == 'docker' and args[0] == 'push':
+    repo, etiqueta = args[-1].split('/', 1)[1].rsplit(':', 1)
+    open(os.environ['FALSO_SUBIDAS'], 'a').write(repo + '\\n')
+    if repo in os.environ['FALSO_DENEGADO'].split():
+        sys.exit('denied: not authorized to perform ecr:InitiateLayerUpload')
+    ecr.setdefault(repo, {})[etiqueta] = os.environ['FALSO_ID']
+    json.dump(ecr, open(ruta, 'w'))
+else:
+    sys.exit(f'{herramienta} falso: {args}')
+'''
+
+
+def probar_subir_ecr(tmp):
+    falsos = tmp / 'falsos'
+    for nombre in ('aws', 'docker'):
+        escribir(falsos / nombre, f'#!{sys.executable} -I\n' + FALSOS_ECR).chmod(0o755)
+    sha_git, d1, d2 = 'c' * 40, 'sha256:' + '1' * 64, 'sha256:' + '2' * 64
+    repos, etiqueta = ('uonify-dev/conv', 'uonify-dev/api', 'uonify-dev/clips'), f'git-{sha_git}'
+
+    def subir(nombre, ecr, denegado=''):
+        carpeta = tmp / f'ecr-{nombre}'
+        rutas = [escribir(carpeta / n, d) for n, d in (('ecr.json', json.dumps(ecr)), ('subidas', ''), ('salida', ''),
+                                                        ('resumen', ''))]
+        entorno = dict(ENTORNO, PATH=f'{falsos}{os.pathsep}{os.environ["PATH"]}', IMAGEN=d2, FALSO_ID=d2,
+                       REG='277352717693.dkr.ecr.eu-west-1.amazonaws.com', GITHUB_SHA=sha_git,
+                       GITHUB_OUTPUT=str(rutas[2]), GITHUB_STEP_SUMMARY=str(rutas[3]), FALSO_ECR=str(rutas[0]),
+                       FALSO_SUBIDAS=str(rutas[1]), FALSO_DENEGADO=denegado)
+        proceso = subprocess.run(('bash', str(CI / 'subir_ecr.sh')), env=entorno, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT)
+        return (proceso.returncode, proceso.stdout.decode('utf-8', 'replace'), *(r.read_text() for r in rutas))
+
+    codigo, log, ecr, subidas, salida, resumen = subir('nuevo', {})
+    bien = (subidas.split() == list(repos) and salida == f'digest={d2}\n'
+            and 'uonify-dev/api, /clips y /conv' in resumen and json.loads(ecr) == {r: {etiqueta: d2} for r in repos})
+    caso('subir_ecr: conv, api y clips, por ese orden y con un solo digest', 0, 'ok', (codigo, 'ok' if bien else log))
+    codigo, log, ecr, subidas, salida, _ = subir('sin-conv', {}, denegado='uonify-dev/conv')
+    caso('subir_ecr: sin permiso en conv, no sube nada ni deja digest', 1, 'ok',
+         (codigo, 'ok' if subidas.split() == [repos[0]] and json.loads(ecr) == {} and not salida else log))
+    codigo, log, _, subidas, salida, _ = subir('rerun', {r: {etiqueta: d1} for r in repos})
+    caso('subir_ecr: re-run con git-<sha> en los tres, sin subir, con el digest de ECR', 0, 'ok',
+         (codigo, 'ok' if not subidas and salida == f'digest={d1}\n' and log.count('ya estaba') == 3 else log))
+    codigo, log, _, subidas, salida, _ = subir('distintos', {repos[0]: {etiqueta: d1}})
+    caso('subir_ecr: conv de un run anterior y api con otro digest, en rojo', 1, 'no hay un solo digest',
+         (codigo, log if subidas.split() == [repos[1]] and not salida else f'subidas {subidas!r}, salida {salida!r}'))
+
+
 def probar_ficha(tmp, repo):
     carpeta = tmp / 'ficha'
     escribir(carpeta / 'fs-app.txt', 'd 0755 0:0 - - app/\n')
@@ -396,6 +457,7 @@ def main():
         probar_lector_todo(tmp)
         probar_sonda()
         probar_ficha(tmp, repo)
+        probar_subir_ecr(tmp)
         for script in ('pruebas_imagen.sh', 'subir_ecr.sh'):
             sintaxis = subprocess.run(('bash', '-n', str(CI / script)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             caso(f'{script}: sintaxis de bash', 0, '', (sintaxis.returncode, sintaxis.stdout.decode()))
