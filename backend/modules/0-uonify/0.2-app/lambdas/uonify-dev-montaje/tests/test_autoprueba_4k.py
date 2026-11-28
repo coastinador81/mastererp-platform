@@ -18,6 +18,9 @@ lienzos4k de uonify-montaje-herramienta.yml, en x64.
   calidad; su informe no lleva modeloColor; y el resumen pone la frontera de 4K y SSIM y PSNR de K1-ref tras la tabla.
 - La previsión de E6 sale de lo medido (162, 72, 55 y 235 s; 117 por evaluación) y cabe con margen ×3 en el plazo del
   paso del job lienzos4k (3 × 524 = 1.572 s, menos de 30 min).
+- Desde I1b-2a (pregunta 8 del visto), K1_X64 (los sha256 x64 del primer run de lienzos4k, 45914834733, a mano), con
+  autoprueba_e2.en_x64() sobre los vectores que ya hace el bloque: correr() no casa si en x64 no son iguales, y el
+  resumen lo dice. La previsión de 524 s no cambia.
 - No importa la autoprueba de A2 (autoprueba.py).
 """
 import contextlib
@@ -46,6 +49,10 @@ import autoprueba_e2 as e2  # noqa: E402
 import casos  # noqa: E402
 
 FUENTES = ['/v/clip1.mp4', '/v/clip2.mp4', '/v/clip3.mp4']
+K1_X64 = {'clip1': '15cef5020cd255490819a778927b3d675483894628582cea96c12928b2bbe5c4',  # run 45914834733, a mano
+          'clip2': '876455cb6191d3b38f8c25e7c21aba302a70b96d3bcfe6e31a5e5714e0cfa1b9',
+          'clip3': 'c3d6f35243ab754e24a74849348bc50cd260e009ef70ff0dedbc889a6b151fb8'}
+NO_X64 = {'aplica': False, 'maquina': 'aarch64', 'iguales': None, 'motivo': 'x'}
 
 
 def veredicto(fallan, calidad=REF):
@@ -63,6 +70,7 @@ class Fijado(unittest.TestCase):
                          ['K1-ref: los 3 clips a 4K como debería salir de FilmCraft',
                           'K1 con level 4.1 en vez de 5.1 (h264_metadata, sin recodificar)'])
         self.assertEqual(a4k.LEVEL_4K, '5.1', 'el de CI-6 de K1 (casos.LEVELS), como lo pide x264')
+        self.assertEqual(a4k.K1_X64, K1_X64)
 
     def test_la_referencia_es_la_de_1080p_con_el_level_de_4k(self):
         self.assertEqual((valor(a4k.H264_4K, '-level:v'), valor(e2.H264, '-level:v')), ('5.1', '4.1'))
@@ -156,7 +164,8 @@ class Correr(unittest.TestCase):
     MANIFIESTO = {'ffmpeg': 'ffmpeg version x', 'lienzo': {'level': '5.1', 'kbps': 7785}, 'clips': [
         {'nombre': f'clip{n}', 'fichero': f'clip{n}.mp4', 'bytes': 1, 'sha256': 'a' * 64, 'ms': 1} for n in (1, 2, 3)]}
 
-    def correr(self, fallos=(), deterministas=True, fallan=None, calidad=REF, solo=None, levels=(None, None)):
+    def correr(self, fallos=(), deterministas=True, fallan=None, calidad=REF, solo=None, levels=(None, None),
+               k1=NO_X64):
         """correr() con ffmpeg falso; fallos, los de cada vector (con solo, los de ese clip, y los otros, ninguno);
         levels, el que mide cada evaluación (None: el del veredicto, 51, o 41 si falla CI-6)."""
         hechos = iter(fallan or [x[2] for x in a4k.DEFECTOS])
@@ -196,6 +205,8 @@ class Correr(unittest.TestCase):
             pila.enter_context(mock.patch.object(a4k.vectores, 'generar', generar))
             pila.enter_context(mock.patch.object(e2, 'comprobar_vector', comprobar_vector))
             pila.enter_context(mock.patch.object(e2, 'otra_vez', otra_vez))
+            pila.enter_context(mock.patch.object(e2, 'en_x64', lambda m, f, j: (self.casos.append(('en_x64', j)), k1)[1]
+                                                 if m is self.MANIFIESTO and f is a4k.K1_X64 else None))
             pila.enter_context(mock.patch.object(e2, 'montar', montar))
             pila.enter_context(mock.patch.object(a4k, 'cambiar_level', lambda o, d, level: self.cambiados.append(
                 (os.path.basename(o), os.path.basename(d), level))))
@@ -208,8 +219,9 @@ class Correr(unittest.TestCase):
         informe = self.correr()
         self.assertTrue(informe['bien'])
         self.assertEqual(([r['bien'] for r in informe['casos']], informe['calidadFinita']), ([True, True], True))
-        self.assertEqual(self.casos, [('generar', 'K1'), *[('comprobar_vector', 'K1')] * 3, ('otra_vez', 'K1')],
-                         'los vectores son los de K1: se hacen, se comprueban y se repiten con K1')
+        self.assertEqual(self.casos, [('generar', 'K1'), *[('comprobar_vector', 'K1')] * 3, ('otra_vez', 'K1'),
+                                      ('en_x64', 'lienzos4k')],
+                         'los vectores son los de K1: se hacen, se comprueban, se repiten y se miran sus sha256 x64')
         self.assertEqual(self.montados, [('k1-ref.mp4', '', a4k.H264_4K)], 'K1-ref, una vez, con su H.264')
         self.assertEqual(self.cambiados, [('k1-ref.mp4', 'k1-1.mp4', '4.1')], 'el defecto, copiado de K1-ref')
         self.assertEqual(self.evaluados, [('K1', 'k1-ref.mp4', 3, self.MANIFIESTO['lienzo'], True),
@@ -223,7 +235,8 @@ class Correr(unittest.TestCase):
                          [['bitrateSalida', 'calidad', 'frontera', 'level']] * 2, 'sin modeloColor: en K1 no aplica')
         texto = a4k.resumen(informe)
         self.assertIn('### Autoprueba de E2, bloque «4k»: todo casa', texto)
-        self.assertIn('\n- Level de cada defecto (pedido → medido; tienen que casar): K1 con level 4.1 en vez de 5.1 '
+        self.assertIn('\n- Vectores de K1 con los sha256 del primer run de lienzos4k (x64): no aplica en aarch64 (x)\n'
+                      '- Level de cada defecto (pedido → medido; tienen que casar): K1 con level 4.1 en vez de 5.1 '
                       '(h264_metadata, sin recodificar): 41 → 41\n', texto)
         self.assertIn('\n| K1 | K1-ref: los 3 clips a 4K como debería salir de FilmCraft | ninguna (PASA) | '
                       'ninguna (PASA) | sí | ', texto)
@@ -238,7 +251,8 @@ class Correr(unittest.TestCase):
         for cambio in ({'fallos': ['level: 41 en vez de 51']}, {'fallos': ['bitrate: 9000.0 kb/s'], 'solo': 'clip2'},
                        {'deterministas': False}, {'fallan': [(), ('CI-6', 'CI-13')]},
                        {'fallan': [('CI-6',), ('CI-6',)]}, {'fallan': [(), ()]}, {'calidad': None},
-                       {'calidad': e2.IDENTIDAD}, {'levels': (None, 5)}):  # el defecto, con otro level: no es el suyo
+                       {'calidad': e2.IDENTIDAD}, {'levels': (None, 5)},  # el defecto, con otro level: no es el suyo
+                       {'k1': {'aplica': True, 'maquina': 'x86_64', 'iguales': False, 'medidos': {}}}):
             with self.subTest(cambio=cambio):
                 informe = self.correr(**cambio)
                 self.assertFalse(informe['bien'])

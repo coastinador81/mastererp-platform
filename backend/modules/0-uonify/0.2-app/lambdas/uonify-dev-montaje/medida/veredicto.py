@@ -17,6 +17,10 @@ estándar; corre con el python del venv y nunca entra en la imagen del motor.
   en una línea propia («Frontera») bajo la del veredicto, que no cambia; y debajo, en los casos con el modelo de
   color (Decisión B: R1 y R1n2), la suya: «PARAR antes de B1 (motivo)» o «sigue a B1», los modelos que casan y el
   (ΔU, ΔV) y la dispersión de cada clip (modelo_color.texto). Un dato sin puerta: tampoco cambia el veredicto.
+  Desde I1b-2a, en los casos con SEP-1 (casos.SEPARABILIDAD: R2c), la línea «Separabilidad tras FilmCraft» (su
+  margen, r, el peor fotograma, el de las fuentes del plan, malEtiquetados, los cortes y la holgura de CI-8:
+  separabilidad.texto), y en los que llevan la línea base de AU-8 (B1 y R2, I1b-2b), la suya (texto_au8). SEP-1 es
+  una puerta: su estado sale además en su línea, como las demás.
 """
 import json
 import os
@@ -28,6 +32,7 @@ if AQUI not in sys.path:  # con -I, medida/ no está en sys.path
     sys.path.insert(0, AQUI)
 
 import modelo_color  # noqa: E402
+import separabilidad  # noqa: E402
 
 HERRAMIENTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'herramienta.sh')
 TICKS = 254_016_000_000
@@ -100,6 +105,10 @@ def lineas(recibo):
         if 'modeloColor' in (v.get('datos') or {}):
             salida.append('  - Modelo de color (Decisión B; dato sin puerta, no cambia el veredicto): '
                           + modelo_color.texto(v['datos']['modeloColor']))
+        if 'separabilidad' in (v.get('datos') or {}):  # I1b-2a: SEP-1 y la holgura de CI-8
+            salida.append('  - ' + separabilidad.texto(v['datos'], recibo.get('separabilidadFuente')))
+        if (v.get('datos') or {}).get('lineaBaseAu8'):  # B1 y R2 (I1b-2b)
+            salida.append('  - ' + separabilidad.texto_au8(v['datos']['lineaBaseAu8']))
         if v.get('avisoEntrega'):
             salida.append('  - Aviso de entrega (D-PROTECCIÓN, para F5/F6; no cambia el veredicto): ' + ', '.join(
                 f'{x.get("tag")} ({", ".join(x.get("reglas") or [])})' for x in v['avisoEntrega']))

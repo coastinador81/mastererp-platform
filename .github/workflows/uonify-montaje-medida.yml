@@ -6,11 +6,11 @@
 # un push a dev de la cuenta uonify sube git-<sha> a uonify-dev-montaje/motor con el rol uonify-dev-gha-montaje. Ese
 # push registra además el workflow: GitHub solo admite el disparo a mano con el fichero en main o tras un primer run.
 # A mano (solo la cuenta uonify y en dev): «configurar» pone un digest y la memoria en la función de pruebas
-# uonify-dev-montaje-medida, «ping» la invoca, «humo» le pide su primer montaje sintético y «caso» (C0, A1, A2, R1,
-# R1n2 o K1) le da un montaje de S3 a S3 (medida/caso.py) que después pasa el criterio CI-1…CI-13 en la herramienta
-# de medida, sin red (I1a; uonify-montaje-herramienta.yml la prueba y la deja en caché); el recibo queda como artefacto.
-# Nada toca la api, la base ni el producto. Reglas como en uonify-backend-ci.yml: acciones fijadas por SHA,
-# persist-credentials: false, timeouts, datos del evento solo por env:, permissions: {} e id-token solo en
+# uonify-dev-montaje-medida, «ping» la invoca, «humo» le pide su primer montaje sintético y «caso» (uno del catálogo
+# cerrado de medida/casos.py) le da un montaje de S3 a S3 (medida/caso.py) que después pasa el criterio CI-1…CI-13 en la
+# herramienta de medida, sin red (I1a; uonify-montaje-herramienta.yml la prueba y la deja en caché); el recibo queda
+# como artefacto. Nada toca la api, la base ni el producto. Reglas como en uonify-backend-ci.yml: acciones fijadas por
+# SHA, persist-credentials: false, timeouts, datos del evento solo por env:, permissions: {} e id-token solo en
 # los jobs que asumen el rol (imagen y medida). La lógica vive en lambdas/uonify-dev-montaje/ci/ y medida/; detalle
 # en el README de backend 0.2-app.
 # ⚠ El nombre de este fichero es parte de la confianza de uonify-dev-gha-montaje (job_workflow_ref exacto).
@@ -49,7 +49,7 @@ on:
         type: string
         default: '10240'
       caso:
-        description: 'Solo con caso: C0 (4 s, un PNG en V1 y un WAV en A1), A1 (3×8 s como el adaptador), A2 (3×8 s, vídeo y audio en V1), R1 (A2 a 1920×1080), R1n2 (R1 con 2 núcleos) o K1 (A2 a 3840×2160)'
+        description: 'Solo con caso: C0 (4 s, un PNG en V1 y un WAV en A1), A1 (3×8 s como el adaptador), A2 (3×8 s, vídeo y audio en V1), R1 (A2 a 1920×1080), R1n2 (R1 con 2 núcleos), K1 (A2 a 3840×2160) o R2c (18×4 s a 1920×1080, solo vídeo: la prueba previa de B1 y R2)'
         required: false
         type: string
         default: ''
@@ -378,7 +378,7 @@ jobs:
               [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::digest: sha256:<64 hex>"; exit 1; }
               [[ "$MEMORIA" =~ ^[0-9]{4,5}$ ]] && (( 10#$MEMORIA >= 3008 && 10#$MEMORIA <= 10240 )) \
                 || { echo "::error::memoria: MB de 3008 a 10240"; exit 1; } ;;
-            caso) [ -z "$DIGEST" ] && [[ "$CASO" =~ ^(C0|A1|A2|R1|R1n2|K1)$ ]] || { echo "::error::caso: C0, A1, A2, R1, R1n2 o K1, sin digest"; exit 1; } ;;
+            caso) [ -z "$DIGEST" ] && [[ "$CASO" =~ ^(C0|A1|A2|R1|R1n2|K1|R2c)$ ]] || { echo "::error::caso: C0, A1, A2, R1, R1n2, K1 o R2c, sin digest"; exit 1; } ;;
             *) echo "::error::accion: ping, humo, configurar o caso"; exit 1 ;;
           esac
           echo "Acción: $ACCION${CASO:+ $CASO}"

@@ -10,6 +10,9 @@ punta y los falsos de test_caso.py (sin AWS ni red), y un criterio falso que mir
 - (Decisión B) en R1 y R1n2, de punta a punta, el provisional (lo que ve el criterio al lanzarse) y el final llevan
   el prerregistro del modelo de color (prerregistroColor: los tripletes, la tolerancia, la regla, la parada y el
   convenio de casos.MODELO_COLOR), y nada más cambia; en C0, A1, A2 y K1, el recibo tiene las claves de 47a91fd;
+- (I1b-2a) en R2c, igual, con el prerregistro de SEP-1 (prerregistroSeparabilidad: casos.SEPARABILIDAD['R2c'], con
+  PRUEBA_PREVIA), el α (alfa: ALFA_18 y ALFA_MOTIVO) y el previo de las fuentes que preparar dejó en plan.json
+  (separabilidadFuente); ningún otro caso los lleva;
 - (#59) un caso puerta (K1) con el MP4 de más de MAX_BAJAR no se baja, su criterio no corre y el caso FALLA; en C0
   (dato), solo el aviso; y sin el MP4 en las subidas del recibo, K1 FALLA igual y C0 no cambia.
 """
@@ -24,7 +27,7 @@ import unittest
 from unittest import mock
 
 from test_caso import RUN, Base, LambdaMontaje, caso
-from test_documento_a import vectores_falsos
+from test_documento_a import PREVIO, vectores_falsos
 
 import casos  # noqa: E402  (medida/ ya está en sys.path: test_caso)
 
@@ -35,6 +38,7 @@ CLAVES = {'accion', 'avisos', 'caso', 'corte', 'criterio', 'descripcion', 'estad
           'mp4Runner', 'ok', 'pistas', 'prefijo', 'reciboCubo', 'report', 'reportCampos', 'subidaEntradas'}
 PROVISIONAL, FINAL = CLAVES | {'provisional'}, CLAVES | {'cancelacion'}
 CON_PRERREGISTRO = ('R1', 'R1n2')
+SEPARABILIDAD = {'prerregistroSeparabilidad', 'alfa', 'separabilidadFuente'}  # I1b-2a: R2c
 
 
 class Muerto(BaseException):
@@ -157,21 +161,33 @@ class ReciboAntesDelCriterio(Base):
         en C0, A1, A2 y K1 (que no lo lleva), nada cambia."""
         esperado = json.loads(json.dumps(casos.MODELO_COLOR['R1']))
         self.assertEqual(esperado['modelos']['BT.601'], [[10.0, -7.4], [-4.3, 0.8], [-11.5, 7.4]])
-        for nombre in ('C0', 'A1', 'A2', 'R1', 'R1n2', 'K1'):
+        for nombre in ('C0', 'A1', 'A2', 'R1', 'R1n2', 'K1', 'R2c'):
             with self.subTest(caso=nombre):
                 codigo, salida = self.correr(self.criterio, nombre=nombre, carpeta=self.carpeta_de(nombre))
                 (provisional, resumen), (final, _) = self.vistos[-1], self.leer()
                 self.assertEqual((codigo, final, provisional['provisional'], provisional['caso']),
                                  (0, json.loads(salida), True, nombre))
-                extra = {'prerregistroColor'} if nombre in CON_PRERREGISTRO else set()
+                extra = ({'prerregistroColor'} if nombre in CON_PRERREGISTRO else set()) | (
+                    SEPARABILIDAD if nombre == 'R2c' else set())
                 self.assertEqual((set(provisional), set(final)), (PROVISIONAL | extra, FINAL | extra),
                                  'nada más cambia')
-                if extra:
+                if 'prerregistroColor' in extra:
                     self.assertEqual((provisional['prerregistroColor'], final['prerregistroColor']),
                                      (esperado, esperado))
                     self.assertIn('"prerregistroColor"', resumen, 'también en el resumen provisional')
                 else:
                     self.assertNotIn('prerregistroColor', resumen)
+                if nombre != 'R2c':
+                    self.assertFalse(SEPARABILIDAD & set(final), 'solo en los casos de casos.SEPARABILIDAD')
+                    continue
+                sep = json.loads(json.dumps(casos.SEPARABILIDAD['R2c']))
+                alfa = {'valor': 0.8, 'motivo': casos.ALFA_MOTIVO}
+                for r in (provisional, final):
+                    self.assertEqual((r['prerregistroSeparabilidad'], r['alfa'], r['separabilidadFuente']),
+                                     (sep, alfa, PREVIO), 'desde que se crea: en el provisional y en el final')
+                self.assertEqual(sep['siguiente'], casos.PRUEBA_PREVIA)
+                for clave in ('"prerregistroSeparabilidad"', '"alfa"', '"separabilidadFuente"'):
+                    self.assertIn(clave, resumen, 'también en el resumen provisional')
 
     def test_sin_criterio_no_hay_provisional(self):
         llamadas = []

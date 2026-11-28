@@ -6,7 +6,8 @@ audio); A2, como F2-4 (un place por clip en V1 con vídeo y audio). Los tonos ti
 frecuencias que dicen su orden y niveles distintos (≥ 3 dB entre clips seguidos, para ver el corte del audio).
 C0 no cambia y su criterio es un dato; el de A1 y A2, una puerta. Desde I1b-1a, el catálogo suma R1 y R1n2 (sus
 pruebas, en tests/test_casos_e2.py) y las claves de los límites van de contrato.LIMITES a contrato.LIMITES más
-«nucleos» (de 1 a 6); desde I1b-1b, también K1 (sus pruebas y las del level por lienzo, en tests/test_casos_4k.py).
+«nucleos» (de 1 a 6); desde I1b-1b, también K1 (sus pruebas y las del level por lienzo, en tests/test_casos_4k.py);
+y desde I1b-2a, R2c (sus pruebas y las de los 18 tintes, en tests/test_casos_tintes.py).
 """
 import math
 import sys
@@ -24,7 +25,7 @@ import documento  # noqa: E402
 
 class Catalogo(unittest.TestCase):
     def test_cerrado_y_compartido(self):
-        self.assertEqual(list(casos.CASOS), ['C0', 'A1', 'A2', 'R1', 'R1n2', 'K1'])
+        self.assertEqual(list(casos.CASOS), ['C0', 'A1', 'A2', 'R1', 'R1n2', 'K1', 'R2c'])
         self.assertIs(documento.CASOS, casos.CASOS, 'una sola fuente: documento.py y caso.py leen el catálogo')
         for caso, datos in casos.CASOS.items():
             with self.subTest(caso=caso):

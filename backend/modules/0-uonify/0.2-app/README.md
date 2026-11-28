@@ -189,6 +189,31 @@ El motor de montaje FilmCraft para Lambda vive aquí por decisión del dueño (D
   runner (pesa más de 512 MiB, `caso.MAX_BAJAR`, o no llegó) es un fallo, porque su criterio no corre: ningún caso
   puerta sale bien sin veredicto; en C0, que es un dato, queda el aviso. Los 516 MB de la hipótesis de K1 caben en
   ese tope (`tests/test_veredicto.py` y, de punta a punta, `tests/test_caso_e8.py`).
+- `medida/` desde I1b-2a (paso 8, E2 «18 tintes y prueba previa»; el diseño `F2-I1B-2-DISENO-20261127` con el visto
+  de revision-videos a sus 13 preguntas, `visto_diseno_i1b_2` de `F2-e2-i1b-revision-videos.json`): `casos.clips_18()`
+  da los 18 clips de la receta RGB (el tinte k de la rueda HSV, 140° entre seguidos, con una opacidad de
+  `casos.ALFAS`, su tono y su nivel en ciclo), y el catálogo suma R2c, la prueba previa de B1 y R2 (C3): 18×4 s a
+  1920×1080 con α 0,8 (`ALFA_18`, con `ALFA_MOTIVO` y el descarte de 0,9), solo el vídeo en V1 como A1 (audio
+  «silencio» y AU-6), 1.728±1 fotogramas, 17 cortes y 19 puntos de control; es puerta y su frontera, `FRONTERA_PROXY`.
+  Los literales prerregistrados (`SEPARABILIDAD_18`, `PRUEBA_PREVIA`, `LINEA_BASE_AU8`, `FRONTERA_PROXY` y el α) van
+  con el texto exacto del diseño (el convenio de SEP-1, con su texto nuevo desde `decision_pa_sep1_extremos_27_11` de
+  revision-videos) y `tests/test_casos_tintes.py` fija su huella. `vectores.py` hace la receta RGB de
+  E14 (sin receta, el argv de antes) y, en «Entradas del caso», el previo de las fuentes: sin ×2 o con un congelado de
+  CI-8 para antes de pedir las credenciales, y `documento.preparar` tampoco prepara (la segunda capa, para los dos
+  motivos). `separabilidad.py` es SEP-1, solo en R2c (en los demás casos no aparece,
+  ni como NO_APLICA): cada fotograma de la salida frente a la fuente que el catálogo pone en su sitio, sin los dos de
+  cada uno de los 17 cortes (la guarda va solo en los cortes: el fotograma 0, el último y el de más que admite CI-4 se
+  miden, por esa decisión), PASA con margen ×2; sus datos (la lectura (a), malEtiquetados, el Δ de cada clip, los
+  cortes y la holgura de CI-8 a 6 n) van al recibo y su línea al resumen, y el recibo lleva desde el provisional el
+  prerregistro de SEP-1, el α y el previo. `autoprueba_tintes.py` (job `tintes` de `uonify-montaje-herramienta.yml`,
+  en x64, con dos pasos y la misma carpeta) prueba la receta conocida, los 18 vectores de R2c y su previo, R2c-ref
+  en PASA y las respuestas conocidas de SEP-1 (identidad, clips 9 y 10 cambiados, ±3 y ±7 hacia 128). Los jobs
+  `lienzos` y `lienzos4k` fijan además los sha256 x64 de R1 (`R1_X64`) y de K1 (`K1_X64`), y
+  `tests/test_herramienta.py`, en cada job de ese workflow, la guarda, el `if:` del fork y que ninguno lleva
+  `continue-on-error`. Sus pruebas, sin ffmpeg:
+  `tests/test_separabilidad.py`, `tests/test_separabilidad_guarda.py` (la guarda en los extremos),
+  `tests/test_casos_tintes.py`, `tests/test_criterio_18.py` (el criterio con 18 clips) y
+  `tests/test_autoprueba_tintes.py`. En el job `medida`, `-f caso=R2c` también vale.
 
 CI: `.github/workflows/uonify-montaje-medida.yml` («Uonify · motor de montaje»). ⚠ Su nombre forma parte de la confianza del rol `uonify-dev-gha-montaje`: no se renombra.
 

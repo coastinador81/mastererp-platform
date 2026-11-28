@@ -1,7 +1,7 @@
 """Documentos de control de los casos de medida (F2, paso 9: I4 e I1a). Corre en el runner (job medida), nunca en
 la imagen.
 
-Cada caso del catálogo (casos.py: C0, A1, A2, R1, R1n2 y K1) da sus entradas y su documento de control con la
+Cada caso del catálogo (casos.py: C0, A1, A2, R1, R1n2, K1 y R2c) da sus entradas y su documento de control con la
 forma de _control_document() del lanzador (app/creative_craft_launcher_postgres.py:176): schemaVersion 1, jobId,
 jobBindingSha256, adapterPlanSha256, commands, nativeProjectRelativePath y outputRelativePath. Los comandos son
 los de _canonical_film_plan() de app/craft_adapter.py, con sus claves: file.newSequence (fps como float, num/den),
@@ -16,6 +16,10 @@ producto: /work/inputs/<assetId>-r1.<ext>, como el nombre de montaje del lanzado
   herramienta deja en <carpeta>/vectores con su manifiesto. preparar exige que el manifiesto sea de ese caso, que
   cada clip tenga el tinte y el tono del catálogo y sus bytes y su sha256, y lo copia a entradas/ con su nombre de
   producto.
+- R2c (I1b-2a): los 18 clips de 4 s de la receta RGB a 1920×1080, un place por clip en V1 solo con el vídeo (como
+  A1). vector() exige además la receta del catálogo, y preparar(), en los casos de casos.SEPARABILIDAD, el previo de
+  las fuentes (manifiesto.separabilidadFuente, de vectores.previo; en un caso puerta, con cumple y 0 congelados de
+  CI-8 a n 0,001, como vectores.parar), que copia a plan.json.
 preparar() escribe las entradas y plan.json (sin ninguna URL) antes de pedir las credenciales; cargar() lo lee
 en el paso del caso y exige los mismos bytes y sha256 en cada entrada y el sha256 del documento. Solo
 biblioteca estándar.
@@ -138,7 +142,8 @@ def vector(caso, carpeta, nombre, destino):
         raise ValueError(f'los vectores son de otro caso, no de {caso}')
     clip = next((c for c in manifiesto.get('clips') or [] if c.get('nombre') == nombre), None)
     pedido = next(c for c in CASOS[caso]['vectores'] if c['nombre'] == nombre)
-    if clip is None or any(clip.get(k) != pedido[k] for k in ('tinte', 'hz', 'dbfs', 'segundos')):
+    if clip is None or any(clip.get(k) != pedido[k] for k in ('tinte', 'hz', 'dbfs', 'segundos')) \
+            or clip.get('receta') != pedido.get('receta'):
         raise ValueError(f'el vector {nombre} no es el del catálogo')
     with open(os.path.join(carpeta, VECTORES, os.path.basename(clip['fichero'])), 'rb') as fichero:
         contenido = fichero.read()
@@ -148,9 +153,32 @@ def vector(caso, carpeta, nombre, destino):
         fichero.write(contenido)
 
 
+def separabilidad_fuente(caso, carpeta):
+    """El previo de las fuentes (E14) de un caso de casos.SEPARABILIDAD: manifiesto.separabilidadFuente, que va a
+    plan.json. ValueError si falta o si, en un caso puerta, no cumple (las fuentes sin margen ×2) o tiene un congelado
+    de CI-8 a n 0,001 (o no se contaron): la segunda capa de vectores.parar, la misma condición
+    (casos.SEPARABILIDAD_18['previo']) con los datos que escribe vectores.previo. Como vectores.parar, solo lee los
+    congelados en un caso puerta (AL1 de la ronda de arreglos de la relectura): en uno dato no los mira y copia el
+    previo tal cual, y en uno puerta, unos congelados que no son un dict dan el ValueError de E14 (no se contaron),
+    no un AttributeError."""
+    with open(os.path.join(carpeta, VECTORES, MANIFIESTO), encoding='utf-8') as fichero:
+        fuente = json.load(fichero).get('separabilidadFuente')
+    if not isinstance(fuente, dict):
+        raise ValueError(f'faltan las medidas de las fuentes de {caso} (separabilidadFuente, de vectores.previo)')
+    if CASOS[caso]['criterio'] == 'puerta':
+        if fuente.get('cumple') is not True:
+            raise ValueError(f'las fuentes de {caso} no separan los 18 tintes con margen ×2 (E14): no se prepara')
+        congelados = fuente.get('congelados')
+        congelados = congelados.get('0.001') if isinstance(congelados, dict) else None
+        if congelados != 0:
+            raise ValueError(f'las fuentes de {caso} tienen congelados de CI-8 o no se contaron (a n 0,001: '
+                             f'{congelados}) (E14): no se prepara')
+    return fuente
+
+
 def preparar(caso, carpeta):
-    """Genera (o copia, en A1, A2, R1, R1n2 y K1) las entradas del caso en <carpeta>/entradas y escribe
-    <carpeta>/plan.json (sin URL). El plan."""
+    """Genera (o copia, en A1, A2, R1, R1n2, K1 y R2c) las entradas del caso en <carpeta>/entradas y escribe
+    <carpeta>/plan.json (sin URL), con el previo de las fuentes en los casos de casos.SEPARABILIDAD. El plan."""
     datos = CASOS[caso]
     os.makedirs(os.path.join(carpeta, 'entradas'), exist_ok=True)
     entradas = []
@@ -170,10 +198,11 @@ def preparar(caso, carpeta):
         entradas.append({'nombre': nombre, 'relativePath': relativa, 'assetId': activo, 'pista': colocacion['pista'],
                          'path': '/work/inputs/' + relativa, 'bytes': len(contenido), 'sha256': huella(contenido)})
     control = documento(caso, entradas)
+    fuente = separabilidad_fuente(caso, carpeta) if caso in casos.SEPARABILIDAD else None
     plan = {'caso': caso, 'entradas': entradas, 'documento': control, 'controlSha256': huella(canonico(control)),
             'limites': dict(datos['limites']), 'lienzo': {'ancho': datos['ancho'], 'alto': datos['alto'],
                                                           'fps': datos['fps'][0] / datos['fps'][1]},
-            'fotogramas': fotogramas(caso)}
+            'fotogramas': fotogramas(caso), **({'separabilidadFuente': fuente} if fuente else {})}
     with open(os.path.join(carpeta, PLAN), 'w', encoding='utf-8') as fichero:
         json.dump(plan, fichero, ensure_ascii=False, indent=1)
     return plan

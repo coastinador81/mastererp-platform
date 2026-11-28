@@ -8,6 +8,7 @@
 #      bash herramienta.sh autoprueba <carpeta>               la autoprueba del criterio (informe en <carpeta>)
 #      bash herramienta.sh autoprueba-e2 lienzos <carpeta>    la de E2: el bloque de los lienzos (I1b-1a, 1080p)
 #      bash herramienta.sh autoprueba-e2 4k <carpeta>         la de E2: el bloque del 4K (I1b-1b, K1)
+#      bash herramienta.sh autoprueba-e2 tintes|conocidas <carpeta>  la de E2: los 18 tintes (I1b-2a, R2c)
 # Siempre corre igual: sin red (--network none), sin bajar nada (--pull never), raíz de solo lectura, /tmp de 2 GB,
 # sin capacidades, sin privilegios nuevos y con el uid del runner; medida/ entra de solo lectura y solo la carpeta
 # del caso (de solo lectura para el criterio). construir imprime la ficha en Markdown (la versión de ffmpeg, la
@@ -17,7 +18,7 @@ set -euo pipefail
 medida=$(cd "$(dirname "$0")" && pwd)
 receta=$medida/herramienta.Dockerfile
 VERSION='ffmpeg version 7.1.5-0+deb13u1 '
-uso() { sed -n '3,10p' "$0" | sed 's/^# //' >&2; exit 2; }
+uso() { sed -n '3,11p' "$0" | sed 's/^# //' >&2; exit 2; }
 huella() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -c1-64; }
 sha=$(huella "$receta")
 imagen=uonify-herramienta:${sha:0:16}
@@ -89,7 +90,12 @@ case "$accion" in
     docker run "${aislado[@]}" -v "$(cd "$1" && pwd):/trabajo" "$imagen" python3 -I -B /medida/autoprueba.py /trabajo ;;
   autoprueba-e2)
     [ $# -eq 2 ] || uso
-    case "$1" in lienzos) modulo=autoprueba_e2.py ;; 4k) modulo=autoprueba_4k.py ;; *) uso ;; esac
+    case "$1" in
+      lienzos) modulo=autoprueba_e2.py ;;
+      4k) modulo=autoprueba_4k.py ;;
+      tintes|conocidas) modulo=autoprueba_tintes.py ;;
+      *) uso ;;
+    esac
     mkdir -p "$2"
     docker run "${aislado[@]}" -v "$(cd "$2" && pwd):/trabajo" "$imagen" \
       python3 -I -B "/medida/$modulo" "$1" /trabajo ;;

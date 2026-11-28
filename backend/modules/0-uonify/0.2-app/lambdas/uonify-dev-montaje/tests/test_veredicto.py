@@ -209,7 +209,7 @@ class Juzgar(unittest.TestCase):
         self.assertEqual(len(pedidas), 1, 'las pistas sí, como dato')
         # (#59) Sin el MP4 bajado (pesa más de MAX_BAJAR), el criterio no corre: en un caso puerta, un fallo; en C0,
         # que es un dato, nada (el aviso lo pone comprobar_mp4).
-        for nombre in ('A2', 'K1'):
+        for nombre in ('A2', 'K1', 'R2c'):  # R2c (I1b-2a), que es puerta, lo hereda
             recibo, llamadas, _ = self.juzgar(nombre, VEREDICTO, bajado=False)
             self.assertEqual((llamadas, recibo['fallos']), ([], [SIN_BAJAR.format(nombre)]), nombre)
             # Sin el MP4 en el recibo (mp4Runner sin bajado: comprobar_mp4 volvió antes), tampoco hay veredicto.

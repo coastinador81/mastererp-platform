@@ -7,7 +7,8 @@ autoprueba.py.
 1. Los vectores de K1 (vectores.py: los 3 clips de A2 a 3840×2160), cada uno como su lienzo (ffprobe: H.264 High
    5.1, 3840×2160, 24/1, yuv420p, BT.709 limitado, 192 fotogramas, GOP [0, 48, 96, 144], 2 B-frames seguidos,
    7.785 kb/s ±15 %, AAC-LC a 48 kHz en estéreo de 8 s y el moov al final) y deterministas (el clip 1 otra vez, el
-   mismo sha256).
+   mismo sha256). Desde I1b-2a (pregunta 8 del visto), solo en x64, con los sha256 del primer run de lienzos4k
+   (K1_X64, run 45914834733), sin tiempo de más (autoprueba_e2.en_x64).
 2. K1-ref, como debería salir de FilmCraft a 4K: los 3 clips seguidos en H.264 High 5.1 (el level de CI-6 de K1,
    casos.LEVELS: una sola fuente, que las pruebas fijan a mano; si revision-videos lo refija, cambia una línea), 20
    Mbps de media y GOP 48 sin B-frames, AAC-LC a 320 kb/s, 48 kHz y estéreo, con -bitexact. Tiene que PASAR,
@@ -53,6 +54,10 @@ DEFECTOS = (
     ('K1-ref: los 3 clips a 4K como debería salir de FilmCraft', None, ()),
     ('K1 con level 4.1 en vez de 5.1 (h264_metadata, sin recodificar)', '4.1', ('CI-6',)),
 )
+# Los vectores de K1 en x64: los del job lienzos4k del run 45914834733 (pregunta 8 del visto, como R1_X64).
+K1_X64 = {'clip1': '15cef5020cd255490819a778927b3d675483894628582cea96c12928b2bbe5c4',
+          'clip2': '876455cb6191d3b38f8c25e7c21aba302a70b96d3bcfe6e31a5e5714e0cfa1b9',
+          'clip3': 'c3d6f35243ab754e24a74849348bc50cd260e009ef70ff0dedbc889a6b151fb8'}
 # E6: la previsión en el runner x64 de 2 vCPU, de lo medido. Cada fase, la del job lienzos en x64 con R1 a 1080p
 # (X64_1080P, de los runs de b8fe257 y adf36b6 del 26-11: un vector, 13,2 s; las sondas de comprobarlo, 1,5 s; montar
 # un MP4, 15,8 s; y una evaluación con SSIM y PSNR, la que corrió sola, de 57 a 60,5 s), por su escala de 1080p a 4K
@@ -105,6 +110,7 @@ def correr(bloque, carpeta):
     tiempos['vectores'], t = e2.segundos(t), time.monotonic()
     lienzo = {'fallos': {c['nombre']: e2.comprobar_vector(r, c, CASO) for r, c in zip(fuentes, manifiesto['clips'])},
               'deterministas': e2.otra_vez(CASO, manifiesto, carpeta)}
+    k1 = e2.en_x64(manifiesto, K1_X64, 'lienzos4k')
     tiempos['comprobarVectores'], t = e2.segundos(t), time.monotonic()
     referencia, hechos = os.path.join(carpeta, 'k1-ref.mp4'), []
     e2.montar(fuentes, referencia, h264=H264_4K)
@@ -122,11 +128,12 @@ def correr(bloque, carpeta):
     # (#59) Cada defecto es el que dice su nombre: su level medido es el que se le puso.
     levels = {nombre: {'pedido': level_idc(level), 'medido': r['datos'].get('level')}
               for (nombre, level, _), r in zip(DEFECTOS, resultados) if level is not None}
-    bien = (not any(lienzo['fallos'].values()) and lienzo['deterministas'] and all(r['bien'] for r in resultados)
-            and calidad and all(x['medido'] == x['pedido'] for x in levels.values()))
+    bien = (not any(lienzo['fallos'].values()) and lienzo['deterministas'] and k1['iguales'] is not False
+            and all(r['bien'] for r in resultados) and calidad
+            and all(x['medido'] == x['pedido'] for x in levels.values()))
     informe = {'bloque': bloque, 'ffmpeg': manifiesto['ffmpeg'], 'maquina': platform.machine(),
                'nucleos': os.cpu_count(), 'lienzo': manifiesto['lienzo'], 'vectores': manifiesto['clips'],
-               'vectoresLienzo': lienzo, 'tiempos': tiempos, 'prevision': prevision(), 'bien': bien,
+               'vectoresLienzo': lienzo, 'k1X64': k1, 'tiempos': tiempos, 'prevision': prevision(), 'bien': bien,
                'casos': resultados, 'calidadFinita': calidad, 'levelDefectos': levels}
     with open(os.path.join(carpeta, INFORME), 'w', encoding='utf-8') as fichero:
         json.dump(criterio.json_limpio(informe), fichero, ensure_ascii=False, indent=1, allow_nan=False)
@@ -145,6 +152,7 @@ def resumen(informe):
                                          for c in informe['vectores']),
               f'- Vectores como su lienzo: {informe["vectoresLienzo"]["fallos"]}; deterministas (el clip 1 otra vez, '
               f'el mismo sha256): {informe["vectoresLienzo"]["deterministas"]}',
+              e2.linea_x64('Vectores de K1 con los sha256 del primer run de lienzos4k', informe['k1X64']),
               '- Level de cada defecto (pedido → medido; tienen que casar): ' + '; '.join(
                   f'{nombre}: {x["pedido"]} → {x["medido"]}{"" if x["medido"] == x["pedido"] else " **NO**"}'
                   for nombre, x in informe.get('levelDefectos', {}).items()), '',

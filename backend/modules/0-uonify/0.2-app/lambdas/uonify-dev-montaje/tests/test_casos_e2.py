@@ -13,9 +13,9 @@
   (con los vectores falsos de test_documento_a) y el comando de ffmpeg de cada vector, con las huellas de antes de
   I1b-1a (499491d), fijadas aquí.
 - La frontera (visto con condiciones de revision-videos), un dato sin puerta de cada caso de E2, en casos.FRONTERAS
-  (aparte del catálogo cerrado): R1 y R1n2 llevan la de 1080p y K1 la de 4K, copiadas aquí a mano; A1, A2 y C0 no
-  la llevan, y ni su definición ni lo esperado de ningún caso la incluyen (las huellas de arriba no la ven: por eso
-  esta prueba).
+  (aparte del catálogo cerrado): R1 y R1n2 llevan la de 1080p, K1 la de 4K y, desde I1b-2a, R2c la de la prueba
+  previa (FRONTERA_PROXY), copiadas aquí a mano; A1, A2 y C0 no la llevan, y ni su definición ni lo esperado de
+  ningún caso la incluyen (las huellas de arriba no la ven: por eso esta prueba).
 - El prerregistro de la Decisión B (casos.MODELO_COLOR, también aparte del catálogo): R1 y R1n2 llevan el mismo, con
   los tripletes (ΔU, ΔV) del CEO copiados aquí a mano (PREDICHOS, en el orden clip1 rojo, clip2 lima y clip3 azul), la
   tolerancia 2,5, la regla conjuntiva, la parada (BT.601 o ninguno; se lleva a revision-videos, con su doble motivo:
@@ -84,6 +84,10 @@ ANTES_1080P = {'R1': {'catalogo': 'e5d12d977974b639d2dfe1a61eb81324b8abf73d22c83
 ARGV_1080P = ['d63707e55912ba6676a639ede776ecd540291399c64f77fdfc526578d136cd58',
               '98168a089e8a86dad9ec51a9193a9c7f67eafdcf0ec51299c96caa6c4ea3c5ac',
               'ad51364eab263a980b16a9011b13a109fd6b658360fe56a3b932c2e954628408']
+# La de R2c (I1b-2a; pregunta 9 del visto de revision-videos al diseño de I1b-2), a mano: su huella, en
+# test_casos_tintes.
+FRONTERA_PROXY = ('prueba previa de B1 y R2 (C3): valida tras FilmCraft el α de los 18 tintes y no sustituye la '
+                  'puerta de B1 ni la de R2 (C2); ' + FRONTERA_1080P)
 # Los tripletes (ΔU, ΔV) predichos por el CEO (F2-e2-i1b-revision-videos.json, delta_uv_modelo_color_e2a), a mano.
 PREDICHOS = {'BT.709': ((2.9, -11.3), (3.5, 7.4), (-14.5, 1.6)),
              'BT.709+curva': ((1.6, -7.9), (2.3, 7.7), (-10.7, 1.6)),
@@ -181,6 +185,7 @@ class CasosE2(unittest.TestCase):
         for caso in ('R1', 'K1'):  # los de E2 con los clips de A2: su lienzo, el del catálogo
             datos = casos.CASOS[caso]
             self.assertIn(f"{caso} (A2 a {datos['ancho']}×{datos['alto']})", descripcion, caso)
+        self.assertIn(' o R2c (18×4 s a 1920×1080, solo vídeo: la prueba previa de B1 y R2)', descripcion)
         mensaje = re.findall(r'::error::caso: ([^"]+), sin digest"', texto)
         nombres = list(casos.CASOS)
         self.assertEqual(mensaje, [', '.join(nombres[:-1]) + ' o ' + nombres[-1]], 'el error nombra cada caso')
@@ -205,7 +210,8 @@ class CasosE2(unittest.TestCase):
                                      'el ffmpeg de cada vector de 720p, igual: los mismos bytes')
 
     def test_frontera_solo_en_los_casos_de_e2(self):
-        self.assertEqual(casos.FRONTERAS, {'R1': FRONTERA_1080P, 'R1n2': FRONTERA_1080P, 'K1': FRONTERA_4K})
+        self.assertEqual(casos.FRONTERAS, {'R1': FRONTERA_1080P, 'R1n2': FRONTERA_1080P, 'K1': FRONTERA_4K,
+                                           'R2c': FRONTERA_PROXY})
         for caso in ('C0', 'A1', 'A2'):
             self.assertNotIn(caso, casos.FRONTERAS, f'{caso} no la lleva')
         for caso in casos.CASOS:

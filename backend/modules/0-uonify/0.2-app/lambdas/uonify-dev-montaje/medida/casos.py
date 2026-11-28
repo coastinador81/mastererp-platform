@@ -1,5 +1,5 @@
-"""Catálogo cerrado de los casos de medida del motor de montaje (F2, pasos 8 y 9; I1a, I1b-1a e I1b-1b). Solo
-biblioteca estándar.
+"""Catálogo cerrado de los casos de medida del motor de montaje (F2, pasos 8 y 9; I1a, I1b-1a, I1b-1b e I1b-2a).
+Solo biblioteca estándar.
 
 Lo leen documento.py (las entradas y el documento de control), vectores.py y criterio.py (en la herramienta de
 medida) y caso.py. Cada caso dice:
@@ -41,6 +41,16 @@ Y R1 y R1n2 llevan en MODELO_COLOR (también aparte de CASOS) el prerregistro de
 predichos de cada clip con los modelos BT.709, BT.709+curva y BT.601, la tolerancia, la regla, la parada antes de B1
 y el convenio (un dato sin puerta, que mide criterio.py con modelo_color.py y va al recibo antes de correr). K1 no
 lo lleva.
+I1b-2a (E2, «18 tintes y prueba previa»; el diseño F2-I1B-2-DISENO-20261127 con el visto de revision-videos,
+visto_diseno_i1b_2): clips_18() da los 18 clips de la receta RGB (vectores.RGB, E14): el tinte k de la rueda HSV
+con su opacidad (ALFAS), su tono y su nivel. R2c es la prueba previa de B1 y R2 (C3): 18×4 s a 1920×1080 con α 0,8
+(ALFA_18, con ALFA_MOTIVO) y solo el vídeo en V1, como A1 (audio «silencio» y AU-6): 1.728±1 fotogramas, 17 cortes
+96k−1|96k y 19 puntos de control; es puerta y su frontera, FRONTERA_PROXY. SEPARABILIDAD (aparte de CASOS) lleva el
+prerregistro de SEP-1 (SEPARABILIDAD_18, separabilidad.py) en R2c, con PRUEBA_PREVIA, que decide si se lanzan B1 y
+R2; LINEA_BASE_AU8, la regla de la línea base de AU-8 de B1 y R2 (I1b-2b). Los literales prerregistrados van con el
+texto exacto del diseño, salvo el convenio de SEP-1, que desde la decisión de revision-videos
+decision_pa_sep1_extremos_27_11 (C-A1…C-A5) lleva su texto nuevo: la guarda de 1 solo en los 17 cortes. Y
+tests/test_casos_tintes.py fija la huella de cada uno.
 """
 import math
 
@@ -66,6 +76,16 @@ CLIPS_3X8 = (
     {'nombre': 'clip2', 'segundos': 8, 'tinte': 'lime@0.35', 'hz': 660, 'dbfs': -24.0},
     {'nombre': 'clip3', 'segundos': 8, 'tinte': 'blue@0.35', 'hz': 990, 'dbfs': -30.0},
 )
+# I1b-2a: los 18 clips de la receta RGB. El clip k: 20·(7·(k−1) mód 18)° en HSV con S = V = 1 (140° entre seguidos).
+TINTES_18 = ('0xFF0000', '0x00FF55', '0xAA00FF', '0xFFFF00', '0x00AAFF', '0xFF0055', '0x00FF00', '0x5500FF',
+             '0xFFAA00', '0x00FFFF', '0xFF00AA', '0x55FF00', '0x0000FF', '0xFF5500', '0x00FFAA', '0xFF00FF',
+             '0xAAFF00', '0x0055FF')
+TONOS_18 = (220, 242, 266, 293, 322, 354, 390, 429, 472, 519, 571, 628, 690, 759, 835, 919, 1011, 1112)
+NIVELES_18 = (-18.0, -24.0, -30.0)  # dBFS de pico; el clip k lleva el (k−1) mód 3
+ALFAS = (0.8, 0.9)  # las opacidades de la receta RGB con visto (C3); otra da ValueError
+# R2c: 18 entradas y 22 comandos (el contrato admite 64 y 2.000); 300 + 2 × 536.870.912 / 40e6 + 60 = 386,84 s de
+# contrato y FSIZE de 576 MiB.
+LIMITES_18X4 = {'plazoSegundos': 300, 'salidaBytes': 512 << 20, 'ficheros': 512, 'hilos': 512}
 
 
 def _clips(clips, audio, fps):
@@ -98,6 +118,26 @@ def _a2_en(ancho, alto, nombre, limites, nucleos=None):
             'limites': {**limites, **({'nucleos': nucleos} if nucleos else {})}, 'criterio': 'puerta'}
 
 
+def clips_18(segundos, alfa):
+    """Los 18 clips de la receta RGB (I1b-2a), de segundos cada uno: el tinte k de TINTES_18 con la opacidad alfa, su
+    tono (TONOS_18) y su nivel (NIVELES_18 en ciclo). ValueError si alfa no está en ALFAS (con visto, C3)."""
+    if alfa not in ALFAS:
+        raise ValueError(f'α {alfa}: la receta RGB solo admite {ALFAS} (con visto de revision-videos, C3)')
+    return tuple({'nombre': f'clip{k}', 'segundos': segundos, 'tinte': f'{TINTES_18[k - 1]}@{alfa}',
+                  'hz': TONOS_18[k - 1], 'dbfs': NIVELES_18[(k - 1) % 3], 'receta': 'rgb'} for k in range(1, 19))
+
+
+def _18_en(ancho, alto, clips, limites, que, audio=True, criterio='puerta'):
+    """Los 18 clips en el lienzo ancho×alto a 24 fps, como _a2_en: un place por clip en V1, con vídeo y audio o solo
+    con el vídeo (audio False: «silencio», como A1); que, lo que es el caso en su descripción."""
+    fps, s = (24, 1), clips[0]['segundos']
+    return {'descripcion': f'18×{s} s a {ancho}×{alto} y 24 fps, {que}', 'ancho': ancho, 'alto': alto, 'fps': fps,
+            'segundos': 18 * s, 'fija': False, 'entradas': _clips(clips, audio, fps), 'vectores': clips,
+            'tonos': clips if audio else (), 'audio': 'tonos' if audio else 'silencio', 'limites': {**limites},
+            'criterio': criterio}
+
+
+CLIPS_18X4 = clips_18(4, 0.8)
 CASOS = {
     'C0': {'descripcion': '4 s a 1280×720 y 24 fps: una imagen PNG en V1 y un WAV en A1',
            'ancho': 1280, 'alto': 720, 'fps': (24, 1), 'segundos': 4, 'fija': True,
@@ -120,6 +160,8 @@ CASOS = {
     'R1': _a2_en(1920, 1080, '1080p', LIMITES_3X8),
     'R1n2': _a2_en(1920, 1080, '1080p', LIMITES_3X8, nucleos=2),
     'K1': _a2_en(3840, 2160, '4K', LIMITES_4K),
+    'R2c': _18_en(1920, 1080, CLIPS_18X4, LIMITES_18X4, 'la prueba previa de B1 y R2 (C3): los 18 tintes con α 0,8 y '
+                  'solo el vídeo en V1 (como A1)', audio=False),
 }
 # La frontera de lo que mide cada caso de E2 (visto con condiciones de revision-videos): un dato sin puerta, nunca un
 # veredicto de entrega, que criterio.py copia a datos.frontera. Va aparte de CASOS, catálogo cerrado; B1 y R2
@@ -131,7 +173,10 @@ FRONTERA_1080P = ('capacidad estructural a 20 Mbps (exportMedia por defecto); nu
 FRONTERA_4K = ('capacidad estructural a 20 Mbps (0,10 bpp); nunca apto para entrega; el 4K desde fuentes de 1080p o '
                'menos es un reescalado (Veo no da 4K nativo): su entrega la deciden el dueño y el Consultor; el '
                'bitrate y el preset de entrega, F3')
-FRONTERAS = {'R1': FRONTERA_1080P, 'R1n2': FRONTERA_1080P, 'K1': FRONTERA_4K}
+# R2c (I1b-2a, pregunta 9 del visto): valida el α tras FilmCraft y no sustituye la puerta de B1 ni la de R2.
+FRONTERA_PROXY = ('prueba previa de B1 y R2 (C3): valida tras FilmCraft el α de los 18 tintes y no sustituye la '
+                  'puerta de B1 ni la de R2 (C2); ' + FRONTERA_1080P)
+FRONTERAS = {'R1': FRONTERA_1080P, 'R1n2': FRONTERA_1080P, 'K1': FRONTERA_4K, 'R2c': FRONTERA_PROXY}
 # Decisión B (visto con condiciones de revision-videos: delta_uv_modelo_color_e2a y e14_separabilidad_filmcraft C6): el
 # (ΔU, ΔV) FIRMADO de cada clip distingue el modelo de color de FilmCraft (RGBA8 sRGB recortado a [0, 255]). Un dato
 # sin puerta con regla de PARADA antes de B1, PRERREGISTRADO aquí y en el recibo provisional (E8) antes de correr:
@@ -155,6 +200,64 @@ MODELO_COLOR_R1 = {
               'Decisión A, que se re-derivan (C6)',
 }
 MODELO_COLOR = {'R1': MODELO_COLOR_R1, 'R1n2': MODELO_COLOR_R1}
+# I1b-2a: los literales PRERREGISTRADOS del diseño de I1b-2 (texto exacto, partido en líneas de 120 o menos; sus
+# huellas, en tests/test_casos_tintes.py). El α de B1 y R2, con el visto de revision-videos a la pregunta 1, opción A
+# (F2-e2-i1b-revision-videos.json, visto_diseno_i1b_2, p1_alfa_08, 27-11-2026), que pide conservar el descarte de 0,9.
+ALFA_18 = 0.8
+ALFA_MOTIVO = ('0,8, con el visto de revision-videos del 27-11-2026 (pregunta 1 del cierre de I1b-2): con 0,9 las '
+               'fuentes de la receta RGB ya tienen congelados para el freezedetect de CI-8 (n 0,001), 237 en los 18 '
+               'clips a 1080p y 179 a 720p, y B1-ref con 0,9 FALLA en CI-8; con 0,8, ninguno, y B1-ref y R2c-ref '
+               'PASAN (ffmpeg 7.1.5 de la herramienta, arm64, 27-11). 0,8 separa menos (fuentes ×6,7 frente a '
+               '×11,6-12,6), con el ×2 de sobra; holgura frente a n: ×1,2 a 1080p y ×1,5 a 720p. R2c lo valida tras '
+               'FilmCraft antes de B1 (C2 y C3)')
+# SEP-1 (pregunta 4: lectura (b) y nombre SEP-1; solo en los casos de SEPARABILIDAD, ni como NO_APLICA en otros). Su
+# convenio es el texto escrito desde la decisión de revision-videos decision_pa_sep1_extremos_27_11 (C-A1, C-A2, C-A3
+# y C-A5), con su visto (visto_texto_convenio_pa_y_recibos_r1_pb_27_11, F2-e2-i1b-revision-videos.json): la guarda
+# de 1 solo en los 17 cortes, por la ambigüedad real de ±1 en su frontera; el fotograma 0 y el último de la salida,
+# también el de más de CI-4, se miden (separabilidad.rangos).
+SEPARABILIDAD_18 = {
+    'id': 'SEP-1',
+    'puerta': 'SEP-1 PASA si peor ≤ r/2 (margen = r/peor ≥ 2), sin redondear; FALLA si no, o si no se puede medir',
+    'convenio': 'r = dMinFuentes/2, con dMinFuentes la menor distancia (U, V) entre los centroides de las 18 FUENTES '
+                '(todos sus fotogramas: el radio de etiquetar()); cada fotograma de la salida va, por su posición y '
+                'sin etiquetar(), al clip que el catálogo coloca en su sitio (casos.clips), y se miden todos menos los '
+                'dos de cada uno de los 17 cortes (el último de un clip y el primero del siguiente): la guarda de 1 '
+                'cubre la ambigüedad real de ±1 en la frontera de un corte. El fotograma 0 es del clip 1, y el último '
+                'de la salida, del clip 18, también si es el de más que admite CI-4: su ±1 es del recuento y no exime '
+                'de la medida a ningún fotograma que exista. En R2c (18 clips de 96 fotogramas) se miden [0, 95) en el '
+                'clip 1, [96(k−1)+1, 96k−1) en el clip k de 2 a 17 y [1633, n) en el 18, con n los fotogramas de la '
+                'salida (de 1727 a 1729): 95, 94 y de 94 a 96 (95 con los 1728 del catálogo). Esos son los fotogramas '
+                'interiores de un clip. En las fuentes rige la misma regla, en el orden del catálogo: la 1 sin su '
+                'último fotograma, de la 2 a la 17 sin el primero ni el último, y la 18 sin el primero. peor = la '
+                'mayor distancia de un fotograma interior de la salida al centroide de la fuente de su clip. Es la '
+                'lectura (b), la que ve el colapso que vería etiquetar(); dMinSalida, con los centroides de la salida, '
+                'es un dato y no decide',
+    'muestra': 'UAVG y VAVG de signalstats sobre la muestra de 160×90 de sondas.MUESTRA, la de etiquetar(), con las '
+               'fuentes y la salida medidas en la misma máquina',
+    'noSePuedeMedir': 'la salida no tiene los fotogramas del catálogo ±1 (CI-4), falta una fuente o un clip se queda '
+                      'sin fotogramas interiores: FALLA con su motivo',
+    'previo': 'la misma medida sobre las fuentes (sus fotogramas interiores frente a su centroide) en «Entradas del '
+              'caso», sin coste, y 0 congelados de CI-8 (freezedetect n=0.001:d=0.08) en cada fuente; en un caso '
+              'puerta, sin ×2 o con un congelado, se para antes de pedir las credenciales (E14)',
+    'parada': 'un FALLA de SEP-1 es un FALLA del criterio: para la tanda y va a revision-videos con el recibo (E3)',
+    'datos': 'sin puerta: dMinSalida, margenCercano, malEtiquetados, porClip (n, Δ firmado salida − fuente y máximo), '
+             'peorCortes y margenCortes (los fotogramas de cada corte frente a su clip por el catálogo) y los '
+             'congelados a n 0,001, 0,0011, 0,0012, 0,0013, 0,0015 y 0,002 (holgura de CI-8)'}
+# Preguntas 2, 3 y 7 del visto: R2c, solo con el vídeo y a 1080p, decide si se lanzan B1 y R2.
+PRUEBA_PREVIA = ('B1 y R2 se lanzan solo si R2c acaba ok (completed, cleanupVerified, projectReopened, offlineMedia '
+                 'vacío y mp4_check en la Lambda y en el runner) y su criterio PASA en todas sus puertas (CI-1…CI-13, '
+                 'AU-6 y SEP-1, con margen ≥ ×2 tras FilmCraft), con sinClip 0 y malEtiquetados 0. Un FALLA es un '
+                 'FALLA del criterio: para la tanda y va a revision-videos con el recibo (E3); no hay plan B (regla '
+                 '4). Aparte, si el VmHWM del hijo llega a 6.795.000.000 B (los 4 GB de E13 por R1/A2 = ×1,6988, '
+                 'medido), se para antes de B1 y el CEO replantea R2 y L1 (E13): no es un FALLA del criterio')
+# La línea base de AU-8 de B1 y R2 (pregunta 12; la usan en I1b-2b: separabilidad.linea_base_au8).
+LINEA_BASE_AU8 = {
+    'tope': 1.5, 'pegada': 1.4,
+    'regla': 'lineaBaseAu8 = el mayor salto relativo de AU-8 en los 17 cortes limpios de B1 y de R2, con su corte y su '
+             'canal, en recibo.json (datos); si pasa de 1,5, PARAR y consultar a revision-videos sin tocar el umbral '
+             'de AU-8 (2×); de 1,40 a 1,5, «pegada»: se anota (T6)'}
+# Los casos con SEP-1 (aparte de CASOS, catálogo cerrado): su prerregistro, que va al recibo desde que se crea (E8).
+SEPARABILIDAD = {'R2c': {**SEPARABILIDAD_18, 'siguiente': PRUEBA_PREVIA}}
 
 
 def fps(caso):

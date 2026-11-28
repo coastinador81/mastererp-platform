@@ -1,6 +1,6 @@
-"""Vectores de los casos A1, A2, R1, R1n2 y K1 (F2, I1a, I1b-1a e I1b-1b): clips parecidos a los de Veo (F0.6),
-hechos con ffmpeg DENTRO de la herramienta de medida (medida/herramienta.sh vectores), sin red y antes de pedir
-credenciales.
+"""Vectores de los casos A1, A2, R1, R1n2, K1 y R2c (F2, I1a, I1b-1a, I1b-1b e I1b-2a): clips parecidos a los de Veo
+(F0.6), hechos con ffmpeg DENTRO de la herramienta de medida (medida/herramienta.sh vectores), sin red y antes de
+pedir credenciales.
 Nunca se suben a git (el job los genera en cada run) y nunca entran en la imagen del motor.
 
 Cada clip de casos.CLIPS_3X8 (8 s):
@@ -23,6 +23,15 @@ LIENZOS no tiene vectores (KeyError).
 Deja <carpeta>/vectores/<clip>.mp4 y manifiesto.json: la versión de ffmpeg, los parámetros, los del lienzo (level,
 kb/s y de dónde salen), y de cada clip sus bytes, sha256, tinte, tono y lo que tardó. documento.preparar lo
 comprueba antes de usarlos y el criterio toma de ahí el bitrate de entrada (un dato).
+Desde I1b-2a, la receta RGB (E14, con visto): un clip con receta «rgb» (casos.clips_18) pone su tinte con drawbox
+sobre rgb24 y vuelve a BT.709 de rango tv (RGB), dentro de gama; sin receta, el argv de antes (los mismos bytes), y
+con otra, ValueError. generar() exige que su α esté en casos.ALFAS y el manifiesto lleva la receta solo si el clip
+la tiene. En los casos de casos.SEPARABILIDAD (R2c), previo() mide además las fuentes (E14, pregunta 6 del visto):
+SEP-1 sobre sus fotogramas interiores (separabilidad.fuente, con la regla de la salida en el orden del catálogo: la
+1 sin su último fotograma, de la 2 a la 17 sin el primero ni el último y la 18 sin el primero, por la decisión
+decision_pa_sep1_extremos_27_11 de revision-videos) y los congelados a 6 n (separabilidad.holgura), y los deja en
+manifiesto.separabilidadFuente; en un caso puerta, sin ×2 o con un congelado de CI-8, main() sale con 1 y se para
+antes de pedir las credenciales.
 Uso (en la herramienta): python3 -I -B vectores.py <caso> <carpeta>. Sale con 2 si los argumentos no valen.
 """
 import hashlib
@@ -30,6 +39,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -37,9 +47,16 @@ if AQUI not in sys.path:  # con -I, medida/ no está en sys.path
     sys.path.insert(0, AQUI)
 
 import casos  # noqa: E402
+import separabilidad  # noqa: E402
+import sondas  # noqa: E402
 
 CARPETA, MANIFIESTO = 'vectores', 'manifiesto.json'
 X264 = 'keyint=48:min-keyint=48:scenecut=0:bframes=2:b-adapt=0'
+# La receta RGB (E14, con visto): el tinte (la caja) sobre rgb24, dentro de gama, y vuelta a BT.709 de rango tv.
+RGB = ('format=rgb24,{caja},scale=out_color_matrix=bt709:out_range=tv:flags=bicubic+accurate_rnd+full_chroma_int,'
+       'format=yuv420p')
+PARAR = ('{}: las fuentes no separan los 18 tintes con margen ×2 o tienen congelados de CI-8 (E14): PARAR antes de '
+         'pedir las credenciales')
 # (ancho, alto, num, den) → el level y los kb/s de x264, y de dónde salen.
 LIENZOS = {
     (1280, 720, 24, 1): {'level': '3.1', 'kbps': 865, 'origen': 'F0.6: lo que registró del Veo de 720p'},
@@ -70,13 +87,17 @@ def amplitud(dbfs):
 
 
 def comando(clip, indice, ancho, alto, num, den, destino):
-    """El argv de ffmpeg de un clip (KeyError si el lienzo no está en LIENZOS)."""
+    """El argv de ffmpeg de un clip (KeyError si el lienzo no está en LIENZOS). Con receta «rgb», la caja del tinte va
+    dentro de RGB; sin receta, el argv de antes; con otra, ValueError."""
     segundos, a, hz = clip['segundos'], amplitud(clip['dbfs']), clip['hz']
     lienzo = LIENZOS[(ancho, alto, num, den)]
     if (hz * segundos) != int(hz * segundos):
         raise ValueError(f'{clip["nombre"]}: el tono no tiene un número entero de ciclos en el clip')
+    if clip.get('receta') not in (None, 'rgb'):
+        raise ValueError(f'{clip["nombre"]}: receta desconocida ({clip["receta"]}): solo «rgb» (E14)')
+    caja = f'drawbox=x=0:y=0:w=iw:h=ih:color={clip["tinte"]}:t=fill'
     imagen = (f'testsrc2=size={ancho}x{alto}:rate={num}/{den}:duration={segundos},'
-              f'drawbox=x=0:y=0:w=iw:h=ih:color={clip["tinte"]}:t=fill,'
+              f'{RGB.format(caja=caja) if clip.get("receta") else caja},'
               f'noise=alls=6:allf=t:all_seed={1000 + indice},format=yuv420p,'
               'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709')
     seno = f'{a}*sin(2*PI*{hz}*t)'
@@ -112,6 +133,8 @@ def generar(caso, carpeta, correr=subprocess.run):
     os.makedirs(destino, exist_ok=True)
     lista = []
     for indice, clip in enumerate(datos['vectores']):
+        if clip.get('receta') and float(clip['tinte'].rsplit('@', 1)[1]) not in casos.ALFAS:
+            raise ValueError(f'{clip["nombre"]}: el α de {clip["tinte"]} no está en {casos.ALFAS} (C3)')
         ruta = os.path.join(destino, clip['nombre'] + '.mp4')
         inicio = time.monotonic()
         correr(comando(clip, indice, datos['ancho'], datos['alto'], num, den, ruta), check=True)
@@ -119,6 +142,7 @@ def generar(caso, carpeta, correr=subprocess.run):
         lista.append({'nombre': clip['nombre'], 'fichero': clip['nombre'] + '.mp4', 'bytes': bytes_, 'sha256': sha,
                       'segundos': clip['segundos'], 'fotogramas': round(clip['segundos'] * num / den),
                       'tinte': clip['tinte'], 'hz': clip['hz'], 'dbfs': clip['dbfs'],
+                      **({'receta': clip['receta']} if clip.get('receta') else {}),
                       'ms': round((time.monotonic() - inicio) * 1000)})
     lienzo = {'ancho': datos['ancho'], 'alto': datos['alto'], 'fps': f'{num}/{den}',
               **LIENZOS[(datos['ancho'], datos['alto'], num, den)]}
@@ -129,6 +153,34 @@ def generar(caso, carpeta, correr=subprocess.run):
     return manifiesto
 
 
+def previo(caso, manifiesto, carpeta, s=sondas):
+    """E14 (pregunta 6 del visto), solo en los casos de casos.SEPARABILIDAD: SEP-1 sobre las fuentes
+    (separabilidad.fuente, con la muestra de sondas.estadisticas) y sus congelados a 6 n (separabilidad.holgura),
+    en manifiesto.separabilidadFuente (y en su fichero), a 4 decimales. Lo devuelve; None en los demás casos."""
+    if caso not in casos.SEPARABILIDAD:
+        return None
+    rutas = [os.path.join(carpeta, CARPETA, c['fichero']) for c in manifiesto['clips']]
+    with tempfile.TemporaryDirectory() as trabajo:
+        cuadros = [s.estadisticas(ruta, trabajo, f'previo{n}') for n, ruta in enumerate(rutas)]
+        por_clip = [separabilidad.holgura(ruta, trabajo, s) for ruta in rutas]
+    medida = separabilidad.fuente([[(c['UAVG'], c['VAVG']) for c in x or []] for x in cuadros])
+    claves = ('error', 'dMinFuentes', 'par', 'radio', 'peor', 'peorEn', 'margen', 'cumple')
+    fuente = {**separabilidad.redondo({k: medida[k] for k in claves if k in medida}),
+              'congelados': None if None in por_clip or not por_clip else {
+                  n: sum(x[n] for x in por_clip) for n in por_clip[0]},
+              'congeladosPorClip': por_clip}
+    manifiesto['separabilidadFuente'] = fuente
+    with open(os.path.join(carpeta, CARPETA, MANIFIESTO), 'w', encoding='utf-8') as fichero:
+        json.dump(manifiesto, fichero, ensure_ascii=False, indent=1)
+    return fuente
+
+
+def parar(caso, fuente):
+    """Si un caso puerta para antes de las credenciales (E14): sus fuentes sin ×2 o con un congelado de CI-8."""
+    return bool(fuente) and casos.CASOS[caso]['criterio'] == 'puerta' and (
+        fuente.get('cumple') is not True or (fuente.get('congelados') or {}).get('0.001') != 0)
+
+
 def main(argv):
     if len(argv) != 3 or argv[1] not in casos.CASOS:
         print(f'uso: python3 -I -B vectores.py <caso> <carpeta> (casos: {", ".join(casos.CASOS)})', file=sys.stderr)
@@ -137,8 +189,13 @@ def main(argv):
         print(json.dumps({'caso': argv[1], 'vectores': 'no lleva'}, ensure_ascii=False))
         return 0
     manifiesto = generar(argv[1], argv[2])
+    fuente = previo(argv[1], manifiesto, argv[2])
     print(json.dumps({'caso': argv[1], 'ffmpeg': manifiesto['ffmpeg'], 'clips': [
-        {k: c[k] for k in ('nombre', 'bytes', 'sha256', 'ms')} for c in manifiesto['clips']]}, ensure_ascii=False))
+        {k: c[k] for k in ('nombre', 'bytes', 'sha256', 'ms')} for c in manifiesto['clips']],
+        **({'separabilidadFuente': fuente} if fuente else {})}, ensure_ascii=False))
+    if parar(argv[1], fuente):
+        print('::error::' + PARAR.format(argv[1]))
+        return 1
     return 0
 
 

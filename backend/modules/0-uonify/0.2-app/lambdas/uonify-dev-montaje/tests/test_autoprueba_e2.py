@@ -4,7 +4,9 @@ de uonify-montaje-herramienta.yml, en x64.
 - El bloque «lienzos»: R1-ref tiene que PASAR y cada defecto fallar justo en el conjunto fijado antes de correr (E5 y
   E17): «1920×1088 sin recorte» → {CI-2} y un negro en el fotograma del corte (el 192) → {CI-7, CI-8}; la referencia
   es la de «como debería salir de FilmCraft» (H.264 High 4.1, 20 Mbps, GOP 48 sin B-frames y AAC a 320 kb/s).
-- Los sha256 de los vectores de A2 en x64 son los de E1 y solo se comprueban en x64.
+- Los sha256 de los vectores de A2 en x64 son los de E1 y solo se comprueban en x64; desde I1b-2a (pregunta 8 del
+  visto), también los de R1 (R1_X64, los de los logs de preparar de E2a, a mano), sobre los vectores que ya hace el
+  bloque (en_x64(): en x64, iguales o no; fuera, no aplica), y correr() no casa si no son iguales.
 - comprobar_vector() da cada fallo con su nombre (también el bitrate justo fuera de 1.946 kb/s ±15 %, a 0,84× y
   1,16×, y ninguno justo dentro, a 0,86× y 1,14×; y claves fuera de [0, 48, 96, 144]); otra_vez() repite el comando
   del clip 1 y es True solo con el mismo sha256 del manifiesto.
@@ -57,6 +59,10 @@ import sondas  # noqa: E402
 E1 = ('9efa2f2fcb6b139f3b1ca59ca1dd3db2d7ad042a89e88322e3ecc95e2812cdd8',
       '33083ea0bb3122fd149e390353ae2787c52cb931b04e12e289d69ae4b2053d4b',
       '67576d74f66658af2763799f10a7b9e1b08d76348e1acbcb76edbc7c467bbbf2')
+E2A = ('ede688b5227ebc9b4aea482294a4eea629aa8aa38516b3c19361981d32293c27',  # R1 en x64: runs 45891873036 y 45892278719
+       '287797963df890598d44789351f0b073b7b9e8f1d0837bb51e6f6622a584a7fc',
+       '65ffbada4ac1a38472caf30045900c1d9b4fad2aaecb672339f9e469160091a3')
+NO_X64 = {'aplica': False, 'maquina': 'aarch64', 'iguales': None, 'motivo': 'x'}
 REF = sondas.leer_calidad(CALIDAD)  # una salida recodificada frente a sus fuentes: finita
 OTRA = {'ssim': dict.fromkeys(('Y', 'U', 'V', 'All'), 0.9),  # otra finita, distinta de REF
         'psnr': dict.fromkeys(('y', 'u', 'v', 'media', 'peor', 'mejor'), 30.0)}
@@ -108,6 +114,7 @@ class Fijado(unittest.TestCase):
             ('R1', "drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='eq(n,192)'", ('CI-7', 'CI-8'))])
         self.assertEqual(tuple(e2.A2_X64.values()), E1)
         self.assertEqual(list(e2.A2_X64), ['clip1', 'clip2', 'clip3'])
+        self.assertEqual(e2.R1_X64, dict(zip(('clip1', 'clip2', 'clip3'), E2A)), 'los de E2a, a mano')
         self.assertEqual(e2.BLOQUES, ('lienzos',))
 
     def test_identidad_fijada_antes_de_correr(self):
@@ -145,6 +152,21 @@ class Piezas(unittest.TestCase):
             generar.return_value['clips'][1]['sha256'] = '0' * 64
             self.assertFalse(e2.a2_en_x64('/t', 'x86_64')['iguales'])
             self.assertEqual(generar.call_args.args, ('A2', '/t/a2'))
+
+    def test_en_x64_sobre_los_vectores_ya_hechos(self):
+        manifiesto = {'clips': [{'nombre': f'clip{n + 1}', 'sha256': x} for n, x in enumerate(E2A)]}
+        with mock.patch.object(e2.vectores, 'generar') as generar:
+            for maquina in ('x86_64', 'AMD64'):
+                self.assertEqual(e2.en_x64(manifiesto, e2.R1_X64, 'lienzos', maquina),
+                                 {'aplica': True, 'maquina': maquina, 'medidos': e2.R1_X64, 'iguales': True})
+            otro = {'clips': [*manifiesto['clips'][:2], {'nombre': 'clip3', 'sha256': '0' * 64}]}
+            self.assertIs(e2.en_x64(otro, e2.R1_X64, 'lienzos', 'x86_64')['iguales'], False)
+            fuera = e2.en_x64(otro, e2.R1_X64, 'lienzos', 'aarch64')
+            self.assertEqual((fuera['aplica'], fuera['iguales']), (False, None), 'en arm64, otros bytes: no aplica')
+            self.assertIn('del job lienzos (x64)', fuera['motivo'])
+        generar.assert_not_called()  # sin tiempo de más: los vectores que el bloque ya hizo
+        self.assertEqual(e2.linea_x64('Vectores de R1', {'aplica': True, 'iguales': False, 'medidos': {'clip1': 'b'}}),
+                         "- Vectores de R1 (x64): **NO** ({'clip1': 'b'})")
 
     def test_vector_como_su_lienzo(self):
         video = {'codec_type': 'video', 'codec_name': 'h264', 'profile': 'High', 'level': 40, 'width': 1920,
@@ -333,7 +355,7 @@ class ColorConocido(unittest.TestCase):
 
 class Correr(unittest.TestCase):
     def correr(self, a2=None, fallos=(), deterministas=True, fallan=None, identidad=e2.IDENTIDAD, referencia=REF,
-               color_ref=COLOR_REF, solo=None):
+               color_ref=COLOR_REF, solo=None, r1=NO_X64):
         manifiesto = {'ffmpeg': 'ffmpeg version x', 'lienzo': {'level': '4.0'}, 'clips': [
             {'nombre': f'clip{n}', 'fichero': f'clip{n}.mp4', 'bytes': 1, 'sha256': 'a' * 64, 'ms': 1} for n in (1, 2, 3)]}
         hechos = iter(fallan or [x[3] for x in e2.LIENZOS])
@@ -348,6 +370,8 @@ class Correr(unittest.TestCase):
             pila.enter_context(mock.patch.object(e2, 'otra_vez', lambda *a: deterministas))
             pila.enter_context(mock.patch.object(e2, 'a2_en_x64', lambda c: a2 or {'aplica': False, 'maquina': 'aarch64',
                                                                                     'iguales': None, 'motivo': 'x'}))
+            self.x64 = []
+            pila.enter_context(mock.patch.object(e2, 'en_x64', lambda m, f, j: (self.x64.append((m, f, j)), r1)[1]))
             pila.enter_context(mock.patch.object(e2, 'montar', lambda *a: None))
             pila.enter_context(mock.patch.object(e2.criterio, 'evaluar', lambda *a, **k: veredicto(
                 next(hechos), next(calidades), next(colores))))
@@ -372,6 +396,9 @@ class Correr(unittest.TestCase):
         texto = e2.resumen(informe)
         self.assertIn('### Autoprueba de E2, bloque «lienzos»: todo casa', texto)
         self.assertIn('no aplica en aarch64', texto)
+        self.assertEqual([(f, j) for _, f, j in self.x64], [(e2.R1_X64, 'lienzos')], 'R1_X64, una vez')
+        self.assertEqual(self.x64[0][0]['clips'][0]['nombre'], 'clip1', 'sobre el manifiesto de los vectores de R1')
+        self.assertIn('\n- Vectores de R1 con los sha256 de E2a (x64): no aplica en aarch64 (x)\n', texto)
         self.assertIn(f' |\n\n- Frontera de R1-ref (dato sin puerta; no cambia el veredicto): {FRONTERA_1080P}\n',
                       texto, 'tras la tabla, junto a R1-ref')
         self.assertIn('\n- Respuesta conocida de la sonda de calidad (fijada antes de correr): la identidad (las 3 '
@@ -397,7 +424,8 @@ class Correr(unittest.TestCase):
                        {'fallos': ['level: 31 en vez de 40']}, {'fallos': ['bitrate: 3000.0 kb/s'], 'solo': 'clip2'},
                        {'deterministas': False}, {'fallan': [(), ('CI-2',), ('CI-7',)]}, {'identidad': REF},
                        {'identidad': None}, {'referencia': e2.IDENTIDAD}, {'referencia': None},
-                       {'color_ref': COLOR_709}, {'color_ref': None}):
+                       {'color_ref': COLOR_709}, {'color_ref': None},
+                       {'r1': {'aplica': True, 'maquina': 'x86_64', 'iguales': False, 'medidos': {}}}):
             with self.subTest(cambio=cambio):
                 informe = self.correr(**cambio)
                 self.assertFalse(informe['bien'])
