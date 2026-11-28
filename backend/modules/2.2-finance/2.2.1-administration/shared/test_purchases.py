@@ -98,6 +98,40 @@ class PurchasesTest(unittest.TestCase):
             self.assertEqual(calls[1][1], {'company': '00008703-0000-0000-0000-000000000001',
                                            'id': '00008704-0000-0000-0000-000000000001', 'estado': estado})
 
+    def list_event(self, path, query):
+        event = self.event('GET', path)
+        event['queryStringParameters'] = {'company_id': '00008703-0000-0000-0000-000000000001', **query}
+        return event
+
+    def test_orders_list_filters_by_status(self):
+        calls = []
+        class Connection:
+            def run(self, sql, **values):
+                calls.append((sql, values))
+                if 'purchase_order_list_by_status' in sql:
+                    return [[[{'id': 'a'}, {'id': 'b'}, {'id': 'c'}]]]
+                return [[None]]
+        @contextmanager
+        def connect(**kwargs):
+            self.assertFalse(kwargs['write'])
+            yield Connection()
+        event = self.list_event('ordenes', {'estado': 'completada', 'limit': '2'})
+        with patch.object(purchases, 'authenticated_identity', return_value=('issuer', 'subject')), patch.object(purchases, 'application_connection', connect), patch.object(purchases, '_set_actor', return_value='00008701-0000-0000-0000-000000000001'):
+            response = purchases.handle(event, None)
+        self.assertEqual(response['statusCode'], 200)
+        data = json.loads(response['body'])['data']
+        self.assertEqual([row['id'] for row in data['items']], ['a', 'b'])
+        self.assertEqual(data['next_cursor'], 'b')
+        self.assertEqual(calls[1][1], {'company': '00008703-0000-0000-0000-000000000001', 'estado': 'completada', 'limit': 3, 'after': None})
+
+    def test_status_filter_is_only_valid_for_the_order_list(self):
+        for path, query in (('ordenes', {'estado': 'cancelada'}), ('solicitudes', {'estado': 'completada'}),
+                            ('facturas', {'estado': 'completada'}), ('opciones', {'estado': 'completada'}),
+                            ('ordenes/00008704-0000-0000-0000-000000000001', {'estado': 'completada'})):
+            with patch.object(purchases, 'authenticated_identity', return_value=('issuer', 'subject')), patch.object(purchases, 'application_connection') as database:
+                self.assertEqual(purchases.handle(self.list_event(path, query), None)['statusCode'], 400, path)
+                database.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

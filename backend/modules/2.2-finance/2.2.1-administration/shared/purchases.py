@@ -69,7 +69,9 @@ def handle(event, context):
                     raise ValueError()
                 operation = 'administracion.documento.' + kind + ('.crear' if method == 'POST' else '.actualizar')
         else:
-            if set(query) - {'company_id', 'limit', 'after'}:
+            # ?estado= filters the order list by effective status (Compras reads 'completada').
+            if set(query) - {'company_id', 'limit', 'after', 'estado'} or ('estado' in query and (
+                    kind != 'orden_compra' or document or options or query['estado'] not in ORDER_STATUSES)):
                 raise ValueError()
             company = uid(query.get('company_id'))
         key = headers.get('idempotency-key')
@@ -89,8 +91,12 @@ def handle(event, context):
                 data = conn.run('SELECT administracion.purchase_options(:company,:after,:limit)', company=company, after=after, limit=limit)[0][0]
                 status = 200
             elif not write:
-                data = conn.run('SELECT administracion.purchase_read(:company,:kind,:id,:limit,:after)',
-                                company=company, kind=kind, id=document, limit=limit + 1, after=after)[0][0]
+                if query.get('estado'):
+                    data = conn.run('SELECT administracion.purchase_order_list_by_status(:company,:estado,:limit,:after)',
+                                    company=company, estado=query['estado'], limit=limit + 1, after=after)[0][0]
+                else:
+                    data = conn.run('SELECT administracion.purchase_read(:company,:kind,:id,:limit,:after)',
+                                    company=company, kind=kind, id=document, limit=limit + 1, after=after)[0][0]
                 if document is None:
                     data = {'items': data[:limit], 'next_cursor': data[limit - 1]['id'] if len(data) > limit else None}
                 status = 200
