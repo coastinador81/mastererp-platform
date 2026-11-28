@@ -13,6 +13,7 @@ export default function PurchaseOrders({workspace,path,navigate}){
  const {tenant,company,context,request,denied}=workspace;
  const tail=path.slice(base.length).split('/').filter(Boolean),form=tail[0]==='nuevo'||tail[1]==='editar',id=tail[0]&&tail[0]!=='nuevo'?tail[0]:null;
  const canRead=context.permissions.includes('administration.purchases.read'),canWrite=context.permissions.includes('administration.purchases.write');
+ // TEMP: todos los usuarios pueden cambiar estado. El selector y Guardar ya no exigen purchases.write; Editar borrador sí.
  const [reload,setReload]=useState(0),[state,setState]=useState({scope:null,data:null,error:null}),[draft,setDraft]=useState(empty),[filters,setFilters]=useState(empty),[filterError,setFilterError]=useState(''),[page,setPage]=useState(0);
  const scope=JSON.stringify([tenant,company,id,reload,canRead]);
  useEffect(()=>{
@@ -34,7 +35,7 @@ export default function PurchaseOrders({workspace,path,navigate}){
  const openRow=(event,row)=>{if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.target.closest('a,button,input,select,textarea,[contenteditable=true]')||window.getSelection()?.toString())return;navigate(base+'/'+row.id);};
  const saveStatus=async event=>{
   event.preventDefault();
-  if(!canWrite||status.busy||!order||status.value===order.estado)return;
+  if(!canRead||status.busy||!order||status.value===order.estado)return;
   const target=scope;setStatus(s=>({...s,busy:true,error:'',saved:''}));
   try{
    const updated=await updateOrderState({request,endpoint,tenant,company,id,estado:status.value});
@@ -55,11 +56,10 @@ export default function PurchaseOrders({workspace,path,navigate}){
    <section className="panel"><h2>Información general</h2><dl className="order-directory-detail">{[['Referencia',order.numero||'Sin referencia'],['Proveedor',order.proveedor],['Fecha',date(order.fecha)],['Estado',<span className={orderStateClass(order.estado)}>{orderState(order.estado)}</span>],['Moneda',order.moneda],['Total',amount(order.total)],['Total en moneda base',order.moneda_base+' '+amount(order.total_base)],['Tipo de cambio',order.tipo_cambio],['Fecha y fuente del cambio',date(order.cambio_fecha)+' / '+order.cambio_fuente],['Versión',order.version]].map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>{order.origen_id&&<a href={'/?vista=solicitudes-compra&id='+order.origen_id+'&datos=reales'}>Consultar compra de origen</a>}</section>
    <section className="panel order-state-panel" aria-labelledby="order-state-title"><h2 id="order-state-title">Estado de la orden</h2>
     <form className="order-state-form" onSubmit={saveStatus}>
-     <label>Nuevo estado<select aria-label="Nuevo estado" value={status.value||order.estado} disabled={!canWrite||status.busy} onChange={e=>setStatus({value:e.target.value,busy:false,error:'',saved:''})}>{!ORDER_STATES.some(([value])=>value===order.estado)&&<option value={order.estado}>{orderState(order.estado)}</option>}{ORDER_STATES.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-     <button type="submit" disabled={!canWrite||status.busy||(status.value||order.estado)===order.estado}>{status.busy?'Guardando…':'Guardar'}</button>
+     <label>Nuevo estado<select aria-label="Nuevo estado" value={status.value||order.estado} disabled={status.busy} onChange={e=>setStatus({value:e.target.value,busy:false,error:'',saved:''})}>{!ORDER_STATES.some(([value])=>value===order.estado)&&<option value={order.estado}>{orderState(order.estado)}</option>}{ORDER_STATES.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+     <button type="submit" disabled={status.busy||(status.value||order.estado)===order.estado}>{status.busy?'Guardando…':'Guardar'}</button>
      <p className="order-state-current">Estado actual <span className={orderStateClass(order.estado)}>{orderState(order.estado)}</span>{order.estado_manual?' · fijado manualmente':''}</p>
     </form>
-    {!canWrite&&<p className="notice">No tienes permiso para cambiar el estado de las órdenes.</p>}
     {status.error&&<p className="notice error" role="alert">{status.error}</p>}
     {status.saved&&<p className="notice order-state-saved" role="status">{status.saved}</p>}
    </section>
