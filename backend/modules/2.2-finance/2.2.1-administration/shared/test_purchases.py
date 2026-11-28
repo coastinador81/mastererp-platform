@@ -58,6 +58,46 @@ class PurchasesTest(unittest.TestCase):
             self.assertEqual(purchases.handle(event, None)['statusCode'], 201)
         self.assertEqual(calls[0][1]['operation'], 'administracion.documento.solicitud_compra.crear')
 
+    def status_event(self, body, method='PATCH'):
+        return self.event(method, 'ordenes/00008704-0000-0000-0000-000000000001/estado', body)
+
+    def test_order_status_rejects_unknown_value_without_connecting(self):
+        for body in ({'company_id': '00008703-0000-0000-0000-000000000001', 'estado': 'cancelada'},
+                     {'company_id': '00008703-0000-0000-0000-000000000001', 'estado': 'enviada', 'version': 1},
+                     {'company_id': '00008703-0000-0000-0000-000000000001'}):
+            with patch.object(purchases, 'authenticated_identity', return_value=('issuer', 'subject')), patch.object(purchases, 'application_connection') as database:
+                self.assertEqual(purchases.handle(self.status_event(body), None)['statusCode'], 400)
+                database.assert_not_called()
+
+    def test_order_status_only_accepts_patch(self):
+        with patch.object(purchases, 'authenticated_identity', return_value=('issuer', 'subject')), patch.object(purchases, 'application_connection') as database:
+            response = purchases.handle(self.status_event({'company_id': '00008703-0000-0000-0000-000000000001', 'estado': 'enviada'}, 'POST'), None)
+            self.assertEqual(response['statusCode'], 404)
+            database.assert_not_called()
+
+    def test_order_status_calls_manual_status_command(self):
+        calls = []
+        class Connection:
+            def run(self, sql, **values):
+                calls.append((sql, values))
+                if 'purchase_order_status_set' in sql:
+                    return [[{'id': '00008704-0000-0000-0000-000000000001', 'estado': values['estado']}]]
+                return [[None]]
+        @contextmanager
+        def connect(**kwargs):
+            self.assertTrue(kwargs['write'])
+            yield Connection()
+        for estado in purchases.ORDER_STATUSES:
+            calls.clear()
+            event = self.status_event({'company_id': '00008703-0000-0000-0000-000000000001', 'estado': estado})
+            with patch.object(purchases, 'authenticated_identity', return_value=('issuer', 'subject')), patch.object(purchases, 'application_connection', connect), patch.object(purchases, '_set_actor', return_value='00008701-0000-0000-0000-000000000001'):
+                response = purchases.handle(event, None)
+            self.assertEqual(response['statusCode'], 200)
+            self.assertEqual(json.loads(response['body'])['data']['estado'], estado)
+            self.assertEqual(calls[0][1]['operation'], 'administracion.documento.orden_compra.estado')
+            self.assertEqual(calls[1][1], {'company': '00008703-0000-0000-0000-000000000001',
+                                           'id': '00008704-0000-0000-0000-000000000001', 'estado': estado})
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -12,6 +12,8 @@ from tenant_security.foundation_access import audit_result
 LOG = logging.getLogger(__name__)
 LOG.setLevel(logging.INFO)
 KINDS = {'solicitudes': 'solicitud_compra', 'ordenes': 'orden_compra', 'facturas': 'factura_proveedor'}
+# Manual purchase-order status; any value may be chosen (no transition rules yet).
+ORDER_STATUSES = ('borrador', 'enviada', 'recibida', 'aprobada', 'transito', 'recepcion', 'completada')
 
 
 def handle(event, context):
@@ -27,14 +29,15 @@ def handle(event, context):
         if method == 'GET' and path == '/v1/administration/compras/health':
             return response(200, {'status': 'ok', 'lambda': 'mastererp-dev-adm-compras'})
         issuer, subject = authenticated_identity(event, os.environ.get('REQUIRED_API_SCOPE', 'mastererp-dev/identity.spaces.read'))
-        match = re.fullmatch(r'/v1/administration/compras/(solicitudes|ordenes|facturas|opciones)(?:/([0-9a-fA-F-]{36}))?', path)
-        if not match or method not in ('GET', 'POST', 'PATCH'):
+        status_match = re.fullmatch(r'/v1/administration/compras/ordenes/([0-9a-fA-F-]{36})/estado', path)
+        match = status_match or re.fullmatch(r'/v1/administration/compras/(solicitudes|ordenes|facturas|opciones)(?:/([0-9a-fA-F-]{36}))?', path)
+        if not match or method not in ('GET', 'POST', 'PATCH') or (status_match and method != 'PATCH'):
             return response(404, {'error': 'route_not_found', 'correlation_id': correlation})
-        options = match[1] == 'opciones'
+        options = not status_match and match[1] == 'opciones'
         if options and (method != 'GET' or match[2]):
             raise ValueError()
-        kind = KINDS.get(match[1])
-        document = uid(match[2]) if match[2] else None
+        kind = 'orden_compra' if status_match else KINDS.get(match[1])
+        document = uid(status_match[1]) if status_match else uid(match[2]) if match[2] else None
         headers = {k.lower(): v for k, v in (event.get('headers') or {}).items()}
         tenant = uid(headers.get('x-mastererp-tenant-id'))
         query = event.get('queryStringParameters') or {}
@@ -47,17 +50,24 @@ def handle(event, context):
             if len(raw) > 60000:
                 raise ValueError()
             body = json.loads(raw)
-            if not isinstance(body, dict) or set(body) - {'company_id', 'version', 'documento'} or query:
-                raise ValueError()
-            company = uid(body.get('company_id'))
-            payload = body.get('documento')
-            if not isinstance(payload, dict):
-                raise ValueError()
-            if method == 'POST' and (document or 'version' in body):
-                raise ValueError()
-            if method == 'PATCH' and (not document or type(body.get('version')) is not int or not 1 <= body['version'] < 9223372036854775807):
-                raise ValueError()
-            operation = 'administracion.documento.' + kind + ('.crear' if method == 'POST' else '.actualizar')
+            if status_match:
+                # PATCH /ordenes/{id}/estado with exactly {company_id, estado}.
+                if not isinstance(body, dict) or set(body) != {'company_id', 'estado'} or query or body['estado'] not in ORDER_STATUSES:
+                    raise ValueError()
+                company = uid(body.get('company_id'))
+                operation = 'administracion.documento.orden_compra.estado'
+            else:
+                if not isinstance(body, dict) or set(body) - {'company_id', 'version', 'documento'} or query:
+                    raise ValueError()
+                company = uid(body.get('company_id'))
+                payload = body.get('documento')
+                if not isinstance(payload, dict):
+                    raise ValueError()
+                if method == 'POST' and (document or 'version' in body):
+                    raise ValueError()
+                if method == 'PATCH' and (not document or type(body.get('version')) is not int or not 1 <= body['version'] < 9223372036854775807):
+                    raise ValueError()
+                operation = 'administracion.documento.' + kind + ('.crear' if method == 'POST' else '.actualizar')
         else:
             if set(query) - {'company_id', 'limit', 'after'}:
                 raise ValueError()
@@ -83,6 +93,10 @@ def handle(event, context):
                                 company=company, kind=kind, id=document, limit=limit + 1, after=after)[0][0]
                 if document is None:
                     data = {'items': data[:limit], 'next_cursor': data[limit - 1]['id'] if len(data) > limit else None}
+                status = 200
+            elif status_match:
+                data = conn.run('SELECT administracion.purchase_order_status_set(:company,:id,:estado)',
+                                company=company, id=document, estado=body['estado'])[0][0]
                 status = 200
             else:
                 data = conn.run('SELECT administracion.purchase_write(:company,:kind,:id,:version,:key,CAST(:payload AS jsonb))',
