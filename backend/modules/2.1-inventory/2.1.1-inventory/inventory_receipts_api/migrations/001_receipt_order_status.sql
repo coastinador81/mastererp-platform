@@ -1,3 +1,13 @@
+-- SUPERSEDED by mastererp-database schema/135_unify_purchase_order_status.sql.
+-- Do not apply: 135 migrates this table into administracion.estados_orden_compra, renames it to
+-- operaciones.orden_compra_recepcion_estado_legacy and replaces the functions below with wrappers.
+-- Kept only as a record of what was applied to DEV before the unification.
+DO $$ BEGIN
+ IF to_regprocedure('administracion.purchase_order_status_change(uuid,uuid,text,bigint,text)') IS NOT NULL THEN
+  RAISE EXCEPTION '001_receipt_order_status.sql is superseded by database migration 135';
+ END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS operaciones.orden_compra_recepcion_estado (
     company_id uuid NOT NULL,
     purchase_order_id uuid NOT NULL,

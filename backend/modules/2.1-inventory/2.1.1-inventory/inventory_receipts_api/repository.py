@@ -1,5 +1,9 @@
 class InventoryReceiptsRepository:
-    """Read purchase orders through Finance's controlled database contract."""
+    """Read and update purchase orders through Finance's controlled database contract.
+
+    Status and version come from purchase_read (estado, estado_version), the single source shared
+    with Finanzas since database migration 135.
+    """
 
     def __init__(self, connection):
         self.connection = connection
@@ -18,20 +22,18 @@ class InventoryReceiptsRepository:
         ).fetchone()
         return row["value"]
 
-    def get_receipt_state(self, company_id, order_id, finance_status):
-        row = self.connection.execute(
-            "SELECT operaciones.recepcion_orden_estado_leer(%s, %s, %s) AS value",
-            (company_id, order_id, finance_status),
-        ).fetchone()
-        return row["value"]
+    def change_status(self, company_id, order_id, status, version):
+        """Set the unified purchase-order status (any transition) with optimistic version check.
 
-    def update_receipt_status(self, company_id, order_id, current_status, status, version):
+        Returns the purchase_read item; raises 40001 on a stale version and 42501 without
+        administration.purchases.write or catalog.inventory.write.
+        """
         self.connection.execute(
             "SELECT set_config('app.current_operation', %s, true)",
             ("operations.inventory.receipts.update",),
         )
         row = self.connection.execute(
-            "SELECT operaciones.recepcion_orden_estado_actualizar(%s, %s, %s, %s, %s) AS value",
-            (company_id, order_id, current_status, status, version),
+            "SELECT administracion.purchase_order_status_change(%s, %s, %s, %s, 'inventario') AS value",
+            (company_id, order_id, status, version),
         ).fetchone()
         return row["value"]

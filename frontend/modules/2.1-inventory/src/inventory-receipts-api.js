@@ -116,7 +116,22 @@ function financePurchasePath() {
   return `${INVENTORY_API_URL}/v1/administration/compras/ordenes`;
 }
 
+// Estado unificado (migración 135): valores femeninos compartidos con Finanzas.
+const STATUS_ALIASES = {
+  draft: 'borrador', aprobado: 'aprobada', approved: 'aprobada', enviado: 'enviada', sent: 'enviada', issued: 'enviada',
+  en_transito: 'transito', in_transit: 'transito', en_recepcion: 'recepcion', receiving: 'recepcion', partial_receipt: 'recepcion',
+  recibido: 'recibida', received: 'recibida', completado: 'completada', completed: 'completada',
+};
+const ORDER_STATUS_VALUES = ['borrador', 'enviada', 'recibida', 'aprobada', 'transito', 'recepcion', 'completada'];
+
+export function normalizeOrderStatus(value) {
+  const key = String(value || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '_');
+  const status = STATUS_ALIASES[key] || key;
+  return ORDER_STATUS_VALUES.includes(status) ? status : '';
+}
+
 function normalizePurchaseOrder(order) {
+  const rawStatus = order.receipt_status || order.status || order.estado;
   return {
     id: order.id,
     company_id: order.company_id,
@@ -124,9 +139,9 @@ function normalizePurchaseOrder(order) {
     date: order.date ?? order.fecha,
     supplier_id: order.supplier_id ?? order.proveedor_id,
     supplier: order.supplier ?? order.proveedor,
-    status: order.receipt_status || order.status || order.estado,
-    purchase_status: order.purchase_status || order.estado || order.status,
-    receipt_version: order.receipt_version ?? 0,
+    status: normalizeOrderStatus(rawStatus) || rawStatus,
+    purchase_status: normalizeOrderStatus(order.purchase_status || order.estado || order.status) || order.purchase_status || order.estado || order.status,
+    receipt_version: order.receipt_version ?? order.status_version ?? order.estado_version ?? 0,
     origin: order.origin ?? order.origen,
     node_id: order.node_id ?? order.nodo_id,
     node: order.node ?? order.nodo,
@@ -182,7 +197,7 @@ export async function loadPurchaseOrders(tenantId, companyId, signal) {
     return {
       ...normalized,
       status: receipt?.status || normalized.status,
-      receipt_version: receipt?.receipt_version ?? 0,
+      receipt_version: receipt?.receipt_version ?? normalized.receipt_version,
     };
   });
 }
@@ -193,17 +208,17 @@ export async function loadPurchaseOrder(tenantId, companyId, orderId, signal) {
     headers: { 'X-Tenant-Id': tenantId },
   });
   if (!response.item) throw new Error('No se pudo cargar el detalle de la orden.');
-  return response.item;
+  return { ...response.item, ...normalizePurchaseOrder(response.item) };
 }
 
 export async function saveReceiptStatus(tenantId, companyId, orderId, status, version) {
   const response = await authorizedFetch(receiptPurchasePath(companyId, orderId), {
     method: 'PATCH',
     headers: { 'X-Tenant-Id': tenantId, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status, version }),
+    body: JSON.stringify({ status: normalizeOrderStatus(status) || status, version }),
   });
-  if (!response.item) throw new Error('No se pudo guardar el estado de recepción.');
-  return response.item;
+  if (!response.item) throw new Error('No se pudo guardar el estado de la orden.');
+  return { ...response.item, ...normalizePurchaseOrder(response.item) };
 }
 
 function inventoryPath(companyId, suffix) {

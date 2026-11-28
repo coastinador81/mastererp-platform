@@ -23,12 +23,16 @@ SQL de stock, reserva, consumo e insuficiencia.
 
 `mastererp-dev-inventory-receipts` consulta órdenes mediante la función
 controlada `administracion.purchase_read`, propiedad de Finanzas. Inventario
-guarda el avance de recepción por orden (`aprobado → enviado → tránsito →
-recepción → recibida → completado`) en su propia tabla, con versión optimista y
-auditoría de actor y fecha. La migración requerida está en
-`inventory_receipts_api/migrations/001_receipt_order_status.sql` y debe aplicarse
-antes de desplegar el cambio de Lambda. Guardar el estado no ajusta existencias:
-el registro de cantidades recibidas por producto sigue pendiente.
+comparte con Finanzas un único estado por orden (`borrador`, `enviada`, `recibida`,
+`aprobada`, `transito`, `recepcion`, `completada`) en `administracion.estados_orden_compra`:
+lo lee de `purchase_read` (`estado`, `estado_version`) y lo cambia con
+`administracion.purchase_order_status_change(..., 'inventario')`, sin reglas de
+transición, con versión optimista (409 `stale_version`) e historial con
+`origen_modulo`. Requiere `administration.purchases.write` o `catalog.inventory.write`
+y la migración 135 de `mastererp-database`, que debe aplicarse antes de desplegar la
+Lambda. `inventory_receipts_api/migrations/001_receipt_order_status.sql` queda
+reemplazada (135 migra su tabla a `*_legacy`). Guardar el estado no ajusta
+existencias: el registro de cantidades recibidas por producto sigue pendiente.
 
 Validaciones: estructura local mediante `scripts/validate_structure.py`, E2E
 Storefront y consistencia Pedido–Reserva. Los escritores legacy del corte están

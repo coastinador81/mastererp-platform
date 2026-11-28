@@ -24,15 +24,38 @@ def _parse_uuid(value):
         raise HttpError(400, "Invalid request values", code="invalid_request") from None
 
 
+# Unified purchase-order status (database 135): one feminine vocabulary shared with Finanzas.
+STATUSES = ("borrador", "enviada", "recibida", "aprobada", "transito", "recepcion", "completada")
+RECEIPT_STATUSES = frozenset(STATUSES) - {"borrador"}
+_ALIASES = {
+    "draft": "borrador",
+    "aprobado": "aprobada", "approved": "aprobada",
+    "enviado": "enviada", "sent": "enviada", "issued": "enviada",
+    "en_transito": "transito", "in_transit": "transito",
+    "en_recepcion": "recepcion", "receiving": "recepcion", "partial_receipt": "recepcion",
+    "recibido": "recibida", "received": "recibida",
+    "completado": "completada", "completed": "completada",
+}
+
+
+def normalize_status(value):
+    """Map any known spelling (masculine, English, accented) to the unified feminine status, or None."""
+    if not isinstance(value, str):
+        return None
+    key = value.strip().lower().replace("á", "a").replace("ó", "o").replace(" ", "_")
+    key = _ALIASES.get(key, key)
+    return key if key in STATUSES else None
+
+
 def _validation(order, *, detail=False):
     reasons = []
     if order.get("clase") != "orden_compra":
         reasons.append({"code": "not_purchase_order", "message": "El documento no es una orden de compra."})
-    status = (order.get("estado") or "").strip().lower()
-    if status in {"borrador", "draft"}:
+    status = normalize_status(order.get("estado"))
+    if status == "borrador":
         reasons.append({"code": "draft_not_issued", "message": "La orden sigue en borrador y todavía no ha sido enviada por Compras."})
-    elif status not in {"enviada", "enviado", "issued", "sent"}:
-        reasons.append({"code": "receipt_state_undefined", "message": "El contrato de Compras aún no define estados habilitados para recepción."})
+    elif status not in RECEIPT_STATUSES:
+        reasons.append({"code": "receipt_state_undefined", "message": "El estado de la orden no está habilitado para recepción."})
     if not order.get("proveedor_id"):
         reasons.append({"code": "supplier_missing", "message": "La orden no tiene proveedor asociado."})
     if detail:
@@ -49,9 +72,9 @@ def _validation(order, *, detail=False):
     return {"record_valid": record_valid, "receipt_eligible": record_valid and not reasons, "reasons": reasons}
 
 
-def _safe_order(order, *, detail=False, receipt_state=None):
-    finance_status = order.get("estado")
-    receipt_state = receipt_state or {"status": finance_status, "version": 0}
+def _safe_order(order, *, detail=False):
+    status = normalize_status(order.get("estado")) or order.get("estado")
+    version = order.get("estado_version") or 0
     result = {
         "id": order.get("id"),
         "company_id": order.get("company_id"),
@@ -59,10 +82,11 @@ def _safe_order(order, *, detail=False, receipt_state=None):
         "date": order.get("fecha"),
         "supplier_id": order.get("proveedor_id"),
         "supplier": order.get("proveedor"),
-        "status": receipt_state.get("status") or finance_status,
-        "receipt_status": receipt_state.get("status") or finance_status,
-        "purchase_status": finance_status,
-        "receipt_version": receipt_state.get("version", 0),
+        "status": status,
+        "receipt_status": status,
+        "purchase_status": status,
+        "status_version": version,
+        "receipt_version": version,
         "origin": order.get("origen"),
         "node_id": order.get("nodo_id"),
         "node": order.get("nodo"),
@@ -97,26 +121,28 @@ def _request(event, repository):
         if query:
             raise HttpError(400, "Invalid request values", code="invalid_request")
         body = parse_body(event)
-        if set(body) != {"status", "version"} or body.get("status") not in {"aprobado", "enviado", "transito", "recepcion", "recibida", "completado"}:
+        status = normalize_status(body.get("status"))
+        if set(body) != {"status", "version"} or status is None:
             raise HttpError(400, "Invalid receipt status", code="invalid_request")
         version = body.get("version")
         if type(version) is not int or not 0 <= version < 9223372036854775807:
             raise HttpError(400, "Invalid receipt version", code="invalid_request")
-        order = repository.get_order(company_id, _parse_uuid(order_id))
-        finance_status = (order.get("estado") or "").strip().lower()
-        if order.get("clase") != "orden_compra" or finance_status in {"borrador", "draft"}:
-            raise HttpError(409, "Only issued purchase orders can be updated for receipt", code="invalid_state")
-        current = repository.get_receipt_state(company_id, order_id, finance_status)
-        result = repository.update_receipt_status(company_id, order_id, current["status"], body["status"], version)
-        return 200, {"item": _safe_order(order, detail=True, receipt_state=result)}
+        order_id = _parse_uuid(order_id)
+        order = repository.get_order(company_id, order_id)
+        if not order or order.get("clase") != "orden_compra":
+            raise HttpError(404, "Purchase order not found", code="not_found")
+        # Any transition is allowed (including completada); the database checks permission and version.
+        result = repository.change_status(company_id, order_id, status, version)
+        return 200, {"item": _safe_order(result or order, detail=True)}
     if method != "GET":
         raise HttpError(404, "Route not found", code="not_found")
     if order_id:
         if query:
             raise HttpError(400, "Invalid request values", code="invalid_request")
         order = repository.get_order(company_id, _parse_uuid(order_id))
-        receipt_state = repository.get_receipt_state(company_id, order_id, order.get("estado"))
-        return 200, {"item": _safe_order(order, detail=True, receipt_state=receipt_state)}
+        if not order:
+            raise HttpError(404, "Purchase order not found", code="not_found")
+        return 200, {"item": _safe_order(order, detail=True)}
     if set(query) - {"limit", "after"}:
         raise HttpError(400, "Invalid request values", code="invalid_request")
     try:
@@ -130,10 +156,7 @@ def _request(event, repository):
     has_more = len(rows) > limit
     page = rows[:limit]
     return 200, {
-        "items": [
-            _safe_order(order, receipt_state=repository.get_receipt_state(company_id, order["id"], order.get("estado")))
-            for order in page
-        ],
+        "items": [_safe_order(order) for order in page],
         "next_cursor": page[-1]["id"] if has_more and page else None,
     }
 

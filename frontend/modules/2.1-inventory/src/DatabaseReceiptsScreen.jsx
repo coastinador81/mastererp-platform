@@ -30,38 +30,36 @@ function normalizeNodeName(value) {
 
 function receiptStatusErrorMessage(error) {
   if (error?.status === 409 && error?.code === 'stale_version') return 'Otra persona actualizó esta recepción. Vuelve a abrir la orden para ver el estado actual.';
-  if (error?.status === 409 && error?.code === 'invalid_state') return 'Ese cambio no corresponde al siguiente paso de recepción.';
-  if (error?.status === 403) return 'Tu usuario no tiene permiso para actualizar el estado de recepción.';
+  if (error?.status === 409 && error?.code === 'invalid_state') return 'La orden no admite este cambio de estado.';
+  if (error?.status === 403) return 'Tu usuario no tiene permiso para cambiar el estado de la orden (Compras o Inventario).';
   return error?.message || 'No se pudo guardar el estado de recepción.';
 }
 
+// Estado unificado con Finanzas (migración 135): mismos valores y etiquetas que Compras.
 function orderStatusKey(value) {
   const status = String(value || '').trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  if (['enviada', 'enviado', 'sent', 'issued'].includes(status)) return 'enviado';
-  if (['aprobada', 'aprobado', 'approved'].includes(status)) return 'aprobado';
+  if (['borrador', 'draft'].includes(status)) return 'borrador';
+  if (['enviada', 'enviado', 'sent', 'issued'].includes(status)) return 'enviada';
+  if (['aprobada', 'aprobado', 'approved'].includes(status)) return 'aprobada';
   if (['recibida', 'recibido', 'received'].includes(status)) return 'recibida';
-  if (['transito', 'en transito', 'in transit', 'in_transit'].includes(status)) return 'transito';
-  if (status.startsWith('recepcion') || status.startsWith('receiving') || status === 'partial_receipt') return 'recepcion';
-  if (['completado', 'completada', 'completed'].includes(status)) return 'completado';
+  if (['transito', 'en transito', 'in transit', 'in_transit', 'en_transito'].includes(status)) return 'transito';
+  if (status.startsWith('recepcion') || status.startsWith('en recepcion') || status.startsWith('receiving') || status === 'partial_receipt') return 'recepcion';
+  if (['completado', 'completada', 'completed'].includes(status)) return 'completada';
   return '';
 }
 
-const RECEIPT_STATUSES = [
-  ['enviado', 'Enviado'],
+// Mismo orden y etiquetas que ORDER_STATES de Finanzas (purchaseOrders.mjs).
+const ORDER_STATUSES = [
+  ['borrador', 'Borrador'],
+  ['enviada', 'Enviada'],
   ['recibida', 'Recibida'],
-  ['aprobado', 'Aprobado'],
+  ['aprobada', 'Aprobada'],
   ['transito', 'Tránsito'],
   ['recepcion', 'Recepción'],
-  ['completado', 'Completado'],
+  ['completada', 'Completada'],
 ];
-const RECEIPT_WORKFLOW_STATUSES = [
-  ['aprobado', 'Aprobado'],
-  ['enviado', 'Enviado'],
-  ['transito', 'Tránsito'],
-  ['recepcion', 'Recepción'],
-  ['recibida', 'Recibida'],
-  ['completado', 'Completado'],
-];
+// La lista de recepciones muestra las órdenes ya emitidas (todas salvo Borrador), incluidas las completadas.
+const RECEIPT_STATUSES = ORDER_STATUSES.filter(([value]) => value !== 'borrador');
 
 function AccessPanel({ session, onLogin, onLogout, onTenantChange, onCompanyChange, onRetry }) {
   if (session.status === 'loading') {
@@ -218,7 +216,7 @@ export default function DatabaseReceiptsScreen({
   const nodeAssociationMissing = Boolean(selectedNodeId && orders.length && !orders.some(order => order.node_id || order.node));
   const rows = useMemo(() => orders.filter(order => {
     const status = orderStatusKey(order.status);
-    if (!status || (selectedStatus && status !== selectedStatus)) return false;
+    if (!status || status === 'borrador' || (selectedStatus && status !== selectedStatus)) return false;
     if (selectedNodeId && order.node_id !== selectedNodeId && normalizeNodeName(order.node) !== normalizeNodeName(nodeLabel(selectedNode || {}))) return false;
     const haystack = `${orderReference(order)} ${order.supplier || ''} ${order.status || ''} ${orderNodeLabel(order, nodes)} ${order.origin || ''} ${order.currency || ''}`.toLocaleLowerCase('es');
     return (!search || haystack.includes(search.trim().toLocaleLowerCase('es')))
@@ -227,13 +225,8 @@ export default function DatabaseReceiptsScreen({
   }), [orders, nodes, search, dateFrom, dateTo, selectedNodeId, selectedNode, selectedStatus]);
   const title = isPending ? 'Órdenes pendientes de recepción' : 'Recepciones recibidas';
   const currentReceiptStatus = orderStatusKey(selectedOrder?.status);
-  const currentWorkflowIndex = RECEIPT_WORKFLOW_STATUSES.findIndex(([value]) => value === currentReceiptStatus);
-  const editableWorkflowStatuses = currentWorkflowIndex < 0
-    ? RECEIPT_WORKFLOW_STATUSES.slice(0, 1)
-    : RECEIPT_WORKFLOW_STATUSES.slice(currentWorkflowIndex, currentWorkflowIndex + 2);
-  if (currentReceiptStatus !== 'completado' && !editableWorkflowStatuses.some(([value]) => value === 'completado')) {
-    editableWorkflowStatuses.push(RECEIPT_WORKFLOW_STATUSES.find(([value]) => value === 'completado'));
-  }
+  // Cualquier persona con permiso puede mover la orden a cualquier estado, incluida Completada.
+  const editableWorkflowStatuses = ORDER_STATUSES;
   const canSaveReceiptStatus = Boolean(selectedOrder && receiptStatusDraft && receiptStatusDraft !== currentReceiptStatus && !statusSaving);
 
   async function saveCurrentReceiptStatus() {
@@ -243,7 +236,7 @@ export default function DatabaseReceiptsScreen({
     setStatusError('');
     try {
       const updated = await saveReceiptStatus(session.tenantId, session.companyId, selectedOrder.id, receiptStatusDraft, selectedOrder.receipt_version ?? 0);
-      const status = updated.receipt_status || updated.status || receiptStatusDraft;
+      const status = updated.status || receiptStatusDraft;
       setSelectedOrder(current => current ? { ...current, ...updated, status, receipt_version: updated.receipt_version ?? current.receipt_version ?? 0 } : current);
       setOrders(current => current.map(order => order.id === selectedOrder.id ? { ...order, status, receipt_version: updated.receipt_version ?? order.receipt_version ?? 0 } : order));
       setReceiptStatusDraft(orderStatusKey(status));
@@ -257,7 +250,7 @@ export default function DatabaseReceiptsScreen({
   }
 
   if (isPending && selectedId) {
-    const statusLabel = RECEIPT_STATUSES.find(([value]) => value === orderStatusKey(selectedOrder?.status))?.[1] || selectedOrder?.status || 'Sin estado';
+    const statusLabel = ORDER_STATUSES.find(([value]) => value === orderStatusKey(selectedOrder?.status))?.[1] || selectedOrder?.status || 'Sin estado';
     return <section className="inventory-panel inventory-products inventory-receipt-page">
       <div className="inventory-products-heading inventory-receipt-page-heading">
         <div><p className="inventory-tactical-kicker">INVENTARIO · RECEPCIONES · DETALLE</p><h2>{selectedOrder ? orderReference(selectedOrder) : 'Información de la orden'}</h2><p>Información de la orden de compra y sus productos.</p></div>
@@ -282,10 +275,10 @@ export default function DatabaseReceiptsScreen({
         <section className="inventory-receipt-status-editor" aria-label="Actualizar estado de recepción">
           <div><p className="inventory-tactical-kicker">SEGUIMIENTO DE ALMACÉN</p><h3>Estado de recepción</h3><p>Actualiza el avance de esta orden desde almacén. Este cambio guarda el estado; no ajusta las existencias.</p></div>
           <div className="inventory-receipt-status-actions">
-            <label><span>Nuevo estado</span><select value={receiptStatusDraft || currentReceiptStatus} onChange={event => { setReceiptStatusDraft(event.target.value); setStatusMessage(''); setStatusError(''); }} disabled={statusSaving || detailLoading || currentReceiptStatus === 'completado'}>
+            <label><span>Nuevo estado</span><select value={receiptStatusDraft || currentReceiptStatus} onChange={event => { setReceiptStatusDraft(event.target.value); setStatusMessage(''); setStatusError(''); }} disabled={statusSaving || detailLoading}>
               {editableWorkflowStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select></label>
-            <button type="button" className="inventory-receipt-primary" onClick={saveCurrentReceiptStatus} disabled={!canSaveReceiptStatus}>{statusSaving ? 'Guardando…' : receiptStatusDraft === 'completado' ? 'Marcar completado' : 'Guardar estado'}</button>
+            <button type="button" className="inventory-receipt-primary" onClick={saveCurrentReceiptStatus} disabled={!canSaveReceiptStatus}>{statusSaving ? 'Guardando…' : receiptStatusDraft === 'completada' ? 'Marcar completada' : 'Guardar estado'}</button>
           </div>
           {statusMessage && <p className="inventory-receipt-status-message" role="status">{statusMessage}</p>}
           {statusError && <p className="inventory-date-error" role="alert">{statusError}</p>}
@@ -338,10 +331,10 @@ export default function DatabaseReceiptsScreen({
               <th scope="row"><button type="button" className="inventory-product-name-button" onClick={event => { event.stopPropagation(); setSelectedId(order.id); }}><strong>{orderReference(order)}</strong><small>Ver información →</small></button></th>
               <td>{formatDate(order.date)}</td><td>{order.supplier || '—'}</td><td>{orderNodeLabel(order, nodes)}</td><td>{order.origin || '—'}</td>
               <td>{formatAmount(order.total, order.currency)}</td>
-              <td><span className="inventory-product-status inventory-product-status-good">{RECEIPT_STATUSES.find(([value]) => value === orderStatusKey(order.status))?.[1] || order.status || 'Sin estado'}</span></td>
-              <td><span className="inventory-product-status inventory-product-status-warning">{orderStatusKey(order.status) === 'completado' || orderStatusKey(order.status) === 'recibida' ? 'Recepción registrada' : 'Pendiente de recepción'}</span></td>
+              <td><span className="inventory-product-status inventory-product-status-good">{ORDER_STATUSES.find(([value]) => value === orderStatusKey(order.status))?.[1] || order.status || 'Sin estado'}</span></td>
+              <td><span className="inventory-product-status inventory-product-status-warning">{orderStatusKey(order.status) === 'completada' || orderStatusKey(order.status) === 'recibida' ? 'Recepción registrada' : 'Pendiente de recepción'}</span></td>
             </tr>)
-              : <tr><td colSpan="9"><div className="inventory-products-empty"><h3>{loadError ? 'No se pudieron cargar las órdenes' : nodeAssociationMissing ? 'Falta el nodo en las órdenes' : search || dateFrom || dateTo || selectedNodeId || selectedStatus ? 'Sin órdenes con estos filtros' : 'No hay órdenes pendientes de recepción'}</h3><p>{loadError ? 'Corrige la conexión con Compras y vuelve a actualizar.' : nodeAssociationMissing ? 'El API de Compras debe devolver el nodo de cada orden para filtrarlas.' : search || dateFrom || dateTo || selectedNodeId || selectedStatus ? 'Ajusta la búsqueda, el estado o el rango de fechas.' : 'Aquí aparecen las órdenes aprobadas y enviadas por Compras.'}</p></div></td></tr>}
+              : <tr><td colSpan="9"><div className="inventory-products-empty"><h3>{loadError ? 'No se pudieron cargar las órdenes' : nodeAssociationMissing ? 'Falta el nodo en las órdenes' : search || dateFrom || dateTo || selectedNodeId || selectedStatus ? 'Sin órdenes con estos filtros' : 'No hay órdenes pendientes de recepción'}</h3><p>{loadError ? 'Corrige la conexión con Compras y vuelve a actualizar.' : nodeAssociationMissing ? 'El API de Compras debe devolver el nodo de cada orden para filtrarlas.' : search || dateFrom || dateTo || selectedNodeId || selectedStatus ? 'Ajusta la búsqueda, el estado o el rango de fechas.' : 'Aquí aparecen las órdenes emitidas por Compras, incluidas las completadas.'}</p></div></td></tr>}
           </tbody>
         </table>
       </div>
