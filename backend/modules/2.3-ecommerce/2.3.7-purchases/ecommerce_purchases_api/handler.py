@@ -113,7 +113,15 @@ def handle(event, context):
     except Exception as error:
         detail = error.args[0] if error.args and isinstance(error.args[0], dict) else {}
         # Fixed SQLSTATE only; never emit database DETAIL, queries, payloads or credentials.
-        LOG.info(json.dumps({'event': 'ecommerce_purchase_failure', 'sqlstate': detail.get('C', 'unknown'), 'correlation_id': correlation}))
+        hint = type(error).__name__
+        text = ' '.join(str(x) for x in error.args if not isinstance(x, dict)).lower()
+        if 'timeout' in text or 'timed out' in text: hint += ':timeout'
+        elif 'ssl' in text or 'certificate' in text: hint += ':ssl'
+        elif 'password' in text or 'authenticat' in text or 'scram' in text: hint += ':auth'
+        elif 'name or service' in text or 'could not translate' in text or 'not known' in text: hint += ':dns'
+        elif 'refused' in text or 'unreachable' in text or 'network' in text: hint += ':network'
+        elif 'secret' in text or 'accessdenied' in hint.lower() or 'recognized by the server' in text: hint += ':secret'
+        LOG.info(json.dumps({'event': 'ecommerce_purchase_failure', 'sqlstate': detail.get('C', 'unknown'), 'error_type': hint, 'correlation_id': correlation}))
         status, code = SQL_ERRORS.get(detail.get('C'), (503, 'service_unavailable'))
     audit_result(LOG, actor_id=actor, tenant_id=tenant, company_id=company, operation=operation,
                  result='denied' if status in (401, 403) else 'failed', correlation_id=correlation)
