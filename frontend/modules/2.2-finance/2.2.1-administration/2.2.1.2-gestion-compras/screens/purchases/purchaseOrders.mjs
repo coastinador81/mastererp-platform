@@ -12,18 +12,19 @@ export function validateOrder(row,company){
  if(!row||typeof row.id!=='string'||row.company_id!==company||row.clase!=='orden_compra'||typeof row.fecha!=='string'||typeof row.proveedor!=='string'||typeof row.moneda!=='string'||!/^\d+(?:\.\d+)?$/.test(String(row.total))||typeof row.estado!=='string')throw new Error('invalid_order_response');
  return row;
 }
-export async function loadOrderDirectory({request,endpoint,tenant,company,isCurrent}){
+export async function loadOrderDirectory({request,endpoint,tenant,company,isCurrent,estado}){
+ if(estado&&!stateLabels[estado])throw new Error('invalid_order_state');
  const rows=new Map(),cursors=new Set();let after=null,pages=0;
  do{
   if(!isCurrent())return null;
   if(++pages>200||after&&cursors.has(after))throw new Error('order_directory_incomplete');
   if(after)cursors.add(after);
-  const query=new URLSearchParams({company_id:company,limit:'100',...(after?{after}:{})});
+  const query=new URLSearchParams({company_id:company,limit:'100',...(estado?{estado}:{}),...(after?{after}:{})});
   const result=await request(endpoint+'?'+query,{headers:{'X-MasterERP-Tenant-Id':tenant}});
   if(!isCurrent())return null;
   const data=result?.data;
   if(!Array.isArray(data?.items)||!(data.next_cursor===null||typeof data.next_cursor==='string'))throw new Error('invalid_order_response');
-  for(const row of data.items)rows.set(validateOrder(row,company).id,row);
+  for(const row of data.items){if(estado&&row.estado!==estado)throw new Error('invalid_order_response');rows.set(validateOrder(row,company).id,row);}
   after=data.next_cursor;
  }while(after);
  return [...rows.values()];

@@ -1,6 +1,7 @@
 import React from 'react';
 import PurchaseOrders from '../2.2.1-administration/2.2.1.2-gestion-compras/screens/purchases/PurchaseOrders.jsx';
 import Purchases from '../2.2.1-administration/2.2.1.2-gestion-compras/screens/purchases/Purchases.jsx';
+import CompletedPurchases from '../2.2.1-administration/2.2.1.2-gestion-compras/screens/purchases/CompletedPurchases.jsx';
 import Parties from '../2.2.1-administration/screens/parties/Parties.jsx';
 import Sales from '../2.2.1-administration/2.2.1.1-gestion-comercial/2.2.1.1.3-ventas/screens/list/Sales.jsx';
 import PaymentReviews from '../2.2.1-administration/2.2.1.4-tesoreria/2.2.1.4.1-cobros/PaymentReviews.jsx';
@@ -21,6 +22,8 @@ export default function Finance({workspace,path,navigate}) {
   if(payment)return <PaymentDetail key={workspace.tenant+':'+workspace.company+':'+payment[1]} workspace={workspace} orderId={payment[1]} navigate={navigate}/>;
   const buying=path.match(/^\/modulos\/finanzas\/administracion\/(solicitudes-compra|ordenes-compra|facturas-proveedores)(?:\/.*)?$/);
   if(buying?.[1]==='ordenes-compra')return <PurchaseOrders key={workspace.tenant+':'+workspace.company+':'+path} workspace={workspace} path={path} navigate={navigate}/>;
+  // Compras (listado) lee las órdenes completadas; crear, detalle y edición de la solicitud siguen en Purchases.
+  if(buying?.[1]==='solicitudes-compra'&&/^\/modulos\/finanzas\/administracion\/solicitudes-compra\/?$/.test(path))return <CompletedPurchases key={workspace.tenant+':'+workspace.company+':'+path} workspace={workspace} navigate={navigate}/>;
   if(buying)return <Purchases key={workspace.tenant+':'+workspace.company+':'+path} workspace={workspace} capacity={buying[1]} path={path} navigate={navigate}/>;
   const match=path.match(/^\/modulos\/finanzas\/administracion\/(clientes|proveedores)(?:\/.*)?$/);
   if(match)return <Parties key={workspace.tenant+':'+workspace.company+':'+match[1]+':'+path} workspace={workspace} capacity={match[1]} path={path} navigate={navigate}/>;
