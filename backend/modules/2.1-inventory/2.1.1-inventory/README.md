@@ -21,14 +21,18 @@ SQL de stock, reserva, consumo e insuficiencia.
 
 ## Recepciones de órdenes de compra
 
-`mastererp-dev-inventory-receipts` añade lectura y validación de órdenes mediante
-la función controlada `administracion.purchase_read`, propiedad de Finanzas.
-Expone listado y detalle, omitiendo importes en su respuesta. Requiere la
-capacidad vigente `erp.finance / administration.purchases.read`. No registra
-recepciones ni modifica existencias. El contrato de Compras DEV entrega
-borradores sin aprobación/emisión ni producto de Catálogo por línea; por ello
-la validación los marca como no aptos para recibir hasta que Finanzas publique
-esos datos y se implemente el seguimiento de recepciones.
+`mastererp-dev-inventory-receipts` consulta órdenes mediante la función
+controlada `administracion.purchase_read`, propiedad de Finanzas. Inventario
+comparte con Finanzas un único estado por orden (`borrador`, `enviada`, `recibida`,
+`aprobada`, `transito`, `recepcion`, `completada`) en `administracion.estados_orden_compra`:
+lo lee de `purchase_read` (`estado`, `estado_version`) y lo cambia con
+`administracion.purchase_order_status_change(..., 'inventario')`, sin reglas de
+transición, con versión optimista (409 `stale_version`) e historial con
+`origen_modulo`. Requiere `administration.purchases.write` o `catalog.inventory.write`
+y la migración 135 de `mastererp-database`, que debe aplicarse antes de desplegar la
+Lambda. `inventory_receipts_api/migrations/001_receipt_order_status.sql` queda
+reemplazada (135 migra su tabla a `*_legacy`). Guardar el estado no ajusta
+existencias: el registro de cantidades recibidas por producto sigue pendiente.
 
 Validaciones: estructura local mediante `scripts/validate_structure.py`, E2E
 Storefront y consistencia Pedido–Reserva. Los escritores legacy del corte están
