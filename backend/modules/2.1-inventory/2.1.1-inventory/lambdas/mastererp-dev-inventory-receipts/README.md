@@ -1,8 +1,8 @@
 # mastererp-dev-inventory-receipts
 
-Read-only adapter for validating purchase-order records through the controlled
-`administracion.purchase_read` database function. It does not create receipts
-or modify inventory. The current purchase contract exposes drafts only and
-does not link lines to Catalog products, so orders remain ineligible for stock
-receipt until Finance defines issuance and product linkage and Inventory adds
-receipt tracking.
+Adapter for purchase-order consultation and receipt-progress updates. It reads
+purchase records through Finance's controlled `administracion.purchase_read`
+function and stores the Inventory receipt state through the functions defined
+in `inventory_receipts_api/migrations/001_receipt_order_status.sql`. Apply that
+migration before deploying the Lambda update. Receipt status changes do not
+register received quantities or modify stock.

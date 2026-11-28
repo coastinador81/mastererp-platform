@@ -17,3 +17,21 @@ class InventoryReceiptsRepository:
             (company_id, order_id),
         ).fetchone()
         return row["value"]
+
+    def get_receipt_state(self, company_id, order_id, finance_status):
+        row = self.connection.execute(
+            "SELECT operaciones.recepcion_orden_estado_leer(%s, %s, %s) AS value",
+            (company_id, order_id, finance_status),
+        ).fetchone()
+        return row["value"]
+
+    def update_receipt_status(self, company_id, order_id, current_status, status, version):
+        self.connection.execute(
+            "SELECT set_config('app.current_operation', %s, true)",
+            ("operations.inventory.receipts.update",),
+        )
+        row = self.connection.execute(
+            "SELECT operaciones.recepcion_orden_estado_actualizar(%s, %s, %s, %s, %s) AS value",
+            (company_id, order_id, current_status, status, version),
+        ).fetchone()
+        return row["value"]

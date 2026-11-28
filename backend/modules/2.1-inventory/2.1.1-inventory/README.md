@@ -21,14 +21,14 @@ SQL de stock, reserva, consumo e insuficiencia.
 
 ## Recepciones de órdenes de compra
 
-`mastererp-dev-inventory-receipts` añade lectura y validación de órdenes mediante
-la función controlada `administracion.purchase_read`, propiedad de Finanzas.
-Expone listado y detalle, omitiendo importes en su respuesta. Requiere la
-capacidad vigente `erp.finance / administration.purchases.read`. No registra
-recepciones ni modifica existencias. El contrato de Compras DEV entrega
-borradores sin aprobación/emisión ni producto de Catálogo por línea; por ello
-la validación los marca como no aptos para recibir hasta que Finanzas publique
-esos datos y se implemente el seguimiento de recepciones.
+`mastererp-dev-inventory-receipts` consulta órdenes mediante la función
+controlada `administracion.purchase_read`, propiedad de Finanzas. Inventario
+guarda el avance de recepción por orden (`aprobado → enviado → tránsito →
+recepción → recibida → completado`) en su propia tabla, con versión optimista y
+auditoría de actor y fecha. La migración requerida está en
+`inventory_receipts_api/migrations/001_receipt_order_status.sql` y debe aplicarse
+antes de desplegar el cambio de Lambda. Guardar el estado no ajusta existencias:
+el registro de cantidades recibidas por producto sigue pendiente.
 
 Validaciones: estructura local mediante `scripts/validate_structure.py`, E2E
 Storefront y consistencia Pedido–Reserva. Los escritores legacy del corte están
