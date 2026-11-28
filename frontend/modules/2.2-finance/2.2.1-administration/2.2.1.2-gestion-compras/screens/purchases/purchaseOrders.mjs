@@ -1,5 +1,10 @@
 export const normalizeOrderText=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es').trim();
-export const orderState=value=>value==='borrador'?'Borrador':String(value||'Sin estado');
+// Estados manuales de la orden, en el orden del flujo; aún sin reglas de transición.
+export const ORDER_STATES=[['borrador','Borrador'],['enviada','Enviada'],['recibida','Recibida'],['aprobada','Aprobada'],['transito','Tránsito'],['recepcion','Recepción'],['completada','Completada']];
+const stateLabels=Object.fromEntries(ORDER_STATES);
+export const orderState=value=>stateLabels[value]||String(value||'Sin estado');
+export const orderStateClass=value=>'badge order-state order-state-'+(stateLabels[value]?value:'otro');
+export const orderStateRank=value=>{const index=ORDER_STATES.findIndex(([key])=>key===value);return index<0?ORDER_STATES.length:index;};
 export function matchesOrder(row,filters){
  return (!filters.from||row.fecha>=filters.from)&&(!filters.to||row.fecha<=filters.to)&&(!filters.currency||row.moneda===filters.currency)&&(!filters.status||row.estado===filters.status)&&normalizeOrderText([row.numero,row.proveedor].join(' ')).includes(normalizeOrderText(filters.search));
 }
@@ -28,5 +33,12 @@ export async function readOrder({request,endpoint,tenant,company,id,isCurrent}){
  if(!isCurrent())return null;
  const order=validateOrder(result?.data,company);
  if(order.id!==id||!Array.isArray(order.lineas))throw new Error('invalid_order_response');
+ return order;
+}
+export async function updateOrderState({request,endpoint,tenant,company,id,estado}){
+ if(!stateLabels[estado])throw new Error('invalid_order_state');
+ const result=await request(endpoint+'/'+encodeURIComponent(id)+'/estado',{method:'PATCH',headers:{'X-MasterERP-Tenant-Id':tenant,'Content-Type':'application/json'},body:JSON.stringify({company_id:company,estado})});
+ const order=validateOrder(result?.data,company);
+ if(order.id!==id||order.estado!==estado)throw new Error('invalid_order_response');
  return order;
 }

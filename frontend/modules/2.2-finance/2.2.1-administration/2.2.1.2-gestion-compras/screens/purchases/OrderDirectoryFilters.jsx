@@ -1,6 +1,6 @@
 import React,{useId,useState} from 'react';
 import FinanceIcon from '../../../../src/FinanceIcon.jsx';
-import {normalizeOrderText,orderState} from './purchaseOrders.mjs';
+import {normalizeOrderText,orderState,orderStateRank} from './purchaseOrders.mjs';
 export default function OrderDirectoryFilters({draft,change,items,error}){
  const id=useId(),[open,setOpen]=useState(false),[active,setActive]=useState(-1);
  const candidates=items.filter(row=>(!draft.from||row.fecha>=draft.from)&&(!draft.to||row.fecha<=draft.to)&&(!draft.currency||row.moneda===draft.currency)&&(!draft.status||row.estado===draft.status));
@@ -12,7 +12,7 @@ export default function OrderDirectoryFilters({draft,change,items,error}){
   <label>Nodo<select aria-label="Nodo" disabled title="Filtro por nodo pendiente de contrato de datos"><option>No disponible</option></select></label>
   <label>Desde<input aria-label="Fecha desde" type="date" value={draft.from} onChange={e=>change('from',e.target.value)} aria-invalid={Boolean(error)} aria-describedby={error?id+'-error':undefined}/></label>
   <label>Hasta<input aria-label="Fecha hasta" type="date" min={draft.from||undefined} value={draft.to} onChange={e=>change('to',e.target.value)} aria-invalid={Boolean(error)} aria-describedby={error?id+'-error':undefined}/></label>
-  <label>Estado<select aria-label="Estado" value={draft.status} onChange={e=>change('status',e.target.value)}><option value="">Todos los estados</option>{[...new Set(items.map(row=>row.estado))].map(value=><option key={value} value={value}>{orderState(value)}</option>)}</select></label>
+  <label>Estado<select aria-label="Estado" value={draft.status} onChange={e=>change('status',e.target.value)}><option value="">Todos los estados</option>{[...new Set(items.map(row=>row.estado))].sort((a,b)=>orderStateRank(a)-orderStateRank(b)).map(value=><option key={value} value={value}>{orderState(value)}</option>)}</select></label>
   <label>Moneda<select aria-label="Moneda" value={draft.currency} onChange={e=>change('currency',e.target.value)}><option value="">Todas las monedas</option>{[...new Set(items.map(row=>row.moneda))].sort().map(value=><option key={value} value={value}>{value==='VES'?'Bolívares (Bs.)':value}</option>)}</select></label>
   <div className="order-directory-search"><label htmlFor={id+'-search'}>Buscar orden</label><div className="order-directory-search-control"><FinanceIcon name="search"/><input id={id+'-search'} role="combobox" type="search" autoComplete="off" value={draft.search} onChange={e=>{change('search',e.target.value);setOpen(true);setActive(-1);}} onFocus={()=>setOpen(true)} onBlur={()=>{setOpen(false);setActive(-1);}} onKeyDown={keys} placeholder="Referencia o proveedor" aria-autocomplete="list" aria-expanded={Boolean(show)} aria-controls={id+'-options'} aria-activedescendant={show&&active>=0?id+'-option-'+active:undefined}/></div>
    {Boolean(show)&&<ul id={id+'-options'} role="listbox" aria-label="Sugerencias de búsqueda">{suggestions.map((value,index)=><li key={value} id={id+'-option-'+index} role="option" aria-selected={active===index} onMouseDown={e=>e.preventDefault()} onMouseEnter={()=>setActive(index)} onClick={()=>choose(value)}>{value}</li>)}</ul>}
