@@ -9,8 +9,8 @@ import pytest
 from app.creative_batch_pricing import batch_pricing_readiness
 from app.creative_clips_only_text_direction import (
     _AUDIO_RULE, _CAMERA_PHRASES, _LIMITS, ClipsOnlyTextDirectionError,
-    TextVideoBrief, compile_clips_only_text_batch, parse_text_video_brief,
-    text_video_card_summary)
+    TextVideoBrief, _asks_for_people, compile_clips_only_text_batch,
+    parse_text_video_brief, text_video_card_summary)
 from app.creative_google_request_loader import google_request_from_snapshot
 from app.creative_planning import AUDITED_PROJECT
 from app.creative_request_fingerprint import fingerprint, request_snapshot_json
@@ -178,6 +178,83 @@ def test_error_message_names_fields_without_echoing_values():
         _compile(summaryEs='Mira https://example.com/privado para el vídeo')
     assert 'summaryEs' in str(caught.value)
     assert 'example.com' not in str(caught.value) and 'privado' not in str(caught.value)
+    assert caught.value.fields == {'summaryEs': 'invalid'}
+
+
+def test_each_failing_field_carries_a_closed_reason_and_never_its_value():
+    brief = {**BRIEF, 'action': 'x' * 641, 'ending': 'short', 'una clave https://example.com': 'valor'}
+    del brief['sound']
+    with pytest.raises(ClipsOnlyTextDirectionError) as caught:
+        parse_text_video_brief(brief)
+    assert caught.value.fields == {'action': 'too_long', 'brief': 'not_allowed', 'ending': 'too_short',
+                                   'sound': 'missing'}
+    assert 'example.com' not in str(caught.value) and 'valor' not in str(caught.value)
+    with pytest.raises(ClipsOnlyTextDirectionError) as caught:
+        parse_text_video_brief(['no', 'es', 'un', 'brief'])
+    assert caught.value.fields == {'brief': 'invalid'}
+
+
+# --- M1: los textos de la tarjeta se miden como la interfaz (estudioCard.ts: `text.length`, unidades UTF-16).
+@pytest.mark.parametrize('field, limit', [('summaryEs', 120), ('titleEs', 80)])
+def test_card_texts_are_measured_in_utf16_units_like_the_interface(field, limit):
+    fits = '\U0001F98A ' + 'z' * (limit - 3)            # el zorro cuenta 2: limit - 1 puntos de código
+    assert len(fits) == limit - 1 and len(fits.encode('utf-16-le')) // 2 == limit
+    assert getattr(parse_text_video_brief({**BRIEF, field: fits}), field) == fits
+    # limit puntos de código pasan el max_length de pydantic, pero en la interfaz miden limit + 1.
+    with pytest.raises(ClipsOnlyTextDirectionError) as caught:
+        parse_text_video_brief({**BRIEF, field: fits + 'z'})
+    assert caught.value.fields == {field: 'too_long'}
+
+
+# --- M2: sin personas por ahora. La plantilla las prohíbe y la petición va con personGeneration='disallow'.
+@pytest.mark.parametrize('field, text', [
+    ('scene', 'A woman walks her dog on a sunny beach'),
+    ('action', 'Two hands knead bread dough on a wooden table'),
+    ('action', 'Someone picks up the cup and drinks'),
+    ('ending', "A woman’s hand takes the bottle from the shelf"),
+    ('cameraDetail', 'Over the shoulder of a man who reads'),
+    ('style', 'Warm home video look, children playing'),
+    ('sound', 'A crowd cheers in the distance'),
+    ('scene', 'There are no people. Hands hold a cup.'),
+    ('scene', 'With no wind, a man flies a kite on the hill'),
+])
+def test_a_brief_that_asks_for_people_fails_closed_naming_only_the_field(field, text):
+    with pytest.raises(ClipsOnlyTextDirectionError) as caught:
+        _compile(**{field: text})
+    assert caught.value.fields == {field: 'people'}
+    assert text not in str(caught.value)
+
+
+def test_every_field_with_people_is_named_and_the_spanish_card_text_is_not_checked():
+    with pytest.raises(ClipsOnlyTextDirectionError) as caught:
+        _compile(scene='A man on a red bicycle', action='A girl waves at the camera from the street')
+    assert caught.value.fields == {'action': 'people', 'scene': 'people'}
+    # En español van las categorías del producto («perfume de mujer»): el resumen no se contrasta.
+    assert _compile(summaryEs='Tu perfume de mujer sobre mármol blanco, con luz suave.').batch.requests
+
+
+@pytest.mark.parametrize('text', [
+    'An empty beach at sunset with no people',
+    'An empty street without any people or cars',
+    'An empty park with no animals or people',
+    'No people, faces or hands appear; neither people nor hands are visible',
+    "A women's perfume bottle on white marble",
+    "A men’s leather watch and a kids' backpack on a wooden bench",
+    'Close-up of the watch face as the second hand sweeps past the hour hand',
+    "The hands of the clock spin and the watch's face glints",
+    'A jar of face cream and a tube of hand cream next to hand towels',
+    'A hand-painted vase, a hands-free speaker and second-hand books',
+    'The phone lies face down on the table',
+    'Handmade soap, a snowman and a people-free beach',
+])
+def test_naming_a_listed_word_without_asking_for_a_person_is_accepted(text):
+    assert _asks_for_people(text) is False
+    assert _compile(scene=text).batch.requests[0].mode == 'text_to_video'
+
+
+def test_the_base_brief_does_not_ask_for_people():
+    for field in ('scene', 'action', 'style', 'sound', 'ending'):
+        assert _asks_for_people(BRIEF[field]) is False
 
 
 def test_only_the_audited_project_can_compile():

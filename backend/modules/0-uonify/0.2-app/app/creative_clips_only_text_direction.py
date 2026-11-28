@@ -11,6 +11,15 @@ D-PROTECCIÓN (regla 1): la instrucción en inglés, la plantilla y los límites
 navegador ni al modelo. Al navegador solo va el resumen en español, que además se comprueba card-safe (sin
 ids ni nombres de modelo, sin hashes, sin gs:// y sin enlaces).
 
+Dos límites se comprueban ya en el brief, y no solo en la plantilla:
+  * sin personas por ahora (M2): un campo en inglés que pide que se vean personas o partes del cuerpo se
+    rechaza antes de cotizar. Si no, la tarjeta prometería lo que la instrucción niega, y Veo podría
+    bloquearlo y cobrarlo. El texto de la herramienta del chat (paso 5) tiene que decirlo;
+  * los textos de la tarjeta se miden como la interfaz, en unidades UTF-16 (M1): si uno no cabe, la
+    interfaz descarta la tarjeta entera sin avisar.
+Cada fallo dice qué campo falla y por qué, sin su valor (`ClipsOnlyTextDirectionError.fields`), para que
+Uony corrija el brief.
+
 Petición: `veo_request` SIN imagen (texto a vídeo), Veo 3.1 Fast, 8 s, 720p, 16:9 y con sonido. Los fija
 `veo_request`, igual que personGeneration='disallow', que no se toca. El storageUri lo pone el despacho
 (reserva §6), como en el clip de la foto. `strategy_sha256` = hash canónico de ESTA dirección (brief, plano,
@@ -30,6 +39,7 @@ import unicodedata
 
 from pydantic import Field, ValidationError, ValidationInfo, field_validator
 
+from .conversation_forms import ui_length
 from .creative_composite_quote import canonical_sha256
 from .creative_google_capabilities import ModelId, model_label
 from .creative_planning import AUDITED_PROJECT
@@ -90,10 +100,51 @@ _SHA256 = re.compile(r'[0-9a-fA-F]{64}')
 _RAW_MODEL_IDS = frozenset(item.value.lower() for item in ModelId)
 _MODEL_LABELS = frozenset(label.lower() for label in map(model_label, (item.value for item in ModelId))
                           if label)
+# Topes de los textos de la tarjeta (M1), en unidades UTF-16 como `text.length` en la interfaz (estudioCard.ts):
+# un emoji fuera del plano básico cuenta 2. Si el resumen, que es el título de la escena, pasa de 120, la
+# interfaz descarta la tarjeta entera sin avisar. `max_length` de pydantic cuenta puntos de código: no basta.
+_CARD_TEXT_MAX = {'titleEs': 80, 'summaryEs': 120}
+
+# --- Sin personas por ahora (M2). Lista CORTA y por palabra entera, en los campos en inglés: corta lo evidente
+# («a woman walks…», «two hands knead…»); lo que se escape lo sigue frenando la plantilla. No cuenta lo que
+# nombra una palabra de la lista sin pedir que se vea una persona: la negación («no people, faces or hands»),
+# la categoría de producto («women's perfume»), las palabras compuestas («hand-painted»), las piezas del reloj
+# («watch face», «the second hand»), «face down» y los productos de cuidado («hand cream»).
+_PEOPLE_WORDS = frozenset((
+    'person', 'persons', 'people', 'human', 'humans', 'man', 'men', 'woman', 'women', 'boy', 'boys',
+    'girl', 'girls', 'child', 'children', 'kid', 'kids', 'baby', 'babies', 'someone', 'somebody',
+    'crowd', 'crowds', 'face', 'faces', 'hand', 'hands', 'finger', 'fingers'))
+_PRODUCT_CATEGORIES = frozenset(("men's", "women's", "children's", "kids'", "boys'", "girls'", "babies'"))
+_NEGATIONS = frozenset(('no', 'not', 'without', 'neither', 'nor'))
+_NEGATION_LINKS = frozenset(('a', 'an', 'any', 'single', 'other', 'visible', 'or', ','))  # siguen negando
+_TIMEPIECES = frozenset(('watch', 'clock'))
+_WATCH_PARTS = _TIMEPIECES | {'hour', 'minute', 'second', 'seconds'}
+_CARE_PRODUCTS = frozenset(('cream', 'serum', 'mask', 'wash', 'soap', 'lotion', 'balm', 'oil', 'scrub',
+                            'mist', 'sanitizer', 'sanitiser', 'towel'))
+_WORDS = re.compile(r"[a-z]+(?:[-'][a-z]+)*'?|[,.;:!?]")
+_TYPOGRAPHIC = str.maketrans({'\u2018': "'", '\u2019': "'", '\u2010': '-', '\u2011': '-'})
+# Motivo por campo que se devuelve al modelo: conjunto cerrado, nunca el valor.
+_REASONS = {'missing': 'missing', 'string_too_short': 'too_short', 'string_too_long': 'too_long',
+            'extra_forbidden': 'not_allowed'}
 
 
 class ClipsOnlyTextDirectionError(ValueError):
-    """Fail-closed: la dirección del vídeo desde texto no es válida (no se cotiza nada)."""
+    """Fail-closed: la dirección del vídeo desde texto no es válida (no se cotiza nada).
+
+    `fields`: {campo: motivo} del brief que falla, sin valores, para que Uony lo corrija. Vacío si el fallo
+    no es del brief (por ejemplo, el proyecto)."""
+
+    def __init__(self, message: str, fields: dict[str, str] | None = None) -> None:
+        super().__init__(message)
+        self.fields = dict(fields or {})
+
+
+class _BriefRule(ValueError):
+    """Una regla propia del brief que falla, con su motivo para el modelo (nunca el valor)."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 def _clean_text(value: str) -> str:
@@ -109,12 +160,46 @@ def _clean_text(value: str) -> str:
     return text
 
 
+def _names_an_object(words: list[str], index: int, base: str) -> bool:
+    """«face» y «hand» que no son de una persona: piezas del reloj, «face down/up» y productos de cuidado."""
+    if base not in ('face', 'faces', 'hand', 'hands'):
+        return False
+    before = words[index - 1].removesuffix("'s") if index else ''
+    after = words[index + 1:index + 4]
+    return (before in _WATCH_PARTS
+            or (after[:1] == ['of'] and not _TIMEPIECES.isdisjoint(after[1:3]))   # «the hands of the clock»
+            or (base in ('face', 'faces') and after[:1] in (['down'], ['up']))
+            or (base in ('face', 'hand') and bool(after)
+                and (after[0] in _CARE_PRODUCTS or after[0][:-1] in _CARE_PRODUCTS)))
+
+
+def _asks_for_people(text: str) -> bool:
+    """True si el texto, en inglés, pide que se vea una persona o una parte de su cuerpo (M2)."""
+    words = _WORDS.findall(text.lower().translate(_TYPOGRAPHIC))
+    negated = False
+    for index, word in enumerate(words):
+        if word in _NEGATIONS:
+            negated = True
+            continue
+        base = word[:-2] if word.endswith("'s") else word.rstrip("'")   # «a woman's hand»: sí es una persona
+        person = (base in _PEOPLE_WORDS and word not in _PRODUCT_CATEGORIES
+                  and not _names_an_object(words, index, base))
+        listed = words[index + 1:index + 2] in (['or'], ['nor'])     # «no animals or people»
+        if negated and (person or word in _NEGATION_LINKS or listed):
+            continue                                       # la negación cubre la lista entera
+        negated = False
+        if person:
+            return True
+    return False
+
+
 class TextVideoBrief(StrictBody):
     """Lo que Uony ha entendido del vídeo que pide el cliente.
 
     Los campos de la escena (qué se ve, qué pasa, la cámara, el estilo, el sonido y cómo acaba) van EN INGLÉS:
     son para Google y se quedan en el servidor. `titleEs` y `summaryEs` van EN ESPAÑOL: son para la tarjeta.
-    Solo 16:9 por ahora; 8 s y 720p son fijos (sin campo)."""
+    Solo 16:9 por ahora; 8 s y 720p son fijos (sin campo). Sin personas en los campos en inglés, y los textos
+    de la tarjeta caben en la interfaz."""
     scene: str = Field(min_length=8, max_length=320)            # qué se ve: sujeto, lugar y encuadre
     action: str = Field(min_length=8, max_length=640)           # qué pasa
     camera: Literal['hold', 'follow', 'reveal', 'motivated_move']  # movimiento de cámara
@@ -123,8 +208,8 @@ class TextVideoBrief(StrictBody):
     sound: str = Field(min_length=8, max_length=240)            # sonido ambiente, efectos o música
     ending: str = Field(min_length=8, max_length=420)           # cómo acaba
     aspectRatio: Literal['16:9'] = '16:9'
-    titleEs: str = Field(min_length=3, max_length=80)           # título corto de la tarjeta
-    summaryEs: str = Field(min_length=8, max_length=120)        # resumen de la escena para la tarjeta
+    titleEs: str = Field(min_length=3, max_length=_CARD_TEXT_MAX['titleEs'])      # título corto de la tarjeta
+    summaryEs: str = Field(min_length=8, max_length=_CARD_TEXT_MAX['summaryEs'])  # la escena, para la tarjeta
 
     @field_validator('scene', 'action', 'cameraDetail', 'style', 'sound', 'ending',
                      'titleEs', 'summaryEs', mode='before')
@@ -137,6 +222,21 @@ class TextVideoBrief(StrictBody):
         # Un matiz de cámara vacío equivale a no darlo (los modelos suelen mandar "" en los opcionales).
         return None if info.field_name == 'cameraDetail' and not text else text
 
+    @field_validator('titleEs', 'summaryEs')
+    @classmethod
+    def fits_the_card(cls, value: str, info: ValidationInfo) -> str:
+        # Después de `max_length`, que cuenta puntos de código: aquí se mide como la interfaz (M1).
+        if ui_length(value) > _CARD_TEXT_MAX[info.field_name]:
+            raise _BriefRule('too_long')
+        return value
+
+    @field_validator('scene', 'action', 'cameraDetail', 'style', 'sound', 'ending')
+    @classmethod
+    def no_people(cls, value: str | None) -> str | None:
+        if value is not None and _asks_for_people(value):
+            raise _BriefRule('people')
+        return value
+
 
 @dataclass(frozen=True)
 class TextVideoCardSummary:
@@ -145,19 +245,32 @@ class TextVideoCardSummary:
     summary: str
 
 
+def _failures(exc: ValidationError) -> dict[str, str]:
+    """{campo: motivo} sin valores. Una clave que no es del esquema cuenta como 'brief': no se repite lo que
+    mandó el modelo."""
+    failures: dict[str, str] = {}
+    for error in exc.errors():
+        loc = error.get('loc') or ('brief',)
+        field = loc[0] if loc[0] in TextVideoBrief.model_fields else 'brief'
+        rule = (error.get('ctx') or {}).get('error')
+        reason = rule.reason if isinstance(rule, _BriefRule) else _REASONS.get(error['type'], 'invalid')
+        failures.setdefault(field, reason)
+    return dict(sorted(failures.items())) or {'brief': 'invalid'}
+
+
 def parse_text_video_brief(brief: TextVideoBrief | dict) -> TextVideoBrief:
-    """Valida el brief con el esquema estricto (campos extra, longitudes y texto llano). Fail-closed."""
+    """Valida el brief con el esquema estricto (campos extra, longitudes, texto llano, tarjeta y personas).
+    Fail-closed. El error dice qué campos fallan y por qué, sin eco de los valores (puede acabar en un log)."""
     if isinstance(brief, TextVideoBrief):
         return brief
     if not isinstance(brief, dict):
-        raise ClipsOnlyTextDirectionError('La dirección del vídeo debe ser un objeto.')
+        raise ClipsOnlyTextDirectionError('La dirección del vídeo debe ser un objeto.', {'brief': 'invalid'})
     try:
         return TextVideoBrief.model_validate(brief)
     except ValidationError as exc:
-        # Sin eco de los valores: solo qué campos fallan (el mensaje puede acabar en un log).
-        fields = sorted({str(item['loc'][0]) for item in exc.errors() if item.get('loc')})
-        raise ClipsOnlyTextDirectionError(
-            'Dirección de vídeo no válida: ' + ', '.join(fields or ['brief'])) from None
+        fields = _failures(exc)
+        raise ClipsOnlyTextDirectionError('Dirección de vídeo no válida: ' + ', '.join(fields),
+                                          fields) from None
 
 
 def text_video_card_summary(brief: TextVideoBrief | dict) -> TextVideoCardSummary:

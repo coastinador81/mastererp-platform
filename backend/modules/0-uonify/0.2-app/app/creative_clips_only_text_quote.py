@@ -50,11 +50,16 @@ _BRIEF_INVALID = {'error': 'brief_invalid',
 
 
 class ClipsOnlyTextQuoteError(Exception):
-    """Fallo card-safe de la cotización: `detail` = {'error', 'message'}, sin trazas ni datos internos."""
+    """Fallo card-safe de la cotización: `detail` = {'error', 'message'}, sin trazas ni datos internos.
+
+    En brief_invalid lleva además `fields`, {campo: motivo} sin valores (por ejemplo, {'scene': 'people'}),
+    para que el modelo corrija el brief. Es para el modelo: al navegador solo va `message`."""
 
     def __init__(self, detail: dict) -> None:
         super().__init__(detail['error'])
         self.detail = {'error': detail['error'], 'message': detail['message']}
+        if detail.get('fields'):
+            self.detail['fields'] = dict(detail['fields'])
 
 
 def _text_plan_card(thread_id: str, title: str, summary: str, aspect_ratio: str,
@@ -83,7 +88,8 @@ def quote_clips_only_text_video(c, *, settings, user: dict, thread_id: str, brie
     vigentes y techos completos, persiste la cotización (idempotente por `issue_request_id`) y la tarjeta
     lleva `quoteId` y `maxEur`; sin ellos, «sin precio» (`maxEur` y `quoteId` a None) y no persiste la
     cotización (el plan DRAFT del hilo sí queda, como en la ruta).
-    Errores: `ClipsOnlyTextQuoteError` con pilot_only, brief_invalid, cloud_not_ready o quote_failed."""
+    Errores: `ClipsOnlyTextQuoteError` con pilot_only, brief_invalid (con `fields`), cloud_not_ready o
+    quote_failed."""
     if not isinstance(thread_id, str) or not is_estudio_clip_thread(thread_id):
         raise ClipsOnlyTextQuoteError(_QUOTE_FAILED)
     # C1: mismo gate piloto que la ruta (fail-closed por ausencia), antes de cualquier escritura.
@@ -91,8 +97,9 @@ def quote_clips_only_text_video(c, *, settings, user: dict, thread_id: str, brie
         raise ClipsOnlyTextQuoteError(_PILOT_ONLY)
     try:
         parsed = parse_text_video_brief(brief)
-    except ClipsOnlyTextDirectionError:
-        raise ClipsOnlyTextQuoteError(_BRIEF_INVALID) from None
+    except ClipsOnlyTextDirectionError as exc:
+        # Qué campos fallan y por qué (p. ej., personas), sin valores: el modelo corrige el brief (M2).
+        raise ClipsOnlyTextQuoteError({**_BRIEF_INVALID, 'fields': exc.fields}) from None
     now = now or datetime.now(timezone.utc)
     request_id = issue_request_id or uuid4()
     # Rates por config de operador, igual que la ruta: sin ellos o no vigentes ⇒ «sin precio».

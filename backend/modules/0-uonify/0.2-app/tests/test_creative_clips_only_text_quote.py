@@ -214,14 +214,15 @@ def test_stale_rates_degrade_to_no_price_without_touching_the_24h_gates():
     assert card['maxEur'] is None and card['quoteId'] is None and c.state['quotes'] == {}
 
 
-@pytest.mark.parametrize('kwargs, error', [
-    ({'settings': 'no-pilot'}, 'pilot_only'),
-    ({'thread_id': 'hilo-del-chat'}, 'quote_failed'),
-    ({'brief': {**BRIEF, 'summaryEs': 'Mira https://example.com'}}, 'brief_invalid'),
-    ({'brief': {**BRIEF, 'aspectRatio': '9:16'}}, 'brief_invalid'),
-    ({'brief': {**BRIEF, 'extra': 'campo'}}, 'brief_invalid'),
+@pytest.mark.parametrize('kwargs, error, fields', [
+    ({'settings': 'no-pilot'}, 'pilot_only', None),
+    ({'thread_id': 'hilo-del-chat'}, 'quote_failed', None),
+    ({'brief': {**BRIEF, 'summaryEs': 'Mira https://example.com'}}, 'brief_invalid', {'summaryEs': 'invalid'}),
+    ({'brief': {**BRIEF, 'aspectRatio': '9:16'}}, 'brief_invalid', {'aspectRatio': 'invalid'}),
+    # La clave que no es del esquema no se repite: cuenta como 'brief'.
+    ({'brief': {**BRIEF, 'extra': 'campo'}}, 'brief_invalid', {'brief': 'not_allowed'}),
 ])
-def test_gates_and_brief_are_checked_before_any_sql(kwargs, error):
+def test_gates_and_brief_are_checked_before_any_sql(kwargs, error, fields):
     c, now = FakeConnection(), datetime.now(timezone.utc)
     settings = _settings(now, pilot=False) if kwargs.get('settings') == 'no-pilot' else _settings(now)
     with pytest.raises(ClipsOnlyTextQuoteError) as caught:
@@ -229,7 +230,42 @@ def test_gates_and_brief_are_checked_before_any_sql(kwargs, error):
             c, settings=settings, user=USER, thread_id=kwargs.get('thread_id', THREAD),
             brief=kwargs.get('brief', BRIEF), now=now)
     assert caught.value.detail['error'] == error
-    assert set(caught.value.detail) == {'error', 'message'}
+    # Solo brief_invalid dice al modelo qué campos fallan y por qué; los demás, solo error y mensaje.
+    assert caught.value.detail.get('fields') == fields
+    assert set(caught.value.detail) == ({'error', 'message'} | ({'fields'} if fields else set()))
+    assert c.statements == []
+
+
+def test_a_brief_with_people_is_refused_before_any_sql_and_says_which_field():
+    # Hallazgo M2: la plantilla prohíbe personas y la petición va con personGeneration='disallow'.
+    # Antes se cotizaba con precio y la tarjeta prometía una mujer que la instrucción niega.
+    c, now = FakeConnection(), datetime.now(timezone.utc)
+    brief = {**BRIEF, 'scene': 'A woman walks her dog on a sunny beach',
+             'summaryEs': 'Una mujer pasea a su perro por la playa'}
+    with pytest.raises(ClipsOnlyTextQuoteError) as caught:
+        _quote(c, now, brief=brief)
+    assert caught.value.detail == {'error': 'brief_invalid', 'message': 'No se pudo preparar ese vídeo.',
+                                   'fields': {'scene': 'people'}}
+    assert c.statements == [] and c.state == {'threads': [], 'plans': [], 'quotes': {}}
+
+
+def _ui_length(text):
+    """Como `text.length` de JS, que es lo que mide estudioCard.ts: unidades UTF-16."""
+    return len(text.encode('utf-16-le')) // 2
+
+
+def test_the_scene_title_fits_the_interface_guard_even_with_an_emoji():
+    # Hallazgo M1: estudioCard.ts exige text(scenes[i].title, 120) en unidades UTF-16 y, si una escena no
+    # cabe, descarta la tarjeta entera sin avisar. Un emoji fuera del plano básico cuenta 2.
+    c, now = FakeConnection(), datetime.now(timezone.utc)
+    fits = '\U0001F98A ' + 'z' * 117                   # 119 puntos de código y 120 unidades UTF-16
+    card = _quote(c, now, brief={**BRIEF, 'summaryEs': fits})
+    assert card['scenes'] == [{'index': 1, 'title': fits}] and _ui_length(card['scenes'][0]['title']) == 120
+    too_long = fits + 'z'                              # 120 puntos de código, que pydantic admite, y 121 unidades
+    c = FakeConnection()
+    with pytest.raises(ClipsOnlyTextQuoteError) as caught:
+        _quote(c, now, brief={**BRIEF, 'summaryEs': too_long})
+    assert caught.value.detail['fields'] == {'summaryEs': 'too_long'}
     assert c.statements == []
 
 
