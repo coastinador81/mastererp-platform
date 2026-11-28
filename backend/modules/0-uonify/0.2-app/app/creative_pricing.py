@@ -17,6 +17,10 @@ _VEO_AUDIO_720P_USD_PER_SECOND = {
     ModelId.VEO_31: Decimal('0.40'),
     ModelId.VEO_31_FAST: Decimal('0.10'),
 }
+# Segundos auditados por modo; la tarifa por segundo es la misma. Referencia: solo 8 s (lo único que admite
+# Veo con imagen). Texto: 4 s (planos del montaje) u 8 s (vídeo desde texto del chat, un solo plano; paso 2
+# del 28-11). Cualquier otra duración se rechaza; la proporción sigue siendo solo 16:9.
+_AUDITED_SECONDS = {'reference_to_video': (8,), 'text_to_video': (4, 8)}
 
 
 @dataclass(frozen=True)
@@ -47,10 +51,20 @@ class VeoPlanRateEstimate:
     approval_ready: bool = False
 
 
-def veo_rate_estimate(request: VideoRequest) -> MediaRateEstimate:
-    """Calcula el subtotal publicado del modo fijo; no cubre otros servicios ni impuestos.
+def _audited_seconds(mode: str, params) -> int:
+    """La duración de la petición, si es una de las auditadas para su modo. Si no, rechazo (fail-closed)."""
+    seconds = params.get('durationSeconds') if isinstance(params, dict) else None
+    if (isinstance(seconds, int) and not isinstance(seconds, bool)
+            and seconds in _AUDITED_SECONDS.get(mode, ())):
+        return seconds
+    raise ValueError('Parámetros Veo distintos de los auditados.')
 
-    La página Cloud dice USD/count; la página Google Developer explicita USD/segundo.
+
+def veo_rate_estimate(request: VideoRequest) -> MediaRateEstimate:
+    """Calcula el subtotal publicado de los modos auditados; no cubre otros servicios ni impuestos.
+
+    Modos y segundos auditados en `_AUDITED_SECONDS` (texto 4 u 8 s; referencia 8 s), 720p, 16:9, con
+    audio y una salida. La página Cloud dice USD/count; la página Google Developer explicita USD/segundo.
     Antes de convertirlo en tope aprobable se debe validar SKU, pagador y costes
     auxiliares de la cuenta concreta.
     """
@@ -60,7 +74,7 @@ def veo_rate_estimate(request: VideoRequest) -> MediaRateEstimate:
         raise ValueError('Solo se auditó referencia con Veo 3.1 Fast.')
     body = request.body
     params = body.get('parameters', {})
-    expected_seconds = 8 if request.mode == 'reference_to_video' else 4
+    expected_seconds = _audited_seconds(request.mode, params)
     expected = {'sampleCount': 1, 'durationSeconds': expected_seconds,
                 'resolution': '720p', 'aspectRatio': '16:9',
                 'generateAudio': True, 'personGeneration': 'disallow'}
