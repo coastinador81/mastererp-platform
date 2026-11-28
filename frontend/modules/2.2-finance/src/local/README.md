@@ -5,7 +5,7 @@ Propietario: Finanzas → Administración → Gestión de compras. Estado: inter
 ## Entradas Vite DEV
 
 - `/?vista=resumen-compras`: Resumen, primero en el menú. Indicadores sin cifras y tablas vacías; filtros de nodo, fechas y moneda.
-- `/?vista=solicitudes-compra`: Compras con doce fixtures DEMO. Búsqueda y filtros de nodo, fechas y moneda.
+ - `/?vista=solicitudes-compra` abre siempre las compras reales. La demo de diseño queda en `/?demo=compras&vista=resumen-compras` (Resumen y Sugerencias).
 - `/?vista=ordenes-compra`: Órdenes DEMO con filtros adicionales de estado, origen y entrega prevista.
 - `/?vista=sugerencias-compras`: Sugerencias inmediatamente debajo de Compras, sin fixtures; la tabla se muestra vacia hasta conectar la API de Compras. No se ejecuta IA ni se consulta Inventario.
 
