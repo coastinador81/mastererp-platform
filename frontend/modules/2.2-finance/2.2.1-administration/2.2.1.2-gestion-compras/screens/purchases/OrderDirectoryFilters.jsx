@@ -1,15 +1,17 @@
 import React,{useId,useState} from 'react';
 import FinanceIcon from '../../../../src/FinanceIcon.jsx';
 import {normalizeOrderText,orderState,orderStateRank} from './purchaseOrders.mjs';
-export default function OrderDirectoryFilters({draft,change,items,error}){
+// nodes: {status:'loading'|'ready'|'error',options:[{id,name}],error} activa el filtro Nodo; sin él queda deshabilitado (Órdenes de compra).
+export default function OrderDirectoryFilters({draft,change,items,error,nodes}){
  const id=useId(),[open,setOpen]=useState(false),[active,setActive]=useState(-1);
- const candidates=items.filter(row=>(!draft.from||row.fecha>=draft.from)&&(!draft.to||row.fecha<=draft.to)&&(!draft.currency||row.moneda===draft.currency)&&(!draft.status||row.estado===draft.status));
+ const candidates=items.filter(row=>(!draft.from||row.fecha>=draft.from)&&(!draft.to||row.fecha<=draft.to)&&(!draft.currency||row.moneda===draft.currency)&&(!draft.status||row.estado===draft.status)&&(!draft.node||row.nodo_id===draft.node));
  const suggestions=[...new Set(candidates.flatMap(row=>[row.numero,row.proveedor]).filter(Boolean))].filter(value=>normalizeOrderText(value).includes(normalizeOrderText(draft.search))).slice(0,6);
  const show=open&&draft.search.trim()&&suggestions.length>0;
  const choose=value=>{change('search',value);setOpen(false);setActive(-1);};
  const keys=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();setOpen(false);}if(['ArrowDown','ArrowUp'].includes(e.key)&&suggestions.length){e.preventDefault();setOpen(true);setActive(old=>e.key==='ArrowDown'?(old+1)%suggestions.length:old<=0?suggestions.length-1:old-1);}if(e.key==='Enter'){e.preventDefault();if(show&&active>=0&&suggestions[active])choose(suggestions[active]);}};
  return <form className="panel order-directory-filters" aria-label="Filtros de órdenes de compra" onSubmit={e=>e.preventDefault()}>
-  <label>Nodo<select aria-label="Nodo" disabled title="Filtro por nodo pendiente de contrato de datos"><option>No disponible</option></select></label>
+  {nodes?<label>Nodo<select aria-label="Nodo" value={draft.node||''} onChange={e=>change('node',e.target.value)} disabled={nodes.status!=='ready'} title={nodes.status==='error'?nodes.error:undefined}>{nodes.status==='ready'?<><option value="">Todos los nodos</option>{nodes.options.map(node=><option key={node.id} value={node.id}>{node.name}</option>)}</>:<option value="">{nodes.status==='loading'?'Cargando nodos…':'No disponible'}</option>}</select></label>
+  :<label>Nodo<select aria-label="Nodo" disabled title="Filtro por nodo pendiente de contrato de datos"><option>No disponible</option></select></label>}
   <label>Desde<input aria-label="Fecha desde" type="date" value={draft.from} onChange={e=>change('from',e.target.value)} aria-invalid={Boolean(error)} aria-describedby={error?id+'-error':undefined}/></label>
   <label>Hasta<input aria-label="Fecha hasta" type="date" min={draft.from||undefined} value={draft.to} onChange={e=>change('to',e.target.value)} aria-invalid={Boolean(error)} aria-describedby={error?id+'-error':undefined}/></label>
   <label>Estado<select aria-label="Estado" value={draft.status} onChange={e=>change('status',e.target.value)}><option value="">Todos los estados</option>{[...new Set(items.map(row=>row.estado))].sort((a,b)=>orderStateRank(a)-orderStateRank(b)).map(value=><option key={value} value={value}>{orderState(value)}</option>)}</select></label>
