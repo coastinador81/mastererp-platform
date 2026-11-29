@@ -120,9 +120,14 @@ PRICES = (
                STORAGE_PRICING_URL, '2026-10-28', _STORAGE_EVIDENCE, _STORAGE_PAGE_28_10),
     TablePrice(GCS_CLASS_B, Decimal('0.0004'), 'USD por 1.000 operaciones de clase B, us-central1',
                STORAGE_PRICING_URL, '2026-10-28', _STORAGE_EVIDENCE, _STORAGE_PAGE_28_10),
-    TablePrice(GCS_TRANSFER, Decimal('0.14'), 'USD por GiB transferido desde Cloud Storage, us-central1',
+    TablePrice(GCS_TRANSFER, Decimal('0.14'),
+               'USD por GiB de salida a internet desde Cloud Storage, us-central1 (margen conservador)',
                STORAGE_PRICING_URL, '2026-10-28',
-               _STORAGE_EVIDENCE + ' REA (28-10, punto D) la tiene por conservadora.', _STORAGE_PAGE_28_10),
+               _STORAGE_EVIDENCE + ' SKU: salida de red a internet desde Cloud Storage us-central1 (el vídeo sale '
+               'del GCS del cliente hacia el backend en AWS y hacia su Drive). La tarifa de lista para Norteamérica '
+               'es 0,12 USD por GiB en el primer tramo, y el primer GiB del mes es gratis (consultor-google, 29-11, '
+               'Q2): 0,14 es un margen conservador a propósito, no la tarifa de lista. REA (28-10, punto D) también '
+               'la tiene por conservadora.', _STORAGE_PAGE_28_10),
     TablePrice(
         TRANSCODER_HD, Decimal('0.03'), 'USD por minuto de salida HD (de 1280x720 a 1920x1080)',
         TRANSCODER_PRICING_URL, '2026-10-28',

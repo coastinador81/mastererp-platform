@@ -114,6 +114,15 @@ def test_the_fingerprint_is_the_canonical_hash_of_the_whole_table():
     assert len({table.sha256, *(item.sha256 for item in changed.values())}) == 5
 
 
+# La huella de la tabla, fijada (consultor-google, 29-11): cambiar una cifra, una fuente, una evidencia, el cambio a
+# euros o la vigencia obliga a cambiar esta línea en el mismo PR, con el veto del Consultor y la revisión de REA.
+PRICE_TABLE_SHA256 = '38c5509c0120a75377ca5f40a4f38521bc0cb206558968a4dd1b754f000b7c92'
+
+
+def test_the_price_table_fingerprint_is_pinned():
+    assert price_table_sha256() == PRICE_TABLE_SHA256
+
+
 def _changed(key, **changes):
     return tuple(replace(item, **changes) if item.key == key else item for item in PRICES)
 
