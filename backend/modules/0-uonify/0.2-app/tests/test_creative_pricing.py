@@ -30,10 +30,15 @@ def test_veo_audited_modes_have_published_generation_subtotal_only():
 def test_text_video_of_8_seconds_in_16_9_is_priced_per_audited_second():
     fast = veo_rate_estimate(veo_request(
         PROJECT, 'veo-3.1-fast-generate-001', 'Zorro en la nieve', duration_seconds=8))
-    standard = veo_rate_estimate(veo_request(
-        PROJECT, 'veo-3.1-generate-001', 'Zorro en la nieve', duration_seconds=8))
     assert (fast.seconds, fast.amount_usd) == (8, Decimal('0.80'))
-    assert (standard.seconds, standard.amount_usd) == (8, Decimal('3.20'))
+    # Veto de consultor-google (29-11): el texto de 8 s solo con Veo 3.1 Fast.
+    with pytest.raises(ValueError, match='Solo se auditó el texto de 8 s'):
+        veo_rate_estimate(veo_request(
+            PROJECT, 'veo-3.1-generate-001', 'Zorro en la nieve', duration_seconds=8))
+    # El texto de 4 s de Veo 3.1 (planos del montaje) no cambia.
+    standard_four = veo_rate_estimate(veo_request(
+        PROJECT, 'veo-3.1-generate-001', 'Zorro en la nieve', duration_seconds=4))
+    assert (standard_four.seconds, standard_four.amount_usd) == (4, Decimal('1.60'))
     four = veo_rate_estimate(veo_request(
         PROJECT, 'veo-3.1-fast-generate-001', 'Zorro en la nieve', duration_seconds=4))
     assert (four.seconds, four.amount_usd) == (4, Decimal('0.40'))
