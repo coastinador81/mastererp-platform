@@ -11,6 +11,7 @@ from app.creative_composite_quote import (COMPONENTS, CostCeiling,
     execution_binding_sha256, canonical_json, canonical_sha256)
 from app.creative_execution_graph import (ExecutionApprovalBinding,
     build_execution_graph)
+from app.creative_price_table import price_table_sha256
 
 
 NOW = datetime(2026, 10, 18, 18, tzinfo=timezone.utc)
@@ -37,12 +38,16 @@ def binding():
 def quote():
     exact = binding()
     bound = execution_binding_sha256(exact)
+    # Una línea de generación por operación (con su operation_id) y la huella de la tabla de precios vigente.
+    lines = [('generation', '0.60', item.operation_id) for item in exact.request_operations]
+    lines += [(component, amount, None) for component, amount in zip(
+        COMPONENTS[1:], ('0.01', '0.06', '0.01'))]
     costs = tuple(CostCeiling(
         f'{index + 10:08d}-0000-4000-8000-000000000000', component,
         component, 'customer_google_project', Decimal(amount), bound,
-        str(index + 3) * 64, NOW - timedelta(minutes=1), NOW + timedelta(hours=1))
-        for index, (component, amount) in enumerate(zip(
-            COMPONENTS, ('1.20', '0.01', '0.06', '0.01'))))
+        str(index + 3) * 64, NOW - timedelta(minutes=1), NOW + timedelta(hours=1),
+        operation_id, price_table_sha256())
+        for index, (component, amount, operation_id) in enumerate(lines))
     return composite_quote_readiness(exact, costs, now=NOW)
 
 

@@ -1,30 +1,34 @@
 """Cotización del vídeo desde texto: sin foto, manifiesto vacío, tarjeta card-safe y puerta del dinero intacta.
 
-Sin PostgreSQL: `FakeConnection` reproduce en memoria SOLO las sentencias de ensure, ancla y persistencia de la
-cotización, y falla ante cualquier otra (en especial, ante `creative_owned_inputs`). Es red interna: la
-prueba de verdad es la del dueño por la interfaz real.
+Sin PostgreSQL: `FakeConnection` reproduce en memoria SOLO las sentencias de ensure, ancla, persistencia y
+aprobación de la cotización, y falla ante cualquier otra (en especial, ante `creative_owned_inputs`). Es red
+interna: la prueba de verdad es la del dueño por la interfaz real.
 """
 
 from contextlib import contextmanager
 from copy import deepcopy
-from datetime import datetime, timedelta, timezone
-from decimal import ROUND_CEILING, Decimal
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 import json
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
 
+from app import creative_price_table
 from app.creative_clips_only_plan_bootstrap import (clips_only_ensure_plan_anchor,
                                                     estudio_clip_thread_id)
+from app.creative_clips_only_pricing import clips_only_table_rates
 from app.creative_clips_only_quote_orchestration import clips_only_build_text_quote_inputs
-from app.creative_clips_only_rate_snapshots import clips_only_operator_rate_snapshots
 from app.creative_clips_only_text_direction import compile_clips_only_text_batch
 from app.creative_clips_only_text_quote import (ClipsOnlyTextQuoteError,
                                                 quote_clips_only_text_video)
 from app.creative_composite_quote import canonical_sha256
 from app.creative_estudio_agent_tools import _leak
+from app.creative_execution_ledger import approve_composite_quote
 from app.creative_planning import AUDITED_PROJECT
+from app.creative_price_table import (PRICES, QUOTE_TTL, VEO_FAST, TablePrice,
+                                      build_price_table, current_price_table, price_table_sha256)
 
 
 USER_ID = '6f2c1d4e-8a3b-4c5d-9e0f-112233445566'
@@ -64,6 +68,7 @@ class FakeConnection:
     def __init__(self, *, cloud=True, billing='enabled'):
         self.statements = []
         self.state = {'threads': [], 'plans': [], 'quotes': {}}
+        self.approvals = []
         self.cloud = ({'user_id': USER_ID, 'google_subject': SUBJECT, 'project_id': AUDITED_PROJECT,
                        'status': 'connected', 'project_check': {'ready': True, 'billing': billing}}
                       if cloud else None)
@@ -107,6 +112,10 @@ class FakeConnection:
         if text.startswith('SELECT * FROM users WHERE id=%s'):
             return _Result({'id': USER_ID, 'google_subject': SUBJECT, 'deletion_requested_at': None}
                            if params[0] == USER_ID else None)
+        if text.startswith('SELECT * FROM creative_execution_quotes') and 'AND id=%s' in text:
+            # La aprobación busca la cotización por su id (FOR SHARE).
+            return _Result(next((row for (user, _), row in self.state['quotes'].items()
+                                 if user == params[0] and str(row['id']) == str(params[1])), None))
         if text.startswith('SELECT * FROM creative_execution_quotes'):
             return _Result(self.state['quotes'].get((params[0], str(params[1]))))
         if text.startswith('INSERT INTO creative_execution_quotes'):
@@ -116,56 +125,102 @@ class FakeConnection:
             row = dict(zip(_QUOTE_COLUMNS, (getattr(value, 'obj', value) for value in params)))
             self.state['quotes'][key] = {**row, 'currency': 'USD'}
             return _Result(self.state['quotes'][key])
+        if 'FROM creative_execution_approvals' in text:
+            return _Result()                       # ni aprobación previa ni cotización ya usada
+        if text.startswith('INSERT INTO creative_execution_approvals'):
+            row = dict(zip(('id', 'user_id', 'quote_id', 'request_id', 'actor_id', 'quote_sha256',
+                            'binding_sha256', 'costs_snapshot_sha256', 'max_total_usd',
+                            'approved_at'), params))
+            self.approvals.append(row)
+            return _Result(row)
         raise AssertionError('SQL inesperada: ' + text)
 
 
-def _rate_config(now):
-    image = {'gemini-nano-banana-2.1': '0.5', 'gemini-3.1-flash-image': '0.5',
-             'gemini-3-pro-image': '2'}
-    return {
-        'checkedAt': (now - timedelta(minutes=5)).isoformat(),
-        'expiresAt': (now + timedelta(hours=20)).isoformat(),
-        'generation': {
-            'imageInputPerMillionUsd': image, 'imageTextOutputPerMillionUsd': image,
-            'image1kOutputUsd': image, 'imageInputTokens': {key: 1290 for key in image},
-            'veoAudio720pPerSecondUsd': {'veo-3.1-fast-generate-001': '0.10',
-                                         'veo-3.1-generate-001': '0.40'},
-            'omniInputPerMillionUsd': '1', 'omniTextOutputPerMillionUsd': '1',
-            'omniVideoOutputPerMillionUsd': '17.5', 'omniImageInputTokens': 258,
-            'omniVideoInputTokensPerSecond': 258,
-            'omniVideoOutputTokensPerSecond': {'360p': 1931, '720p': 5792, '1080p': 8688,
-                                               '4k': 17376},
-            'lyria30sClipUsd': '0.04', 'ttsInputPerMillionUsd': '0.5',
-            'ttsOutputPerMillionUsd': '10', 'chirpPerMillionCharactersUsd': '30',
-            'pricingEvidenceSha256': 'a' * 64, 'ttsEvidenceSha256': 'b' * 64},
-        'infrastructure': {
-            'location': 'us-central1', 'storageGibMonthUsd': '0.02', 'classAPer1000Usd': '0.005',
-            'classBPer1000Usd': '0.0004', 'transferGibUsd': '0.12', 'transcoderHdMinuteUsd': '0.03',
-            'storageEvidenceSha256': 'c' * 64, 'transcoderEvidenceSha256': 'd' * 64,
-            'craftEvidenceSha256': 'e' * 64}}
-
-
-def _settings(now, *, rates=True, pilot=True):
-    return SimpleNamespace(
-        creative_upload_pilot_user_ids=(USER_ID,) if pilot else (),
-        creative_clips_only_rate_snapshots=_rate_config(now) if rates else None)
+def _settings(*, pilot=True):
+    # Solo la lista piloto: las tarifas ya no son configuración (S4), salen de la tabla en código.
+    return SimpleNamespace(creative_upload_pilot_user_ids=(USER_ID,) if pilot else ())
 
 
 def _quote(c, now, **kwargs):
-    settings = kwargs.pop('settings', None) or _settings(now)
+    settings = kwargs.pop('settings', None) or _settings()
     return quote_clips_only_text_video(c, settings=settings, user=USER, thread_id=THREAD,
                                        brief=kwargs.pop('brief', BRIEF), now=now, **kwargs)
 
 
-def test_text_quote_with_rates_persists_once_with_an_empty_manifest():
+def _other_table_version():
+    """La tabla vigente con Veo 3.1 Fast a otro precio: lo que traería un despliegue con otra versión."""
+    prices = tuple(TablePrice(item.key, Decimal('0.12'), item.unit, item.source, item.observed_at,
+                              item.evidence, item.evidence_sha256) if item.key == VEO_FAST else item
+                   for item in PRICES)
+    table = current_price_table()
+    return build_price_table(prices, table.craft, table.exchange, table.quote_ttl)
+
+
+def test_the_8_second_text_video_with_veo_31_fast_is_priced_from_the_table_without_a_file():
+    # S4: sin fichero de operador y sin reiniciar. La tabla se observó el 28-10, hace más de un día, y vale.
+    c, now = FakeConnection(), datetime.now(timezone.utc)
+    observed = date.fromisoformat(current_price_table().price(VEO_FAST).observed_at)
+    assert now.date() - observed > timedelta(days=1)
+    card = _quote(c, now)
+    (row,) = c.state['quotes'].values()
+    # 8 s × 0,10 $ de Veo 3.1 Fast + 0,02 $ de Storage y transferencia, con el cambio explícito de la tabla.
+    assert card['maxEur'] == '0.82' and row['max_total_usd'] == Decimal('0.82')
+    costs = row['quote_snapshot']['costs']
+    assert {item['service']: item['maxUsd'] for item in costs} == {
+        'google_veo': '0.80', 'google_cloud_storage': '0.01', 'google_transcoder': '0.00',
+        'craft_render': '0.00', 'google_cloud_transfer': '0.01'}
+    assert {item['priceTableSha256'] for item in costs} == {price_table_sha256()}
+    (operation,) = row['quote_snapshot']['execution']['requestOperations']
+    assert operation['model'] == 'veo-3.1-fast-generate-001'
+    assert operation['requestSnapshot']['body']['parameters']['durationSeconds'] == 8
+    # La cotización sigue caducando pronto: vale QUOTE_TTL desde que se hace.
+    assert row['expires_at'] == now + QUOTE_TTL
+
+
+def test_the_approval_revalidates_the_quote_against_the_current_price_table(monkeypatch):
+    c, now = FakeConnection(), datetime.now(timezone.utc)
+    _quote(c, now)
+    (row,) = c.state['quotes'].values()
+
+    def approve():
+        return approve_composite_quote(
+            c, USER, row['id'], uuid4(), quote_sha256=row['quote_sha256'],
+            binding_sha256=row['binding_sha256'], costs_snapshot_sha256=row['costs_snapshot_sha256'],
+            max_total_usd=str(row['max_total_usd']), acknowledged=True, now=now + timedelta(minutes=1))
+
+    # Un despliegue trae otra versión de la tabla: la cotización hecha con la anterior ya no se aprueba.
+    monkeypatch.setattr(creative_price_table, '_CURRENT', _other_table_version())
+    with pytest.raises(ValueError, match='otra versión de la tabla'):
+        approve()
+    assert c.approvals == []
+    # Con la versión con la que se cotizó, la misma aprobación pasa: el freno era solo la tabla.
+    monkeypatch.undo()
+    approval = approve()
+    assert approval.quote_sha256 == row['quote_sha256'] and len(c.approvals) == 1
+
+
+def test_the_quote_still_expires_and_the_approval_checks_it():
+    c, now = FakeConnection(), datetime.now(timezone.utc)
+    _quote(c, now)
+    (row,) = c.state['quotes'].values()
+
+    def approve(at):
+        return approve_composite_quote(
+            c, USER, row['id'], uuid4(), quote_sha256=row['quote_sha256'],
+            binding_sha256=row['binding_sha256'], costs_snapshot_sha256=row['costs_snapshot_sha256'],
+            max_total_usd=str(row['max_total_usd']), acknowledged=True, now=at)
+
+    with pytest.raises(ValueError, match='cotización vigente'):
+        approve(now + QUOTE_TTL)
+    assert c.approvals == []
+    assert approve(now + QUOTE_TTL - timedelta(seconds=1)).max_total_usd == '0.82'
+
+
+def test_text_quote_persists_once_with_an_empty_manifest():
     c, now, request_id = FakeConnection(), datetime.now(timezone.utc), uuid4()
     card = _quote(c, now, issue_request_id=request_id)
     (row,) = c.state['quotes'].values()
     assert UUID(card['quoteId']) and card['quoteId'] == str(row['id'])
-    # El € es el de la ruta de la foto: el máximo en USD con cambio 1,00 y redondeo al alza.
-    assert card['maxEur'] == str(Decimal(str(row['max_total_usd'])).quantize(
-        Decimal('0.01'), rounding=ROUND_CEILING))
-    assert Decimal(card['maxEur']) >= Decimal('0.80')
     assert row['input_manifest'] == [] and row['input_manifest_sha256'] == canonical_sha256([])
     execution = row['quote_snapshot']['execution']
     (operation,) = execution['requestOperations']
@@ -199,19 +254,18 @@ def test_card_is_card_safe_and_carries_only_the_spanish_summary():
         assert internal not in text
 
 
-def test_without_rates_there_is_no_price_and_no_quote_is_persisted():
+def test_a_price_table_that_does_not_validate_gives_no_price_and_writes_nothing(monkeypatch):
+    # Fallo cerrado: una tabla con mala forma no tumba el proceso ni da precio; la cotización falla y el
+    # savepoint deshace también el DRAFT.
+    table = current_price_table()
+    monkeypatch.setattr(creative_price_table, '_CURRENT',
+                        build_price_table((), table.craft, table.exchange, table.quote_ttl))
     c, now = FakeConnection(), datetime.now(timezone.utc)
-    card = _quote(c, now, settings=_settings(now, rates=False))
-    assert card['maxEur'] is None and card['quoteId'] is None
-    assert c.state['quotes'] == {}
+    with pytest.raises(ClipsOnlyTextQuoteError) as caught:
+        _quote(c, now)
+    assert caught.value.detail['error'] == 'quote_failed'
+    assert c.state == {'threads': [], 'plans': [], 'quotes': {}}
     assert not any(text.startswith('INSERT INTO creative_execution_quotes') for text in c.statements)
-
-
-def test_stale_rates_degrade_to_no_price_without_touching_the_24h_gates():
-    c, now = FakeConnection(), datetime.now(timezone.utc)
-    settings = _settings(now - timedelta(days=2))   # captura de hace dos días: los gates de 24 h la rechazan
-    card = _quote(c, now, settings=settings)
-    assert card['maxEur'] is None and card['quoteId'] is None and c.state['quotes'] == {}
 
 
 @pytest.mark.parametrize('kwargs, error, fields', [
@@ -224,7 +278,7 @@ def test_stale_rates_degrade_to_no_price_without_touching_the_24h_gates():
 ])
 def test_gates_and_brief_are_checked_before_any_sql(kwargs, error, fields):
     c, now = FakeConnection(), datetime.now(timezone.utc)
-    settings = _settings(now, pilot=False) if kwargs.get('settings') == 'no-pilot' else _settings(now)
+    settings = _settings(pilot=False) if kwargs.get('settings') == 'no-pilot' else _settings()
     with pytest.raises(ClipsOnlyTextQuoteError) as caught:
         quote_clips_only_text_video(
             c, settings=settings, user=USER, thread_id=kwargs.get('thread_id', THREAD),
@@ -296,7 +350,7 @@ def _ready_plan(c):
 
 def test_orchestration_without_photo_binds_and_snapshots_the_empty_manifest():
     c, now = _ready_plan(FakeConnection()), datetime.now(timezone.utc)
-    generation, infrastructure = clips_only_operator_rate_snapshots(_settings(now), now=now)
+    generation, infrastructure = clips_only_table_rates(now=now)
     _, readiness, snapshots = clips_only_build_text_quote_inputs(
         c, user=USER, thread_id=THREAD, brief=BRIEF,
         compile_batch=compile_clips_only_text_batch, issue_request_id=uuid4(), now=now,

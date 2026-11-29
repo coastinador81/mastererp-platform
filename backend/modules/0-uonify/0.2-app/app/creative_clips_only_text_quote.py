@@ -29,12 +29,11 @@ from .creative_clips_only_plan_bootstrap import (ClipsOnlyCloudNotReadyError,
                                                  ClipsOnlyPlanBootstrapError,
                                                  clips_only_ensure_plan_anchor,
                                                  is_estudio_clip_thread)
-from .creative_clips_only_pricing import ClipsOnlyPricingError
+from .creative_clips_only_pricing import ClipsOnlyPricingError, clips_only_table_rates
 from .creative_clips_only_quote_orchestration import (ClipsOnlyPlanAnchorError,
                                                       clips_only_build_text_quote_inputs)
 # Mismos mensajes y mismo paso a € que la ruta de la foto: una sola fuente para lo que ve el cliente.
 from .creative_clips_only_quote_route import _PILOT_ONLY, _QUOTE_FAILED, _max_eur
-from .creative_clips_only_rate_snapshots import clips_only_operator_rate_snapshots
 from .creative_clips_only_text_direction import (TEXT_VIDEO_DURATION_SECONDS,
                                                  TEXT_VIDEO_RESOLUTION,
                                                  ClipsOnlyTextDirectionError,
@@ -84,10 +83,11 @@ def quote_clips_only_text_video(c, *, settings, user: dict, thread_id: str, brie
     """Cotiza el vídeo desde texto en el hilo Estudio dedicado y devuelve su tarjeta «Para crear».
 
     `user`: el dueño ya autenticado (id + google_subject), nunca un dato del modelo. `thread_id`: el hilo
-    dedicado `estudio-clip:<hilo del chat>`. `brief`: lo que Uony entendió (`TextVideoBrief`). Con rates
-    vigentes y techos completos, persiste la cotización (idempotente por `issue_request_id`) y la tarjeta
-    lleva `quoteId` y `maxEur`; sin ellos, «sin precio» (`maxEur` y `quoteId` a None) y no persiste la
-    cotización (el plan DRAFT del hilo sí queda, como en la ruta).
+    dedicado `estudio-clip:<hilo del chat>`. `brief`: lo que Uony entendió (`TextVideoBrief`). El precio sale
+    de la tabla de precios en código (S4), sin fichero de operador. Con techos completos, persiste la
+    cotización (idempotente por `issue_request_id`) y la tarjeta lleva `quoteId` y `maxEur`; si los techos no
+    validan, «sin precio» (`maxEur` y `quoteId` a None) y no persiste la cotización (el plan DRAFT del hilo sí
+    queda, como en la ruta). Sin tarifa de Veo en la tabla, quote_failed y no queda nada escrito.
     Errores: `ClipsOnlyTextQuoteError` con pilot_only, brief_invalid (con `fields`), cloud_not_ready o
     quote_failed."""
     if not isinstance(thread_id, str) or not is_estudio_clip_thread(thread_id):
@@ -102,8 +102,8 @@ def quote_clips_only_text_video(c, *, settings, user: dict, thread_id: str, brie
         raise ClipsOnlyTextQuoteError({**_BRIEF_INVALID, 'fields': exc.fields}) from None
     now = now or datetime.now(timezone.utc)
     request_id = issue_request_id or uuid4()
-    # Rates por config de operador, igual que la ruta: sin ellos o no vigentes ⇒ «sin precio».
-    generation_rates, infrastructure_rates = clips_only_operator_rate_snapshots(settings, now=now)
+    # Tarifas de la tabla de precios en código, igual que la ruta: si los techos no validan ⇒ «sin precio».
+    generation_rates, infrastructure_rates = clips_only_table_rates(now=now)
     quote_id = None
     with c.transaction():
         try:

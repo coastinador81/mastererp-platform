@@ -16,6 +16,7 @@ from .creative_composite_quote import (CompositeQuoteReadiness, HASH,
                                        canonical_json, canonical_sha256)
 from .creative_execution_graph import (CreativeExecutionGraph,
                                        ExecutionApprovalBinding)
+from .creative_price_table import quote_priced_with_current_table
 
 
 @dataclass(frozen=True)
@@ -262,6 +263,11 @@ def approve_composite_quote(c, user: dict, quote_id: UUID, request_id: UUID, *,
     if (not isinstance(persisted_snapshot, dict)
             or not isinstance(persisted_snapshot.get('execution'), dict)):
         raise ValueError('La cotización persistida no es verificable.')
+    # S4: la aprobación revalida la cotización contra la tabla de precios VIGENTE. Si se cotizó con otra
+    # versión (un despliegue cambió una cifra, el cambio a euros o la vigencia), no se aprueba: hay que
+    # volver a cotizar. La caducidad se sigue comprobando abajo (expires_at).
+    if not quote_priced_with_current_table(persisted_snapshot):
+        raise ValueError('La cotización se hizo con otra versión de la tabla de precios.')
     validate_active_execution_scope(c, owner, persisted_snapshot['execution'])
     expected = (quote['quote_sha256'], quote['binding_sha256'],
                 quote['costs_snapshot_sha256'], quote['max_total_usd'])

@@ -2,16 +2,21 @@
 
 Separa pagadores y obliga a cubrir generación, almacenamiento, procesamiento y
 transferencia. No persiste, no crea intentos y no llama a proveedores.
+
+S4: cada línea de coste lleva la huella de la tabla de precios con que se calculó
+(creative_price_table) y solo vale la de la versión vigente, dentro de la ventana de la
+cotización (QUOTE_TTL). Ya no se pide una tarifa capturada hace menos de 24 h.
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from decimal import Decimal
 from hashlib import sha256
 import json
 import re
 
 from .creative_google_capabilities import ModelId
+from .creative_price_table import quote_window_ok, table_is_current
 from uuid import UUID
 
 
@@ -73,6 +78,8 @@ class CostCeiling:
     checked_at: datetime
     expires_at: datetime
     operation_id: str | None = None
+    # Huella de la tabla de precios con que se calculó la línea (creative_price_table). Sin ella no vale.
+    price_table_sha256: str | None = None
 
 
 @dataclass(frozen=True)
@@ -193,9 +200,9 @@ def _ceiling(value: CostCeiling, now: datetime, binding_sha256: str) -> dict:
             or value.max_usd.as_tuple().exponent < -2
             or value.binding_sha256 != binding_sha256
             or not HASH.fullmatch(value.evidence_sha256)
-            or not value.checked_at.tzinfo or not value.expires_at.tzinfo
-            or value.checked_at > now or now - value.checked_at > timedelta(days=1)
-            or value.expires_at <= now or value.expires_at > now + timedelta(days=1)
+            # S4: la versión vigente de la tabla de precios y la ventana de la cotización, no 24 h de captura.
+            or not table_is_current(value.price_table_sha256)
+            or not quote_window_ok(value.checked_at, value.expires_at, now)
             or (value.component == 'generation') != (operation_id is not None)
             or (operation_id is not None and operation_id != value.operation_id)):
         raise ValueError('Techo de coste no verificable o no vigente.')
@@ -205,6 +212,7 @@ def _ceiling(value: CostCeiling, now: datetime, binding_sha256: str) -> dict:
             'operationId': operation_id,
             'bindingSha256': value.binding_sha256,
             'evidenceSha256': value.evidence_sha256,
+            'priceTableSha256': value.price_table_sha256,
             'checkedAt': value.checked_at.isoformat(),
             'expiresAt': value.expires_at.isoformat()}
 
