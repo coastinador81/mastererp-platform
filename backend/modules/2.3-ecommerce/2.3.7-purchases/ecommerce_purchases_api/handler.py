@@ -15,7 +15,12 @@ ORDER_STATUSES = ('borrador', 'enviada', 'recibida', 'aprobada', 'transito', 're
 UUID_PATTERN = '[0-9a-fA-F-]{36}'
 STATUS_OPERATION = 'ecommerce.purchases.orders.estado'
 READ_OPERATION = 'ecommerce.purchases.orders.read'
+COST_REVIEW_OPERATION = 'ecommerce.purchases.orders.cost_review'
+COST_ACTIONS = ('actualizar', 'dejar')
+MAX_DECISIONS = 200
+IDEMPOTENCY_KEY = re.compile(r'[A-Za-z0-9._:-]{1,128}')
 SQL_ERRORS = {'42501': (403, 'access_denied'), 'P0002': (404, 'not_found'), '40001': (409, 'stale_version'),
+              '55000': (409, 'order_not_completed'), '23505': (409, 'idempotency_conflict'),
               '22023': (400, 'invalid_request'), '22P02': (400, 'invalid_request'), '23514': (400, 'invalid_request')}
 
 
@@ -39,16 +44,51 @@ def _route(method, path):
     match = re.fullmatch(BASE + '/(' + UUID_PATTERN + ')/estado', path)
     if match:
         return ('status', uid(match[1])) if method == 'PATCH' else None
+    match = re.fullmatch(BASE + '/(' + UUID_PATTERN + ')/cost-review', path)
+    if match:
+        return ('cost_review', uid(match[1])) if method == 'POST' else None
     return None
 
 
-def _body(event):
+def _raw_json(event, limit):
     raw = event.get('body') or '{}'
     if event.get('isBase64Encoded'):
         raw = base64.b64decode(raw, validate=True).decode('utf-8')
-    if len(raw) > 4000:
+    if len(raw) > limit:
         raise ValueError()
-    body = json.loads(raw)
+    return json.loads(raw)
+
+
+def _cost_review_body(event):
+    """{company_id, decisions: [{line_id, action: actualizar|dejar, expected_product_version}]}."""
+    body = _raw_json(event, 40000)
+    if not isinstance(body, dict) or set(body) != {'company_id', 'decisions'}:
+        raise ValueError()
+    decisions = body['decisions']
+    if not isinstance(decisions, list) or not 1 <= len(decisions) <= MAX_DECISIONS:
+        raise ValueError()
+    clean, seen = [], set()
+    for item in decisions:
+        if not isinstance(item, dict) or not {'line_id', 'action'} <= set(item) <= {'line_id', 'action', 'expected_product_version'}:
+            raise ValueError()
+        line = uid(item['line_id'])
+        if line in seen or item['action'] not in COST_ACTIONS:
+            raise ValueError()
+        seen.add(line)
+        version = item.get('expected_product_version')
+        if version is not None and (type(version) is not int or not 1 <= version < 9223372036854775807):
+            raise ValueError()
+        if item['action'] == 'actualizar' and version is None:
+            raise ValueError()
+        decision = {'line_id': line, 'action': item['action']}
+        if version is not None:
+            decision['expected_product_version'] = version
+        clean.append(decision)
+    return {'company_id': body['company_id'], 'decisions': clean}
+
+
+def _body(event):
+    body = _raw_json(event, 4000)
     if not isinstance(body, dict) or not {'company_id', 'estado'} <= set(body) <= {'company_id', 'estado', 'estado_version'}:
         raise ValueError()
     if body['estado'] not in ORDER_STATUSES:
@@ -80,6 +120,15 @@ def handle(event, context):
             body = _body(event)
             company = uid(body['company_id'])
             operation = STATUS_OPERATION
+        elif kind == 'cost_review':
+            if query:
+                raise ValueError()
+            key = headers.get('idempotency-key') or ''
+            if not IDEMPOTENCY_KEY.fullmatch(key):
+                raise ValueError()
+            body = _cost_review_body(event)
+            company = uid(body['company_id'])
+            operation = COST_REVIEW_OPERATION
         else:
             allowed = {'company_id', 'limit', 'after'} if kind == 'list' else {'company_id'}
             if set(query) - allowed:
@@ -89,7 +138,7 @@ def handle(event, context):
             if not 1 <= limit <= 100:
                 raise ValueError()
             after = uid(query['after']) if query.get('after') else None
-        with application_connection(write=kind == 'status') as conn:
+        with application_connection(write=kind in ('status', 'cost_review')) as conn:
             actor = _set_actor(conn, issuer, subject)
             conn.run("SELECT set_config('app.current_tenant_id',:tenant,true), "
                      "set_config('app.current_company_id',:company,true), set_config('app.current_branch_id','',true), "
@@ -101,6 +150,9 @@ def handle(event, context):
                 data = {'items': rows[:limit], 'next_cursor': rows[limit - 1]['id'] if len(rows) > limit else None}
             elif kind == 'detail':
                 data = conn.run('SELECT ecommerce.purchase_order_read(:company,:id)', company=company, id=order)[0][0]
+            elif kind == 'cost_review':
+                data = conn.run('SELECT ecommerce.purchase_order_cost_apply(:company,:id,CAST(:decisions AS jsonb),:key)',
+                                company=company, id=order, decisions=json.dumps(body['decisions']), key=key)[0][0]
             else:
                 data = conn.run('SELECT ecommerce.purchase_order_status_change(:company,:id,:estado,:version)',
                                 company=company, id=order, estado=body['estado'], version=body.get('estado_version'))[0][0]
