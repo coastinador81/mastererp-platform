@@ -255,8 +255,8 @@ def test_card_is_card_safe_and_carries_only_the_spanish_summary():
 
 
 def test_a_price_table_that_does_not_validate_gives_no_price_and_writes_nothing(monkeypatch):
-    # Fallo cerrado: una tabla con mala forma no tumba el proceso ni da precio; la cotización falla y el
-    # savepoint deshace también el DRAFT.
+    # Defensa en profundidad: una tabla vigente con mala forma ya para el import (hallazgo M1). Si aun así la
+    # tabla en uso no validara, no da precio: la cotización falla y el savepoint deshace también el DRAFT.
     table = current_price_table()
     monkeypatch.setattr(creative_price_table, '_CURRENT',
                         build_price_table((), table.craft, table.exchange, table.quote_ttl))

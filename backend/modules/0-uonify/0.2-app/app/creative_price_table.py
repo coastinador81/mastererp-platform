@@ -20,6 +20,10 @@ a euros y la vigencia de la cotización. Los validadores de coste piden esa huel
 lugar de una captura de menos de 24 h. La cotización sigue caducando pronto (`QUOTE_TTL`) y la aprobación la
 revalida contra la huella vigente (creative_execution_ledger.approve_composite_quote).
 
+La versión vigente se monta al importar el módulo y, si no valida, el import se para con lo que falla
+(`_current_or_stop`): una errata en la tabla para el arranque y la CI, que importa app.main y los workers en
+ci/pruebas_imagen.sh, en vez de dejar sin precio cada cotización sin ningún error ni log (hallazgo M1).
+
 Nada de esto sale al navegador (D-PROTECCIÓN): ni USD, ni huellas, ni fuentes. Solo el máximo en € de la tarjeta.
 Módulo puro: sin red, sin base y sin leer ficheros.
 """
@@ -180,22 +184,34 @@ def _price_ok(item) -> bool:
             and isinstance(item.evidence_sha256, str) and _HASH.fullmatch(item.evidence_sha256) is not None)
 
 
-def _integrity(prices, craft, exchange, quote_ttl) -> bool:
+def _integrity_problem(prices, craft, exchange, quote_ttl) -> str:
     """Forma de la tabla: claves únicas, cifras positivas con fuente, fecha, unidad y evidencia, una sola captura
-    por página, el cambio explícito y una vigencia de cotización de como mucho un día."""
-    if not isinstance(prices, tuple) or not prices or not all(_price_ok(item) for item in prices):
-        return False
+    por página, el cambio explícito y una vigencia de cotización de como mucho un día. Devuelve '' si la forma
+    vale y, si no, lo primero que falla (va en el error del import, `_current_or_stop`)."""
+    if not isinstance(prices, tuple) or not prices:
+        return 'los precios tienen que ser una tupla no vacía'
+    wrong = [str(getattr(item, 'key', item)) for item in prices if not _price_ok(item)]
+    if wrong:
+        return 'precios sin cifra, unidad, fuente, fecha o huella de evidencia válidas: ' + ', '.join(wrong)
     keys = [item.key for item in prices]
+    if len(set(keys)) != len(keys):
+        return 'hay claves de precio repetidas'
     pages = {}
     for item in prices:
         pages.setdefault(item.source, set()).add(item.evidence_sha256)
-    return (len(set(keys)) == len(keys) and all(len(values) == 1 for values in pages.values())
-            and isinstance(craft, TableAttestation) and _text(craft.key) and _text(craft.statement)
+    several = sorted(source for source, values in pages.items() if len(values) > 1)
+    if several:
+        return 'más de una captura para la misma página: ' + ', '.join(several)
+    if not (isinstance(craft, TableAttestation) and _text(craft.key) and _text(craft.statement)
             and _day(craft.observed_at) and isinstance(craft.evidence_sha256, str)
-            and _HASH.fullmatch(craft.evidence_sha256) is not None
-            and isinstance(exchange, TableExchange) and _amount(exchange.eur_per_usd)
-            and _text(exchange.source) and _text(exchange.evidence) and _day(exchange.observed_at)
-            and isinstance(quote_ttl, timedelta) and timedelta(0) < quote_ttl <= timedelta(days=1))
+            and _HASH.fullmatch(craft.evidence_sha256) is not None):
+        return 'la atestación de Craft no es válida'
+    if not (isinstance(exchange, TableExchange) and _amount(exchange.eur_per_usd)
+            and _text(exchange.source) and _text(exchange.evidence) and _day(exchange.observed_at)):
+        return 'el cambio a euros no es válido'
+    if not (isinstance(quote_ttl, timedelta) and timedelta(0) < quote_ttl <= timedelta(days=1)):
+        return 'QUOTE_TTL tiene que ser de más de 0 y de como mucho un día'
+    return ''
 
 
 def _payload(prices, craft, exchange, quote_ttl) -> dict:
@@ -215,9 +231,10 @@ def _payload(prices, craft, exchange, quote_ttl) -> dict:
 
 
 def build_price_table(prices, craft, exchange, quote_ttl) -> PriceTable:
-    """Monta una versión de la tabla con su huella. Si la forma no es válida, `valid=False` y huella vacía: los
-    validadores la rechazan y todo queda «sin precio» (fallo cerrado, sin tumbar el proceso)."""
-    valid = _integrity(prices, craft, exchange, quote_ttl)
+    """Monta una versión de la tabla con su huella. Es pura y no lanza: si la forma no es válida, `valid=False` y
+    huella vacía, y los validadores la rechazan (fallo cerrado, «sin precio»). La versión vigente no llega a ese
+    caso: la monta `_current_or_stop`, que para el import."""
+    valid = not _integrity_problem(prices, craft, exchange, quote_ttl)
     digest = ''
     if valid:
         canonical = json.dumps(_payload(prices, craft, exchange, quote_ttl), ensure_ascii=False,
@@ -227,7 +244,18 @@ def build_price_table(prices, craft, exchange, quote_ttl) -> PriceTable:
                       digest, valid)
 
 
-_CURRENT = build_price_table(PRICES, CRAFT_CLIP, EUR_PER_USD, QUOTE_TTL)
+def _current_or_stop(prices, craft, exchange, quote_ttl) -> PriceTable:
+    """La versión vigente, montada al importar. Si no valida, RuntimeError con lo que falla: el import se para, y
+    con él el arranque de la API y de los workers, y las entradas de ci/pruebas_imagen.sh, que importan app.main.
+    Sin esto, una fecha mal escrita, una huella de 63 caracteres o dos capturas de la misma página pasaban la CI
+    y en DEV dejaban sin precio cada cotización (400 quote_failed) sin ningún log (hallazgo M1)."""
+    problem = _integrity_problem(prices, craft, exchange, quote_ttl)
+    if problem:
+        raise RuntimeError(f'La tabla de precios en código (creative_price_table) no es válida: {problem}.')
+    return build_price_table(prices, craft, exchange, quote_ttl)
+
+
+_CURRENT = _current_or_stop(PRICES, CRAFT_CLIP, EUR_PER_USD, QUOTE_TTL)
 
 
 def current_price_table() -> PriceTable:
