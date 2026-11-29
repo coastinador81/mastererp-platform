@@ -134,9 +134,10 @@ export default function DatabaseReceiptsScreen({
   const [statusError, setStatusError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const isPending = view === 'recepciones-pendientes';
+  const isReceived = view === 'recepciones-recibidas';
 
   useEffect(() => {
-    if (!isPending || session.status !== 'signed-in' || !session.tenantId || !session.companyId) {
+    if ((!isPending && !isReceived) || session.status !== 'signed-in' || !session.tenantId || !session.companyId) {
       setOrders([]);
       setLoadError('');
       setLoading(false);
@@ -152,10 +153,10 @@ export default function DatabaseReceiptsScreen({
       .catch(error => { if (!controller.signal.aborted) { if (error?.status === 401) onAuthExpired(); else setLoadError(sessionErrorMessage(error)); } })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [isPending, session.status, session.tenantId, session.companyId, refreshKey]);
+  }, [isPending, isReceived, session.status, session.tenantId, session.companyId, refreshKey]);
 
   useEffect(() => {
-    if (!isPending || session.status !== 'signed-in' || !session.tenantId || !session.companyId) {
+    if ((!isPending && !isReceived) || session.status !== 'signed-in' || !session.tenantId || !session.companyId) {
       setNodes([]);
       setSelectedNodeId('');
       setNodesError('');
@@ -176,7 +177,7 @@ export default function DatabaseReceiptsScreen({
       })
       .finally(() => { if (!controller.signal.aborted) setNodesLoading(false); });
     return () => controller.abort();
-  }, [isPending, session.status, session.tenantId, session.companyId, refreshKey]);
+  }, [isPending, isReceived, session.status, session.tenantId, session.companyId, refreshKey]);
 
   useEffect(() => {
     if (!selectedId || !session.tenantId || !session.companyId) {
@@ -216,13 +217,13 @@ export default function DatabaseReceiptsScreen({
   const nodeAssociationMissing = Boolean(selectedNodeId && orders.length && !orders.some(order => order.node_id || order.node));
   const rows = useMemo(() => orders.filter(order => {
     const status = orderStatusKey(order.status);
-    if (!status || status === 'borrador' || (selectedStatus && status !== selectedStatus)) return false;
+    if (!status || status === 'borrador' || (isPending && status === 'completada') || (isReceived && status !== 'completada') || (selectedStatus && status !== selectedStatus)) return false;
     if (selectedNodeId && order.node_id !== selectedNodeId && normalizeNodeName(order.node) !== normalizeNodeName(nodeLabel(selectedNode || {}))) return false;
     const haystack = `${orderReference(order)} ${order.supplier || ''} ${order.status || ''} ${orderNodeLabel(order, nodes)} ${order.origin || ''} ${order.currency || ''}`.toLocaleLowerCase('es');
     return (!search || haystack.includes(search.trim().toLocaleLowerCase('es')))
       && (!dateFrom || order.date >= dateFrom)
       && (!dateTo || order.date <= dateTo);
-  }), [orders, nodes, search, dateFrom, dateTo, selectedNodeId, selectedNode, selectedStatus]);
+  }), [orders, nodes, search, dateFrom, dateTo, selectedNodeId, selectedNode, selectedStatus, isPending, isReceived]);
   const title = isPending ? 'Órdenes pendientes de recepción' : 'Recepciones recibidas';
   const currentReceiptStatus = orderStatusKey(selectedOrder?.status);
   // Cualquier persona con permiso puede mover la orden a cualquier estado, incluida Completada.
@@ -241,6 +242,7 @@ export default function DatabaseReceiptsScreen({
       setOrders(current => current.map(order => order.id === selectedOrder.id ? { ...order, status, receipt_version: updated.receipt_version ?? order.receipt_version ?? 0 } : order));
       setReceiptStatusDraft(orderStatusKey(status));
       setStatusMessage('Estado de recepción actualizado.');
+      if (isPending && orderStatusKey(status) === 'completada') setSelectedId('');
     } catch (error) {
       if (error?.status === 401) onAuthExpired();
       else setStatusError(receiptStatusErrorMessage(error));
@@ -288,22 +290,11 @@ export default function DatabaseReceiptsScreen({
     </section>;
   }
 
-  if (!isPending) {
-    return <section className="inventory-panel inventory-products">
-      <div className="inventory-products-heading"><div>
-        <p className="inventory-tactical-kicker">INVENTARIO · RECEPCIONES</p>
-        <h2>{title}</h2>
-        <p>Las órdenes se consultan en Compras; aquí aparecerán cuando Inventario registre su recepción.</p>
-      </div></div>
-      <div className="inventory-products-empty"><h3>Aún no hay recepciones registradas</h3><p>La consulta de órdenes no registra ni marca mercancía como recibida.</p></div>
-    </section>;
-  }
-
   return <section className="inventory-panel inventory-products">
     <div className="inventory-products-heading"><div>
       <p className="inventory-tactical-kicker">INVENTARIO · RECEPCIONES</p>
       <h2>{title}</h2>
-      <p>Órdenes de compra leídas desde Finanzas. Consultar esta lista no modifica existencias.</p>
+      <p>{isPending ? 'Órdenes de compra pendientes de completar la recepción.' : 'Órdenes completadas en almacén, leídas desde Finanzas.'} Consultar esta lista no modifica existencias.</p>
     </div><button type="button" className="inventory-receipt-refresh" disabled={loading || !session.companyId} onClick={() => setRefreshKey(value => value + 1)}>Actualizar</button></div>
     <AccessPanel session={session} onLogin={onLogin} onLogout={onLogout} onTenantChange={onTenantChange} onCompanyChange={onCompanyChange} onRetry={onRetrySession}/>
     {session.status === 'signed-in' && session.companyId && <>
@@ -322,19 +313,19 @@ export default function DatabaseReceiptsScreen({
       {invalidDateRange && <p className="inventory-date-error" role="alert">La fecha inicial debe ser anterior o igual a la fecha final.</p>}
       {loadError && <p className="inventory-date-error" role="alert">{loadError}</p>}
       <div className="inventory-table-scroll" role="region" aria-label="Órdenes de compra pendientes de recepción" tabIndex={0}>
-        <table><caption className="inventory-sr-only">Órdenes enviadas pendientes de recepción, leídas desde Compras</caption>
+        <table><caption className="inventory-sr-only">{isPending ? 'Órdenes pendientes de recepción' : 'Recepciones completadas'}, leídas desde Compras</caption>
           <thead><tr><th scope="col">#</th><th scope="col">Orden de compra</th><th scope="col">Fecha</th><th scope="col">Proveedor</th><th scope="col">Nodo</th><th scope="col">Origen</th><th scope="col">Importe</th><th scope="col">Estado</th><th scope="col">Recepción</th></tr></thead>
           <tbody>{loading
             ? <tr><td colSpan="9"><div className="inventory-products-empty" role="status"><h3>Cargando órdenes</h3><p>Consultando Compras para la empresa seleccionada…</p></div></td></tr>
-            : rows.length ? rows.map((order, index) => <tr key={order.id} className="inventory-product-row" onClick={() => setSelectedId(order.id)}>
+            : rows.length ? rows.map((order, index) => <tr key={order.id} className="inventory-product-row" onClick={() => isPending && setSelectedId(order.id)}>
               <td className="inventory-product-row-number">{index + 1}</td>
-              <th scope="row"><button type="button" className="inventory-product-name-button" onClick={event => { event.stopPropagation(); setSelectedId(order.id); }}><strong>{orderReference(order)}</strong><small>Ver información →</small></button></th>
+              <th scope="row"><strong>{orderReference(order)}</strong>{isPending && <small>Ver información →</small>}</th>
               <td>{formatDate(order.date)}</td><td>{order.supplier || '—'}</td><td>{orderNodeLabel(order, nodes)}</td><td>{order.origin || '—'}</td>
               <td>{formatAmount(order.total, order.currency)}</td>
               <td><span className="inventory-product-status inventory-product-status-good">{ORDER_STATUSES.find(([value]) => value === orderStatusKey(order.status))?.[1] || order.status || 'Sin estado'}</span></td>
-              <td><span className="inventory-product-status inventory-product-status-warning">{orderStatusKey(order.status) === 'completada' || orderStatusKey(order.status) === 'recibida' ? 'Recepción registrada' : 'Pendiente de recepción'}</span></td>
+              <td><span className={'inventory-product-status '+(isReceived ? 'inventory-product-status-good' : 'inventory-product-status-warning')}>{isReceived ? 'Recepción completada' : 'Pendiente de recepción'}</span></td>
             </tr>)
-              : <tr><td colSpan="9"><div className="inventory-products-empty"><h3>{loadError ? 'No se pudieron cargar las órdenes' : nodeAssociationMissing ? 'Falta el nodo en las órdenes' : search || dateFrom || dateTo || selectedNodeId || selectedStatus ? 'Sin órdenes con estos filtros' : 'No hay órdenes pendientes de recepción'}</h3><p>{loadError ? 'Corrige la conexión con Compras y vuelve a actualizar.' : nodeAssociationMissing ? 'El API de Compras debe devolver el nodo de cada orden para filtrarlas.' : search || dateFrom || dateTo || selectedNodeId || selectedStatus ? 'Ajusta la búsqueda, el estado o el rango de fechas.' : 'Aquí aparecen las órdenes emitidas por Compras, incluidas las completadas.'}</p></div></td></tr>}
+              : <tr><td colSpan="9"><div className="inventory-products-empty"><h3>{loadError ? 'No se pudieron cargar las órdenes' : nodeAssociationMissing ? 'Falta el nodo en las órdenes' : search || dateFrom || dateTo || selectedNodeId || selectedStatus ? 'Sin órdenes con estos filtros' : isPending ? 'No hay órdenes pendientes de recepción' : 'Aún no hay recepciones completadas'}</h3><p>{loadError ? 'Corrige la conexión con Compras y vuelve a actualizar.' : nodeAssociationMissing ? 'El API de Compras debe devolver el nodo de cada orden para filtrarlas.' : search || dateFrom || dateTo || selectedNodeId || selectedStatus ? 'Ajusta la búsqueda, el estado o el rango de fechas.' : isPending ? 'Las órdenes completadas aparecen en Recepciones recibidas.' : 'Las órdenes aparecerán aquí al marcarlas como Completadas en almacén.'}</p></div></td></tr>}
           </tbody>
         </table>
       </div>
