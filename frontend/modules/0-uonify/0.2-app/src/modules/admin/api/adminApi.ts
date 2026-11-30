@@ -70,6 +70,8 @@ export const customersApi = {
     api.post<{ intake: AssistedCustomerIntake }>('/admin/customers/assisted', input).then(r => r.intake),
   assisted: () =>
     api.get<{ intakes: AssistedCustomerIntake[] }>('/admin/customers/assisted').then(r => r.intakes),
+  updateAssistedModules: (id: string, modules: string[]) =>
+    api.patch<{ intake: AssistedCustomerIntake }>(`/admin/customers/assisted/${encodeURIComponent(id)}/modules`, { modules }).then(r => r.intake),
   retryAssisted: (id: string, storefrontDomain: string | null) =>
     api.post<{ intake: AssistedCustomerIntake }>(`/admin/customers/assisted/${encodeURIComponent(id)}/retry`, { storefrontDomain }).then(r => r.intake),
 };

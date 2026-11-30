@@ -56,6 +56,10 @@ class RetryAssistedBody(StrictBody):
     storefrontDomain: str | None = Field(default=None, min_length=4, max_length=253)
 
 
+class UpdateAssistedModulesBody(StrictBody):
+    modules: list[str] = Field(min_length=1, max_length=20)
+
+
 def recommend_profile(modules, assessment):
     reasons = []
     relational_module = next((code for code in modules if code == 'erp.finance'), None)
@@ -238,6 +242,39 @@ def routes(settings, database):
                                                  'message': 'Indica el dominio antes de reintentar.'})
         status, remote = _provision(row, admin['id'])
         row = _record_provisioning(database, intake_id, admin, row['modules'], status, remote)
+        return {'intake': _public(row)}
+
+    @router.patch('/assisted/{identifier}/modules')
+    def update_assisted_modules(identifier: str, body: UpdateAssistedModulesBody, request: Request):
+        require_origin(request, settings.origin)
+        try:
+            intake_id = str(UUID(identifier))
+        except (ValueError, TypeError, AttributeError):
+            raise HTTPException(400, detail={'error': 'invalid_customer',
+                                             'message': 'El identificador no es válido.'}) from None
+        modules = list(dict.fromkeys(body.modules))
+        if set(modules) - MODULES:
+            raise HTTPException(400, detail={'error': 'invalid_modules',
+                                             'message': 'Hay módulos fuera del catálogo comercial.'})
+        with database.connect() as connection:
+            admin = require_admin(connection, request)
+            require_capability(admin, 'customers.create')
+            current = connection.execute(
+                '''SELECT * FROM admin_customer_intakes WHERE id=%s FOR UPDATE''',
+                (intake_id,)).fetchone()
+            if not current or current['status'] != 'ACTION_REQUIRED' or current['tenant_id']:
+                raise HTTPException(409, detail={'error': 'customer_edit_unavailable',
+                                                 'message': 'Solo se puede editar un alta pendiente sin tenant.'})
+            assessment = AssessmentBody.model_validate(current['assessment'])
+            profile, reasons = recommend_profile(modules, assessment)
+            row = connection.execute(
+                '''UPDATE admin_customer_intakes SET modules=%s::jsonb,recommended_profile=%s,
+                   recommendation_reasons=%s::jsonb,version=version+1,updated_at=now()
+                   WHERE id=%s RETURNING *''',
+                (json.dumps(modules), profile, json.dumps(reasons), intake_id)).fetchone()
+            audit(connection, admin, 'customer.assisted_modules_update', target_type='cliente',
+                  target_id=row['customer_ref'], target_label=row['company_name'],
+                  detail=f'{profile}; {len(modules)} módulos')
         return {'intake': _public(row)}
 
     return router

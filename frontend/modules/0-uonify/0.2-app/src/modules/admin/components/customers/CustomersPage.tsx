@@ -7,6 +7,7 @@ import { can } from '../../model/permissions';
 import type { AssistedCustomerIntake } from '../../model/types';
 import { PageHeader, QueryState, TableWrap } from '../common/PageParts';
 import { AssistedCustomerDialog } from './AssistedCustomerDialog';
+import { EditCustomerModulesDialog } from './EditCustomerModulesDialog';
 
 const STATUS_OPTIONS = [
   { value: 'READY', label: 'Alta lista' },
@@ -27,6 +28,7 @@ export function CustomersPage() {
   const member = useAdminMember();
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<AssistedCustomerIntake | null>(null);
+  const [editing, setEditing] = useState<AssistedCustomerIntake | null>(null);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const customers = useAssistedCustomers();
@@ -56,9 +58,10 @@ export function CustomersPage() {
         empty={!customers.isPending && filtered.length === 0} emptyIcon="adm-users" emptyTitle="No hay altas con esos filtros"
         emptyDescription="Crea un cliente nuevo o cambia los filtros de búsqueda.">
         {filtered.length ? <CustomersTable customers={filtered} canRetry={can(member.role, 'customers.create')}
-          retrying={retry.variables?.id} onRetry={(id, storefrontDomain) => retry.mutate({ id, storefrontDomain }, { onSuccess: setCreated })} /> : null}
+          retrying={retry.variables?.id} onEdit={setEditing} onRetry={(id, storefrontDomain) => retry.mutate({ id, storefrontDomain }, { onSuccess: setCreated })} /> : null}
       </QueryState>
       <AssistedCustomerDialog open={creating} onClose={() => setCreating(false)} onCreated={setCreated} />
+      {editing ? <EditCustomerModulesDialog key={editing.id} intake={editing} onClose={() => setEditing(null)} onSaved={setCreated} /> : null}
     </div>
   );
 }
@@ -72,8 +75,9 @@ function CreationResult({ intake }: { intake: AssistedCustomerIntake }) {
   </Alert>;
 }
 
-function CustomersTable({ customers, canRetry, retrying, onRetry }: { customers: AssistedCustomerIntake[];
-  canRetry: boolean; retrying?: string; onRetry: (id: string, storefrontDomain: string | null) => void }) {
+function CustomersTable({ customers, canRetry, retrying, onEdit, onRetry }: { customers: AssistedCustomerIntake[];
+  canRetry: boolean; retrying?: string; onEdit: (intake: AssistedCustomerIntake) => void;
+  onRetry: (id: string, storefrontDomain: string | null) => void }) {
   const [domains, setDomains] = useState<Record<string, string>>({});
   return <>
     <p className="adm-count" role="status">{customers.length === 1 ? '1 alta' : `${customers.length} altas`}</p>
@@ -93,6 +97,7 @@ function CustomersTable({ customers, canRetry, retrying, onRetry }: { customers:
             <td className="is-nowrap">{formatDate(customer.createdAt)}</td>
             <td>{canRetry && customer.status === 'ACTION_REQUIRED' ? <div className="adm-retry-domain">
               {!customer.storefrontDomain ? <Input aria-label={`Dominio de ${customer.companyName}`} placeholder="salascorreia.pt" value={domain} onChange={event => setDomains(current => ({ ...current, [customer.id]: event.target.value }))} /> : null}
+              {!customer.tenantId ? <Button onClick={() => onEdit(customer)}>Editar módulos</Button> : null}
               <Button onClick={() => onRetry(customer.id, domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '') || null)} loading={retrying === customer.id}>{customer.storefrontDomain ? 'Reintentar' : 'Guardar y reintentar'}</Button>
             </div> : null}</td>
           </tr>;
