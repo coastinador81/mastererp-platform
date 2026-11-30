@@ -24,6 +24,7 @@ export type AdminSection =
   | 'auditoria';
 
 export type AdminAction =
+  | 'customers.create'
   | 'customers.suspend'
   | 'customers.aiBlock'
   | 'customers.adjust'
@@ -50,6 +51,7 @@ const SECTION_ROLES: Record<AdminSection, AdminRole[]> = {
 };
 
 const ACTION_ROLES: Record<AdminAction, AdminRole[]> = {
+  'customers.create': ['superadmin', 'operaciones'],
   'customers.suspend': ['superadmin', 'operaciones', 'soporte', 'finanzas'],
   'customers.aiBlock': ['superadmin', 'operaciones', 'soporte'],
   'customers.adjust': ['superadmin', 'soporte', 'finanzas'],

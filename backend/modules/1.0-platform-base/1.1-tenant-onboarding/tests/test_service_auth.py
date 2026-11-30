@@ -4,7 +4,8 @@ from uuid import uuid4
 
 import pytest
 
-from tenant_onboarding.service_auth import validate_iam_request, resolve_service_auth
+from tenant_onboarding.service_auth import (validate_iam_request, resolve_global_service_auth,
+                                            resolve_service_auth)
 from tenant_security.http import HttpError
 
 
@@ -56,3 +57,22 @@ def test_service_auth_requires_database_tenant_grant():
     assert resolved == principal
     assert auth.user_id == actor
     assert auth.claims == {"auth_type": "AWS_IAM", "delegated_admin_id": str(admin)}
+
+
+def test_global_service_auth_requires_explicit_customer_create_grant():
+    actor, principal, admin = uuid4(), uuid4(), uuid4()
+    conn = MagicMock()
+    conn.execute.return_value.fetchone.return_value = None
+    with pytest.raises(HttpError) as denied:
+        resolve_global_service_auth(conn, ROLE, admin)
+    assert denied.value.status == 403
+    conn.execute.return_value.fetchone.return_value = {
+        "principal_id": principal, "actor_user_id": actor,
+    }
+    auth, resolved = resolve_global_service_auth(conn, ROLE, admin)
+    assert resolved == principal
+    assert auth.user_id == actor
+    assert auth.claims == {
+        "auth_type": "AWS_IAM", "delegated_admin_id": str(admin),
+        "principal_id": str(principal), "control_capability": "customer.create",
+    }

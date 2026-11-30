@@ -19,6 +19,7 @@ FLOW_SECONDS = 600
 
 # Capacidades por rol (= AdminAction del frontend). superadmin lo puede todo.
 CAPABILITY_ROLES = {
+    'customers.create': {'superadmin', 'operaciones'},
     'customers.suspend': {'superadmin', 'operaciones', 'soporte', 'finanzas'},
     'customers.aiBlock': {'superadmin', 'operaciones', 'soporte'},
     'customers.adjust': {'superadmin', 'soporte', 'finanzas'},

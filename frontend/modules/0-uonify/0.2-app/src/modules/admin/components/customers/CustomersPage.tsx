@@ -1,108 +1,97 @@
-import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
-import { useDebouncedValue } from '@/shared/hooks';
-import { Badge, Field, Input, Select } from '@/shared/ui';
-import { useCustomerSearch } from '../../hooks/useCustomers';
+import { useMemo, useState } from 'react';
+import { Alert, Badge, Button, Field, Input, Select } from '@/shared/ui';
+import { useAdminMember } from '../../hooks/useAdminSession';
+import { useAssistedCustomerRetry, useAssistedCustomers } from '../../hooks/useCustomers';
 import { formatDate } from '../../model/format';
-import { CUSTOMER_STATUS } from '../../model/labels';
-import type { CustomerSummary } from '../../model/types';
-import { PageHeader, QueryState, StatusBadge, TableWrap } from '../common/PageParts';
+import { can } from '../../model/permissions';
+import type { AssistedCustomerIntake } from '../../model/types';
+import { PageHeader, QueryState, TableWrap } from '../common/PageParts';
+import { AssistedCustomerDialog } from './AssistedCustomerDialog';
 
 const STATUS_OPTIONS = [
-  { value: 'active', label: 'Activas' },
-  { value: 'suspended', label: 'Suspendidas' },
-  { value: 'pending_deletion', label: 'Pendientes de borrado' },
-  { value: 'ai_blocked', label: 'Con la IA cortada' },
+  { value: 'READY', label: 'Alta lista' },
+  { value: 'PROVISIONING', label: 'Aprovisionando' },
+  { value: 'ACTION_REQUIRED', label: 'Requiere acción' },
+  { value: 'ASSESSMENT_READY', label: 'Evaluación lista' },
 ];
 
-/** Clientes: búsqueda por correo, empresa, ID de cuenta, ID de Stripe o Seller ID. */
-export function CustomersPage() {
-  const [params, setParams] = useSearchParams();
-  const [query, setQuery] = useState(params.get('q') ?? '');
-  const status = params.get('estado') ?? '';
-  const debounced = useDebouncedValue(query.trim(), 250);
-  const search = useCustomerSearch(debounced, status);
+const STATUS_LABELS = {
+  READY: { label: 'Alta lista', tone: 'green' },
+  PROVISIONING: { label: 'Aprovisionando', tone: 'blue' },
+  ACTION_REQUIRED: { label: 'Requiere acción', tone: 'red' },
+  ASSESSMENT_READY: { label: 'Evaluación lista', tone: 'amber' },
+  CANCELLED: { label: 'Cancelada', tone: 'neutral' },
+} as const;
 
-  const update = (next: { q?: string; estado?: string }) => {
-    const merged = new URLSearchParams(params);
-    Object.entries(next).forEach(([key, value]) => (value ? merged.set(key, value) : merged.delete(key)));
-    setParams(merged, { replace: true });
-  };
+export function CustomersPage() {
+  const member = useAdminMember();
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState<AssistedCustomerIntake | null>(null);
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('');
+  const customers = useAssistedCustomers();
+  const retry = useAssistedCustomerRetry();
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return (customers.data ?? []).filter(customer =>
+      (!status || customer.status === status) && (!needle || [customer.companyName, customer.ownerName,
+        customer.ownerEmail, customer.customerRef, customer.tenantId ?? ''].some(value => value.toLowerCase().includes(needle)))
+    );
+  }, [customers.data, query, status]);
 
   return (
     <div className="adm-page">
-      <PageHeader title="Clientes" description="Busca una cuenta para ver su ficha, su suscripción y su actividad. Nadie del equipo ve credenciales ni datos de tarjeta." />
+      <PageHeader title="Clientes" description="Crea y consulta tenants, empresas e instalaciones. La infraestructura y los módulos se activan únicamente después de aprobar el plan."
+        actions={can(member.role, 'customers.create') ? <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>Nuevo cliente</Button> : null} />
+      {created ? <CreationResult intake={created} /> : null}
       <div className="adm-filters" role="search">
         <Field className="adm-search" label="Buscar">
-          <Input
-            type="search"
-            placeholder="Correo, empresa, acc_…, cus_… o Seller ID"
-            value={query}
-            onChange={event => {
-              setQuery(event.target.value);
-              update({ q: event.target.value.trim() });
-            }}
-          />
+          <Input type="search" placeholder="Empresa, correo, referencia o tenant" value={query} onChange={event => setQuery(event.target.value)} />
         </Field>
         <Field label="Estado">
-          <Select value={status} onChange={event => update({ estado: event.target.value })} placeholder="Todas" options={STATUS_OPTIONS} />
+          <Select value={status} onChange={event => setStatus(event.target.value)} placeholder="Todos" options={STATUS_OPTIONS} />
         </Field>
       </div>
-      <QueryState
-        isPending={search.isPending}
-        error={search.error}
-        onRetry={() => void search.refetch()}
-        empty={search.data?.length === 0}
-        emptyIcon="adm-users"
-        emptyTitle="No hay cuentas con esa búsqueda"
-        emptyDescription="Prueba con el correo completo, el ID de la cuenta (acc_…) o el de Stripe (cus_…)."
-      >
-        {search.data ? <CustomersTable customers={search.data} /> : null}
+      <QueryState isPending={customers.isPending} error={customers.error} onRetry={() => void customers.refetch()}
+        empty={!customers.isPending && filtered.length === 0} emptyIcon="adm-users" emptyTitle="No hay altas con esos filtros"
+        emptyDescription="Crea un cliente nuevo o cambia los filtros de búsqueda.">
+        {filtered.length ? <CustomersTable customers={filtered} canRetry={can(member.role, 'customers.create')}
+          retrying={retry.variables} onRetry={id => retry.mutate(id, { onSuccess: setCreated })} /> : null}
       </QueryState>
+      <AssistedCustomerDialog open={creating} onClose={() => setCreating(false)} onCreated={setCreated} />
     </div>
   );
 }
 
-function CustomersTable({ customers }: { customers: CustomerSummary[] }) {
-  return (
-    <>
-      <p className="adm-count" role="status">
-        {customers.length === 1 ? '1 cuenta' : `${customers.length} cuentas`}
-      </p>
-      <TableWrap label="Cuentas encontradas">
-        <table className="adm-table">
-          <thead>
-            <tr>
-              <th scope="col">Cuenta</th>
-              <th scope="col">Suscripción</th>
-              <th scope="col">Estado</th>
-              <th scope="col">Última actividad</th>
-            </tr>
-          </thead>
-          <tbody>
-            {customers.map(customer => (
-              <tr key={customer.id}>
-                <td>
-                  <Link className="adm-row-link" to={`/admin/clientes/${customer.id}`}>
-                    {customer.company || customer.ownerName || customer.ownerEmail}
-                  </Link>
-                  <span className="adm-cell-sub">
-                    {customer.ownerEmail} · <span className="adm-mono">{customer.id}</span>
-                  </span>
-                </td>
-                <td>{customer.planName}</td>
-                <td>
-                  <span className="adm-badges">
-                    <StatusBadge status={CUSTOMER_STATUS[customer.status]} />
-                    {customer.aiBlocked ? <Badge tone="red">IA cortada</Badge> : null}
-                  </span>
-                </td>
-                <td className="is-nowrap">{formatDate(customer.lastActiveAt)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableWrap>
-    </>
-  );
+function CreationResult({ intake }: { intake: AssistedCustomerIntake }) {
+  const ready = intake.status === 'READY';
+  return <Alert tone={ready ? 'green' : 'amber'} role="status" title={ready ? 'Alta creada correctamente' : 'El alta requiere revisión'}>
+    <p><strong>{intake.companyName}</strong>: {ready ? 'tenant, empresa e instalación lógica creados.' : 'la solicitud quedó guardada, pero el aprovisionamiento lógico no terminó.'}</p>
+    <p>Referencia: <span className="adm-mono">{intake.customerRef}</span>{intake.tenantId ? <> · Tenant: <span className="adm-mono">{intake.tenantId}</span></> : null}</p>
+    {!ready && intake.provisioningError ? <p>Error controlado: <span className="adm-mono">{intake.provisioningError}</span>.</p> : null}
+  </Alert>;
+}
+
+function CustomersTable({ customers, canRetry, retrying, onRetry }: { customers: AssistedCustomerIntake[];
+  canRetry: boolean; retrying?: string; onRetry: (id: string) => void }) {
+  return <>
+    <p className="adm-count" role="status">{customers.length === 1 ? '1 alta' : `${customers.length} altas`}</p>
+    <TableWrap label="Altas de clientes">
+      <table className="adm-table">
+        <thead><tr><th scope="col">Cliente</th><th scope="col">País / moneda</th><th scope="col">Perfil</th><th scope="col">Estado</th><th scope="col">Creada</th><th scope="col"><span className="adm-sr-only">Acciones</span></th></tr></thead>
+        <tbody>{customers.map(customer => {
+          const state = STATUS_LABELS[customer.status];
+          return <tr key={customer.id}>
+            <td><strong>{customer.companyName}</strong><span className="adm-cell-sub">{customer.ownerEmail} · <span className="adm-mono">{customer.customerRef}</span></span>
+              {customer.tenantId ? <span className="adm-cell-sub">Tenant: <span className="adm-mono">{customer.tenantId}</span></span> : null}</td>
+            <td>{customer.countryCode} / {customer.baseCurrencyCode}</td>
+            <td>{customer.recommendedProfile === 'STANDARD_SERVERLESS' ? 'Serverless estándar' : 'Relacional escalable'}</td>
+            <td><Badge tone={state.tone}>{state.label}</Badge>{customer.provisioningError ? <span className="adm-cell-sub adm-mono">{customer.provisioningError}</span> : null}</td>
+            <td className="is-nowrap">{formatDate(customer.createdAt)}</td>
+            <td>{canRetry && customer.status === 'ACTION_REQUIRED' ? <Button onClick={() => onRetry(customer.id)} loading={retrying === customer.id}>Reintentar</Button> : null}</td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </TableWrap>
+  </>;
 }

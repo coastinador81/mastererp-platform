@@ -45,7 +45,7 @@ Hasta que su código se separe en 0.2.1, 0.2.2… (ver Reglas comunes, sección 
 | Conexiones: Drive, Google Cloud y Amazon | `google_*` (18), `amazon_*` (16), `incident_*`, `blender_*`, `cloud_popup.py`, `run_amazon_gateway.py` | `/api/connections/*`, `/api/product-incidents`, `/api/blender-agent` |
 | Cuenta y cobro | `account_*`, `billing_*`, `subscription.py`, `stripe_provider.py`, `access.py` | `/api/billing`, `/api/account/deletion` |
 | Alta | `onboarding*`, `auth.py`, `google.py` | `/api/onboarding`, `/api/auth` |
-| Consola de administración | `admin_*` | `/api/admin/auth` |
+| Consola de administración | `admin_*` | `/api/admin/auth`, `/api/admin/customers` |
 | Común | `main.py`, `run.py`, `settings.py`, `database.py`, `security.py` | `/api/health` |
 
 ## Cómo corre hoy en DEV

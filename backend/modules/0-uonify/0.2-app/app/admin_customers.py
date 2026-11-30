@@ -1,0 +1,219 @@
+"""Alta asistida de clientes sin crear identidades ficticias ni infraestructura."""
+import json
+import re
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field
+
+from .admin_security import audit, require_admin, require_capability
+from .mastererp_control import ControlPlaneUnavailable, request as control_request
+from .security import require_origin
+
+
+PROFILES = ('STANDARD_SERVERLESS', 'SCALE_RELATIONAL')
+MODULES = {
+    'digital_sales.ecommerce', 'erp.catalog', 'erp.inventory', 'erp.operations',
+    'erp.finance', 'erp.transport', 'crm', 'marketing', 'productivity', 'pos',
+    'services', 'agent_center', 'studio',
+}
+EMAIL = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+
+
+class StrictBody(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+
+class AssessmentBody(StrictBody):
+    monthlyOrders: int = Field(ge=0, le=100_000_000)
+    skuCount: int = Field(ge=0, le=100_000_000)
+    storeCount: int = Field(ge=1, le=100_000)
+    nodeCount: int = Field(ge=1, le=100_000)
+    integrationCount: int = Field(ge=0, le=10_000)
+    concurrentUsers: int = Field(ge=1, le=1_000_000)
+    annualGrowthPercent: int = Field(ge=0, le=10_000)
+    requiresDedicatedIsolation: bool = False
+    requiresAdvancedReporting: bool = False
+
+
+class AssistedCustomerBody(StrictBody):
+    companyName: str = Field(min_length=2, max_length=150)
+    ownerName: str = Field(min_length=2, max_length=150)
+    ownerEmail: str = Field(min_length=3, max_length=254)
+    countryCode: str = Field(min_length=2, max_length=2)
+    baseCurrencyCode: str = Field(min_length=3, max_length=3)
+    timezone: str = Field(min_length=1, max_length=60)
+    locale: str = Field(pattern=r'^[a-z]{2}-[A-Z]{2}$')
+    modules: list[str] = Field(min_length=1, max_length=20)
+    assessment: AssessmentBody
+
+
+def recommend_profile(modules, assessment):
+    reasons = []
+    relational_module = next((code for code in modules if code == 'erp.finance'), None)
+    if relational_module:
+        reasons.append('Finanzas completa requiere actualmente el perfil relacional.')
+    if assessment.requiresDedicatedIsolation:
+        reasons.append('El aislamiento dedicado requiere recursos relacionales controlados.')
+    if assessment.requiresAdvancedReporting:
+        reasons.append('El reporting avanzado requiere consultas relacionales y conciliación.')
+    if assessment.monthlyOrders >= 30_000:
+        reasons.append('El volumen previsto supera 30.000 pedidos mensuales.')
+    if assessment.skuCount >= 100_000:
+        reasons.append('El catálogo previsto alcanza 100.000 SKU o más.')
+    if assessment.concurrentUsers >= 100:
+        reasons.append('La concurrencia prevista alcanza 100 usuarios o más.')
+    if assessment.integrationCount >= 5:
+        reasons.append('La operación requiere cinco o más integraciones.')
+    if assessment.annualGrowthPercent >= 100:
+        reasons.append('El crecimiento anual previsto es igual o superior al 100 %.')
+    if reasons:
+        return PROFILES[1], reasons
+    return PROFILES[0], [
+        'La carga prevista cabe en el perfil serverless y ningún módulo contratado exige relacional.'
+    ]
+
+
+def _public(row):
+    return {
+        'id': str(row['id']), 'customerRef': row['customer_ref'],
+        'companyName': row['company_name'], 'ownerName': row['owner_name'],
+        'ownerEmail': row['owner_email'], 'countryCode': row['country_code'],
+        'baseCurrencyCode': row['base_currency_code'], 'timezone': row['timezone'],
+        'locale': row['locale'],
+        'modules': row['modules'], 'assessment': row['assessment'],
+        'recommendedProfile': row['recommended_profile'],
+        'recommendationReasons': row['recommendation_reasons'],
+        'status': row['status'], 'version': row['version'],
+        'tenantId': str(row['tenant_id']) if row['tenant_id'] else None,
+        'companyId': str(row['company_id']) if row['company_id'] else None,
+        'installationId': str(row['installation_id']) if row['installation_id'] else None,
+        'provisioningError': row['provisioning_error'],
+        'createdAt': row['created_at'].isoformat(),
+    }
+
+
+def _provision(row, admin_id):
+    payload = {
+        'customer_ref': row['customer_ref'], 'company_name': row['company_name'],
+        'country_code': row['country_code'], 'base_currency_code': row['base_currency_code'],
+        'timezone': row['timezone'], 'locale': row['locale'], 'modules': row['modules'],
+        'recommended_profile': row['recommended_profile'],
+        'idempotency_key': 'customer:' + str(row['id']),
+    }
+    try:
+        return control_request('POST', '/v1/tenants', admin_id=str(admin_id), payload=payload)
+    except ControlPlaneUnavailable:
+        return 503, {'code': 'control_plane_unavailable'}
+
+
+def _record_provisioning(database, identifier, admin, modules, status, remote):
+    ready = status == 201 and isinstance(remote, dict) and all(
+        remote.get(key) for key in ('tenant_id', 'company_id', 'installation_id'))
+    with database.connect() as connection:
+        if ready:
+            row = connection.execute('''UPDATE admin_customer_intakes SET status='READY',tenant_id=%s,
+                company_id=%s,installation_id=%s,provisioning_error=NULL,version=version+1,updated_at=now()
+                WHERE id=%s RETURNING *''', (remote['tenant_id'], remote['company_id'],
+                remote['installation_id'], identifier)).fetchone()
+            connection.execute('''INSERT INTO admin_customer_control_bindings
+                (customer_id,tenant_id,company_id,created_by) VALUES(%s,%s,%s,%s)
+                ON CONFLICT(customer_id) DO NOTHING''', (row['customer_ref'], remote['tenant_id'],
+                remote['company_id'], admin['id']))
+            connection.execute('''INSERT INTO admin_customer_installations
+                (customer_id,installation_id,region) VALUES(%s,%s,'us-west-1')
+                ON CONFLICT(customer_id,installation_id) DO NOTHING''',
+                (row['customer_ref'], remote['installation_id']))
+            for module in modules:
+                connection.execute('''INSERT INTO admin_customer_modules
+                    (customer_id,module_code,module_name,status,required) VALUES(%s,%s,%s,'CONTRACTED',%s)
+                    ON CONFLICT(customer_id,module_code) DO NOTHING''',
+                    (row['customer_ref'], module, module, module == 'digital_sales.ecommerce'))
+        else:
+            code = remote.get('code', 'customer_provisioning_failed') if isinstance(remote, dict) else 'customer_provisioning_failed'
+            row = connection.execute('''UPDATE admin_customer_intakes SET status='ACTION_REQUIRED',
+                provisioning_error=%s,version=version+1,updated_at=now() WHERE id=%s RETURNING *''',
+                (code, identifier)).fetchone()
+    return row
+
+
+def routes(settings, database):
+    router = APIRouter(prefix='/api/admin/customers')
+
+    @router.get('/assisted')
+    def list_assisted(request: Request):
+        with database.connect() as connection:
+            require_admin(connection, request)
+            rows = connection.execute(
+                '''SELECT * FROM admin_customer_intakes
+                   WHERE status <> 'CANCELLED' ORDER BY created_at DESC LIMIT 100''').fetchall()
+        return {'intakes': [_public(row) for row in rows]}
+
+    @router.post('/assisted', status_code=201)
+    def create_assisted(body: AssistedCustomerBody, request: Request):
+        require_origin(request, settings.origin)
+        email = body.ownerEmail.strip().lower()
+        country = body.countryCode.strip().upper()
+        currency = body.baseCurrencyCode.strip().upper()
+        modules = list(dict.fromkeys(body.modules))
+        invalid = set(modules) - MODULES
+        if (not EMAIL.fullmatch(email) or not re.fullmatch(r'[A-Z]{2}', country)
+                or not re.fullmatch(r'[A-Z]{3}', currency)):
+            raise HTTPException(400, detail={'error': 'invalid_customer',
+                                             'message': 'Revisa el correo y el país.'})
+        if invalid:
+            raise HTTPException(400, detail={'error': 'invalid_modules',
+                                             'message': 'Hay módulos fuera del catálogo comercial.'})
+        profile, reasons = recommend_profile(modules, body.assessment)
+        identifier = uuid4()
+        customer_ref = 'acc_' + identifier.hex[:20]
+        assessment = body.assessment.model_dump()
+        with database.connect() as connection:
+            admin = require_admin(connection, request)
+            require_capability(admin, 'customers.create')
+            existing = connection.execute(
+                '''SELECT id FROM admin_customer_intakes WHERE lower(owner_email)=%s
+                   AND status IN ('ASSESSMENT_READY','PROVISIONING','ACTION_REQUIRED','READY')''', (email,)).fetchone()
+            if existing:
+                raise HTTPException(409, detail={'error': 'customer_intake_exists',
+                                                 'message': 'Ya existe un alta abierta para este correo.'})
+            row = connection.execute(
+                '''INSERT INTO admin_customer_intakes
+                   (id,customer_ref,company_name,owner_name,owner_email,country_code,
+                    base_currency_code,timezone,locale,modules,assessment,recommended_profile,
+                    recommendation_reasons,created_by)
+                   VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s::jsonb,%s)
+                   RETURNING *''',
+                (identifier, customer_ref, body.companyName.strip(), body.ownerName.strip(),
+                 email, country, currency, body.timezone.strip(), body.locale,
+                 json.dumps(modules), json.dumps(assessment), profile,
+                 json.dumps(reasons), admin['id'])).fetchone()
+            audit(connection, admin, 'customer.assisted_create', target_type='cliente',
+                  target_id=customer_ref, target_label=body.companyName.strip(),
+                  detail=f'{profile}; {len(modules)} módulos')
+        status, remote = _provision(row, admin['id'])
+        row = _record_provisioning(database, identifier, admin, modules, status, remote)
+        return {'intake': _public(row)}
+
+    @router.post('/assisted/{identifier}/retry')
+    def retry_assisted(identifier: str, request: Request):
+        require_origin(request, settings.origin)
+        try:
+            intake_id = str(UUID(identifier))
+        except (ValueError, TypeError, AttributeError):
+            raise HTTPException(400, detail={'error': 'invalid_customer',
+                                             'message': 'El identificador no es válido.'}) from None
+        with database.connect() as connection:
+            admin = require_admin(connection, request)
+            require_capability(admin, 'customers.create')
+            row = connection.execute('''UPDATE admin_customer_intakes SET status='PROVISIONING',
+                provisioning_error=NULL,version=version+1,updated_at=now()
+                WHERE id=%s AND status='ACTION_REQUIRED' RETURNING *''', (intake_id,)).fetchone()
+            if not row:
+                raise HTTPException(409, detail={'error': 'customer_retry_unavailable',
+                                                 'message': 'Esta alta no admite reintento.'})
+        status, remote = _provision(row, admin['id'])
+        row = _record_provisioning(database, intake_id, admin, row['modules'], status, remote)
+        return {'intake': _public(row)}
+
+    return router

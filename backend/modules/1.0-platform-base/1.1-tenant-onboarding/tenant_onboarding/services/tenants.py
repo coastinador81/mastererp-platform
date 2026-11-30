@@ -9,7 +9,8 @@ _SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
 
 
 def create_tenant(conn, auth, payload: dict[str, Any]) -> dict[str, Any]:
-    if not auth.can_create_tenant():
+    if (not auth.can_create_tenant()
+            and auth.claims.get("control_capability") != "customer.create"):
         raise HttpError(403, "Not authorized to create tenants", code="tenant.create.forbidden")
 
     code = str(payload.get("code", "")).strip()

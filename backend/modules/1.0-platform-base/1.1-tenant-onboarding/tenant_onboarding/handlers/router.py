@@ -8,7 +8,9 @@ from tenant_security.http import HttpError, api_response, match_route, parse_bod
 from tenant_security.foundation_access import audit_result
 from tenant_onboarding.services import sessions, progress
 from tenant_onboarding.handlers import deployment_routes
-from tenant_onboarding.service_auth import validate_iam_request, resolve_service_auth
+from tenant_onboarding.service_auth import (validate_iam_request, resolve_global_service_auth,
+                                            resolve_service_auth)
+from tenant_onboarding.services.customer_creation import create_customer
 LOGGER = logging.getLogger(__name__)
 LOGGER.setLevel(logging.INFO)
 
@@ -24,7 +26,8 @@ def handle_admin_request(event, *, invoke_provisioner=False):
         headers = {k.lower():v for k,v in (event.get("headers") or {}).items()}
         selected = headers.get("x-mastererp-tenant-id") or body.get("tenant_id")
         tenant = str(UUID(selected)) if selected else None
-        control_request = path.startswith(("/v1/installations", "/v1/assessments", "/v1/deployment-plans"))
+        customer_creation = method == "POST" and path == "/v1/tenants"
+        control_request = customer_creation or path.startswith(("/v1/installations", "/v1/assessments", "/v1/deployment-plans"))
         claims = None
         service_identity = validate_iam_request(event) if control_request else None
         if not control_request:
@@ -32,10 +35,13 @@ def handle_admin_request(event, *, invoke_provisioner=False):
         operation = ("deployment.control." if control_request else "onboarding.session.") + method.lower()
         with db_connection(tenant_id=tenant, correlation_id=correlation, operation=operation) as conn:
             if control_request:
-                if not tenant:
+                if not tenant and not customer_creation:
                     raise HttpError(400,"Tenant context is required",code="tenant_context_required")
                 role_arn, delegated_admin = service_identity
-                auth, principal_id = resolve_service_auth(conn,role_arn,UUID(tenant),delegated_admin)
+                if customer_creation:
+                    auth, principal_id = resolve_global_service_auth(conn,role_arn,delegated_admin)
+                else:
+                    auth, principal_id = resolve_service_auth(conn,role_arn,UUID(tenant),delegated_admin)
                 conn.execute("SELECT set_config('app.control_plane_principal_id',%s,true)",(str(principal_id),))
             else:
                 auth = resolve_auth(event, conn, verified_claims=claims)
@@ -43,7 +49,7 @@ def handle_admin_request(event, *, invoke_provisioner=False):
             conn.execute("SELECT set_config('app.current_user_id',%s,true)",(str(actor),))
             if tenant:
                 resolve_tenant_for_request(auth,conn,UUID(tenant))
-            deployment = deployment_routes.dispatch(conn,auth,tenant,method,path,body)
+            deployment = (create_customer(conn,auth,principal_id,body),201) if customer_creation else deployment_routes.dispatch(conn,auth,tenant,method,path,body)
             match = match_route(method,path,"/v1/onboarding/sessions/{id}")
             if deployment:
                 payload,code=deployment

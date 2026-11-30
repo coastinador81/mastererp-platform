@@ -2,6 +2,8 @@ import { api } from '@/shared/api/client';
 import type {
   AdjustmentCategory,
   AdjustmentResult,
+  AssistedCustomerInput,
+  AssistedCustomerIntake,
   AdminInvoice,
   AdminMetrics,
   AdminSession,
@@ -64,6 +66,12 @@ export const customersApi = {
     api.post<AdjustmentResult>(`/admin/customers/${encodeURIComponent(id)}/balance-adjustments/${encodeURIComponent(entryId)}/approve`),
   addNote: (id: string, text: string) =>
     api.post<{ note: InternalNote }>(`/admin/customers/${encodeURIComponent(id)}/notes`, { text }).then(r => r.note),
+  createAssisted: (input: AssistedCustomerInput) =>
+    api.post<{ intake: AssistedCustomerIntake }>('/admin/customers/assisted', input).then(r => r.intake),
+  assisted: () =>
+    api.get<{ intakes: AssistedCustomerIntake[] }>('/admin/customers/assisted').then(r => r.intakes),
+  retryAssisted: (id: string) =>
+    api.post<{ intake: AssistedCustomerIntake }>(`/admin/customers/assisted/${encodeURIComponent(id)}/retry`).then(r => r.intake),
 };
 
 // ── Proveedores de IA ───────────────────────────────────────────────────────
