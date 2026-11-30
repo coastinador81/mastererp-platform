@@ -15,6 +15,7 @@ from tenant_security.identity_access import authenticated_identity, application_
 from tenant_security.foundation_access import audit_result
 
 LOG = logging.getLogger(__name__)
+LOG.setLevel(logging.INFO)
 ROUTE = re.compile(r'/v1/administration/compras/ordenes/([0-9a-fA-F-]{36})/archivos-factura(?:/(subida|descarga))?')
 OBJECT = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_[A-Za-z0-9._-]{1,120}')
 
