@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+from datetime import date
 from uuid import UUID, uuid4
 from tenant_security.identity_access import authenticated_identity, application_connection, _set_actor, AccessError
 from tenant_security.foundation_access import audit_result
@@ -104,7 +105,7 @@ def handle(event, context, *, role, capability):
             if len(raw) > 16384:
                 raise ValueError()
             body = json.loads(raw)
-            if not isinstance(body, dict) or set(body) - ({'company_id', 'codigo', 'nombre', 'tercero_id', 'version'}|EXTENSION_FIELDS):
+            if not isinstance(body, dict) or set(body) - ({'company_id', 'codigo', 'nombre', 'tercero_id', 'version', 'patron_visita_dias','fecha_primera_visita'}|EXTENSION_FIELDS):
                 raise ValueError()
             company = uid(body.get('company_id'))
         else:
@@ -113,6 +114,19 @@ def handle(event, context, *, role, capability):
                 raise ValueError()
             company = uid(query.get('company_id'))
         details={k:body[k] for k in ('datos_generales','contactos','condiciones') if k in body}
+        visit_pattern_only=role=='proveedor' and method=='PATCH' and third_id is not None and set(body)=={'company_id','patron_visita_dias','fecha_primera_visita'}
+        visit_days=None
+        visit_date=None
+        if 'patron_visita_dias' in body or 'fecha_primera_visita' in body:
+            value=body['patron_visita_dias']
+            date_value=body.get('fecha_primera_visita')
+            if not visit_pattern_only or (value is not None and (not isinstance(value,str) or not re.fullmatch('[1-9][0-9]{0,4}',value) or int(value)>36500)):
+                raise ValueError()
+            if date_value is not None:
+                if not isinstance(date_value,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',date_value):raise ValueError()
+                visit_date=date.fromisoformat(date_value)
+                if visit_date.isoformat()!=date_value:raise ValueError()
+            visit_days=int(value) if value is not None else None
         validate_details(details)
         basic=set(body)-EXTENSION_FIELDS
         if 'profile_version' in body and ('condiciones' not in body or method!='PATCH' or type(body['profile_version']) is not int or not 1<=body['profile_version']<9223372036854775807):raise ValueError()
@@ -134,11 +148,14 @@ def handle(event, context, *, role, capability):
                 raise ValueError()
             operation = 'administration.' + role + '.create'
         elif method == 'PATCH':
-            if not third_id or basic != {'company_id', 'codigo', 'nombre', 'version'}:
-                raise ValueError()
-            if type(body['version']) is not int or not 1 <= body['version'] < 9223372036854775807:
-                raise ValueError()
-            operation = 'administration.' + role + '.update'
+            if visit_pattern_only:
+                operation = 'administration.proveedor.update'
+            else:
+                if not third_id or basic != {'company_id', 'codigo', 'nombre', 'version'}:
+                    raise ValueError()
+                if type(body['version']) is not int or not 1 <= body['version'] < 9223372036854775807:
+                    raise ValueError()
+                operation = 'administration.' + role + '.update'
         for field, maximum in [('codigo', 80), ('nombre', 200)]:
             if field in body and (not isinstance(body[field], str) or not 1 <= len(body[field]) <= maximum
                                   or body[field] != body[field].strip() or any(ord(c) < 32 for c in body[field])):
@@ -162,10 +179,14 @@ def handle(event, context, *, role, capability):
                 code = conn.run('SELECT administracion.proponer_codigo_proveedor(:company)', company=company)[0][0]
                 data, status = {'codigo': code}, 200
             elif method == 'GET':
-                data = conn.run('SELECT administracion.parties_read_v2(:company,:role,:id,:limit,:after)',
+                data = conn.run('SELECT administracion.parties_read_v4(:company,:role,:id,:limit,:after)',
                                 company=company, role=role, id=third_id, limit=limit+1, after=after)[0][0]
                 if not third_id:
                     data = {'items': data[:limit], 'next_cursor': data[limit-1]['id'] if len(data) > limit else None}
+                status = 200
+            elif visit_pattern_only:
+                data = conn.run('SELECT catalogo.proveedor_visita_actualizar(:company,:id,:days,:first_visit)',
+                                company=company, id=third_id, days=visit_days, first_visit=visit_date)[0][0]
                 status = 200
             elif role == 'proveedor' and method == 'POST' and third_id is None and 'codigo' not in body:
                 data = conn.run(
