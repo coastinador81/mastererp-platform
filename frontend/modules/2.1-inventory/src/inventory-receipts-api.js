@@ -112,6 +112,10 @@ function receiptPurchasePath(companyId, purchaseOrderId) {
   return purchaseOrderId ? `${base}/${encodeURIComponent(purchaseOrderId)}` : base;
 }
 
+function receiptCountPath(companyId, purchaseOrderId) {
+  return `${receiptPurchasePath(companyId, purchaseOrderId)}/count`;
+}
+
 function financePurchasePath() {
   return `${INVENTORY_API_URL}/v1/administration/compras/ordenes`;
 }
@@ -194,9 +198,13 @@ export async function loadPurchaseOrders(tenantId, companyId, signal) {
   return financeOrders.map(order => {
     const normalized = normalizePurchaseOrder(order);
     const receipt = receiptStateById.get(normalized.id);
+    const status = receipt?.status || normalized.status;
+    const blindCount = ['transito', 'recepcion'].includes(normalizeOrderStatus(status));
     return {
       ...normalized,
-      status: receipt?.status || normalized.status,
+      status,
+      total: blindCount ? null : normalized.total,
+      total_base: blindCount ? null : normalized.total_base,
       receipt_version: receipt?.receipt_version ?? normalized.receipt_version,
     };
   });
@@ -219,6 +227,88 @@ export async function saveReceiptStatus(tenantId, companyId, orderId, status, ve
   });
   if (!response.item) throw new Error('No se pudo guardar el estado de la orden.');
   return { ...response.item, ...normalizePurchaseOrder(response.item) };
+}
+
+export async function loadReceiptCount(tenantId, companyId, orderId, signal) {
+  const response = await authorizedFetch(receiptCountPath(companyId, orderId), {
+    signal,
+    headers: { 'X-Tenant-Id': tenantId },
+  });
+  if (!response.item) throw new Error('No se pudo cargar el conteo de recepción.');
+  return response.item;
+}
+
+export async function startReceiptCount(tenantId, companyId, orderId, invoiceNumber) {
+  const response = await authorizedFetch(receiptCountPath(companyId, orderId), {
+    method: 'POST',
+    headers: { 'X-Tenant-Id': tenantId, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ invoice_number: invoiceNumber }),
+  });
+  if (!response.item) throw new Error('No se pudo iniciar el conteo ciego.');
+  return response.item;
+}
+
+export async function saveReceiptCount(tenantId, companyId, orderId, version, lines) {
+  const response = await authorizedFetch(receiptCountPath(companyId, orderId), {
+    method: 'PUT',
+    headers: { 'X-Tenant-Id': tenantId, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ version, lines }),
+  });
+  if (!response.item) throw new Error('No se pudo guardar el conteo.');
+  return response.item;
+}
+
+function invoiceFilesPath(orderId) {
+  return `${financePurchasePath()}/${encodeURIComponent(orderId)}/archivos-factura`;
+}
+
+export async function listReceiptInvoiceFiles(tenantId, companyId, orderId, signal) {
+  const query = new URLSearchParams({ company_id: companyId });
+  const response = await authorizedFetch(`${invoiceFilesPath(orderId)}?${query}`, {
+    signal,
+    headers: { 'X-MasterERP-Tenant-Id': tenantId },
+  });
+  const listing = await fetch(response.data.listing_url, { credentials: 'omit', signal });
+  if (!listing.ok) throw new Error('No se pudieron consultar las facturas adjuntas.');
+  const xml = new DOMParser().parseFromString(await listing.text(), 'application/xml');
+  if (xml.querySelector('parsererror,Error')) throw new Error('La lista de archivos no tiene un formato válido.');
+  return [...xml.getElementsByTagName('Contents')].map(node => {
+    const key = node.getElementsByTagName('Key')[0]?.textContent || '';
+    return {
+      object: key.split('/').pop(),
+      size: Number(node.getElementsByTagName('Size')[0]?.textContent || 0),
+      modified: node.getElementsByTagName('LastModified')[0]?.textContent || '',
+    };
+  }).filter(item => item.object);
+}
+
+export async function uploadReceiptInvoice(tenantId, companyId, orderId, file, signal) {
+  if (!(file instanceof File) || file.size < 1 || file.size > 10485760
+    || !['application/pdf', 'image/png', 'image/jpeg'].includes(file.type)) {
+    throw new Error('Selecciona un PDF, PNG o JPG de hasta 10 MB.');
+  }
+  const bytes = await file.arrayBuffer();
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const sha256 = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, '0')).join('');
+  const response = await authorizedFetch(`${invoiceFilesPath(orderId)}/subida`, {
+    method: 'POST',
+    headers: { 'X-MasterERP-Tenant-Id': tenantId, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ company_id: companyId, filename: file.name, content_type: file.type, size: file.size, sha256 }),
+    signal,
+  });
+  const upload = await fetch(response.data.upload_url, {
+    method: 'PUT', headers: response.data.headers, body: file, credentials: 'omit', signal,
+  });
+  if (!upload.ok && upload.status !== 412) throw new Error('No se pudo guardar el archivo de factura.');
+}
+
+export async function getReceiptInvoiceDownload(tenantId, companyId, orderId, object, signal) {
+  const query = new URLSearchParams({ company_id: companyId, object });
+  const response = await authorizedFetch(`${invoiceFilesPath(orderId)}/descarga?${query}`, {
+    signal,
+    headers: { 'X-MasterERP-Tenant-Id': tenantId },
+  });
+  return response.data.download_url;
 }
 
 function inventoryPath(companyId, suffix) {

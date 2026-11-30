@@ -11,3 +11,17 @@ UX/UI: consultar el estándar común docs/UX_UI_STANDARD.md desde la raíz. No s
 ## Frontend independiente DEV
 
 Base visual y menú en src/, con build propio. Consultar [FRONTEND_BASE.md](FRONTEND_BASE.md) para alcance, Nodos opcional, dependencias y publicación. No reemplaza las capacidades ni contratos existentes.
+
+## Recepciones
+
+En órdenes en tránsito, el detalle permite iniciar el conteo ciego con el número
+de factura y registrar la cantidad recibida por línea. Durante el conteo no se
+muestran cantidades esperadas ni costos. Depende de la API `mastererp-dev-inventory-receipts`,
+de la migración 141 de Database y de las rutas protegidas de Infrastructure.
+Al guardar se comparan las cantidades con la orden y se muestran diferencias
+por línea; el operador puede corregir el conteo tras verificar físicamente.
+La factura se consulta y adjunta mediante el contrato de Finanzas
+`archivos-factura`, sin crear otra API ni duplicar el almacenamiento. La carga
+desde el nodo acepta `catalog.inventory.write` en el nodo asociado. Antes de
+habilitarla en DEV, S3 CORS debe permitir `https://inventario-dev.uonify.com`
+y `http://127.0.0.1:5182` además de sus orígenes actuales.

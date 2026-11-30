@@ -8,4 +8,10 @@ it through `administracion.purchase_order_status_change(..., 'inventario')`
 `inventory_receipts_api/migrations/001_receipt_order_status.sql`). Apply 135
 before deploying this Lambda. Any status is accepted, including `completada`;
 masculine legacy values are mapped. A stale version returns 409. Status changes
-do not register received quantities or modify stock.
+do not modify stock. Phase 1 also starts and persists a blind count through
+`operaciones.recepcion_conteo_iniciar`, `operaciones.recepcion_conteo_leer`,
+and `operaciones.recepcion_conteo_guardar` (database migration 141). The count
+response contains product, SKU, invoice number, and operator-entered quantity;
+it omits expected quantities and line costs. Starting a count moves the shared
+purchase-order status from `transito` to `recepcion`. Comparison, invoice-file
+handling, and stock posting are not part of this phase.

@@ -83,8 +83,13 @@ def handle(event, context):
             scope = conn.run("SELECT sucursal_id FROM administracion.documentos WHERE tenant_id=:tenant AND empresa_id=:company AND id=:id AND clase='orden_compra'",tenant=tenant,company=company,id=order)
             if not scope:
                 raise AccessError(403,'order_scope_denied')
-            permission = 'administration.purchases.write' if upload or start_recognition else 'administration.purchases.read'
-            if conn.run("SELECT plataforma.has_current_tenant_capability('erp.finance',:permission,:company,:branch)",permission=permission,company=company,branch=scope[0][0])[0][0] is not True:
+            if upload or start_recognition:
+                finance_write = conn.run("SELECT plataforma.has_current_tenant_capability('erp.finance','administration.purchases.write',:company,:branch)",company=company,branch=scope[0][0])[0][0] is True
+                inventory_write = conn.run("SELECT plataforma.has_current_tenant_capability('erp.catalog','catalog.inventory.write',:company,:branch)",company=company,branch=scope[0][0])[0][0] is True
+                authorized = finance_write or inventory_write
+            else:
+                authorized = conn.run("SELECT plataforma.has_current_tenant_capability('erp.finance','administration.purchases.read',:company,:branch)",company=company,branch=scope[0][0])[0][0] is True
+            if not authorized:
                 raise AccessError(403,'access_denied')
         bucket = os.environ.get('INVOICE_FILES_BUCKET')
         if not bucket:

@@ -21,7 +21,7 @@ Base HTTP: `/v1/administration/compras/ordenes/{id}/archivos-factura`.
 - `GET ?company_id=...&continuation=...`: devuelve `data.listing_url` firmado, `data.prefix` y expires_in=120. El navegador consulta el XML de S3, muestra únicamente ese prefijo y usa NextContinuationToken para la página siguiente (50 objetos). No es una lista SQL ni una lista de facturas financieras.
 - `GET /descarga?company_id=...&object=<uuid_nombre>`: valida un nombre de objeto, firma exclusivamente la clave bajo la orden autorizada y fuerza Content-Disposition attachment (120 s). Un nombre inexistente puede obtener URL; S3 determina existencia al descargar.
 
-Las tres rutas exigen JWT/scope `mastererp-dev/identity.spaces.read`. Se resuelve issuer+sub a usuario interno y se comprueban usuario, tenant, pertenencia, empresa/sucursal y módulo Finanzas mediante los contratos existentes. Lecturas requieren administration.purchases.read; subida también requiere administration.purchases.write. No se confía en ocultar botones ni en un tenant enviado por el navegador.
+Las tres rutas exigen JWT/scope `mastererp-dev/identity.spaces.read`. Se resuelve issuer+sub a usuario interno y se comprueban usuario, tenant, pertenencia, empresa/sucursal y módulo Finanzas mediante los contratos existentes. Lecturas requieren `administration.purchases.read`; la subida desde Compras requiere `administration.purchases.write`. La integración local de Inventario permite además la subida cuando el usuario tiene `catalog.inventory.write` en el nodo de la orden. No se confía en ocultar botones ni en un tenant enviado por el navegador.
 
 ## Seguridad y límites
 
@@ -31,7 +31,7 @@ PDF/PNG/JPEG, máximo técnico 10 MiB. La firma vincula tamaño, MIME y checksum
 
 URLs firmadas son credenciales temporales: no guardarlas en SQL/localStorage, logs, Git ni auditoría. La auditoría operacional registra actor/tenant/empresa/operación/correlación, no URL, tokens, archivo o contenido. Esta primera entrega no analiza malware ni certifica la validez fiscal del archivo; las descargas se fuerzan como adjunto. Retención legal, eliminación funcional y validación documental se definirán después.
 
-CORS S3: https://finanzas-dev.uonify.com y http://127.0.0.1:5180 solo DEV; PUT/GET/HEAD y cabeceras de checksum/cifrado/condición. Sin comodines de origen ni credenciales. Se preserva el CORS existente del API. Toda transferencia S3 ocurre desde el navegador; la Lambda solo firma y no necesita NAT ni endpoint S3. Su acceso privado existente a identidad/RDS se conserva. No crear red por anticipado.
+CORS S3 desplegado: https://finanzas-dev.uonify.com y http://127.0.0.1:5180 solo DEV; PUT/GET/HEAD y cabeceras de checksum/cifrado/condición. Sin comodines de origen ni credenciales. Para habilitar la pantalla de Inventario también hay que agregar `https://inventario-dev.uonify.com` y `http://127.0.0.1:5182` a la lista permitida. Se preserva el CORS existente del API. Toda transferencia S3 ocurre desde el navegador; la Lambda solo firma y no necesita NAT ni endpoint S3. Su acceso privado existente a identidad/RDS se conserva. No crear red por anticipado.
 
 ## Publicación reproducible y recuperación
 

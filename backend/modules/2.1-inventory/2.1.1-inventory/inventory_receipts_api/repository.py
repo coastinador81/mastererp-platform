@@ -37,3 +37,38 @@ class InventoryReceiptsRepository:
             (company_id, order_id, status, version),
         ).fetchone()
         return row["value"]
+
+    def start_count(self, company_id, order_id, invoice_number):
+        self.connection.execute(
+            "SELECT set_config('app.current_operation', %s, true)",
+            ("operations.inventory.receipts.count.write",),
+        )
+        row = self.connection.execute(
+            "SELECT operaciones.recepcion_conteo_iniciar(%s, %s, %s) AS value",
+            (company_id, order_id, invoice_number),
+        ).fetchone()
+        return row["value"]
+
+    def get_count(self, company_id, order_id):
+        self.connection.execute(
+            "SELECT set_config('app.current_operation', %s, true)",
+            ("operations.inventory.receipts.count.read",),
+        )
+        row = self.connection.execute(
+            "SELECT operaciones.recepcion_conteo_leer(%s, %s) AS value",
+            (company_id, order_id),
+        ).fetchone()
+        return row["value"]
+
+    def save_count(self, company_id, order_id, version, lines):
+        import json
+
+        self.connection.execute(
+            "SELECT set_config('app.current_operation', %s, true)",
+            ("operations.inventory.receipts.count.write",),
+        )
+        row = self.connection.execute(
+            "SELECT operaciones.recepcion_conteo_guardar(%s, %s, %s, %s::jsonb) AS value",
+            (company_id, order_id, version, json.dumps(lines, separators=(",", ":"))),
+        ).fetchone()
+        return row["value"]

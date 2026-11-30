@@ -3,8 +3,10 @@
 Objetivo específico: Consultar y controlar existencias; reglas de movimientos pendientes de contrato.
 
 Responsabilidad: Inventario, dentro de Inventario.
-Estado: candidato funcional no desplegado. UI manual para consultar stock,
-reservado/disponible y establecer stock con versión y motivo.
+Estado: UI de existencias conectada a Inventario DEV. Recepciones consulta
+órdenes reales y la fase 1 del conteo ciego captura número de factura y
+cantidades recibidas por línea; requiere el contrato de Database 141 y las
+rutas nuevas en Infrastructure para funcionar una vez desplegado.
 
 
 ## Contrato y estado de esta capa
@@ -14,6 +16,9 @@ Código: 2.1.1. Nombre/ruta: `2.1.1-inventory`. Objetivo y alcance: los descrito
 Capa: frontend. Dependencias: contexto autenticado, tenant y contratos del padre cuando correspondan; contratos adicionales pendientes de definición. Exclusiones: lógica y recursos de otros módulos; conectores técnicos fuera de Digital Sales. APIs/eventos/MCP: no declarar disponibles por existir esta carpeta; revisar implementación y contrato antes de consumir. Propuestas sin contrato confirmado permanecen pendientes.
 
 Estado verificable: build Vite y sesión runtime del app-shell, sin token embebido.
+
+El conteo ciego muestra producto y SKU, sin cantidad esperada ni costo. Guardar
+el conteo no compara cantidades, carga el archivo de factura ni modifica stock.
 
 Validaciones: estructura local mediante scripts/validate_structure.py. Pendientes: contratos específicos, responsable nominal y pruebas funcionales antes de habilitar esta capacidad.
 

@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import ModuleLauncher from '../../../shared/module-launcher/ModuleLauncher.jsx';
 import RelatedServicesRail from '../../../shared/module-launcher/RelatedServicesRail.jsx';
 import UonifyChatLink from '../../2.2-finance/src/UonifyChatLink.jsx';
@@ -460,7 +460,7 @@ export default function InventoryApp(){
   const selectTenant=async tenantId=>{setReceiptSession(current=>({...current,status:'loading'}));try{const selected=await selectInventoryTenant(receiptSession.spaces,tenantId);setReceiptSession(current=>({...current,status:'signed-in',...selected}));}catch(error){setReceiptSession(current=>({...current,status:'error',error:sessionErrorMessage(error)}));}};
   const selectCompany=companyId=>{try{selectInventoryCompany(receiptSession.context,receiptSession.tenantId,companyId);setReceiptSession(current=>({...current,companyId}));}catch(error){setReceiptSession(current=>({...current,error:sessionErrorMessage(error)}));}};
   const signOut=()=>{setReceiptSession({status:'signed-out',spaces:[],tenantId:'',context:null,companyId:''});endInventorySession();};
-  const sessionExpired=()=>setReceiptSession({status:'signed-out',spaces:[],tenantId:'',context:null,companyId:''});
+  const sessionExpired=useCallback(()=>setReceiptSession({status:'signed-out',spaces:[],tenantId:'',context:null,companyId:''}),[]);
   const retrySession=()=>{setReceiptSession({status:'loading',spaces:[],tenantId:'',context:null,companyId:''});setSessionAttempt(value=>value+1);};
  useEffect(()=>{const escape=e=>{if(menu&&e.key==='Escape'){setMenu(false);menuButton.current?.focus();}};window.addEventListener('keydown',escape);return()=>window.removeEventListener('keydown',escape);},[menu]);
  useEffect(()=>{const back=()=>{const params=new URLSearchParams(window.location.search);setView(readView());setProductFilter(params.get('filtro')||'');setProductId(params.get('producto')||'');setInventoryNodeId(params.get('nodo')||'');setMenu(false);};window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back);},[]);

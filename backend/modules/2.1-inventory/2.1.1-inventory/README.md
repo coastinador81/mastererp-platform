@@ -32,7 +32,13 @@ transición, con versión optimista (409 `stale_version`) e historial con
 y la migración 135 de `mastererp-database`, que debe aplicarse antes de desplegar la
 Lambda. `inventory_receipts_api/migrations/001_receipt_order_status.sql` queda
 reemplazada (135 migra su tabla a `*_legacy`). Guardar el estado no ajusta
-existencias: el registro de cantidades recibidas por producto sigue pendiente.
+existencias. La fase 1 del conteo ciego guarda el número de factura informado
+por el operador y las cantidades contadas por línea. Solo expone producto,
+SKU y cantidad capturada; cantidad esperada y costo permanecen fuera de la
+respuesta de conteo. Requiere la migración 141 de `mastererp-database` y las
+rutas protegidas declaradas para la misma Lambda en Infrastructure. La
+comparación con la orden, consulta/carga de factura digital y aplicación a
+existencias siguen pendientes.
 
 Validaciones: estructura local mediante `scripts/validate_structure.py`, E2E
 Storefront y consistencia Pedido–Reserva. Los escritores legacy del corte están
