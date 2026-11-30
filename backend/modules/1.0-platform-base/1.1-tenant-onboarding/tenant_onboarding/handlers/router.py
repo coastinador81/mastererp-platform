@@ -83,6 +83,7 @@ def handle_admin_request(event, *, invoke_provisioner=False):
         LOGGER.warning(
             "database operation failed sqlstate=%s constraint=%s table=%s",
             error.sqlstate, error.diag.constraint_name, error.diag.table_name,
+            exc_info=True,
         )
         code=403 if error.sqlstate=='42501' else 409 if error.sqlstate in ('23505','23503','23514','40001') else 503
         result="denied" if code==403 else "failed"
