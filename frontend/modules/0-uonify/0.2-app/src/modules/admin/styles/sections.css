@@ -14,21 +14,17 @@
 .adm-check-stack { display: grid; gap: 10px; margin-top: 16px; }
 .adm-check-stack > div { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface, #fff); }
 .adm-check-help { margin: 7px 0 0 28px; color: var(--muted); font-size: 13px; line-height: 1.45; }
-.adm-customer-group + .adm-customer-group .adm-progress-row td { border-top: 1px solid var(--line); }
-.adm-progress-row td { padding-top: 0; }
-.adm-provisioning-progress { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0 4px; padding: 0; list-style: none; }
-.adm-provisioning-progress li { display: flex; gap: 9px; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface, #fff); }
-.adm-provisioning-progress li > div { display: grid; gap: 3px; min-width: 0; }
-.adm-provisioning-progress li strong { font-size: 13px; }
-.adm-provisioning-progress li span:not(.adm-progress-dot) { color: var(--muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
-.adm-progress-dot { width: 10px; height: 10px; margin-top: 4px; flex: 0 0 auto; border-radius: 50%; background: #94a3b8; }
-.adm-provisioning-progress li[data-state="done"] .adm-progress-dot { background: #16a34a; }
-.adm-provisioning-progress li[data-state="working"] .adm-progress-dot { background: #2563eb; box-shadow: 0 0 0 4px #dbeafe; }
-.adm-provisioning-progress li[data-state="error"] .adm-progress-dot { background: #dc2626; }
+.adm-progress-compact { display: grid; gap: 6px; min-width: 180px; max-width: 230px; }
+.adm-progress-summary { display: flex; align-items: baseline; gap: 7px; font-size: 12px; }
+.adm-progress-summary strong { flex: 0 0 auto; color: var(--text); }
+.adm-progress-summary span { color: var(--muted); line-height: 1.25; }
+.adm-progress-track { height: 7px; overflow: hidden; border-radius: 999px; background: #e2e8f0; }
+.adm-progress-track > span { display: block; height: 100%; border-radius: inherit; background: #64748b; transition: width 180ms ease; }
+.adm-progress-compact[data-state="working"] .adm-progress-track > span { background: #2563eb; }
+.adm-progress-compact[data-state="error"] .adm-progress-track > span { background: #dc2626; }
 .adm-retry-domain { display: grid; gap: 8px; min-width: 180px; }
 @media (max-width: 600px) {
  .adm-panel { padding: 16px; }
  .adm-page .adm-actions-row { justify-content: flex-start; }
  .adm-form-grid, .adm-check-grid { grid-template-columns: 1fr; }
- .adm-provisioning-progress { grid-template-columns: 1fr; }
 }

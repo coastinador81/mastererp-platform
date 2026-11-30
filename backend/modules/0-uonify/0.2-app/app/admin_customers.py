@@ -107,7 +107,6 @@ def _provision(row, admin_id):
         'customer_ref': row['customer_ref'], 'company_name': row['company_name'],
         'country_code': row['country_code'], 'base_currency_code': row['base_currency_code'],
         'timezone': row['timezone'], 'locale': row['locale'], 'modules': row['modules'],
-        'storefront_domain': row['storefront_domain'],
         'recommended_profile': row['recommended_profile'],
         'idempotency_key': 'customer:' + str(row['id']),
     }
