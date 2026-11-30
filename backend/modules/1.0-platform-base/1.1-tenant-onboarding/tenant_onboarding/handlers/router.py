@@ -87,7 +87,9 @@ def handle_admin_request(event, *, invoke_provisioner=False):
         code=403 if error.sqlstate=='42501' else 409 if error.sqlstate in ('23505','23503','23514','40001') else 503
         result="denied" if code==403 else "failed"
         return api_response(code,{"error":"Operation denied" if code==403 else "Operation unavailable","code":"onboarding_operation_failed"})
-    except (ValueError,TypeError):
+    except (ValueError,TypeError) as error:
+        # Traceback only: never include the request body, parameters, tokens or SQL values.
+        LOGGER.warning("invalid request exception type=%s", type(error).__name__, exc_info=True)
         return api_response(400,{"error":"Invalid request","code":"invalid_request"})
     except Exception:
         # Never log tokens, parameters, SQL text, connection strings or bodies.

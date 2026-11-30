@@ -33,6 +33,9 @@ def create_tenant(conn, auth, payload: dict[str, Any]) -> dict[str, Any]:
         (code, slug, name, tenant_type, auth.user_id, idempotency_key),
     ).fetchone()
     tenant_id = row["tenant_id"]
+    # The tenant row is protected by RLS. Bind the freshly created (or replayed)
+    # tenant before reading it back; otherwise a global control-plane caller sees None.
+    conn.execute("SELECT set_config('app.current_tenant_id', %s, true)", (str(tenant_id),))
     tenant = conn.execute(
         "SELECT id, code, slug, name, tenant_type, status, settings FROM plataforma.tenants WHERE id = %s",
         (tenant_id,),
