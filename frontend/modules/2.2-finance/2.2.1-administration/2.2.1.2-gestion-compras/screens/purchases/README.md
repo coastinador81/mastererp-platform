@@ -39,3 +39,7 @@ Resumen es la primera entrada de Gestión de compras en la revisión local. Comp
 ## Archivos de facturas como objetos
 
 Carga privada desde el detalle de Órdenes mediante Compras y S3, sin registrar una factura financiera ni añadir SQL. Ver [contrato, despliegue y límites](../../../../../../../docs/PURCHASE_INVOICE_FILES_DEV.md).
+
+## Reconocimiento y revisión
+
+Textract Forms/Tables propone datos de los archivos para revisión humana; no hay escrituras SQL ni operaciones financieras automáticas. Ver [contrato, límites y despliegue](../../../../../../../docs/INVOICE_RECOGNITION_DEV.md).

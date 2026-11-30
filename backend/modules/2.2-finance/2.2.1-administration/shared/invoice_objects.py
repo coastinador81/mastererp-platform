@@ -16,7 +16,7 @@ from tenant_security.foundation_access import audit_result
 
 LOG = logging.getLogger(__name__)
 LOG.setLevel(logging.INFO)
-ROUTE = re.compile(r'/v1/administration/compras/ordenes/([0-9a-fA-F-]{36})/archivos-factura(?:/(subida|descarga))?')
+ROUTE = re.compile(r'/v1/administration/compras/ordenes/([0-9a-fA-F-]{36})/archivos-factura(?:/(subida|descarga|reconocimiento))?')
 OBJECT = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_[A-Za-z0-9._-]{1,120}')
 
 
@@ -28,25 +28,30 @@ def handle(event, context):
         issuer, subject = authenticated_identity(event, os.environ.get('REQUIRED_API_SCOPE', 'mastererp-dev/identity.spaces.read'))
         match = ROUTE.fullmatch(event.get('rawPath', ''))
         method = event.get('requestContext', {}).get('http', {}).get('method')
-        if not match or method != ('POST' if match[2] == 'subida' else 'GET'):
+        if not match or method not in (('GET','POST') if match[2]=='reconocimiento' else ('POST',) if match[2]=='subida' else ('GET',)):
             return response(404, {'error': 'route_not_found', 'correlation_id': correlation})
         order = uid(match[1])
         headers = {k.lower(): v for k, v in (event.get('headers') or {}).items()}
         tenant = uid(headers.get('x-mastererp-tenant-id'))
         query = event.get('queryStringParameters') or {}
         upload = match[2] == 'subida'
+        recognition = match[2] == 'reconocimiento'
+        start_recognition = recognition and method == 'POST'
         body = {}
-        if upload:
-            operation = 'administration.purchase.invoice_object.upload'
+        if upload or start_recognition:
+            operation = 'administration.purchase.invoice_object.recognize' if start_recognition else 'administration.purchase.invoice_object.upload'
             raw = event.get('body') or '{}'
             if event.get('isBase64Encoded'):
                 raw = base64.b64decode(raw, validate=True).decode('utf-8')
             if len(raw) > 2048 or query:
                 raise ValueError()
             body = json.loads(raw)
-            if not isinstance(body, dict) or set(body) != {'company_id','filename','content_type','size','sha256'}:
+            if not isinstance(body, dict) or set(body) != ({'company_id','object'} if start_recognition else {'company_id','filename','content_type','size','sha256'}):
                 raise ValueError()
             company = uid(body['company_id'])
+            if start_recognition and not OBJECT.fullmatch(body.get('object','')):
+                raise ValueError()
+        if upload:
             if type(body['size']) is not int or not 1 <= body['size'] <= 10485760:
                 raise ValueError()
             if body['content_type'] not in ('application/pdf','image/png','image/jpeg'):
@@ -56,11 +61,13 @@ def handle(event, context):
             checksum = base64.b64encode(bytes.fromhex(body['sha256'])).decode('ascii')
             if not re.fullmatch('[0-9a-f]{64}',body['sha256']):
                 raise ValueError()
-        else:
-            allowed = {'company_id','object'} if match[2] == 'descarga' else {'company_id','continuation'}
+        elif not start_recognition:
+            allowed = {'company_id','job_id'} if recognition else {'company_id','object'} if match[2] == 'descarga' else {'company_id','continuation'}
             if set(query)-allowed:
                 raise ValueError()
             company = uid(query.get('company_id'))
+            if recognition:
+                uid(query.get('job_id'))
             if match[2] == 'descarga' and not OBJECT.fullmatch(query.get('object','')):
                 raise ValueError()
             if len(query.get('continuation','')) > 4096:
@@ -76,7 +83,7 @@ def handle(event, context):
             scope = conn.run("SELECT sucursal_id FROM administracion.documentos WHERE tenant_id=:tenant AND empresa_id=:company AND id=:id AND clase='orden_compra'",tenant=tenant,company=company,id=order)
             if not scope:
                 raise AccessError(403,'order_scope_denied')
-            permission = 'administration.purchases.write' if upload else 'administration.purchases.read'
+            permission = 'administration.purchases.write' if upload or start_recognition else 'administration.purchases.read'
             if conn.run("SELECT plataforma.has_current_tenant_capability('erp.finance',:permission,:company,:branch)",permission=permission,company=company,branch=scope[0][0])[0][0] is not True:
                 raise AccessError(403,'access_denied')
         bucket = os.environ.get('INVOICE_FILES_BUCKET')
@@ -85,7 +92,14 @@ def handle(event, context):
         region = os.environ.get('AWS_REGION','us-west-1')
         s3 = boto3.client('s3',region_name=region,endpoint_url=f'https://s3.{region}.amazonaws.com',config=Config(signature_version='s3v4',s3={'addressing_style':'virtual'}))
         prefix = f'tenants/{tenant}/companies/{company}/purchase-invoices/orders/{order}/'
-        if upload:
+        if recognition:
+            if os.environ.get('INVOICE_RECOGNITION_ENABLED')!='true':
+                raise AccessError(503,'recognition_not_configured')
+            from invoice_recognition import authorize_job
+            data = authorize_job(s3,bucket,tenant,company,order,actor,
+                                 object_name=body['object'] if start_recognition else None,
+                                 job_id=None if start_recognition else uid(query['job_id']))
+        elif upload:
             filename = re.sub('[^A-Za-z0-9._-]','_',unicodedata.normalize('NFKD',body['filename']).encode('ascii','ignore').decode())[:110].strip('._') or 'factura'
             filename += {'application/pdf':'.pdf','image/png':'.png','image/jpeg':'.jpg'}[body['content_type']] if '.' not in filename else ''
             name = str(uuid4())+'_'+filename
