@@ -227,7 +227,7 @@ export default function DatabaseReceiptsScreen({
 
   useEffect(() => {
     const status = orderStatusKey(selectedOrder?.status);
-    if (!selectedOrder || !['transito', 'recepcion'].includes(status) || !session.tenantId || !session.companyId) {
+    if (!selectedOrder || !['transito', 'recepcion', 'completada'].includes(status) || !session.tenantId || !session.companyId) {
       setCountSession(null);
       setCountDraft({});
       setCountLoading(false);
@@ -342,9 +342,10 @@ export default function DatabaseReceiptsScreen({
     }
   }
 
-  if (isPending && selectedId) {
+  if ((isPending || isReceived) && selectedId) {
     const statusLabel = ORDER_STATUSES.find(([value]) => value === orderStatusKey(selectedOrder?.status))?.[1] || selectedOrder?.status || 'Sin estado';
-    const blindCount = ['transito', 'recepcion'].includes(orderStatusKey(selectedOrder?.status));
+    const blindCount = ['transito', 'recepcion'].includes(orderStatusKey(selectedOrder?.status))
+      || (orderStatusKey(selectedOrder?.status) === 'completada' && Boolean(countSession));
     return <section className="inventory-panel inventory-products inventory-receipt-page">
       <div className="inventory-products-heading inventory-receipt-page-heading">
         <div><p className="inventory-tactical-kicker">INVENTARIO · RECEPCIONES · DETALLE</p><h2>{selectedOrder ? orderReference(selectedOrder) : 'Información de la orden'}</h2><p>Información de la orden de compra y sus productos.</p></div>
@@ -370,16 +371,17 @@ export default function DatabaseReceiptsScreen({
             <div className="inventory-receipt-status-actions"><label><span>Número de factura</span><input value={countInvoiceNumber} maxLength={120} onChange={event => setCountInvoiceNumber(event.target.value)} placeholder="Ej. PRUEBA-POLAR-20261130-001" disabled={countSaving}/></label><button type="button" className="inventory-receipt-primary" onClick={beginBlindCount} disabled={!countInvoiceNumber.trim() || countSaving}>{countSaving ? 'Iniciando…' : 'Iniciar conteo ciego'}</button></div>
           </div>}
           {!countLoading && countSession && <>
-            <div className="inventory-receipt-count-banner"><span>Factura</span><strong>{countSession.invoice_number}</strong><span>{countSession.status === 'conteo_registrado' ? 'Conteo comparado' : 'Conteo en curso'}</span></div>
+            <div className="inventory-receipt-count-banner"><span>Factura</span><strong>{countSession.invoice_number}</strong><span>{countSession.status === 'completada' ? 'Recepción completada' : countSession.status === 'incompleta' ? 'Recepción incompleta' : countSession.status === 'conteo_registrado' ? 'Conteo comparado' : 'Conteo en curso'}</span></div>
             {countSession.comparison_status && <div className="inventory-receipt-validation" role="status">
-              <strong>{countSession.comparison_status === 'coincide' ? 'Conteo coincidente' : 'Diferencias por verificar'}</strong>
+              <strong>{countSession.status === 'incompleta' ? 'Recepción incompleta' : countSession.comparison_status === 'coincide' ? 'Conteo coincidente' : 'Diferencias por verificar'}</strong>
               <p>{countSession.comparison_status === 'coincide'
                 ? `Coinciden las ${countSession.matching_lines || 0} líneas contadas con la orden.`
                 : `${countSession.different_lines || 0} líneas tienen diferencias. Verifica el conteo físico; si corriges cantidades, guarda de nuevo.`}</p>
             </div>}
-            <div className="inventory-table-scroll"><table><caption className="inventory-sr-only">Conteo ciego de productos recibidos</caption><thead><tr><th scope="col">#</th><th scope="col">Producto</th><th scope="col">SKU</th>{countSession.comparison_status && <th scope="col">Cantidad ordenada</th>}<th scope="col">Cantidad recibida</th>{countSession.comparison_status && <th scope="col">Diferencia</th>}</tr></thead><tbody>{(countSession.lines || []).map((line, index) => <tr key={line.line_id}><td className="inventory-product-row-number">{index + 1}</td><th scope="row">{line.description || line.product_id || 'Producto sin descripción'}</th><td><code className="inventory-sku-code">{line.sku || '—'}</code></td>{countSession.comparison_status && <td>{line.ordered_quantity}</td>}<td><input aria-label={`Cantidad recibida de ${line.description || line.sku || `producto ${index + 1}`}`} className="inventory-receipt-count-input" type="number" min="0" step="any" inputMode="decimal" value={countDraft[line.line_id] ?? ''} onChange={event => setCountDraft(current => ({ ...current, [line.line_id]: event.target.value }))} disabled={countSaving}/></td>{countSession.comparison_status && <td><span className={'inventory-product-status '+(line.matches ? 'inventory-product-status-good' : 'inventory-product-status-warning')}>{line.difference > 0 ? '+' : ''}{line.difference}</span></td>}</tr>)}{!countSession.lines?.length && <tr><td colSpan={countSession.comparison_status ? 6 : 4}>La orden no tiene líneas de productos vinculadas al catálogo.</td></tr>}</tbody></table></div>
-            <div className="inventory-receipt-count-actions"><p>{countSession.comparison_status ? 'El conteo puede corregirse después de verificar físicamente las cantidades.' : 'La cantidad esperada y la diferencia aparecerán después de guardar el conteo ciego.'}</p><button type="button" className="inventory-receipt-primary" onClick={persistBlindCount} disabled={countSaving || !countSession.lines?.length}>{countSaving ? 'Guardando…' : countSession.comparison_status ? 'Guardar y comparar corrección' : 'Guardar y comparar'}</button></div>
-            {countSession.comparison_status && <ReceiptInvoiceFiles session={session} orderId={selectedOrder.id}/>}
+            <div className="inventory-table-scroll"><table><caption className="inventory-sr-only">Conteo ciego de productos recibidos</caption><thead><tr><th scope="col">#</th><th scope="col">Producto</th><th scope="col">SKU</th>{countSession.comparison_status && <th scope="col">Cantidad ordenada</th>}<th scope="col">Cantidad recibida</th>{countSession.comparison_status && <th scope="col">Diferencia</th>}</tr></thead><tbody>{(countSession.lines || []).map((line, index) => <tr key={line.line_id}><td className="inventory-product-row-number">{index + 1}</td><th scope="row">{line.description || line.product_id || 'Producto sin descripción'}</th><td><code className="inventory-sku-code">{line.sku || '—'}</code></td>{countSession.comparison_status && <td>{line.ordered_quantity}</td>}<td><input aria-label={`Cantidad recibida de ${line.description || line.sku || `producto ${index + 1}`}`} className="inventory-receipt-count-input" type="number" min="0" step="any" inputMode="decimal" value={countDraft[line.line_id] ?? ''} onChange={event => setCountDraft(current => ({ ...current, [line.line_id]: event.target.value }))} disabled={countSaving || ['incompleta','completada'].includes(countSession.status)}/></td>{countSession.comparison_status && <td><span className={'inventory-product-status '+(line.matches ? 'inventory-product-status-good' : 'inventory-product-status-warning')}>{line.difference > 0 ? '+' : ''}{line.difference}</span></td>}</tr>)}{!countSession.lines?.length && <tr><td colSpan={countSession.comparison_status ? 6 : 4}>La orden no tiene líneas de productos vinculadas al catálogo.</td></tr>}</tbody></table></div>
+            {countSession.status === 'incompleta' && <p className="inventory-date-error" role="status">Recepción incompleta. El conteo quedó cerrado; las existencias no se modificaron.</p>}
+            <div className="inventory-receipt-count-actions"><p>{countSession.status === 'incompleta' ? 'Solicita seguimiento para reabrir el conteo.' : countSession.comparison_status ? 'El conteo puede corregirse después de verificar físicamente las cantidades.' : 'La cantidad esperada y la diferencia aparecerán después de guardar el conteo ciego.'}</p>{!['incompleta','completada'].includes(countSession.status) && <button type="button" className="inventory-receipt-primary" onClick={persistBlindCount} disabled={countSaving || !countSession.lines?.length}>{countSaving ? 'Guardando…' : countSession.comparison_status ? 'Guardar y comparar corrección' : 'Guardar y comparar'}</button>}</div>
+            {countSession.comparison_status && <ReceiptInvoiceFiles session={session} orderId={selectedOrder.id} comparisonStatus={countSession.comparison_status} version={countSession.version} closed={['incompleta','completada'].includes(countSession.status)} onClosed={receipt => { setCountSession(receipt); if (receipt.status === 'completada') { setSelectedOrder(current => current ? { ...current, status: 'completada' } : current); setOrders(current => current.map(order => order.id === selectedOrder.id ? { ...order, status: 'completada' } : order)); } }}/>}
           </>}
           {countMessage && <p className="inventory-receipt-status-message" role="status">{countMessage}</p>}
           {countError && <p className="inventory-date-error" role="alert">{countError}</p>}
@@ -430,9 +432,9 @@ export default function DatabaseReceiptsScreen({
           <thead><tr><th scope="col">#</th><th scope="col">Orden de compra</th><th scope="col">Fecha</th><th scope="col">Proveedor</th><th scope="col">Nodo</th><th scope="col">Origen</th>{!isPending && <th scope="col">Importe</th>}<th scope="col">Estado</th><th scope="col">Recepción</th></tr></thead>
           <tbody>{loading
             ? <tr><td colSpan={tableColumnCount}><div className="inventory-products-empty" role="status"><h3>Cargando órdenes</h3><p>Consultando Compras para la empresa seleccionada…</p></div></td></tr>
-            : rows.length ? rows.map((order, index) => <tr key={order.id} className="inventory-product-row" onClick={() => isPending && setSelectedId(order.id)}>
+            : rows.length ? rows.map((order, index) => <tr key={order.id} className="inventory-product-row" onClick={() => (isPending || isReceived) && setSelectedId(order.id)}>
               <td className="inventory-product-row-number">{index + 1}</td>
-              <th scope="row"><strong>{orderReference(order)}</strong>{isPending && <small>Ver información →</small>}</th>
+              <th scope="row"><strong>{orderReference(order)}</strong>{(isPending || isReceived) && <small>Ver información →</small>}</th>
               <td>{formatDate(order.date)}</td><td>{order.supplier || '—'}</td><td>{orderNodeLabel(order, nodes)}</td><td>{order.origin || '—'}</td>
               {!isPending && <td>{formatAmount(order.total, order.currency)}</td>}
               <td><span className="inventory-product-status inventory-product-status-good">{ORDER_STATUSES.find(([value]) => value === orderStatusKey(order.status))?.[1] || order.status || 'Sin estado'}</span></td>

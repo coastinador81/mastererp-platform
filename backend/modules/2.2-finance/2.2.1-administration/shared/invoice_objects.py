@@ -16,7 +16,7 @@ from tenant_security.foundation_access import audit_result
 
 LOG = logging.getLogger(__name__)
 LOG.setLevel(logging.INFO)
-ROUTE = re.compile(r'/v1/administration/compras/ordenes/([0-9a-fA-F-]{36})/archivos-factura(?:/(subida|descarga|reconocimiento))?')
+ROUTE = re.compile(r'/v1/administration/compras/ordenes/([0-9a-fA-F-]{36})/archivos-factura(?:/(subida|descarga|reconocimiento|cierre))?')
 OBJECT = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_[A-Za-z0-9._-]{1,120}')
 
 
@@ -28,7 +28,7 @@ def handle(event, context):
         issuer, subject = authenticated_identity(event, os.environ.get('REQUIRED_API_SCOPE', 'mastererp-dev/identity.spaces.read'))
         match = ROUTE.fullmatch(event.get('rawPath', ''))
         method = event.get('requestContext', {}).get('http', {}).get('method')
-        if not match or method not in (('GET','POST') if match[2]=='reconocimiento' else ('POST',) if match[2]=='subida' else ('GET',)):
+        if not match or method not in (('GET','POST') if match[2]=='reconocimiento' else ('POST',) if match[2] in ('subida','cierre') else ('GET',)):
             return response(404, {'error': 'route_not_found', 'correlation_id': correlation})
         order = uid(match[1])
         headers = {k.lower(): v for k, v in (event.get('headers') or {}).items()}
@@ -36,20 +36,33 @@ def handle(event, context):
         query = event.get('queryStringParameters') or {}
         upload = match[2] == 'subida'
         recognition = match[2] == 'reconocimiento'
+        close = match[2] == 'cierre'
         start_recognition = recognition and method == 'POST'
+        close_receipt = close and method == 'POST'
         body = {}
-        if upload or start_recognition:
-            operation = 'administration.purchase.invoice_object.recognize' if start_recognition else 'administration.purchase.invoice_object.upload'
+        if upload or start_recognition or close_receipt:
+            operation = ('administration.purchase.invoice_object.close' if close_receipt else
+                         'administration.purchase.invoice_object.recognize' if start_recognition else
+                         'administration.purchase.invoice_object.upload')
             raw = event.get('body') or '{}'
             if event.get('isBase64Encoded'):
                 raw = base64.b64decode(raw, validate=True).decode('utf-8')
             if len(raw) > 2048 or query:
                 raise ValueError()
             body = json.loads(raw)
-            if not isinstance(body, dict) or set(body) != ({'company_id','object'} if start_recognition else {'company_id','filename','content_type','size','sha256'}):
+            expected_body = ({'company_id','object'} if start_recognition else
+                             {'company_id','invoice_object','result','version'} if close_receipt else
+                             {'company_id','filename','content_type','size','sha256'})
+            if not isinstance(body, dict) or set(body) != expected_body:
                 raise ValueError()
             company = uid(body['company_id'])
             if start_recognition and not OBJECT.fullmatch(body.get('object','')):
+                raise ValueError()
+            if close_receipt and (body.get('result') not in ('completada','incompleta') or
+                                  type(body.get('version')) is not int or
+                                  not 1 <= body['version'] < 9223372036854775807):
+                raise ValueError()
+            if close_receipt and not OBJECT.fullmatch(body.get('invoice_object','')):
                 raise ValueError()
         if upload:
             if type(body['size']) is not int or not 1 <= body['size'] <= 10485760:
@@ -83,10 +96,14 @@ def handle(event, context):
             scope = conn.run("SELECT sucursal_id FROM administracion.documentos WHERE tenant_id=:tenant AND empresa_id=:company AND id=:id AND clase='orden_compra'",tenant=tenant,company=company,id=order)
             if not scope:
                 raise AccessError(403,'order_scope_denied')
-            if upload or start_recognition:
+            if close_receipt:
+                authorized = conn.run("SELECT plataforma.has_current_tenant_capability('erp.catalog','catalog.inventory.write',:company,:branch)",company=company,branch=scope[0][0])[0][0] is True
+            elif upload:
                 finance_write = conn.run("SELECT plataforma.has_current_tenant_capability('erp.finance','administration.purchases.write',:company,:branch)",company=company,branch=scope[0][0])[0][0] is True
                 inventory_write = conn.run("SELECT plataforma.has_current_tenant_capability('erp.catalog','catalog.inventory.write',:company,:branch)",company=company,branch=scope[0][0])[0][0] is True
                 authorized = finance_write or inventory_write
+            elif start_recognition:
+                authorized = conn.run("SELECT plataforma.has_current_tenant_capability('erp.finance','administration.purchases.write',:company,:branch)",company=company,branch=scope[0][0])[0][0] is True
             else:
                 authorized = conn.run("SELECT plataforma.has_current_tenant_capability('erp.finance','administration.purchases.read',:company,:branch)",company=company,branch=scope[0][0])[0][0] is True
             if not authorized:
@@ -97,7 +114,16 @@ def handle(event, context):
         region = os.environ.get('AWS_REGION','us-west-1')
         s3 = boto3.client('s3',region_name=region,endpoint_url=f'https://s3.{region}.amazonaws.com',config=Config(signature_version='s3v4',s3={'addressing_style':'virtual'}))
         prefix = f'tenants/{tenant}/companies/{company}/purchase-invoices/orders/{order}/'
-        if recognition:
+        if close_receipt:
+            with application_connection() as conn:
+                actor = _set_actor(conn, issuer, subject)
+                conn.run("SELECT set_config('app.current_tenant_id',:tenant,true), set_config('app.current_company_id',:company,true), "
+                         "set_config('app.current_branch_id','',true), set_config('app.current_operation',:operation,true), "
+                         "set_config('app.correlation_id',:correlation,true)",tenant=tenant,company=company,
+                         operation='operations.inventory.receipts.count.close',correlation=correlation)
+                data = conn.run("SELECT operaciones.recepcion_conteo_cerrar(:company,:order,:version,:result)",
+                                company=company,order=order,version=body['version'],result=body['result'])[0][0]
+        elif recognition:
             if os.environ.get('INVOICE_RECOGNITION_ENABLED')!='true':
                 raise AccessError(503,'recognition_not_configured')
             from invoice_recognition import authorize_job
@@ -134,7 +160,8 @@ def handle(event, context):
         status, code = 400,'invalid_request'
     except Exception as error:
         detail = error.args[0] if error.args and isinstance(error.args[0],dict) else {}
-        status, code = {'42501':(403,'access_denied'),'P0002':(404,'not_found')}.get(detail.get('C'),(503,'service_unavailable'))
+        status, code = {'42501':(403,'access_denied'),'P0002':(404,'not_found'),'22023':(400,'invalid_request'),
+                        '23514':(409,'invalid_state'),'40001':(409,'stale_version')}.get(detail.get('C'),(503,'service_unavailable'))
     audit_result(LOG,actor_id=actor,tenant_id=tenant,company_id=company,operation=operation,
                  result='denied' if status in (401,403) else 'failed',correlation_id=correlation)
     return response(status,{'error':code,'correlation_id':correlation})

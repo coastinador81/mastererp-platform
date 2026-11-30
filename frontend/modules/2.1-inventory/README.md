@@ -25,3 +25,7 @@ La factura se consulta y adjunta mediante el contrato de Finanzas
 desde el nodo acepta `catalog.inventory.write` en el nodo asociado. Antes de
 habilitarla en DEV, S3 CORS debe permitir `https://inventario-dev.uonify.com`
 y `http://127.0.0.1:5182` además de sus orígenes actuales.
+Para completar, el conteo debe coincidir y la pantalla debe mostrar una factura
+del listado privado de la orden; el cierre cambia la orden a `completada`. Si
+persiste una diferencia después de verificar la factura, puede marcarse
+`incompleta`. Ninguno de estos cierres aplica existencias todavía.

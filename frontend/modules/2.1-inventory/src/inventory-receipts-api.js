@@ -311,6 +311,16 @@ export async function getReceiptInvoiceDownload(tenantId, companyId, orderId, ob
   return response.data.download_url;
 }
 
+export async function closeReceiptWithInvoice(tenantId, companyId, orderId, invoiceObject, version, result) {
+  const response = await authorizedFetch(`${invoiceFilesPath(orderId)}/cierre`, {
+    method: 'POST',
+    headers: { 'X-MasterERP-Tenant-Id': tenantId, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ company_id: companyId, invoice_object: invoiceObject, version, result }),
+  });
+  if (!response.data) throw new Error('No se pudo cerrar la recepción.');
+  return response.data;
+}
+
 function inventoryPath(companyId, suffix) {
   return `${INVENTORY_API_URL}/v1/companies/${encodeURIComponent(companyId)}${suffix}`;
 }
