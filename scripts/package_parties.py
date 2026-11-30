@@ -23,6 +23,7 @@ def main():
         if cap != 'ventas':
             files['parties.py'] = ROOT/'backend/modules/2.2-finance/2.2.1-administration/shared/parties.py'
         if cap == 'compras':
+            files['invoice_objects.py'] = ROOT/'backend/modules/2.2-finance/2.2.1-administration/shared/invoice_objects.py'
             files['purchases.py'] = ROOT/'backend/modules/2.2-finance/2.2.1-administration/shared/purchases.py'
             files['purchase_suggestions.py'] = ROOT/'backend/modules/2.2-finance/2.2.1-administration/shared/purchase_suggestions.py'
         shared = ROOT/'backend/shared/tenant-security/tenant_security'

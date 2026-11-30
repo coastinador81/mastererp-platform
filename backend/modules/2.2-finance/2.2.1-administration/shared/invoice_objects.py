@@ -1,0 +1,120 @@
+"""Order invoice objects in private S3; existing read-only authorization, no SQL changes."""
+import base64
+import json
+import logging
+import os
+import re
+import unicodedata
+from urllib.parse import quote
+from uuid import uuid4
+
+import boto3
+from botocore.config import Config
+from parties import response, uid
+from tenant_security.identity_access import authenticated_identity, application_connection, _set_actor, AccessError
+from tenant_security.foundation_access import audit_result
+
+LOG = logging.getLogger(__name__)
+ROUTE = re.compile(r'/v1/administration/compras/ordenes/([0-9a-fA-F-]{36})/archivos-factura(?:/(subida|descarga))?')
+OBJECT = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_[A-Za-z0-9._-]{1,120}')
+
+
+def handle(event, context):
+    correlation = str(uuid4())
+    actor = tenant = company = None
+    operation = 'administration.purchase.invoice_object.read'
+    try:
+        issuer, subject = authenticated_identity(event, os.environ.get('REQUIRED_API_SCOPE', 'mastererp-dev/identity.spaces.read'))
+        match = ROUTE.fullmatch(event.get('rawPath', ''))
+        method = event.get('requestContext', {}).get('http', {}).get('method')
+        if not match or method != ('POST' if match[2] == 'subida' else 'GET'):
+            return response(404, {'error': 'route_not_found', 'correlation_id': correlation})
+        order = uid(match[1])
+        headers = {k.lower(): v for k, v in (event.get('headers') or {}).items()}
+        tenant = uid(headers.get('x-mastererp-tenant-id'))
+        query = event.get('queryStringParameters') or {}
+        upload = match[2] == 'subida'
+        body = {}
+        if upload:
+            operation = 'administration.purchase.invoice_object.upload'
+            raw = event.get('body') or '{}'
+            if event.get('isBase64Encoded'):
+                raw = base64.b64decode(raw, validate=True).decode('utf-8')
+            if len(raw) > 2048 or query:
+                raise ValueError()
+            body = json.loads(raw)
+            if not isinstance(body, dict) or set(body) != {'company_id','filename','content_type','size','sha256'}:
+                raise ValueError()
+            company = uid(body['company_id'])
+            if type(body['size']) is not int or not 1 <= body['size'] <= 10485760:
+                raise ValueError()
+            if body['content_type'] not in ('application/pdf','image/png','image/jpeg'):
+                raise ValueError()
+            if not isinstance(body['filename'],str) or not 1 <= len(body['filename']) <= 180 or re.search(r'[\x00-\x1f\x7f/\\]',body['filename']):
+                raise ValueError()
+            checksum = base64.b64encode(bytes.fromhex(body['sha256'])).decode('ascii')
+            if not re.fullmatch('[0-9a-f]{64}',body['sha256']):
+                raise ValueError()
+        else:
+            allowed = {'company_id','object'} if match[2] == 'descarga' else {'company_id','continuation'}
+            if set(query)-allowed:
+                raise ValueError()
+            company = uid(query.get('company_id'))
+            if match[2] == 'descarga' and not OBJECT.fullmatch(query.get('object','')):
+                raise ValueError()
+            if len(query.get('continuation','')) > 4096:
+                raise ValueError()
+        # Reuse the existing application secret, issuer+sub mapping, module guard,
+        # active membership and PostgreSQL permissions. No database writes/DDL.
+        with application_connection() as conn:
+            actor = _set_actor(conn, issuer, subject)
+            conn.run("SELECT set_config('app.current_tenant_id',:tenant,true), set_config('app.current_company_id',:company,true), "
+                     "set_config('app.current_branch_id','',true), set_config('app.current_operation',:operation,true), "
+                     "set_config('app.correlation_id',:correlation,true)",tenant=tenant,company=company,operation=operation,correlation=correlation)
+            conn.run("SELECT administracion.purchase_read(:company,'orden_compra',:id,1,NULL)",company=company,id=order)
+            scope = conn.run("SELECT sucursal_id FROM administracion.documentos WHERE tenant_id=:tenant AND empresa_id=:company AND id=:id AND clase='orden_compra'",tenant=tenant,company=company,id=order)
+            if not scope:
+                raise AccessError(403,'order_scope_denied')
+            permission = 'administration.purchases.write' if upload else 'administration.purchases.read'
+            if conn.run("SELECT plataforma.has_current_tenant_capability('erp.finance',:permission,:company,:branch)",permission=permission,company=company,branch=scope[0][0])[0][0] is not True:
+                raise AccessError(403,'access_denied')
+        bucket = os.environ.get('INVOICE_FILES_BUCKET')
+        if not bucket:
+            raise AccessError(503,'invoice_storage_not_configured')
+        region = os.environ.get('AWS_REGION','us-west-1')
+        s3 = boto3.client('s3',region_name=region,endpoint_url=f'https://s3.{region}.amazonaws.com',config=Config(signature_version='s3v4',s3={'addressing_style':'virtual'}))
+        prefix = f'tenants/{tenant}/companies/{company}/purchase-invoices/orders/{order}/'
+        if upload:
+            filename = re.sub('[^A-Za-z0-9._-]','_',unicodedata.normalize('NFKD',body['filename']).encode('ascii','ignore').decode())[:110].strip('._') or 'factura'
+            filename += {'application/pdf':'.pdf','image/png':'.png','image/jpeg':'.jpg'}[body['content_type']] if '.' not in filename else ''
+            name = str(uuid4())+'_'+filename
+            params = {'Bucket':bucket,'Key':prefix+name,'ContentType':body['content_type'],'ContentLength':body['size'],
+                      'ChecksumSHA256':checksum,'ServerSideEncryption':'AES256','IfNoneMatch':'*'}
+            url = s3.generate_presigned_url('put_object',Params=params,ExpiresIn=300)
+            data = {'object':name,'upload_url':url,'method':'PUT','expires_in':300,'headers':{
+                'Content-Type':body['content_type'],'x-amz-checksum-sha256':checksum,
+                'x-amz-server-side-encryption':'AES256','If-None-Match':'*'}}
+        elif match[2] == 'descarga':
+            name = query['object']
+            data = {'download_url':s3.generate_presigned_url('get_object',Params={'Bucket':bucket,'Key':prefix+name,
+                'ResponseContentDisposition':"attachment; filename*=UTF-8''"+quote(name[37:],safe='')},ExpiresIn=120),'expires_in':120}
+        else:
+            params = {'Bucket':bucket,'Prefix':prefix,'MaxKeys':50}
+            if query.get('continuation'):
+                params['ContinuationToken'] = query['continuation']
+            data = {'listing_url':s3.generate_presigned_url('list_objects_v2',Params=params,ExpiresIn=120),
+                    'prefix':prefix,'expires_in':120}
+        audit_result(LOG,actor_id=actor,tenant_id=tenant,company_id=company,operation=operation,result='succeeded',correlation_id=correlation)
+        result = response(200,{'data':data,'correlation_id':correlation})
+        result['headers']['Cache-Control'] = 'no-store'
+        return result
+    except AccessError as error:
+        status, code = error.status, error.code
+    except (ValueError,TypeError,KeyError,UnicodeError,AttributeError):
+        status, code = 400,'invalid_request'
+    except Exception as error:
+        detail = error.args[0] if error.args and isinstance(error.args[0],dict) else {}
+        status, code = {'42501':(403,'access_denied'),'P0002':(404,'not_found')}.get(detail.get('C'),(503,'service_unavailable'))
+    audit_result(LOG,actor_id=actor,tenant_id=tenant,company_id=company,operation=operation,
+                 result='denied' if status in (401,403) else 'failed',correlation_id=correlation)
+    return response(status,{'error':code,'correlation_id':correlation})

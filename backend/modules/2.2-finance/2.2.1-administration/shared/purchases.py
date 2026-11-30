@@ -17,6 +17,9 @@ ORDER_STATUSES = ('borrador', 'enviada', 'recibida', 'aprobada', 'transito', 're
 
 
 def handle(event, context):
+    if re.fullmatch(r'/v1/administration/compras/ordenes/[0-9a-fA-F-]{36}/archivos-factura(?:/.*)?',event.get('rawPath','')):
+        from invoice_objects import handle as objects_handle
+        return objects_handle(event,context)
     if event.get("rawPath", "").startswith("/v1/administration/compras/sugerencias"):
         from purchase_suggestions import handle as suggestions_handle
         return suggestions_handle(event, context)
