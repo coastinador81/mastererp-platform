@@ -91,3 +91,12 @@ export function useAssistedCustomerRetry() {
     onSuccess: () => void client.invalidateQueries({ queryKey: [...customersKey, 'assisted'] }),
   });
 }
+
+export function useAssistedCustomerModulesUpdate() {
+  const client = useQueryClient();
+  return useMutation({
+    meta: ADMIN_META,
+    mutationFn: ({ id, modules }: { id: string; modules: string[] }) => customersApi.updateAssistedModules(id, modules),
+    onSuccess: () => void client.invalidateQueries({ queryKey: [...customersKey, 'assisted'] }),
+  });
+}
