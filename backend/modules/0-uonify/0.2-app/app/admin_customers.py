@@ -43,6 +43,7 @@ class AssistedCustomerBody(StrictBody):
     companyName: str = Field(min_length=2, max_length=150)
     ownerName: str = Field(min_length=2, max_length=150)
     ownerEmail: str = Field(min_length=3, max_length=254)
+    accessOwnerEmail: str = Field(min_length=3, max_length=254)
     storefrontDomain: str | None = Field(default=None, min_length=4, max_length=253)
     countryCode: str = Field(min_length=2, max_length=2)
     baseCurrencyCode: str = Field(min_length=3, max_length=3)
@@ -58,6 +59,10 @@ class RetryAssistedBody(StrictBody):
 
 class UpdateAssistedModulesBody(StrictBody):
     modules: list[str] = Field(min_length=1, max_length=20)
+
+
+class UpdateOwnerAccessBody(StrictBody):
+    email: str = Field(min_length=3, max_length=254)
 
 
 def recommend_profile(modules, assessment):
@@ -87,11 +92,18 @@ def recommend_profile(modules, assessment):
 
 
 def _public(row):
+    domain = row['storefront_domain']
+    dns_status = row.get('dns_status') or 'PENDING'
     return {
         'id': str(row['id']), 'customerRef': row['customer_ref'],
         'companyName': row['company_name'], 'ownerName': row['owner_name'],
         'ownerEmail': row['owner_email'], 'countryCode': row['country_code'],
-        'storefrontDomain': row['storefront_domain'],
+        'accessOwnerEmail': row.get('access_owner_email') or '',
+        'accessOwnerStatus': row.get('access_owner_status') or 'NOT_CONFIGURED',
+        'accessOwnerUserId': str(row['access_owner_user_id']) if row.get('access_owner_user_id') else None,
+        'storefrontDomain': domain, 'dnsStatus': dns_status,
+        'adminUrl': 'https://ecom-dev.uonify.com/' if row.get('tenant_id') else None,
+        'storefrontUrl': f'https://{domain}/' if domain and dns_status == 'ACTIVE' else None,
         'baseCurrencyCode': row['base_currency_code'], 'timezone': row['timezone'],
         'locale': row['locale'],
         'modules': row['modules'], 'assessment': row['assessment'],
@@ -167,12 +179,14 @@ def routes(settings, database):
     def create_assisted(body: AssistedCustomerBody, request: Request):
         require_origin(request, settings.origin)
         email = body.ownerEmail.strip().lower()
+        access_owner_email = body.accessOwnerEmail.strip().lower()
         country = body.countryCode.strip().upper()
         currency = body.baseCurrencyCode.strip().upper()
         storefront_domain = (body.storefrontDomain or '').strip().lower() or None
         modules = list(dict.fromkeys(body.modules))
         invalid = set(modules) - MODULES
-        if (not EMAIL.fullmatch(email) or not re.fullmatch(r'[A-Z]{2}', country)
+        if (not EMAIL.fullmatch(email) or not EMAIL.fullmatch(access_owner_email)
+                or not re.fullmatch(r'[A-Z]{2}', country)
                 or not re.fullmatch(r'[A-Z]{3}', currency)):
             raise HTTPException(400, detail={'error': 'invalid_customer',
                                              'message': 'Revisa el correo y el país.'})
@@ -200,13 +214,13 @@ def routes(settings, database):
                                                  'message': 'Ya existe un alta abierta para este correo.'})
             row = connection.execute(
                 '''INSERT INTO admin_customer_intakes
-                   (id,customer_ref,company_name,owner_name,owner_email,country_code,
+                   (id,customer_ref,company_name,owner_name,owner_email,access_owner_email,country_code,
                     storefront_domain,base_currency_code,timezone,locale,modules,assessment,recommended_profile,
                     recommendation_reasons,created_by)
-                   VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s::jsonb,%s)
+                   VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s::jsonb,%s)
                    RETURNING *''',
                 (identifier, customer_ref, body.companyName.strip(), body.ownerName.strip(),
-                 email, country, storefront_domain, currency, body.timezone.strip(), body.locale,
+                 email, access_owner_email, country, storefront_domain, currency, body.timezone.strip(), body.locale,
                  json.dumps(modules), json.dumps(assessment), profile,
                  json.dumps(reasons), admin['id'])).fetchone()
             audit(connection, admin, 'customer.assisted_create', target_type='cliente',
@@ -214,6 +228,48 @@ def routes(settings, database):
                   detail=f'{profile}; {len(modules)} módulos')
         status, remote = _provision(row, admin['id'])
         row = _record_provisioning(database, identifier, admin, modules, status, remote)
+        return {'intake': _public(row)}
+
+    @router.put('/assisted/{identifier}/owner-access')
+    def update_owner_access(identifier: str, body: UpdateOwnerAccessBody, request: Request):
+        require_origin(request, settings.origin)
+        try:
+            intake_id = str(UUID(identifier))
+        except (ValueError, TypeError, AttributeError):
+            raise HTTPException(400, detail={'error': 'invalid_customer',
+                                             'message': 'El identificador no es válido.'}) from None
+        email = body.email.strip().lower()
+        if not EMAIL.fullmatch(email):
+            raise HTTPException(400, detail={'error': 'invalid_owner_email',
+                                             'message': 'Indica un correo de acceso válido.'})
+        with database.connect() as connection:
+            admin = require_admin(connection, request)
+            require_capability(admin, 'customers.create')
+            current = connection.execute(
+                'SELECT * FROM admin_customer_intakes WHERE id=%s FOR UPDATE', (intake_id,)).fetchone()
+            if not current or not current['tenant_id']:
+                raise HTTPException(409, detail={'error': 'customer_not_ready',
+                                                 'message': 'El tenant debe estar creado antes de vincular al propietario.'})
+        try:
+            status, remote = control_request('PUT', f"/v1/tenants/{current['tenant_id']}/owner",
+                                             admin_id=str(admin['id']), tenant_id=str(current['tenant_id']),
+                                             payload={'email': email})
+        except ControlPlaneUnavailable:
+            status, remote = 503, {'code': 'control_plane_unavailable'}
+        active = status == 200 and isinstance(remote, dict) and remote.get('owner_user_id')
+        pending = status == 409 and isinstance(remote, dict) and remote.get('code') == 'owner_identity_not_registered'
+        if not active and not pending:
+            code = remote.get('code', 'owner_assignment_failed') if isinstance(remote, dict) else 'owner_assignment_failed'
+            raise HTTPException(503, detail={'error': code,
+                                             'message': 'No se pudo verificar el acceso del propietario.'})
+        with database.connect() as connection:
+            row = connection.execute('''UPDATE admin_customer_intakes SET access_owner_email=%s,
+                access_owner_status=%s,access_owner_user_id=%s,version=version+1,updated_at=now()
+                WHERE id=%s RETURNING *''', (email, 'ACTIVE' if active else 'PENDING_FIRST_ACCESS',
+                remote.get('owner_user_id') if active else None, intake_id)).fetchone()
+            audit(connection, admin, 'customer.owner_access_update', target_type='cliente',
+                  target_id=row['customer_ref'], target_label=row['company_name'],
+                  detail='ACTIVE' if active else 'PENDING_FIRST_ACCESS')
         return {'intake': _public(row)}
 
     @router.post('/assisted/{identifier}/retry')

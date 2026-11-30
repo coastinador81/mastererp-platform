@@ -23,6 +23,9 @@
 .adm-progress-compact[data-state="working"] .adm-progress-track > span { background: #2563eb; }
 .adm-progress-compact[data-state="error"] .adm-progress-track > span { background: #dc2626; }
 .adm-retry-domain { display: grid; gap: 8px; min-width: 180px; }
+.adm-customer-actions,.adm-owner-access { display: grid; gap: 8px; min-width: 190px; }
+.adm-customer-actions > a { color: #075fc7; font-weight: 650; text-decoration: none; }
+.adm-customer-actions > a:hover { text-decoration: underline; }
 @media (max-width: 600px) {
  .adm-panel { padding: 16px; }
  .adm-page .adm-actions-row { justify-content: flex-start; }

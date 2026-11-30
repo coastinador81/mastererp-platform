@@ -74,6 +74,8 @@ export const customersApi = {
     api.patch<{ intake: AssistedCustomerIntake }>(`/admin/customers/assisted/${encodeURIComponent(id)}/modules`, { modules }).then(r => r.intake),
   retryAssisted: (id: string, storefrontDomain: string | null) =>
     api.post<{ intake: AssistedCustomerIntake }>(`/admin/customers/assisted/${encodeURIComponent(id)}/retry`, { storefrontDomain }).then(r => r.intake),
+  updateOwnerAccess: (id: string, email: string) =>
+    api.put<{ intake: AssistedCustomerIntake }>(`/admin/customers/assisted/${encodeURIComponent(id)}/owner-access`, { email }).then(r => r.intake),
 };
 
 // ── Proveedores de IA ───────────────────────────────────────────────────────

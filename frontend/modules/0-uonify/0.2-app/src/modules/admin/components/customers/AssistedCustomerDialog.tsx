@@ -33,7 +33,7 @@ const EMPTY_ASSESSMENT: CustomerAssessmentInput = {
 };
 
 const EMPTY: AssistedCustomerInput = {
-  companyName: '', ownerName: '', ownerEmail: '', storefrontDomain: '', countryCode: 'PT',
+  companyName: '', ownerName: '', ownerEmail: '', accessOwnerEmail: '', storefrontDomain: '', countryCode: 'PT',
   baseCurrencyCode: 'EUR', timezone: 'Europe/Lisbon', locale: 'pt-PT',
   modules: ['digital_sales.ecommerce'], assessment: EMPTY_ASSESSMENT,
 };
@@ -95,11 +95,12 @@ export function AssistedCustomerDialog({ open, onClose, onCreated }: Props) {
       <form id="assisted-customer" className="adm-assisted-form" onSubmit={submit}>
         {problem ? <Alert tone="red" role="alert" title="No se pudo crear el alta">{problem}</Alert> : null}
         <fieldset className="adm-assisted-section">
-          <legend>Cliente y contacto</legend>
+          <legend>Cliente, contacto y acceso</legend>
           <div className="adm-form-grid">
             <Field label="Empresa"><Input required minLength={2} maxLength={150} value={draft.companyName} onChange={e => setDraft({ ...draft, companyName: e.target.value })} /></Field>
             <Field label="Persona responsable"><Input required minLength={2} maxLength={150} value={draft.ownerName} onChange={e => setDraft({ ...draft, ownerName: e.target.value })} /></Field>
-            <Field label="Correo de la persona responsable"><Input required type="email" maxLength={254} value={draft.ownerEmail} onChange={e => setDraft({ ...draft, ownerEmail: e.target.value })} /></Field>
+            <Field label="Correo de contacto comercial" hint="Se usa para comunicaciones sobre el alta y el contrato."><Input required type="email" maxLength={254} value={draft.ownerEmail} onChange={e => setDraft({ ...draft, ownerEmail: e.target.value })} /></Field>
+            <Field label="Correo del propietario de acceso" hint="Usuario que administrará esta empresa. Debe iniciar sesión en MasterERP antes de poder activarlo."><Input required type="email" maxLength={254} value={draft.accessOwnerEmail} onChange={e => setDraft({ ...draft, accessOwnerEmail: e.target.value })} /></Field>
             <Field label="Dominio de la tienda" hint="Escribe solo el dominio, sin https://. Para Salas Correia: salascorreia.pt. Guardarlo no cambia el DNS todavía."><Input required={draft.modules.includes('digital_sales.ecommerce')} type="text" inputMode="url" placeholder="salascorreia.pt" maxLength={253} value={draft.storefrontDomain ?? ''} onChange={e => setDraft({ ...draft, storefrontDomain: e.target.value })} /></Field>
             <Field label="País"><Select required value={draft.countryCode} options={COUNTRIES.map(({ value, label }) => ({ value, label }))} onChange={e => selectCountry(e.target.value)} /></Field>
             <Field label="Moneda base" hint="Moneda principal de precios, pedidos e informes."><Select required value={draft.baseCurrencyCode} options={CURRENCIES.map(([value, label]) => ({ value, label }))} onChange={e => setDraft({ ...draft, baseCurrencyCode: e.target.value })} /></Field>

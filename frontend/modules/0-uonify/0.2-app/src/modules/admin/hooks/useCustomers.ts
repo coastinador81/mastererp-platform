@@ -100,3 +100,12 @@ export function useAssistedCustomerModulesUpdate() {
     onSuccess: () => void client.invalidateQueries({ queryKey: [...customersKey, 'assisted'] }),
   });
 }
+
+export function useAssistedCustomerOwnerAccess() {
+  const client = useQueryClient();
+  return useMutation({
+    meta: ADMIN_META,
+    mutationFn: ({ id, email }: { id: string; email: string }) => customersApi.updateOwnerAccess(id, email),
+    onSuccess: () => void client.invalidateQueries({ queryKey: [...customersKey, 'assisted'] }),
+  });
+}

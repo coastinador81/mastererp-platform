@@ -159,6 +159,7 @@ export interface AssistedCustomerInput {
   companyName: string;
   ownerName: string;
   ownerEmail: string;
+  accessOwnerEmail: string;
   storefrontDomain: string | null;
   countryCode: string;
   baseCurrencyCode: string;
@@ -178,6 +179,11 @@ export interface AssistedCustomerIntake extends AssistedCustomerInput {
   companyId: string | null;
   installationId: string | null;
   provisioningError: string | null;
+  accessOwnerStatus: 'NOT_CONFIGURED' | 'PENDING_FIRST_ACCESS' | 'ACTIVE';
+  accessOwnerUserId: string | null;
+  dnsStatus: 'PENDING' | 'VERIFYING' | 'ACTIVE' | 'FAILED';
+  adminUrl: string | null;
+  storefrontUrl: string | null;
   version: number;
   createdAt: string;
 }

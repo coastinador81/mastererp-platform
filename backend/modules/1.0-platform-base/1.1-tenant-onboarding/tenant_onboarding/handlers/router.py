@@ -11,6 +11,7 @@ from tenant_onboarding.handlers import deployment_routes
 from tenant_onboarding.service_auth import (validate_iam_request, resolve_global_service_auth,
                                             resolve_service_auth)
 from tenant_onboarding.services.customer_creation import create_customer
+from tenant_onboarding.services.owner_access import assign_owner
 LOGGER = logging.getLogger(__name__)
 LOGGER.setLevel(logging.INFO)
 
@@ -27,7 +28,9 @@ def handle_admin_request(event, *, invoke_provisioner=False):
         selected = headers.get("x-mastererp-tenant-id") or body.get("tenant_id")
         tenant = str(UUID(selected)) if selected else None
         customer_creation = method == "POST" and path == "/v1/tenants"
-        control_request = customer_creation or path.startswith(("/v1/installations", "/v1/assessments", "/v1/deployment-plans"))
+        owner_route = match_route(method,path,"/v1/tenants/{id}/owner") if method == "PUT" else None
+        owner_assignment = owner_route is not None
+        control_request = customer_creation or owner_assignment or path.startswith(("/v1/installations", "/v1/assessments", "/v1/deployment-plans"))
         claims = None
         service_identity = validate_iam_request(event) if control_request else None
         if not control_request:
@@ -37,6 +40,8 @@ def handle_admin_request(event, *, invoke_provisioner=False):
             if control_request:
                 if not tenant and not customer_creation:
                     raise HttpError(400,"Tenant context is required",code="tenant_context_required")
+                if owner_assignment and str(UUID(owner_route['id'])) != tenant:
+                    raise HttpError(403,"Tenant context mismatch",code="tenant_context_mismatch")
                 role_arn, delegated_admin = service_identity
                 if customer_creation:
                     auth, principal_id = resolve_global_service_auth(conn,role_arn,delegated_admin)
@@ -49,7 +54,7 @@ def handle_admin_request(event, *, invoke_provisioner=False):
             conn.execute("SELECT set_config('app.current_user_id',%s,true)",(str(actor),))
             if tenant:
                 resolve_tenant_for_request(auth,conn,UUID(tenant))
-            deployment = (create_customer(conn,auth,principal_id,body),201) if customer_creation else deployment_routes.dispatch(conn,auth,tenant,method,path,body)
+            deployment = (create_customer(conn,auth,principal_id,body),201) if customer_creation else ((assign_owner(conn,tenant,body),200) if owner_assignment else deployment_routes.dispatch(conn,auth,tenant,method,path,body))
             match = match_route(method,path,"/v1/onboarding/sessions/{id}")
             if deployment:
                 payload,code=deployment
