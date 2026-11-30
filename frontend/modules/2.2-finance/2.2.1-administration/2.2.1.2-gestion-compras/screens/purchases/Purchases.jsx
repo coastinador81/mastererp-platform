@@ -59,6 +59,7 @@ export default function Purchases({workspace,capacity,path,navigate}){
  if(loading)return <p role="status">Cargando {kind.title.toLowerCase()}…</p>;
  return <section><div className="page-heading"><div><p className="eyebrow">Finanzas / Administración / Compras</p><h1>{create?(purchaseRequest?'Nueva solicitud de compra':'Crear '+kind.singular):edit?'Editar '+kind.singular:kind.title}</h1></div>{!id&&!create&&canWrite&&<button onClick={()=>navigate(base+'/nuevo')}>Crear {kind.singular}</button>}</div>
   {error&&<div className="notice error" role="alert">{error} <button className="secondary" onClick={()=>setReload(r=>r+1)}>Recargar</button></div>}
+  {kind.api==='facturas'&&!id&&!create&&<div className="panel"><h2>Archivos de factura</h2><p>Para subir o consultar el archivo recibido del proveedor, abre su orden de compra y busca «Archivos de factura». Esta carga no crea una factura registrada en el listado inferior.</p><button type="button" className="secondary" onClick={()=>navigate('/modulos/finanzas/administracion/ordenes-compra')}>Ir a órdenes de compra</button></div>}
   {(create||edit)&&!canWrite&&<p className="notice" role="alert">No tienes permiso para guardar compras.</p>}
   {(create||edit)&&draft&&canWrite&&(purchaseRequest
    ?<PurchaseRequestForm {...{draft,setDraft,options,save,busy}} loadSuppliers={loadPurchaseSuppliers} cancel={()=>navigate(id?base+'/'+id:base)}/>
