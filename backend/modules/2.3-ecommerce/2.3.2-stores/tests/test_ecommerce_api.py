@@ -48,12 +48,20 @@ class EcommerceApiTest(unittest.TestCase):
     def test_public_catalog_projects_the_canonical_database_rate(self):
         connection = Mock()
         connection.execute.side_effect = [
-            Mock(fetchone=Mock(return_value={"value": {"store": {"configuration": {}}, "products": []}})),
+            Mock(fetchone=Mock(return_value={"value": {"store": {"configuration": {"currency": "VES"}}, "products": []}})),
             Mock(fetchone=Mock(return_value={"value": {"base": "USD", "quote": "VES", "rate": 916.6477,
                                                        "source": "bcv.today", "effectiveDate": "2026-11-18"}})),
         ]
         catalog = EcommerceRepository(connection).public_catalog("shop.example.test", 100)
         self.assertEqual(catalog["store"]["configuration"]["exchangeRate"]["rate"], 916.6477)
+
+    def test_public_catalog_does_not_project_ves_rate_to_eur_store(self):
+        connection = Mock()
+        connection.execute.return_value.fetchone.return_value = {"value": {
+            "store": {"configuration": {"currency": "EUR"}}, "products": []}}
+        catalog = EcommerceRepository(connection).public_catalog("shop.example.test", 100)
+        self.assertNotIn("exchangeRate", catalog["store"]["configuration"])
+        self.assertEqual(connection.execute.call_count, 1)
 
     def test_create_requires_store_identity(self):
         event = {"requestContext": {"http": {"method": "POST"}}, "pathParameters": {"company_id": "00000000-0000-0000-0000-000000000001"}, "body": "{}"}

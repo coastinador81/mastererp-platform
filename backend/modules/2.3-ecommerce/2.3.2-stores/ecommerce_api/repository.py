@@ -32,7 +32,8 @@ class EcommerceRepository:
 
     def public_catalog(self, domain, limit, node_id=None):
         catalog = self.connection.execute("SELECT ventas_digitales.catalogo_publico(%s,%s,%s) value", (domain, limit, node_id)).fetchone()["value"]
-        rate = self.current_exchange_rate()
+        currency = ((catalog.get("store") or {}).get("configuration") or {}).get("currency")
+        rate = self.current_exchange_rate() if currency == "VES" else None
         if rate:
             catalog.setdefault("store", {}).setdefault("configuration", {})["exchangeRate"] = rate
         return catalog

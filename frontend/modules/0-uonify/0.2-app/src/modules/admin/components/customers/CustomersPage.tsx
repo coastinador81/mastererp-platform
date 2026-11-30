@@ -69,7 +69,7 @@ export function CustomersPage() {
 function CreationResult({ intake }: { intake: AssistedCustomerIntake }) {
   const ready = intake.status === 'READY';
   return <Alert tone={ready ? 'green' : 'amber'} role="status" title={ready ? 'Alta creada correctamente' : 'El alta requiere revisión'}>
-    <p><strong>{intake.companyName}</strong>: {ready ? 'tenant, empresa e instalación lógica creados.' : 'la solicitud quedó guardada, pero el aprovisionamiento lógico no terminó.'}</p>
+    <p><strong>{intake.companyName}</strong>: {ready ? 'tenant, empresa, módulos, nodo y tienda activados en DEV compartido.' : 'la solicitud quedó guardada, pero el aprovisionamiento lógico no terminó.'}</p>
     <p>Referencia: <span className="adm-mono">{intake.customerRef}</span>{intake.tenantId ? <> · Tenant: <span className="adm-mono">{intake.tenantId}</span></> : null}</p>
     {!ready && intake.provisioningError ? <p>Error controlado: <span className="adm-mono">{intake.provisioningError}</span>.</p> : null}
   </Alert>;
@@ -110,8 +110,9 @@ function CustomersTable({ customers, canRetry, retrying, onEdit, onRetry }: { cu
 function ProvisioningProgress({ intake }: { intake: AssistedCustomerIntake }) {
   const logicalReady = Boolean(intake.tenantId && intake.companyId && intake.installationId);
   const domainReady = !intake.modules.includes('digital_sales.ecommerce') || Boolean(intake.storefrontDomain);
-  const completed = 1 + Number(domainReady) + (logicalReady ? 2 : 0);
-  const current = !domainReady ? 'Dominio de tienda' : !logicalReady ? 'Tenant, empresa e instalación' : 'Plan de infraestructura';
+  const completed = intake.status === 'READY' ? 7 : 1 + Number(domainReady) + (logicalReady ? 2 : 0);
+  const current = !domainReady ? 'Dominio de tienda' : !logicalReady ? 'Tenant, empresa e instalación'
+    : intake.status === 'READY' ? 'DNS y certificado público' : 'Plan de infraestructura';
   const tone = intake.status === 'ACTION_REQUIRED' ? 'error' : intake.status === 'PROVISIONING' ? 'working' : 'pending';
   return <div className="adm-progress-compact" data-state={tone} aria-label={`Progreso de ${intake.companyName}: ${completed} de 8, ${current}`}>
     <div className="adm-progress-summary"><strong>{completed}/8</strong><span>{current}</span></div>
