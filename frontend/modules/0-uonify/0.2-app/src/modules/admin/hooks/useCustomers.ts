@@ -87,7 +87,7 @@ export function useAssistedCustomerRetry() {
   const client = useQueryClient();
   return useMutation({
     meta: ADMIN_META,
-    mutationFn: (id: string) => customersApi.retryAssisted(id),
+    mutationFn: ({ id, storefrontDomain }: { id: string; storefrontDomain: string | null }) => customersApi.retryAssisted(id, storefrontDomain),
     onSuccess: () => void client.invalidateQueries({ queryKey: [...customersKey, 'assisted'] }),
   });
 }

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { errorMessage } from '@/shared/api/client';
-import { Alert, Button, Checkbox, Dialog, Field, Input } from '@/shared/ui';
+import { Alert, Button, Checkbox, Dialog, Field, Input, Select } from '@/shared/ui';
 import { useAssistedCustomerCreate } from '../../hooks/useCustomers';
 import type { AssistedCustomerInput, AssistedCustomerIntake, CustomerAssessmentInput } from '../../model/types';
 
@@ -13,6 +13,19 @@ const MODULES = [
   ['agent_center', 'Centro de Agentes'], ['studio', 'Estudio'],
 ] as const;
 
+const COUNTRIES = [
+  { value: 'PT', label: 'Portugal', currency: 'EUR', timezone: 'Europe/Lisbon', locale: 'pt-PT' },
+  { value: 'ES', label: 'España', currency: 'EUR', timezone: 'Europe/Madrid', locale: 'es-ES' },
+  { value: 'VE', label: 'Venezuela', currency: 'VES', timezone: 'America/Caracas', locale: 'es-VE' },
+  { value: 'BR', label: 'Brasil', currency: 'BRL', timezone: 'America/Sao_Paulo', locale: 'pt-BR' },
+  { value: 'CO', label: 'Colombia', currency: 'COP', timezone: 'America/Bogota', locale: 'es-CO' },
+  { value: 'MX', label: 'México', currency: 'MXN', timezone: 'America/Mexico_City', locale: 'es-MX' },
+  { value: 'US', label: 'Estados Unidos', currency: 'USD', timezone: 'America/New_York', locale: 'en-US' },
+] as const;
+const CURRENCIES = [['EUR', 'Euro (EUR)'], ['VES', 'Bolívar (VES)'], ['USD', 'Dólar estadounidense (USD)'], ['BRL', 'Real brasileño (BRL)'], ['COP', 'Peso colombiano (COP)'], ['MXN', 'Peso mexicano (MXN)']] as const;
+const TIMEZONES = [['Europe/Lisbon', 'Lisboa'], ['Europe/Madrid', 'Madrid'], ['America/Caracas', 'Caracas'], ['America/Sao_Paulo', 'São Paulo'], ['America/Bogota', 'Bogotá'], ['America/Mexico_City', 'Ciudad de México'], ['America/New_York', 'Nueva York']] as const;
+const LOCALES = [['pt-PT', 'Português (Portugal)'], ['es-ES', 'Español (España)'], ['es-VE', 'Español (Venezuela)'], ['pt-BR', 'Português (Brasil)'], ['es-CO', 'Español (Colombia)'], ['es-MX', 'Español (México)'], ['en-US', 'English (United States)']] as const;
+
 const EMPTY_ASSESSMENT: CustomerAssessmentInput = {
   monthlyOrders: 0, skuCount: 0, storeCount: 1, nodeCount: 1,
   integrationCount: 0, concurrentUsers: 1, annualGrowthPercent: 20,
@@ -20,7 +33,7 @@ const EMPTY_ASSESSMENT: CustomerAssessmentInput = {
 };
 
 const EMPTY: AssistedCustomerInput = {
-  companyName: '', ownerName: '', ownerEmail: '', countryCode: 'PT',
+  companyName: '', ownerName: '', ownerEmail: '', storefrontDomain: '', countryCode: 'PT',
   baseCurrencyCode: 'EUR', timezone: 'Europe/Lisbon', locale: 'pt-PT',
   modules: ['digital_sales.ecommerce'], assessment: EMPTY_ASSESSMENT,
 };
@@ -43,6 +56,12 @@ export function AssistedCustomerDialog({ open, onClose, onCreated }: Props) {
     ...current,
     modules: checked ? [...new Set([...current.modules, code])] : current.modules.filter(item => item !== code),
   }));
+  const selectCountry = (countryCode: string) => {
+    const country = COUNTRIES.find(item => item.value === countryCode);
+    if (!country) return;
+    setDraft(current => ({ ...current, countryCode, baseCurrencyCode: country.currency,
+      timezone: country.timezone, locale: country.locale }));
+  };
   const close = () => {
     if (create.isPending) return;
     setDraft(EMPTY);
@@ -61,6 +80,7 @@ export function AssistedCustomerDialog({ open, onClose, onCreated }: Props) {
         ...draft,
         companyName: draft.companyName.trim(), ownerName: draft.ownerName.trim(),
         ownerEmail: draft.ownerEmail.trim().toLowerCase(), countryCode: draft.countryCode.trim().toUpperCase(),
+        storefrontDomain: draft.storefrontDomain?.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '') || null,
       });
       onCreated(intake);
       close();
@@ -80,10 +100,11 @@ export function AssistedCustomerDialog({ open, onClose, onCreated }: Props) {
             <Field label="Empresa"><Input required minLength={2} maxLength={150} value={draft.companyName} onChange={e => setDraft({ ...draft, companyName: e.target.value })} /></Field>
             <Field label="Persona responsable"><Input required minLength={2} maxLength={150} value={draft.ownerName} onChange={e => setDraft({ ...draft, ownerName: e.target.value })} /></Field>
             <Field label="Correo de la persona responsable"><Input required type="email" maxLength={254} value={draft.ownerEmail} onChange={e => setDraft({ ...draft, ownerEmail: e.target.value })} /></Field>
-            <Field label="País (ISO, 2 letras)"><Input required minLength={2} maxLength={2} value={draft.countryCode} onChange={e => setDraft({ ...draft, countryCode: e.target.value })} /></Field>
-            <Field label="Moneda base"><Input required minLength={3} maxLength={3} value={draft.baseCurrencyCode} onChange={e => setDraft({ ...draft, baseCurrencyCode: e.target.value })} /></Field>
-            <Field label="Zona horaria"><Input required maxLength={60} value={draft.timezone} onChange={e => setDraft({ ...draft, timezone: e.target.value })} /></Field>
-            <Field label="Idioma y región"><Input required pattern="[a-z]{2}-[A-Z]{2}" value={draft.locale} onChange={e => setDraft({ ...draft, locale: e.target.value })} /></Field>
+            <Field label="Dominio de la tienda" hint="Escribe solo el dominio, sin https://. Para Salas Correia: salascorreia.pt. Guardarlo no cambia el DNS todavía."><Input required={draft.modules.includes('digital_sales.ecommerce')} type="text" inputMode="url" placeholder="salascorreia.pt" maxLength={253} value={draft.storefrontDomain ?? ''} onChange={e => setDraft({ ...draft, storefrontDomain: e.target.value })} /></Field>
+            <Field label="País"><Select required value={draft.countryCode} options={COUNTRIES.map(({ value, label }) => ({ value, label }))} onChange={e => selectCountry(e.target.value)} /></Field>
+            <Field label="Moneda base" hint="Moneda principal de precios, pedidos e informes."><Select required value={draft.baseCurrencyCode} options={CURRENCIES.map(([value, label]) => ({ value, label }))} onChange={e => setDraft({ ...draft, baseCurrencyCode: e.target.value })} /></Field>
+            <Field label="Zona horaria" hint="Determina las horas de pedidos, cierres y reportes."><Select required value={draft.timezone} options={TIMEZONES.map(([value, label]) => ({ value, label }))} onChange={e => setDraft({ ...draft, timezone: e.target.value })} /></Field>
+            <Field label="Idioma y región"><Select required value={draft.locale} options={LOCALES.map(([value, label]) => ({ value, label }))} onChange={e => setDraft({ ...draft, locale: e.target.value })} /></Field>
           </div>
         </fieldset>
         <fieldset className="adm-assisted-section">
@@ -100,13 +121,13 @@ export function AssistedCustomerDialog({ open, onClose, onCreated }: Props) {
             <NumberField label="Cantidad de SKU" value={draft.assessment.skuCount} onChange={value => number('skuCount', value)} />
             <NumberField label="Tiendas" min={1} value={draft.assessment.storeCount} onChange={value => number('storeCount', value)} />
             <NumberField label="Nodos" min={1} value={draft.assessment.nodeCount} onChange={value => number('nodeCount', value)} />
-            <NumberField label="Integraciones" value={draft.assessment.integrationCount} onChange={value => number('integrationCount', value)} />
+            <NumberField label="Integraciones externas" hint="Cantidad de sistemas externos que habrá que conectar: Stripe, PayPal, transportistas, bancos, marketplaces, ERP o CRM." value={draft.assessment.integrationCount} onChange={value => number('integrationCount', value)} />
             <NumberField label="Usuarios concurrentes" min={1} value={draft.assessment.concurrentUsers} onChange={value => number('concurrentUsers', value)} />
             <NumberField label="Crecimiento anual previsto (%)" value={draft.assessment.annualGrowthPercent} onChange={value => number('annualGrowthPercent', value)} />
           </div>
           <div className="adm-check-stack">
-            <Checkbox label="Requiere aislamiento dedicado" checked={draft.assessment.requiresDedicatedIsolation} onCheckedChange={value => field('requiresDedicatedIsolation', value)} />
-            <Checkbox label="Requiere reporting avanzado, conciliación o consultas ad hoc" checked={draft.assessment.requiresAdvancedReporting} onCheckedChange={value => field('requiresAdvancedReporting', value)} />
+            <div><Checkbox label="Infraestructura exclusiva para este cliente" checked={draft.assessment.requiresDedicatedIsolation} onCheckedChange={value => field('requiresDedicatedIsolation', value)} /><p className="adm-check-help">Márcalo si necesita recursos o base de datos separados por seguridad, regulación o gran escala. Una tienda pequeña como Salas Correia normalmente no lo necesita; una operación grande como Tu Mandaito puede requerir evaluación.</p></div>
+            <div><Checkbox label="Informes y conciliación avanzada" checked={draft.assessment.requiresAdvancedReporting} onCheckedChange={value => field('requiresAdvancedReporting', value)} /><p className="adm-check-help">Márcalo si necesita cruzar ventas, pagos y bancos, informes complejos o consultas personalizadas de gran volumen. No es necesario para probar el flujo básico de tienda y pagos.</p></div>
           </div>
         </fieldset>
       </form>
@@ -114,6 +135,6 @@ export function AssistedCustomerDialog({ open, onClose, onCreated }: Props) {
   );
 }
 
-function NumberField({ label, value, min = 0, onChange }: { label: string; value: number; min?: number; onChange: (value: string) => void }) {
-  return <Field label={label}><Input required type="number" min={min} step="1" value={String(value)} onChange={event => onChange(event.target.value)} /></Field>;
+function NumberField({ label, hint, value, min = 0, onChange }: { label: string; hint?: string; value: number; min?: number; onChange: (value: string) => void }) {
+  return <Field label={label} hint={hint}><Input required type="number" min={min} step="1" value={String(value)} onChange={event => onChange(event.target.value)} /></Field>;
 }
