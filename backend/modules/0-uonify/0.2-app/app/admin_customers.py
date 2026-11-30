@@ -18,6 +18,9 @@ MODULES = {
     'services', 'agent_center', 'studio',
 }
 EMAIL = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+DOMAIN = re.compile(
+    r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+    r'(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$')
 
 
 class StrictBody(BaseModel):
@@ -40,12 +43,17 @@ class AssistedCustomerBody(StrictBody):
     companyName: str = Field(min_length=2, max_length=150)
     ownerName: str = Field(min_length=2, max_length=150)
     ownerEmail: str = Field(min_length=3, max_length=254)
+    storefrontDomain: str | None = Field(default=None, min_length=4, max_length=253)
     countryCode: str = Field(min_length=2, max_length=2)
     baseCurrencyCode: str = Field(min_length=3, max_length=3)
     timezone: str = Field(min_length=1, max_length=60)
     locale: str = Field(pattern=r'^[a-z]{2}-[A-Z]{2}$')
     modules: list[str] = Field(min_length=1, max_length=20)
     assessment: AssessmentBody
+
+
+class RetryAssistedBody(StrictBody):
+    storefrontDomain: str | None = Field(default=None, min_length=4, max_length=253)
 
 
 def recommend_profile(modules, assessment):
@@ -79,6 +87,7 @@ def _public(row):
         'id': str(row['id']), 'customerRef': row['customer_ref'],
         'companyName': row['company_name'], 'ownerName': row['owner_name'],
         'ownerEmail': row['owner_email'], 'countryCode': row['country_code'],
+        'storefrontDomain': row['storefront_domain'],
         'baseCurrencyCode': row['base_currency_code'], 'timezone': row['timezone'],
         'locale': row['locale'],
         'modules': row['modules'], 'assessment': row['assessment'],
@@ -98,6 +107,7 @@ def _provision(row, admin_id):
         'customer_ref': row['customer_ref'], 'company_name': row['company_name'],
         'country_code': row['country_code'], 'base_currency_code': row['base_currency_code'],
         'timezone': row['timezone'], 'locale': row['locale'], 'modules': row['modules'],
+        'storefront_domain': row['storefront_domain'],
         'recommended_profile': row['recommended_profile'],
         'idempotency_key': 'customer:' + str(row['id']),
     }
@@ -155,12 +165,19 @@ def routes(settings, database):
         email = body.ownerEmail.strip().lower()
         country = body.countryCode.strip().upper()
         currency = body.baseCurrencyCode.strip().upper()
+        storefront_domain = (body.storefrontDomain or '').strip().lower() or None
         modules = list(dict.fromkeys(body.modules))
         invalid = set(modules) - MODULES
         if (not EMAIL.fullmatch(email) or not re.fullmatch(r'[A-Z]{2}', country)
                 or not re.fullmatch(r'[A-Z]{3}', currency)):
             raise HTTPException(400, detail={'error': 'invalid_customer',
                                              'message': 'Revisa el correo y el país.'})
+        if storefront_domain and not DOMAIN.fullmatch(storefront_domain):
+            raise HTTPException(400, detail={'error': 'invalid_storefront_domain',
+                                             'message': 'Escribe solo el dominio, por ejemplo salascorreia.pt.'})
+        if 'digital_sales.ecommerce' in modules and not storefront_domain:
+            raise HTTPException(400, detail={'error': 'storefront_domain_required',
+                                             'message': 'Indica el dominio de la tienda contratada.'})
         if invalid:
             raise HTTPException(400, detail={'error': 'invalid_modules',
                                              'message': 'Hay módulos fuera del catálogo comercial.'})
@@ -180,12 +197,12 @@ def routes(settings, database):
             row = connection.execute(
                 '''INSERT INTO admin_customer_intakes
                    (id,customer_ref,company_name,owner_name,owner_email,country_code,
-                    base_currency_code,timezone,locale,modules,assessment,recommended_profile,
+                    storefront_domain,base_currency_code,timezone,locale,modules,assessment,recommended_profile,
                     recommendation_reasons,created_by)
-                   VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s::jsonb,%s)
+                   VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s::jsonb,%s)
                    RETURNING *''',
                 (identifier, customer_ref, body.companyName.strip(), body.ownerName.strip(),
-                 email, country, currency, body.timezone.strip(), body.locale,
+                 email, country, storefront_domain, currency, body.timezone.strip(), body.locale,
                  json.dumps(modules), json.dumps(assessment), profile,
                  json.dumps(reasons), admin['id'])).fetchone()
             audit(connection, admin, 'customer.assisted_create', target_type='cliente',
@@ -196,7 +213,7 @@ def routes(settings, database):
         return {'intake': _public(row)}
 
     @router.post('/assisted/{identifier}/retry')
-    def retry_assisted(identifier: str, request: Request):
+    def retry_assisted(identifier: str, body: RetryAssistedBody, request: Request):
         require_origin(request, settings.origin)
         try:
             intake_id = str(UUID(identifier))
@@ -206,12 +223,20 @@ def routes(settings, database):
         with database.connect() as connection:
             admin = require_admin(connection, request)
             require_capability(admin, 'customers.create')
+            domain = (body.storefrontDomain or '').strip().lower() or None
+            if domain and not DOMAIN.fullmatch(domain):
+                raise HTTPException(400, detail={'error': 'invalid_storefront_domain',
+                                                 'message': 'Escribe solo el dominio, por ejemplo salascorreia.pt.'})
             row = connection.execute('''UPDATE admin_customer_intakes SET status='PROVISIONING',
-                provisioning_error=NULL,version=version+1,updated_at=now()
-                WHERE id=%s AND status='ACTION_REQUIRED' RETURNING *''', (intake_id,)).fetchone()
+                storefront_domain=COALESCE(%s,storefront_domain),provisioning_error=NULL,
+                version=version+1,updated_at=now()
+                WHERE id=%s AND status='ACTION_REQUIRED' RETURNING *''', (domain, intake_id)).fetchone()
             if not row:
                 raise HTTPException(409, detail={'error': 'customer_retry_unavailable',
                                                  'message': 'Esta alta no admite reintento.'})
+            if 'digital_sales.ecommerce' in row['modules'] and not row['storefront_domain']:
+                raise HTTPException(400, detail={'error': 'storefront_domain_required',
+                                                 'message': 'Indica el dominio antes de reintentar.'})
         status, remote = _provision(row, admin['id'])
         row = _record_provisioning(database, intake_id, admin, row['modules'], status, remote)
         return {'intake': _public(row)}

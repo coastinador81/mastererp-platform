@@ -159,6 +159,7 @@ export interface AssistedCustomerInput {
   companyName: string;
   ownerName: string;
   ownerEmail: string;
+  storefrontDomain: string | null;
   countryCode: string;
   baseCurrencyCode: string;
   timezone: string;
