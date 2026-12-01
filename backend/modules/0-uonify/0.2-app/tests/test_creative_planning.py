@@ -29,20 +29,6 @@ class Planner:
         return 'Propuesta inicial.', {'calls':1,'attemptedCalls':1,'totalTokenCount':40}
 
 
-class VideoPlanner:
-    def __init__(self):
-        self.calls=0
-
-    def generate(self, token, project, history, status, model=None, effort=None):
-        self.calls+=1
-        assert project == AUDITED_PROJECT
-        result=status.call('prepare_creative_plan', {
-            'recipe':'cinematic_video','objective':'Una ciudad bajo la lluvia nocturna',
-            'sourceMode':'uony_concept'})
-        assert result['prepared'] is True
-        return 'Borrador preparado.', {'calls':1,'attemptedCalls':1,'totalTokenCount':40}
-
-
 def connect(client, google, db, config):
     ready(client, google, db)
     with db.connect() as connection:
@@ -118,59 +104,12 @@ def test_creative_plan_chat_reentry_scope_and_deletion(environment):
                                       (user,)).fetchone()['n']==0
 
 
-def test_video_plan_presents_model_question_in_existing_chat_form(environment):
-    config,google,db=environment
-    planner=VideoPlanner()
-    with client_for(config,google,cloud=__import__('test_google_cloud').Cloud(),uony=planner) as client:
-        user=connect(client,google,db,config)
-        with db.connect() as connection:
-            connection.execute('UPDATE google_cloud_connections SET project_id=%s WHERE user_id=%s',
-                               (AUDITED_PROJECT,user))
-            connection.execute('''INSERT INTO uony_model_checks
-                (user_id,project_id,google_subject,model,effort)
-                VALUES(%s,%s,%s,'gemini-3.5-flash','medium')''',
-                (user,AUDITED_PROJECT,google.subject))
-        answer=client.post('/api/uony/messages',json={'requestId':str(uuid4()),
-            'threadId':'video_model_test','text':'Vídeo de una ciudad, desde cero; aún no elijo modelo.'})
-        assert answer.status_code==200,answer.text
-        assert answer.json()['conversationForm']['fields'][0]['options']==[
-            'Veo 3.1 Fast','Veo 3.1','Omni 1.1 Flash']
-        assert 'pendiente de tu elección' in answer.json()['reply']
-        saved=client.get('/api/uony/threads/video_model_test/creative-plan').json()['creativePlan']
-        assert saved['model']['selectionStatus']=='recommendation'
-        assert saved['plan']['modelChoice'] is None
-        with db.connect() as connection:
-            connection.execute('''INSERT INTO uony_threads(user_id,id,title)
-                VALUES(%s,'other_goal','Otro encargo')''',(user,))
-        unrelated=client.post('/api/uony/assignments',json={
-            'requestId':str(uuid4()),'threadId':'other_goal',
-            'label':'Producto en Amazon','objective':'Preparar una ficha distinta'})
-        assert unrelated.status_code==200,unrelated.text
-        returned=client.get('/api/uony/threads/video_model_test/assignment-return')
-        assert returned.status_code==200,returned.text
-        assert returned.json()['resolution']=='none'
-        assert returned.json()['assignments']==[]
-        choice={'requestId':str(uuid4()),'threadId':'video_model_test',
-                'text':'Elige el modelo de vídeo\n¿Con qué modelo quieres crear este vídeo?: Omni 1.1 Flash'}
-        selected=client.post('/api/uony/messages',json=choice)
-        assert selected.status_code==200,selected.text
-        assert selected.json()['model']=='uonify-creative'
-        assert 'Modelo elegido: gemini-omni-1.1-flash-preview' in selected.json()['reply']
-        assert selected.json()['conversationForm'] is None
-        assert planner.calls==1
-        repeated=client.post('/api/uony/messages',json=choice)
-        assert repeated.status_code==200 and repeated.json()['reply']==selected.json()['reply']
-        assert planner.calls==1
-        stored=client.get('/api/uony/threads/video_model_test/creative-plan').json()['creativePlan']
-        assert stored['model']['selectionStatus']=='selected'
-        assert stored['plan']['modelChoice']=='gemini-omni-1.1-flash-preview'
-        assert stored['spendLimitUsd']=='0.00'
-
-
 # Paso 5 del vídeo desde texto (28-11-2026): prepare_creative_plan ya no planifica vídeos. Un vídeo escrito lo prepara
 # prepare_text_video, con su precio en € y la tarjeta «Para crear»; aquí se exige la retirada de la vía vieja (el
 # selector de modelos, las referencias y la duración, con el USD a la vista). La retirada básica también está en
-# test_uony_estudio_card_turn.py; estas cuatro la exigen con lo que probaba cada una de la vía vieja.
+# test_uony_estudio_card_turn.py. De las cinco pruebas que esperaban la vía vieja, quedan estas cuatro, que exigen la
+# retirada con lo que probaba cada una; la quinta, la pregunta del modelo de vídeo en el formulario del chat, se borró
+# (revisión del paso 5, ronda 2): probaba la vía retirada, y la última de estas cuatro exige que el turno no la ofrezca.
 VIDEO_RECIPES = tuple(recipe for recipe, (_, _, medium) in RECIPES.items() if medium == 'vídeo')
 PLAN_PROPERTIES = next(item for item in DECLARATIONS
                        if item['name'] == 'prepare_creative_plan')['parameters']['properties']

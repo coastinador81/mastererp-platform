@@ -111,9 +111,9 @@ H4 = (  # Vigencia de la cotización, confirmación (hace cuántos minutos y de 
     (-timedelta(hours=2), None, CONFIRMATION_SOURCE, 'expired'),
     (timedelta(hours=1), 59, CONFIRMATION_SOURCE, 'queued'),
     (timedelta(hours=1), 60, CONFIRMATION_SOURCE, 'queued'),               # La hora justa aún abre el gate.
-    (timedelta(hours=1), 61, CONFIRMATION_SOURCE, 'confirmation_expired'),  # Ya no la abre ni se renueva.
-    (-timedelta(hours=2), 61, CONFIRMATION_SOURCE, 'confirmation_expired'),  # Hubo confirmación: manda ella.
-    (timedelta(hours=1), 5, 'model', 'confirmation_expired'),               # Sin el clic, el gate nunca abre.
+    (timedelta(hours=1), 61, CONFIRMATION_SOURCE, 'failed'),               # Ya no la abre ni se renueva.
+    (-timedelta(hours=2), 61, CONFIRMATION_SOURCE, 'failed'),              # Hubo confirmación: manda ella.
+    (timedelta(hours=1), 5, 'model', 'failed'),                            # Sin el clic, el gate nunca abre.
     (timedelta(hours=1), -1, CONFIRMATION_SOURCE, 'unconfirmed'),          # Futura: aún no vale, no ha caducado.
     (-timedelta(minutes=1), -1, CONFIRMATION_SOURCE, 'expired'),
 )

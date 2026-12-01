@@ -8,7 +8,7 @@ con la constante de quien la escribe), que también usa la lectura por cotizaci�
 `quote_job_status` es la lectura por COTIZACIÓN del paso 5 del vídeo desde texto (dueño, 28-11-2026): la tarjeta
 «Para crear» que se guarda con el turno lleva su quoteId, y al recargar recupera con ella su estado sin crear nada.
 Además de los estados del trabajo, dice si la cotización sigue valiendo para «Crear» (`quoted`) o hay que pedir el
-precio de nuevo (`expired`), si la confirmación caducó sin despacho (`confirmation_expired`), y separa el vídeo que
+precio de nuevo (`expired`), da `failed` si la confirmación caducó sin despacho (no hubo gasto), y separa el vídeo que
 Google no llegó a dar (`google_no_video`) de una entrega que falló (`generated_delivery_failed`). La tarjeta no dice
 «Tu vídeo se creó» de un vídeo que no existe (crítica del escéptico, «estado honesto si Google filtra el vídeo»), ni
 «Sin vídeo» de uno pagado que puede existir y recuperarse: `google_no_video` solo con la prueba de que Google no lo dio
@@ -112,7 +112,7 @@ def _delivery_reason(c, user, job_id: str) -> str | None:
 
 # Lectura por cotización (paso 5): los estados que puede devolver `quote_job_status`. `quoted` y `expired` nunca llevan
 # jobId (la web de la tarjeta lo exige así); el resto, siempre.
-QUOTE_JOB_STATES = ('quoted', 'expired', 'unconfirmed', 'confirmation_expired', 'queued', 'creating',
+QUOTE_JOB_STATES = ('quoted', 'expired', 'unconfirmed', 'queued', 'creating',
                     'generated_delivery_pending', 'generated_delivery_failed', 'google_no_video', 'ready', 'failed')
 
 
@@ -150,8 +150,9 @@ def quote_job_status(c, user, quote_row: dict, now: datetime) -> dict:
     Sin trabajo: `quoted` si «Crear» aún puede aprobarla (sin caducar y con la tabla de precios vigente, lo mismo
     que exige approve_composite_quote a una aprobación nueva) o `expired` si hay que volver a pedir el precio.
     Con trabajo, el estado de `_clip_status`, salvo tres casos (revisión del paso 5, ronda 2):
-      * autorizada, nada despachado y una confirmación que ya no abrirá el gate → `confirmation_expired`, terminal y sin
-        coste: «Crear» no la renueva;
+      * autorizada, nada despachado y una confirmación que ya no abrirá el gate → `failed`, con los mismos campos que
+        cualquier fallo antes de llamar a Google: terminal y sin coste, porque el trabajo nunca se despachó y «Crear»
+        no renueva la confirmación;
       * autorizada, nada despachado, sin confirmar y la cotización caducada → `expired`, sin jobId: el reintento de
         «Crear» daría 400 (hold_execution_graph y la admisión exigen la cotización vigente);
       * hubo POST y la adopción falló con la prueba de que Google no dio el vídeo, y ninguna de que lo diera →
@@ -173,7 +174,7 @@ def quote_job_status(c, user, quote_row: dict, now: datetime) -> dict:
     status = _clip_status(c, user, job_id, now)
     if status == 'unconfirmed':
         if _confirmation_lapsed(_latest_confirmation(c, user, job_id), now):
-            status = 'confirmation_expired'
+            status = 'failed'
         elif quote_row['expires_at'] <= now:
             return {'quoteId': quote_id, 'status': 'expired'}
     elif status == 'generated_delivery_failed' and _google_gave_no_video(c, user, job_id):
