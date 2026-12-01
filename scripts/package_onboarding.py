@@ -11,7 +11,7 @@ from pathlib import Path
 import urllib.request
 import zipfile
 ROOT=Path(__file__).resolve().parents[1]
-BASELINE_SHA="x+gtWZli7bgxQQFIm/atMT2OCw4DPwhhOqNDvZpjiO4="
+BASELINE_SHA="m3JbOpzFqozb3mUa0LRsGf0T3tia8ay04xBz6iA42K4="
 ISSUER="https://cognito-idp.us-west-1.amazonaws.com/us-west-1_oCn3VipDO"
 
 def package(destination, baseline):
