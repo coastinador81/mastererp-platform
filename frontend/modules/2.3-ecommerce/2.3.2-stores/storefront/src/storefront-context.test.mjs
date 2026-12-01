@@ -6,6 +6,20 @@ const tenant = '9095f990-c1f7-4ccb-953d-f84083331bd6';
 const tenantMapValue = JSON.stringify({
   'tienda-dev.uonify.com': tenant,
   'tienda-dev.tumandaito.com': tenant,
+  'salascorreia.pt': '672a0493-5912-4a0d-8059-476f3289d631',
+});
+
+test('resolves the Salas Correia pilot without falling back to Tu Mandaito', () => {
+  assert.deepEqual(resolveStorefrontContext({
+    browserDomain: 'salascorreia.pt',
+    configuredDomain: 'tienda-dev.uonify.com',
+    tenantMapValue,
+    defaultTenant: tenant,
+  }), {
+    domain: 'salascorreia.pt',
+    hostDomain: 'salascorreia.pt',
+    tenant: '672a0493-5912-4a0d-8059-476f3289d631',
+  });
 });
 
 test('resolves the configured store by the effective browser domain', () => {
