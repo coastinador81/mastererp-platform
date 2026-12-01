@@ -16,6 +16,7 @@ from .creative_composite_quote import (CompositeQuoteReadiness, HASH,
                                        canonical_json, canonical_sha256)
 from .creative_execution_graph import (CreativeExecutionGraph,
                                        ExecutionApprovalBinding)
+from .creative_price_table import quote_priced_with_current_table
 
 
 @dataclass(frozen=True)
@@ -267,7 +268,8 @@ def approve_composite_quote(c, user: dict, quote_id: UUID, request_id: UUID, *,
                 quote['costs_snapshot_sha256'], quote['max_total_usd'])
     supplied = (quote_sha256, binding_sha256, costs_snapshot_sha256,
                 _amount(max_total_usd))
-    if expected != supplied or approved_at >= quote['expires_at']:
+    # La coherencia de huellas se comprueba siempre, también en el reintento.
+    if expected != supplied:
         raise ValueError('La aprobación no coincide con la cotización vigente.')
     prior = c.execute('''SELECT * FROM creative_execution_approvals
         WHERE user_id=%s AND request_id=%s''',
@@ -275,6 +277,9 @@ def approve_composite_quote(c, user: dict, quote_id: UUID, request_id: UUID, *,
     if prior:
         if prior['quote_id'] != quote['id']:
             raise ValueError('La petición de aprobación ya liga otra cotización.')
+        # REA (29-11, Q3): un reintento de la misma petición devuelve la aprobación que ya existe, aunque desde
+        # entonces haya cambiado la tabla o la cotización haya caducado. No aprueba nada nuevo ni crea otro
+        # trabajo: solo deja al cliente llegar al que ya autorizó.
         return ExecutionApprovalBinding(
             str(prior['id']), prior['quote_sha256'], prior['binding_sha256'],
             prior['costs_snapshot_sha256'], str(prior['max_total_usd']),
@@ -284,6 +289,13 @@ def approve_composite_quote(c, user: dict, quote_id: UUID, request_id: UUID, *,
         (owner['id'], quote['id'])).fetchone()
     if used:
         raise ValueError('La cotización ya tiene una aprobación durable.')
+    # Solo una aprobación NUEVA exige la tabla de precios VIGENTE (S4) y una cotización sin caducar. Si se
+    # cotizó con otra versión de la tabla (un despliegue cambió una cifra, el cambio a euros o la vigencia),
+    # no se aprueba: hay que volver a cotizar.
+    if not quote_priced_with_current_table(persisted_snapshot):
+        raise ValueError('La cotización se hizo con otra versión de la tabla de precios.')
+    if approved_at >= quote['expires_at']:
+        raise ValueError('La aprobación no coincide con la cotización vigente.')
     approval_id = uuid5(
         NAMESPACE_URL, f'uonify:creative-approval:{owner["id"]}:{request_key}')
     row = c.execute('''INSERT INTO creative_execution_approvals

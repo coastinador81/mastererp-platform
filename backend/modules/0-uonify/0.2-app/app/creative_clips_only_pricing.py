@@ -8,9 +8,10 @@ constructores YA existentes y aprobados (no reimplanta tarifas ni evidencia):
     sobre un `InfrastructureUsageCeiling` derivado del envelope de uso durable de UN clip
     (`google_durable_usage_ceiling`).
 
-Los RATE SNAPSHOTS (GoogleGenerationRateSnapshot + InfrastructureRateSnapshot, con su evidencia + frescura)
-se INYECTAN (puerto): su DISEÑO es un input verificado en runtime (frescura ≤1 día + evidence_sha256), NO
-una constante; quién los provee/verifica (operador/Consultor) es decisión aparte. Aquí solo se ensamblan.
+Las TARIFAS (GoogleGenerationRateSnapshot + InfrastructureRateSnapshot) salen de la tabla de precios en código
+(creative_price_table, S4) con `clips_only_table_rates`: sin fichero de operador ni reinicio. Los validadores
+de los techos piden la versión vigente de la tabla (su huella) y la ventana de la cotización (QUOTE_TTL), no
+una captura de menos de 24 h. Aquí solo se ensamblan.
 
 Función PURA: sin red, sin DB. No aprueba, no reserva, no despacha (cada CostCeiling nace con su evidencia;
 la aprobación del gasto es un acto posterior y separado del cliente). El clip es SIN montaje → craft=0 y
@@ -26,14 +27,26 @@ from .creative_composite_quote import CostCeiling, ExecutionBinding
 from .creative_google_durable_usage import (GoogleDurableWorkflowCeiling,
                                             google_durable_usage_ceiling)
 from .creative_google_generation_costs import (GoogleGenerationRateSnapshot,
-                                              google_generation_cost_ceiling)
+                                              google_generation_cost_ceiling,
+                                              table_generation_rates)
 from .creative_infrastructure_costs import (InfrastructureRateSnapshot,
                                            InfrastructureUsageCeiling,
-                                           infrastructure_cost_ceilings)
+                                           infrastructure_cost_ceilings,
+                                           table_infrastructure_rates)
 
 
 class ClipsOnlyPricingError(Exception):
     """El binding del clip o el envelope de uso no permiten cerrar el presupuesto."""
+
+
+def clips_only_table_rates(*, now: datetime) -> tuple[GoogleGenerationRateSnapshot,
+                                                     InfrastructureRateSnapshot]:
+    """Las tarifas del clip para una cotización hecha en `now`, de la tabla de precios vigente.
+
+    Es la única fuente de precio del clip (S4): la ruta de la foto y la cotización desde texto la usan igual.
+    Si la tabla no valida, falla cerrado y no sale ningún máximo: los techos la rechazan («sin precio») o,
+    sin tarifa de Veo, ni siquiera se compone la cotización."""
+    return table_generation_rates(now=now), table_infrastructure_rates(now=now)
 
 
 # Envelope de uso CONSERVADOR de un clip 8 s 720p (topes MÁX, no estimaciones). Son el input de
