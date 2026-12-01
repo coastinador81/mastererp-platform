@@ -1,25 +1,47 @@
 """Estado del clip (motor 090) para la tarjeta del Estudio: solo lectura, sin efectos.
 
 `_clip_status` y `_delivery_reason` salieron de creative_clips_only_quote_route.py el 01-12-2026 (regla de 500
-líneas), sin cambios: siguen dando el enum de las rutas `jobs/{job_id}/status` y `jobs/latest`.
+líneas), sin cambios de comportamiento: siguen dando el enum de las rutas `jobs/{job_id}/status` y `jobs/latest`. La
+lectura de la confirmación está en `_latest_confirmation` y `_confirmation_open` (la misma consulta y la misma regla,
+con la constante de quien la escribe), que también usa la lectura por cotización.
 
 `quote_job_status` es la lectura por COTIZACIÓN del paso 5 del vídeo desde texto (dueño, 28-11-2026): la tarjeta
 «Para crear» que se guarda con el turno lleva su quoteId, y al recargar recupera con ella su estado sin crear nada.
 Además de los estados del trabajo, dice si la cotización sigue valiendo para «Crear» (`quoted`) o hay que pedir el
-precio de nuevo (`expired`), y separa el vídeo que Google no llegó a generar (`google_no_video`) de una entrega que
-falló (`generated_delivery_failed`), para que la tarjeta no diga que hay un vídeo que no existe (crítica del
-escéptico, «estado honesto si Google filtra el vídeo»). Card-safe: solo quoteId, jobId y el estado.
+precio de nuevo (`expired`), si la confirmación caducó sin despacho (`confirmation_expired`), y separa el vídeo que
+Google no llegó a dar (`google_no_video`) de una entrega que falló (`generated_delivery_failed`): esta solo con la
+prueba de que el vídeo existe, para que la tarjeta no diga «Tu vídeo se creó» de un vídeo que no existe (crítica del
+escéptico, «estado honesto si Google filtra el vídeo»; revisión del paso 5, ronda 2). Card-safe: solo quoteId, jobId
+y el estado. Solo lee.
 """
 from datetime import datetime, timedelta
 
-from .creative_adoption_reasons import VEO_RESULT_FAILED
+from .creative_adoption_reasons import video_located
+from .creative_clips_only_confirmation import CONFIRMATION_SOURCE
 from .creative_price_table import quote_priced_with_current_table
 
 # Estado del clip para el sondeo del front (contrato v1.1-FINAL de Frontend-app): enum EXACTO de 5 cadenas.
 # El front corta en ready/failed/unconfirmed y reprograma en queued/creating; cualquier otro valor → 502.
-# Misma ventana de vigencia que el gate_decider (clips_only_gate._DEFAULT_MAX_AGE): una confirmación vieja
-# no cuenta (el precio pudo cambiar; re-confirmar) → el clip queda «unconfirmed», no «queued».
+# Misma ventana de vigencia que el gate_decider (el `gate_max_age` con que lo arma build_clips_only_real_handlers y el
+# _DEFAULT_MAX_AGE del gate; lo fija tests/test_creative_clips_only_quote_job.py): una confirmación vieja no cuenta (el
+# precio pudo cambiar; re-confirmar) → el clip queda «unconfirmed», no «queued».
 _CONFIRMATION_MAX_AGE = timedelta(hours=1)
+
+
+def _latest_confirmation(c, user, job_id: str):
+    return c.execute(
+        '''SELECT source, confirmed_at FROM creative_execution_confirmations
+           WHERE user_id=%s AND job_id=%s
+           ORDER BY confirmed_at DESC LIMIT 1''',
+        (str(user['id']), job_id)).fetchone()
+
+
+def _confirmation_open(confirmation, now: datetime) -> bool:
+    """La confirmación abre hoy el gate: la escribió el clic del cliente, no es futura y no pasa de la ventana."""
+    confirmed_at = confirmation['confirmed_at'] if confirmation else None
+    return bool(confirmation and confirmation['source'] == CONFIRMATION_SOURCE
+                and isinstance(confirmed_at, datetime) and confirmed_at.tzinfo is not None
+                and confirmed_at <= now and now - confirmed_at <= _CONFIRMATION_MAX_AGE)
 
 
 def _clip_status(c, user, job_id: str, now: datetime) -> str:
@@ -63,18 +85,7 @@ def _clip_status(c, user, job_id: str, now: datetime) -> str:
     if status in ('running', 'unknown'):
         return 'creating'
     if status in ('held', 'queued'):
-        confirmation = c.execute(
-            '''SELECT source, confirmed_at FROM creative_execution_confirmations
-               WHERE user_id=%s AND job_id=%s
-               ORDER BY confirmed_at DESC LIMIT 1''',
-            (str(user['id']), job_id)).fetchone()
-        if (confirmation and confirmation['source'] == 'client_explicit'
-                and isinstance(confirmation['confirmed_at'], datetime)
-                and confirmation['confirmed_at'].tzinfo is not None
-                and confirmation['confirmed_at'] <= now
-                and now - confirmation['confirmed_at'] <= _CONFIRMATION_MAX_AGE):
-            return 'queued'
-        return 'unconfirmed'
+        return 'queued' if _confirmation_open(_latest_confirmation(c, user, job_id), now) else 'unconfirmed'
     return 'queued'
 
 
@@ -99,11 +110,36 @@ def _delivery_reason(c, user, job_id: str) -> str | None:
     return None
 
 
-# Lectura por cotización (paso 5): los estados que puede devolver `quote_job_status`.
-QUOTE_JOB_STATES = ('quoted', 'expired', 'unconfirmed', 'queued', 'creating', 'generated_delivery_pending',
-                    'generated_delivery_failed', 'google_no_video', 'ready', 'failed')
-# El motivo del storage_adopt cuando Google terminó sin vídeo (error de la operación o filtro de contenido, RAI) es
-# VEO_RESULT_FAILED, la misma constante con la que lo registra creative_google_adoption_runner.
+# Lectura por cotización (paso 5): los estados que puede devolver `quote_job_status`. `quoted` y `expired` nunca llevan
+# jobId (la web de la tarjeta lo exige así); el resto, siempre.
+QUOTE_JOB_STATES = ('quoted', 'expired', 'unconfirmed', 'confirmation_expired', 'queued', 'creating',
+                    'generated_delivery_pending', 'generated_delivery_failed', 'google_no_video', 'ready', 'failed')
+
+
+def _confirmation_lapsed(confirmation, now: datetime) -> bool:
+    """La confirmación ya no abrirá nunca el gate: se escribe una sola vez (confirmations no la renueva, ON CONFLICT DO
+    NOTHING) y el gate solo la acepta del clic del cliente y durante `_CONFIRMATION_MAX_AGE`. Una futura aún no ha
+    caducado."""
+    if not confirmation:
+        return False
+    confirmed_at = confirmation['confirmed_at']
+    if (confirmation['source'] != CONFIRMATION_SOURCE or not isinstance(confirmed_at, datetime)
+            or confirmed_at.tzinfo is None):
+        return True
+    return now - confirmed_at > _CONFIRMATION_MAX_AGE
+
+
+def _video_located(c, user, job_id: str) -> bool:
+    """¿Hay prueba de que Google dio el vídeo? Algún intento de la adopción acabó con un motivo que el runner solo
+    registra con el vídeo ya localizado (creative_adoption_reasons.video_located). Los intentos guardan el motivo de
+    cada vuelta, también el de los reencolados; el paso solo el último (p. ej., `claim_limit_reached`)."""
+    rows = c.execute(
+        '''SELECT a.error_code FROM creative_execution_attempts a
+           JOIN creative_execution_steps s ON s.user_id=a.user_id
+             AND s.job_id=a.job_id AND s.step_id=a.step_id
+           WHERE a.user_id=%s AND a.job_id=%s AND s.kind='storage_adopt' ''',
+        (str(user['id']), job_id)).fetchall()
+    return any(video_located(row['error_code']) for row in rows)
 
 
 def quote_job_status(c, user, quote_row: dict, now: datetime) -> dict:
@@ -111,7 +147,13 @@ def quote_job_status(c, user, quote_row: dict, now: datetime) -> dict:
 
     Sin trabajo: `quoted` si «Crear» aún puede aprobarla (sin caducar y con la tabla de precios vigente, lo mismo
     que exige approve_composite_quote a una aprobación nueva) o `expired` si hay que volver a pedir el precio.
-    Con trabajo: el estado de `_clip_status`, salvo `google_no_video` cuando Google terminó sin vídeo."""
+    Con trabajo, el estado de `_clip_status`, salvo tres casos (revisión del paso 5, ronda 2):
+      * autorizada, nada despachado y una confirmación que ya no abrirá el gate → `confirmation_expired`, terminal y sin
+        coste: «Crear» no la renueva;
+      * autorizada, nada despachado, sin confirmar y la cotización caducada → `expired`, sin jobId: el reintento de
+        «Crear» daría 400 (hold_execution_graph y la admisión exigen la cotización vigente);
+      * hubo POST y la adopción falló sin ninguna prueba de que el vídeo exista → `google_no_video`, nunca
+        `generated_delivery_failed`, que la tarjeta pinta como «Tu vídeo se creó · Guardado pendiente»."""
     quote_id = str(quote_row['id'])
     job = c.execute(
         '''SELECT j.id FROM creative_execution_approvals a
@@ -124,6 +166,11 @@ def quote_job_status(c, user, quote_row: dict, now: datetime) -> dict:
         return {'quoteId': quote_id, 'status': 'quoted' if current else 'expired'}
     job_id = str(job['id'])
     status = _clip_status(c, user, job_id, now)
-    if status == 'generated_delivery_failed' and _delivery_reason(c, user, job_id) == VEO_RESULT_FAILED:
+    if status == 'unconfirmed':
+        if _confirmation_lapsed(_latest_confirmation(c, user, job_id), now):
+            status = 'confirmation_expired'
+        elif quote_row['expires_at'] <= now:
+            return {'quoteId': quote_id, 'status': 'expired'}
+    elif status == 'generated_delivery_failed' and not _video_located(c, user, job_id):
         status = 'google_no_video'
     return {'quoteId': quote_id, 'status': status, 'jobId': job_id}

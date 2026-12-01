@@ -276,7 +276,8 @@ def routes(settings, database):
         # Paso 5 del vídeo desde texto (28-11): la tarjeta «Para crear» del chat recupera su estado al recargar
         # con el quoteId que guardó el turno. Solo lectura: NO muta, NO despacha, NO gasta. Mismo gate piloto C1
         # e hilo Estudio DEDICADO que las otras lecturas; sin `require_origin` (GET del mismo origen). Card-safe:
-        # solo quoteId, el estado y, si ya hay trabajo, su jobId (para confirmar, sondear y entregar).
+        # solo quoteId, el estado y, si ya hay trabajo, su jobId (para confirmar, sondear y entregar); `quoted` y
+        # `expired` nunca lo llevan (QUOTE_JOB_STATES).
         if not is_estudio_clip_thread(thread_id):
             raise HTTPException(404, detail=_STATUS_NOT_FOUND)
         try:

@@ -1,7 +1,8 @@
-"""Paso 5 del vídeo desde texto: la tarjeta va con el turno, su estado se lee por cotización y la vía vieja se retira.
+"""Paso 5 del vídeo desde texto: la tarjeta va con el turno y la vía vieja se retira.
 
-Sin PostgreSQL: las lecturas se prueban con conexiones mínimas en memoria. Es red interna: la prueba de verdad es la
-del dueño por la interfaz real.
+Sin PostgreSQL: las lecturas se prueban con conexiones mínimas en memoria. La lectura del estado por cotización tiene
+sus pruebas en test_creative_clips_only_quote_job.py (la ruta) y test_creative_adoption_video_proof.py (el runner de
+adopción). Es red interna: la prueba de verdad es la del dueño por la interfaz real.
 """
 from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
@@ -13,18 +14,11 @@ from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app import creative_clips_only_clip_status as clip_status
-from app import creative_google_adoption_runner as adoption_runner
 from app import uony_followup_store, uony_routes
-from app.creative_adoption_reasons import VEO_RESULT_FAILED
-from app.creative_clips_only_clip_status import QUOTE_JOB_STATES, quote_job_status
 from app.creative_clips_only_plan_bootstrap import estudio_clip_thread_id
 from app.creative_clips_only_text_quote import _text_plan_card
-from app.creative_envelope_journal import CreativeExecutionEnvelopeJournal
 from app.creative_estudio_card import EstudioCardError, project_estudio_card, validate_estudio_card
-from app.creative_execution_coordinator import CreativeAttemptClaim
 from app.creative_planning import AUDITED_PROJECT, DECLARATIONS as CREATIVE_DECLARATIONS, RECIPES, CreativeTools
-from app.creative_price_table import price_table_sha256
 from app.creative_text_video_tool import server_reply
 from app.uony_conversation_queue import ConversationQueue
 from app.uony_provider import SYSTEM, request_payload
@@ -58,155 +52,6 @@ def _row(**changes):
 def test_the_turn_response_carries_the_saved_card_only_when_there_is_one():
     assert ConversationQueue.response(_row(estudio_card=CARD))['estudioCard'] == CARD
     assert 'estudioCard' not in ConversationQueue.response(_row())
-
-
-class _Result:
-    def __init__(self, row):
-        self.row = row
-
-    def fetchone(self):
-        return self.row
-
-
-class _Connection:
-    """Solo la lectura del trabajo de la cotización: cualquier escritura rompe la prueba."""
-
-    def __init__(self, job=None):
-        self.job = job
-        self.statements = []
-
-    def execute(self, sql, params=()):
-        text = ' '.join(sql.split())
-        self.statements.append(text)
-        assert text.startswith('SELECT ') and 'creative_execution_approvals' in text
-        return _Result(self.job)
-
-
-def _quote(*, expires=NOW + timedelta(hours=1), table=None):
-    return {'id': uuid4(), 'expires_at': expires,
-            'quote_snapshot': {'costs': [{'priceTableSha256': table or price_table_sha256()}]}}
-
-
-def test_without_a_job_the_quote_says_if_crear_still_works_or_the_price_must_be_asked_again():
-    row = _quote()
-    assert quote_job_status(_Connection(), USER, row, NOW) == {'quoteId': str(row['id']), 'status': 'quoted'}
-    assert quote_job_status(_Connection(), USER, _quote(expires=NOW), NOW)['status'] == 'expired'
-    assert quote_job_status(_Connection(), USER, _quote(table='0' * 64), NOW)['status'] == 'expired'
-
-
-@pytest.mark.parametrize('status,reason,expected', (
-    ('generated_delivery_failed', VEO_RESULT_FAILED, 'google_no_video'),
-    ('generated_delivery_failed', 'claim_limit_reached', 'generated_delivery_failed'),
-    ('unconfirmed', None, 'unconfirmed'),
-    ('ready', None, 'ready'),
-))
-def test_with_a_job_the_state_is_honest_when_google_made_no_video(monkeypatch, status, reason, expected):
-    job_id = uuid4()
-    monkeypatch.setattr(clip_status, '_clip_status', lambda c, user, job, now: status)
-    monkeypatch.setattr(clip_status, '_delivery_reason', lambda c, user, job: reason)
-    row = _quote(expires=NOW - timedelta(hours=1))  # Ya autorizada: la caducidad no cuenta.
-    result = quote_job_status(_Connection({'id': job_id}), USER, row, NOW)
-    assert result == {'quoteId': str(row['id']), 'status': expected, 'jobId': str(job_id)}
-    assert result['status'] in QUOTE_JOB_STATES
-
-
-# M1: el motivo «Google terminó sin vídeo» que registra el runner de adopción es el mismo que lee la tarjeta.
-VEO_PROJECT = 'uonify-757ec8c3ab3245ffa45d'
-VEO_MODEL = 'veo-3.1-fast-generate-001'
-OPERATION = (f'projects/{VEO_PROJECT}/locations/us-central1/publishers/google/'
-             f'models/{VEO_MODEL}/operations/texto-1')
-CLAIM = CreativeAttemptClaim(USER['id'], str(uuid4()), str(uuid4()), str(uuid4()), 1, 'lease', 1,
-                             'storage_adopt', False, '0' * 64, '0' * 64)
-
-
-class _VeoResponse:
-    status_code = 200
-
-    def __init__(self, body):
-        self.body = body
-
-    def json(self):
-        return self.body
-
-    def close(self):
-        pass
-
-
-class _VeoSession:
-    """Google contesta la consulta de la operación con lo que le da la prueba."""
-
-    def __init__(self, body):
-        self.body, self.calls = body, []
-
-    def request(self, method, url, **options):
-        self.calls.append((method, url))
-        return _VeoResponse(self.body)
-
-
-class _Loader:
-    def load(self, c, claim):
-        return 'autoridad', 'fence', adoption_runner.AdoptionContext(
-            project=VEO_PROJECT, model=VEO_MODEL, operation_name=OPERATION, token='token-de-prueba',
-            expected_output_prefix='gs://uonify-estudio-pruebas/clips/', expected_location='us-central1',
-            asset_id=str(uuid4()), owner_project_id=None, revision=1)
-
-
-def _journal(recorded):
-    """El journal del runner, falso: anota lo que registraría, sin base de datos. Otro registro rompe la prueba."""
-    class Journal:
-        def __init__(self, database, settings, *, kind, max_attempts):
-            assert kind == 'storage_adopt'
-
-        def record_failed(self, authority, fence, *, reason, detail=None):
-            recorded.append(('failed', reason, detail))
-    return Journal
-
-
-class _AdoptFailed:
-    """Lo que deja el journal en la base tras un storage_adopt fallido de un clip con POST: el trabajo y el paso en
-    failed, la generación con su intento y el error_code del paso. Solo lecturas."""
-
-    def __init__(self, code):
-        self.code = code
-
-    def execute(self, sql, params=()):
-        text = ' '.join(sql.split())
-        assert text.startswith('SELECT ')
-        if 'FROM creative_execution_approvals' in text:
-            return _Result({'id': uuid4()})
-        if text.startswith('SELECT status FROM creative_execution_jobs'):
-            return _Result({'status': 'failed'})
-        if "g.kind='google_generation'" in text:
-            return _Result({'?column?': 1})
-        if text.startswith('SELECT status FROM creative_execution_steps'):
-            return _Result({'status': 'failed'})
-        if text.startswith('SELECT error_code FROM creative_execution_steps'):
-            return _Result({'error_code': self.code})
-        raise AssertionError('SQL inesperada: ' + text)
-
-
-@pytest.mark.parametrize('google', (
-    {'response': {'raiMediaFilteredCount': 1, 'raiMediaFilteredReasons': ['Filtro de contenido de prueba']}},
-    {'error': {'code': 3, 'status': 'INVALID_ARGUMENT'}},
-), ids=('filtro_rai', 'error_de_la_operacion'))
-def test_the_runner_records_the_no_video_reason_that_the_card_reads_as_google_no_video(monkeypatch, google):
-    recorded = []
-    monkeypatch.setattr(adoption_runner, 'CreativeExecutionEnvelopeJournal', _journal(recorded))
-    session = _VeoSession({'name': OPERATION, 'done': True, **google})
-    outcome = adoption_runner.run_google_adoption_once(SimpleNamespace(connect=nullcontext), None, CLAIM,
-                                                       context_loader=_Loader(), session=session)
-    # Una sola consulta de la operación (nunca otra generación) y un solo registro, con el motivo compartido.
-    assert outcome.state == 'failed' and [method for method, _ in session.calls] == ['POST']
-    assert session.calls[0][1].endswith(':fetchPredictOperation')
-    ((state, reason, detail),) = recorded
-    assert state == 'failed' and reason == VEO_RESULT_FAILED
-    # El journal guarda en creative_execution_steps.error_code el motivo sin el detalle, y eso es lo que lee la tarjeta.
-    code = CreativeExecutionEnvelopeJournal._code(reason, detail)
-    row = _quote(expires=NOW - timedelta(hours=1))
-    assert quote_job_status(_AdoptFailed(code), USER, row, NOW)['status'] == 'google_no_video'
-    # Cualquier otro motivo sigue siendo una entrega fallida de un vídeo que sí existe.
-    assert quote_job_status(_AdoptFailed('claim_limit_reached'), USER, row, NOW)['status'] == (
-        'generated_delivery_failed')
 
 
 # M2: la tarjeta guardada vuelve con el recibo del turno (lo que lee la web al acabar) y con el historial (al recargar).
