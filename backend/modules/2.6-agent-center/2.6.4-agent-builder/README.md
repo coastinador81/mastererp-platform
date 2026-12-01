@@ -1,18 +1,46 @@
-# Constructor de agentes
+# 2.6.4 Agent builder — backend (Platform)
 
-Objetivo específico: Definir composición y herramientas de agentes.
+Código de la API de borradores del asistente **Crear agente**.
 
-Responsabilidad: Constructor de agentes, dentro de Centro de Agentes.
-Estado: pendiente de implementación en esta capa. Sin código vacío.
+## Separación de capas
 
+| Capa | Repo | Responsabilidad |
+| --- | --- | --- |
+| Infrastructure | `mastererp-infrastructure` | CloudFormation: DynamoDB, Lambda, Function URL, roles IAM/OIDC (`modules/2.6-agent-center/2.6.4-agent-builder/resources.yml`) |
+| Platform (este) | `mastererp-platform` | Código Python + empaquetado + publicación del ZIP |
+| Frontend | `frontend/modules/2.6-agent-center/agents-web` | UI; apunta a la Function URL con `?api=` |
 
-## Contrato y estado de esta capa
+No declarar CloudFormation aquí. Un YAML vacío o plantillas en Platform no crean recursos AWS.
 
-Código: 2.6.4. Nombre/ruta: `2.6.4-agent-builder`. Objetivo y alcance: los descritos arriba; esta carpeta no amplía las responsabilidades de su módulo padre. Propietario funcional: dominio Centro de Agentes; responsable nominal pendiente de asignación. Propietario de los datos: módulo que define sus entidades; no copiar datos de otros dominios.
+## Código
 
-Capa: backend. Dependencias: contexto autenticado, tenant y contratos del padre cuando correspondan; contratos adicionales pendientes de definición. Exclusiones: lógica y recursos de otros módulos; conectores técnicos fuera de Digital Sales. APIs/eventos/MCP: no declarar disponibles por existir esta carpeta; revisar implementación y contrato antes de consumir. Propuestas sin contrato confirmado permanecen pendientes.
+```
+lambdas/create-agent-api/   # handler lambda_function.lambda_handler
+aws/package.mjs             # genera ZIP en dist/
+aws/resources.*.json        # nombres/env de referencia (no son el stack)
+```
 
-Estado verificable: la reserva documental no acredita implementación; conservar cualquier código/plantilla existente y revisar evidencia específica antes de marcar implementado.
+Empaquetar:
 
-Validaciones: estructura local mediante scripts/validate_structure.py. Pendientes: contratos específicos, responsable nominal y pruebas funcionales antes de habilitar esta capacidad.
+```powershell
+node backend/modules/2.6-agent-center/2.6.4-agent-builder/aws/package.mjs
+```
 
+## Publicar código (tras existir el stack en Infrastructure)
+
+| Entorno | Workflow Platform | Función AWS |
+| --- | --- | --- |
+| DEV | `deploy-agent-builder-dev.yml` | `mastererp-create-agent-dev-api` |
+| PROD | `deploy-agent-builder-prod.yml` | `mastererp-create-agent-api` |
+
+Solo hacen `update-function-code` con el rol OIDC creado por el stack de Infrastructure.
+
+## Front
+
+```powershell
+node scripts/preview_agents_frontend.mjs --port 5183
+```
+
+```
+http://127.0.0.1:5183/?api=<FunctionUrl-del-stack>
+```

@@ -66,6 +66,18 @@ async function injectDrafts() {
   } catch {
     /* borradores locales opcionales */
   }
+  try {
+    const { isAgentsApiConfigured, listRemoteAgents, agentToDraft } = await import('./agents-api.mjs');
+    if (isAgentsApiConfigured()) {
+      const remote = await listRemoteAgents();
+      const mapped = remote.map(agentToDraft);
+      const byId = new Map(drafts.map((d) => [d.id, d]));
+      mapped.forEach((d) => byId.set(d.id, d));
+      drafts = [...byId.values()];
+    }
+  } catch {
+    /* API opcional */
+  }
   const host = document.querySelector('[data-custom-agents]');
   if (!host) return;
   if (!drafts.length) {
@@ -77,11 +89,11 @@ async function injectDrafts() {
   tbody.innerHTML = drafts
     .map(
       (d) => `<div class="agent-row" role="row">
-      <strong><a href="crear-agente.html?borrador=${encodeURIComponent(d.id)}" style="color:inherit;text-decoration:none">${escapeHtml(d.name)}</a></strong>
+      <strong><a href="crear-agente.html?borrador=${encodeURIComponent(d.id)}" style="color:inherit;text-decoration:none">${escapeHtml(d.name || 'Sin nombre')}</a></strong>
       <span>${d.mode === 'orchestrator' ? 'Coordinador' : 'Agente simple'}</span>
       <span>Personalizado</span>
-      <span class="status">Borrador</span>
-      <span>${d.capabilities.length} capacidades</span>
+      <span class="status">${escapeHtml(d.statusLabel || 'Borrador')}</span>
+      <span>${(d.capabilities || []).length} capacidades</span>
     </div>`,
     )
     .join('');
