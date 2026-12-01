@@ -15,6 +15,8 @@ export interface LiveReply {
   materialAnalysis?: unknown;
   productIntake?: unknown;
   productProposal?: unknown;
+  /** Tarjeta «Para crear» del vídeo desde texto (solo si el turno lo cotizó); se valida con estudioCardOf. */
+  estudioCard?: unknown;
 }
 
 export interface DurablePending {

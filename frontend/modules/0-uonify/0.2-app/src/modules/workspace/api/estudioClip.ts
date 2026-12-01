@@ -13,7 +13,8 @@ import { estudioCardOf, type EstudioCard } from '../model/estudioCard';
  * CARD-SAFE (D-PROTECCIÓN): € nunca USD; nada de gs://, model-id, project-id ni hashes VISIBLES. `requestSha256`
  * es un TOKEN DE PROTOCOLO que el cliente REENVÍA (authorize/confirm), nunca se muestra.
  *
- * INERTE: las rutas aún no están desplegadas/montadas por completo; esto se activa tras flag del dueño + Consultor/REA.
+ * Vídeo desde texto (dueño, 28-11-2026): la tarjeta «Para crear» llega ya cotizada con el turno escrito de Uony y
+ * su «Crear» usa authorize y confirmations; su estado se lee por la cotización (`clipQuoteJob`), sin efectos.
  * Falla cerrado: si el backend no devuelve una forma válida, no se continúa con algo a medias (no se simula éxito).
  */
 
@@ -58,6 +59,16 @@ export interface ClipLatest extends ClipStatus { createdAt?: string }
 export interface ClipPreview { fileId: string }
 
 /**
+ * Estado de una COTIZACIÓN y de su trabajo (contrato del paso 5 del vídeo desde texto). Sin trabajo: `quoted` («Crear»
+ * aún puede autorizarla) o `expired` (caducada o calculada con otra tabla de precios: hay que pedir el precio de
+ * nuevo). Con trabajo, los estados del clip más `unconfirmed` (authorize sin confirmación vigente) y `google_no_video`
+ * (Google terminó sin vídeo: error o filtro de contenido; no hay nada que reproducir y Google puede cobrarlo). */
+export type ClipQuoteJobState = 'quoted' | 'expired' | 'unconfirmed' | 'queued' | 'creating' | 'generated_delivery_pending'
+  | 'generated_delivery_failed' | 'google_no_video' | 'ready' | 'failed';
+/** `jobId` solo cuando ya hay trabajo; es un token para sondear y entregar, nunca se muestra. */
+export interface ClipQuoteJob { quoteId: string; status: ClipQuoteJobState; jobId?: string }
+
+/**
  * Hilo DEDICADO del clip — CONTRATO B de SC (28-10; modelo de hilo = dedicado, decisión del dueño). El clip NO opera
  * sobre el hilo del chat sino sobre uno propio = `estudio-clip:<chatThreadId>`. El frontend lo COMPONE y lo pasa como
  * `thread_id` a /quote y /authorize (/confirm /status); el backend FALLA-CERRADO con 400 si el hilo no empieza por este
@@ -76,6 +87,10 @@ const base = (threadId: string) => `/uony/threads/${encodeURIComponent(threadId)
 
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 const STATES: ClipStatusState[] = ['queued', 'creating', 'ready', 'failed', 'generated_delivery_pending', 'generated_delivery_failed'];
+const QUOTE_STATES: ClipQuoteJobState[] = ['quoted', 'expired', 'unconfirmed', 'queued', 'creating', 'generated_delivery_pending',
+  'generated_delivery_failed', 'google_no_video', 'ready', 'failed'];
+// Sin trabajo todavía: la respuesta no lleva jobId.
+const WITHOUT_JOB: ClipQuoteJobState[] = ['quoted', 'expired'];
 
 function bad(data: unknown): ApiError {
   return new ApiError(502, data, 'El Estudio devolvió una respuesta inesperada. Inténtalo de nuevo.');
@@ -138,6 +153,22 @@ export async function clipLatest(threadId: string, signal?: AbortSignal): Promis
   }
 }
 
+/** 4c) GET .../quotes/{quoteId}/job — el estado de la cotización de la tarjeta del chat y de su trabajo. Solo lee
+ *  (cookie de sesión, sin Origin): sirve para recuperar la tarjeta al recargar y para sondear después de «Crear». A
+ *  diferencia de `jobs/{jobId}/status`, distingue `google_no_video` de una entrega fallida. Falla cerrado: otra
+ *  cotización, un estado desconocido o un jobId que falta o sobra son una respuesta inesperada. */
+export async function clipQuoteJob(threadId: string, quoteId: string, signal?: AbortSignal): Promise<ClipQuoteJob> {
+  const q = await api.get<Partial<ClipQuoteJob> | null>(`${base(threadId)}/quotes/${encodeURIComponent(quoteId)}/job`, { signal });
+  const status = q?.status as ClipQuoteJobState;
+  if (!q || q.quoteId !== quoteId || !QUOTE_STATES.includes(status)) throw bad(q);
+  if (WITHOUT_JOB.includes(status)) {
+    if (q.jobId !== undefined) throw bad(q);
+    return { quoteId, status };
+  }
+  if (!text(q.jobId)) throw bad(q);
+  return { quoteId, status, jobId: q.jobId };
+}
+
 /** 5) POST /api/uony/estudio/clips/{jobId}/preview — «Listo» (reproductor nativo en el Drive del cliente). */
 export async function clipPreview(jobId: string, signal?: AbortSignal): Promise<ClipPreview> {
   const p = await api.post<ClipPreview>(`/uony/estudio/clips/${encodeURIComponent(jobId)}/preview`, undefined, { signal });
@@ -162,6 +193,8 @@ export interface EstudioClipClient {
   status(threadId: string, jobId: string, signal?: AbortSignal): Promise<ClipStatus>;
   /** F11c: último job del hilo para rehidratar al montar (null = no hay job). */
   latest(threadId: string, signal?: AbortSignal): Promise<ClipLatest | null>;
+  /** Estado de la cotización de la tarjeta del chat y de su trabajo (sin efectos). */
+  quoteJob(threadId: string, quoteId: string, signal?: AbortSignal): Promise<ClipQuoteJob>;
   preview(jobId: string, signal?: AbortSignal): Promise<ClipPreview>;
 }
 
@@ -172,5 +205,6 @@ export const httpEstudioClipClient: EstudioClipClient = {
   confirm: confirmClip,
   status: clipStatus,
   latest: clipLatest,
+  quoteJob: clipQuoteJob,
   preview: clipPreview,
 };

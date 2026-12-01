@@ -29,9 +29,10 @@ import { instructionMaterialAnalysisOf, materialAnalysisOf, productMaterialAnaly
 import { productIntakeOf } from '../model/productIntake';
 import { productProposalForThread } from '../model/productProposal';
 import { estudioCardOf } from '../model/estudioCard';
+import { chatClipQuoteId } from '../model/chatClip';
+import { estudioClipThreadId } from '../api/estudioClip';
 import { ConversationEstudioCard } from './ConversationEstudioCard';
-import { estudioClipWiringEnabled } from '../model/estudioFlags';
-import { EstudioClipEntry } from './EstudioClipEntry';
+import { ConversationClipCard } from './ConversationClipCard';
 import { ConversationRecovery } from './ConversationRecovery';
 import { ConversationFollowUpCards } from './ConversationFollowUpCards';
 import { ConversationProductProposal } from './ConversationProductProposal';
@@ -201,6 +202,8 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
         const proposal = !USE_MOCKS && account && historyAccount === account
           ? productProposalForThread(entry.productProposal, entry.role, thread.id) : undefined;
         const estudio = !USE_MOCKS && account ? estudioCardOf(entry.estudioCard, entry.role) : undefined;
+        // «Para crear» del vídeo desde texto, de este hilo y con cotización: su «Crear» es el del motor 090.
+        const clipQuote = estudio ? chatClipQuoteId(estudio, estudioClipThreadId(thread.id)) : null;
         const connections = account ? actionsByMessage[index]?.map(({ provider }) => {
             const accountAction = provider === 'account';
             const name = accountAction ? 'tu cuenta' : NEXUS_APPS.find(app => app.id === provider)?.name ?? provider;
@@ -264,7 +267,9 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
             isCurrent={() => useWorkspaceStore.getState().activeThreadId === thread.id
               && useWorkspaceStore.getState().historyAccount === account}
             onReview={(sku, analysisId) => useWorkspaceStore.getState().activeThreadId === thread.id && startMaterialReview(sku, analysisId)} />}
-          {estudio && <ConversationEstudioCard card={estudio} active={index === thread.messages.length - 1} />}
+          {estudio && (clipQuote
+            ? <ConversationClipCard key={clipQuote} card={estudio} quoteId={clipQuote} active={index === thread.messages.length - 1} />
+            : <ConversationEstudioCard card={estudio} active={index === thread.messages.length - 1} />)}
         </div>
         {entry.role === 'user' && assistantPreviewFor(entry.turnId)}
         </Fragment>
@@ -284,10 +289,6 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
         account={account} threadId={thread.id}
         shouldFollowScroll={shouldFollowScroll}
         suspended={!!thinking && !(thinking.requestId && isReturnRetryRequest(account, thread.id, thinking.requestId))} />}
-      {/* ANDAMIO clip simple (Opción A, interfaz 28-10): entrada del Estudio con su propia subida, tras el flag
-          `estudioClipWiringEnabled` (apagado por defecto; `?estudio=clip` para el test). Backend inerte → «sin precio»,
-          «Crear» deshabilitado, 0 gasto. La costura conversacional de producción la monta interfaz después. */}
-      {estudioClipWiringEnabled() && !USE_MOCKS && account && thread && <EstudioClipEntry threadId={thread.id} />}
       {USE_MOCKS && thread && <GuideCard threadId={thread.id} send={text => { sendPrompt(text); }} openProduct={sku => openGuidedProduct(thread.id, sku)} requestChanges={focusComposer} pause={() => pauseGuidedWork(thread.id)} />}
       {requirementsPending && !answeringForm && questionTarget ? createPortal(
         <section className="uony-reasoning-panel" aria-label="Preparación de los datos de Amazon">

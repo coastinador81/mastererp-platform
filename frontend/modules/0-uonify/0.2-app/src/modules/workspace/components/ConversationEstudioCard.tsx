@@ -85,23 +85,29 @@ function ItemThumb({ item }: { item: EstudioItem }) {
   return <span className="estudio-thumb"><Icon name="clock" size={16} /></span>;
 }
 
-/** Acciones inyectables de la tarjeta. Si no se pasan, los botones usan la vía conversacional de siempre
- *  (sin cambio visual ni de comportamiento). El cableado del clip simple (motor 090) inyecta `onCreate` para
- *  que «Crear/Generar» llame a las rutas HTTP (authorize→confirmations) en vez de a la conversación. */
+/** Acciones inyectables de la tarjeta. «Crear» solo existe con `onCreate`, que cablea el clip del motor 090
+ *  (authorize→confirmations, el clic del cliente): ya no hay vía por la conversación («Sí, crea la pieza.»), porque
+ *  el 090 solo acepta la confirmación del cliente. Sin `onCreate`, «Crear» queda desactivado. «Cambiar» y
+ *  «Publicar» siguen con su vía de siempre si no se pasan. */
 export interface EstudioCardHandlers {
   onCreate?: () => void;
   onChange?: () => void;
   onPublish?: () => void;
 }
 
+/** Estado de la tarjeta «Para crear» que pinta quien la cablea: `busy` desactiva «Crear» mientras se comprueba la
+ *  cotización o se autoriza (sin dobles clics); `note` sustituye la línea del precio (p. ej., una cotización
+ *  caducada) y deja «Crear» desactivado. */
+export interface EstudioPlanState { busy?: boolean; note?: string }
+
 /** Tarjeta del Estudio en el chat. Los datos vienen del backend (card-safe); las
- *  acciones usan la conversación (sendPrompt) o abren el visor; nada se simula. */
-export function ConversationEstudioCard({ card, active, handlers }: { card: EstudioCard; active: boolean; handlers?: EstudioCardHandlers }) {
+ *  acciones usan las rutas del clip, la conversación (sendPrompt) o abren el visor; nada se simula. */
+export function ConversationEstudioCard({ card, active, handlers, planState }: { card: EstudioCard; active: boolean; handlers?: EstudioCardHandlers; planState?: EstudioPlanState }) {
   const [viewer, setViewer] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const canCreate = active && typeof card.maxEur === 'string';
+  const onCreate = handlers?.onCreate;
+  const canCreate = active && !!onCreate && typeof card.maxEur === 'string' && !planState?.busy && !planState?.note;
   const openViewer = () => setViewer(true);
-  const onCreate = handlers?.onCreate ?? (() => sendPrompt('Sí, crea la pieza.'));
   const onChange = handlers?.onChange ?? focusComposer;
   const onPublish = handlers?.onPublish;
 
@@ -113,15 +119,17 @@ export function ConversationEstudioCard({ card, active, handlers }: { card: Estu
         {card.meta ? <p className="estudio-meta">{metaLine(card)}</p> : null}
         <div className="estudio-scenes">{card.scenes?.map(scene => <SceneRow key={scene.index} scene={scene} />)}</div>
         <p className="estudio-cost">
-          {typeof card.maxEur === 'string'
-            ? <><strong>Como máximo ≈ {formatEur(card.maxEur)} €</strong> · lo paga tu proyecto de Google</>
-            : <span className="estudio-cost-pending">Te digo el precio exacto antes de empezar.</span>}
+          {planState?.note
+            ? <span className="estudio-cost-pending">{planState.note}</span>
+            : typeof card.maxEur === 'string'
+              ? <><strong>Como máximo ≈ {formatEur(card.maxEur)} €</strong> · lo paga tu proyecto de Google</>
+              : <span className="estudio-cost-pending">Te digo el precio exacto antes de empezar.</span>}
         </p>
+        {/* Sin «o contesta «sí»»: el motor 090 no tiene «sí» escrito; solo cuenta el clic en «Crear». */}
         {active ? (
           <div className="estudio-actions">
             <button type="button" className="estudio-primary" disabled={!canCreate} onClick={onCreate}>Crear</button>
             <button type="button" className="estudio-secondary" onClick={onChange}>Cambiar</button>
-            <span className="estudio-hint">o contesta «sí»</span>
           </div>
         ) : null}
       </section>

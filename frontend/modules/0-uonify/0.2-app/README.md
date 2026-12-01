@@ -105,18 +105,17 @@ Normas del dueño para su frontend, que se suman a las Reglas comunes.
 | `VITE_SITE_URL` | URL canónica del prerender, `robots.txt` y `sitemap.xml` | `https://dev.uonify.com` |
 | `VITE_INDEXING` | `true` abre la indexación | Quitada del entorno |
 | `VITE_USE_MOCKS` | `true` activa MSW en el navegador | Quitada del entorno |
-| `VITE_ESTUDIO_CLIP_WIRING` | `true` enciende en el chat el cableado del clip simple del Estudio | Quitada del entorno |
 | `VITE_API_BASE` | Base de la API; por defecto, `/api` | No la fija |
 | `VITE_REVIEW_MODE` | `true` solo en la versión de revisión de OpenAI: etiqueta «Simulado» | No la fija |
 
-El dist aprobado se compiló con `VITE_SITE_URL=https://dev.uonify.com npm run build` y esas tres variables quitadas del entorno (40 páginas prerenderizadas, noindex). Vite lee además los `.env*` de la carpeta, que no están en git y pueden fijar cualquiera de ellas; un clon de `dev` no tiene ninguno, y la orden del paso 2 de «Publicación» las fija de forma explícita.
+El dist aprobado se compiló con `VITE_SITE_URL=https://dev.uonify.com npm run build` y sin `VITE_INDEXING`, `VITE_USE_MOCKS` ni `VITE_ESTUDIO_CLIP_WIRING` en el entorno (40 páginas prerenderizadas, noindex). Desde el 01-12-2026 la web ya no lee `VITE_ESTUDIO_CLIP_WIRING` ni `?estudio=clip`: la tarjeta «Para crear» del vídeo llega con el turno escrito de Uony y no queda ninguna entrada escondida. Vite lee además los `.env*` de la carpeta, que no están en git y pueden fijar cualquiera de ellas; un clon de `dev` no tiene ninguno, y la orden del paso 2 de «Publicación» las fija de forma explícita.
 
 ## Publicación en dev.uonify.com
 
 Decisión del dueño (08-11-2026, `b555b94`): se publica a mano, con su usuario de AWS, desde un clon de este repo en `dev`, nunca desde un árbol local suelto, y solo tras su OK visual. GitHub no publica: no hay workflow ni rol de CI, y crearlos lo decide el dueño. Desde esta carpeta:
 
 1. Media: restaurar los ficheros de `media-fuera-de-git.sha256` desde el bucket `uonify-dev-web-277352717693` (clave = ruta sin `public/`) y comprobarlos con `shasum -a 256 -c media-fuera-de-git.sha256`.
-2. `npm ci` y, sin `VITE_USE_MOCKS`, `VITE_INDEXING` ni `VITE_ESTUDIO_CLIP_WIRING` en el entorno, `VITE_SITE_URL=https://dev.uonify.com npm run build`.
+2. `npm ci` y, sin `VITE_USE_MOCKS` ni `VITE_INDEXING` en el entorno, `VITE_SITE_URL=https://dev.uonify.com npm run build`.
 3. Puerta: `node edge/build_gate.mjs --dist dist --root-gated --write`; si cambian `edge/gate-default.js` o `edge/public-pages/`, van por PR. Después, `node edge/test_gate.mjs`, con `GATE_DIST`, `GATE_FRONT_SRC`, `GATE_BACKEND_SRC` y `GATE_ACORN` apuntando a `dist`, `src`, `backend/modules/0-uonify/0.2-app/app` y `node_modules/acorn`: tiene que dar 82/82.
 4. Ensayo, sin `--apply`: `node edge/upload_dist.mjs --dist dist`, lo mismo con `--root`, y `node edge/deploy_edge.mjs legal`.
 5. Publicar: `node edge/upload_dist.mjs --dist dist --apply`; si cambió la puerta, `node edge/deploy_edge.mjs functions --apply` y `publish --apply`; después, `upload_dist.mjs --dist dist --root --apply` y `deploy_edge.mjs legal --apply`.
