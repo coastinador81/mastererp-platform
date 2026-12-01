@@ -700,7 +700,7 @@ async function persistDraft({ announce = true } = {}) {
     return { ok: 'local-error', message };
   }
   draft.dirty = false;
-  if (announce) showToast('Borrador guardado en memoria (sin API). Usa ?api=FUNCTION_URL para Dynamo.');
+  if (announce) showToast('Borrador guardado en memoria (API no configurada en este host).');
   return { ok: 'local' };
 }
 

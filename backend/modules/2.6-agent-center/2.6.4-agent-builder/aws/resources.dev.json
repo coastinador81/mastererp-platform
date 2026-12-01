@@ -6,8 +6,8 @@
   "lambdaRoleName": "mastererp-create-agent-dev-lambda",
   "githubDeployRoleArn": "arn:aws:iam::277352717693:role/mastererp-create-agent-dev-github-role",
   "dynamoTableName": "mastererp-create-agent-dev-agents",
-  "functionUrl": "",
-  "note": "Stack propietario en mastererp-infrastructure/modules/2.6-agent-center/2.6.4-agent-builder/resources.yml. Rellenar functionUrl desde Outputs del stack.",
+  "functionUrl": "https://yszfycahocvpafwrdi7nvwe7ki0imkvh.lambda-url.us-west-1.on.aws",
+  "note": "Front agentes-dev usa esta URL por defecto en agents-api-config.mjs (HOST_DEFAULTS).",
   "environment": {
     "AGENTS_TABLE": "mastererp-create-agent-dev-agents",
     "DEFAULT_OWNER": "local-user",
