@@ -169,7 +169,7 @@ def routes(settings,database,cloud,provider,incidents=None,requirements=None,mat
                 )
                 SELECT r.request_id,r.thread_id,r.prompt,r.reply,r.model,r.effort,r.created_at,
                 r.selection_reason,r.product_changes,r.connection_actions,r.conversation_form,
-                r.material_analysis,r.product_intake,r.product_proposal,j.status AS job_status,
+                r.material_analysis,r.product_intake,r.product_proposal,r.estudio_card,j.status AS job_status,
                 j.error_code AS job_error_code,j.provider_error_code AS job_provider_error_code,
                 j.finished_at AS job_finished_at,j.engine AS job_engine,j.acknowledged_at AS job_acknowledged_at,
                 h.turn_id AS source_live_turn_id
@@ -229,7 +229,9 @@ def routes(settings,database,cloud,provider,incidents=None,requirements=None,mat
                          **({'sourceLiveTurnId':str(row['source_live_turn_id'])}
                             if row['source_live_turn_id'] else {}),
                          **({'productProposal':row['product_proposal']} if row['product_proposal'] else {}),
-                         **({'productIntake':row['product_intake']} if row['product_intake'] else {})})
+                         **({'productIntake':row['product_intake']} if row['product_intake'] else {}),
+                         # Paso 5 (migración 148): la tarjeta «Para crear» sigue en el chat al recargar.
+                         **({'estudioCard':row['estudio_card']} if row['estudio_card'] else {})})
                 for order,message in enumerate(messages):
                     at = (row['job_finished_at'] or row['created_at']) if (
                         row['source_live_turn_id'] and message['role']=='assistant') else row['created_at']
@@ -368,7 +370,7 @@ def routes(settings,database,cloud,provider,incidents=None,requirements=None,mat
                         'message':'Esta petición corresponde a otro encargo seleccionado.'})
                 if previous.get('material_action')!=(body.materialAction.model_dump(mode='json') if body.materialAction else None) or previous['prompt']!=body.text or previous['thread_id']!=body.threadId or previous['requested_model']!=body.model or previous['effort']!=body.effort or previous['product_context']!=(body.productContext.model_dump() if body.productContext else None) or previous['form_response']!=(body.formResponse.model_dump(mode='json') if body.formResponse else None) or previous.get('incident_action')!=(body.incidentAction.model_dump(mode='json') if body.incidentAction else None):
                     raise HTTPException(409,detail={'error':'request_conflict','message':'Esta petición corresponde a otro mensaje.'})
-                if previous['status']=='success':return {'reply':previous['reply'],'model':previous['model'],'effort':previous['effort'],'selectionReason':previous['selection_reason'],'productChanges':previous['product_changes'],'connectionActions':previous['connection_actions'],'conversationForm':previous['conversation_form'],**({'materialAnalysis':previous['material_analysis']} if previous['material_analysis'] else {}),**({'productIntake':previous['product_intake']} if previous['product_intake'] else {}),**({'productProposal':previous['product_proposal']} if previous['product_proposal'] else {})}
+                if previous['status']=='success':return {'reply':previous['reply'],'model':previous['model'],'effort':previous['effort'],'selectionReason':previous['selection_reason'],'productChanges':previous['product_changes'],'connectionActions':previous['connection_actions'],'conversationForm':previous['conversation_form'],**({'materialAnalysis':previous['material_analysis']} if previous['material_analysis'] else {}),**({'productIntake':previous['product_intake']} if previous['product_intake'] else {}),**({'productProposal':previous['product_proposal']} if previous['product_proposal'] else {}),**({'estudioCard':previous['estudio_card']} if previous.get('estudio_card') else {})}
                 raise HTTPException(409,detail={'error':'already_attempted','message':'Este intento ya se ha iniciado. Consulta el historial y el estado actual antes de enviar uno nuevo.'})
             focus_id=require_expected_focus(connection,user,body)
             # La fila del usuario serializa la reserva incluso entre procesos del servidor.

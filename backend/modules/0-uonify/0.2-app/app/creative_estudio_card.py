@@ -24,6 +24,9 @@ _ITEM_STATES = ("enCola", "creandose", "lista", "fallida", "incierta")
 _TAG_TYPES = ("persona", "producto", "lugar", "estilo")
 
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
+# El hilo de la tarjeta: el del chat o su hilo Estudio dedicado («estudio-clip:» + el del chat), con el formato
+# de la migración 148 (uony_estudio_card_valid). Un uuid también cabe.
+_THREAD = re.compile(r"(?:estudio-clip:)?[A-Za-z0-9_-]{1,80}\Z")
 _HEX64 = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
 _USD = re.compile(r"\$\s?\d|\bUSD\b|\bus\$\b", re.IGNORECASE)
 _PROJECT = re.compile(r"\bprojects/|\bproject[_-]?id\b", re.IGNORECASE)
@@ -79,8 +82,8 @@ def validate_estudio_card(card: dict) -> dict:
     kind = card.get("kind")
     if kind not in _KINDS:
         raise EstudioCardError("kind de tarjeta no reconocido.")
-    if not isinstance(card.get("threadId"), str) or not _UUID.fullmatch(card["threadId"]):
-        raise EstudioCardError("threadId no es un uuid.")
+    if not isinstance(card.get("threadId"), str) or not _THREAD.fullmatch(card["threadId"]):
+        raise EstudioCardError("threadId no es un hilo de la conversación.")
     if not isinstance(card.get("title"), str) or not card["title"].strip():
         raise EstudioCardError("La tarjeta necesita un título.")
     if "quoteId" in card and card["quoteId"] is not None:

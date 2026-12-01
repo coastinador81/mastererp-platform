@@ -112,7 +112,7 @@ def routes(settings,database):
             product_changes='[]',product_context=NULL,connection_actions='[]',
             conversation_form=NULL,form_response=NULL,material_analysis=NULL,
             material_action=NULL,product_intake=NULL,product_action=NULL,
-            product_proposal=NULL,
+            product_proposal=NULL,estudio_card=NULL,
             requirements_action=NULL,incident_action=NULL
             WHERE user_id=%s AND thread_id=ANY(%s)""",(user['id'],ids))
         connection.execute("UPDATE uony_threads SET deleted_at=COALESCE(deleted_at,now()),title='' WHERE user_id=%s AND id=ANY(%s)",(user['id'],ids))
