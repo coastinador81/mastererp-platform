@@ -19,7 +19,9 @@ export const CHAT_CLIP_STUCK = 'No he podido ponerlo en marcha y no se te ha cob
  * «Crear» es el clic del cliente (authorize y confirmations); después sigue el estado, lo lleva a su Drive y reproduce
  * el vídeo dentro de la tarjeta. Al recargar recupera su estado por la cotización. Pinta siempre las tarjetas
  * aprobadas («Para crear», «Creando», resultado y la entrega honesta) con el título y la escena del propio turno.
- * Las acciones de la tarjeta («Crear», «Cambiar») solo salen en el último mensaje, como en el resto del Estudio.
+ * Las acciones de la tarjeta («Crear», «Cambiar») solo salen en el último mensaje, como en el resto del Estudio. Si el
+ * cliente escribe algo después (p. ej., «Sí, créalo»), se queda sin «Crear»: qué hacer entonces lo decide el dueño
+ * (README de 0.2-app, «Pendientes»).
  */
 export function ConversationClipCard({ card, quoteId, active, client }: { card: EstudioCard; quoteId: string; active: boolean; client?: EstudioClipClient }) {
   const { phase, card: progress, message, hasJob, create, recheck } = useChatClip({ plan: card, quoteId, client });

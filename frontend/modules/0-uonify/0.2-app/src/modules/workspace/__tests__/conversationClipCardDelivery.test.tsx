@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { api } from '@/shared/api/client';
 import { ConversationMessages } from '../components/ConversationMessages';
-import { settleDurableRequest } from '../hooks/durableDelivery';
+import { ensureDurablePrompt, settleDurableRequest, showDurablePending } from '../hooks/durableDelivery';
 import { setUi } from '../hooks/uiStore';
 import { resetWorkspaceStore, useWorkspaceStore } from '../hooks/workspaceStore';
 import type { EstudioCard } from '../model/estudioCard';
@@ -21,6 +21,8 @@ const JOB = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 const SHA = 'b'.repeat(64);
 const BASE = '/uony/threads/estudio-clip%3Athread-1733000000000-ab12/creative-clips';
 const REPLY = 'Te propongo este vídeo: Una taza de café humea junto a la ventana mientras sale el sol. Es un vídeo rápido de 8 s, en horizontal (16:9) y con sonido. Como máximo cuesta ≈ 0,82 € y lo paga tu proyecto de Google. Si te encaja, pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.';
+// Lo que el texto base de Uony (uony_provider.py) le pide contestar hoy si el cliente le pide en el chat que lo cree.
+const YES_REPLY = 'Para crearlo, pulsa «Crear» en la tarjeta.';
 interface FsLike {
   readdirSync(path: string): string[];
   statSync(path: string): { isDirectory(): boolean };
@@ -84,6 +86,32 @@ it('la tarjeta llega con el turno y su «Crear» autoriza y confirma en el hilo 
   expect(document.body.textContent).not.toContain(SHA);
   expect(document.body.textContent).not.toContain(JOB);
   expect(useWorkspaceStore.getState().threads[0].messages.at(-1)?.estudioCard).toMatchObject({ quoteId: QUOTE });
+});
+
+it('un «Sí, créalo» escrito tras la tarjeta no autoriza ni confirma nada; hoy la deja sin «Crear» (lo decide el dueño)', async () => {
+  vi.spyOn(api, 'get').mockImplementation(async (route: string) => {
+    if (route === `${BASE}/quotes/${QUOTE}/job`) return { quoteId: QUOTE, status: 'quoted' };
+    throw new Error(`GET inesperado: ${route}`);
+  });
+  const post = vi.spyOn(api, 'post');
+  mount();
+  deliver(card());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Crear' })).toBeEnabled());
+  // El cliente contesta por escrito y Uony responde como hoy: sin tarjeta nueva y remitiendo a «Crear».
+  const epoch = useWorkspaceStore.getState().historyEpoch;
+  act(() => {
+    ensureDurablePrompt(ACCOUNT, epoch, 'r2', THREAD, 'Sí, créalo', 'auto', 'medium');
+    showDurablePending(ACCOUNT, epoch, 'r2', THREAD);
+  });
+  act(() => settleDurableRequest(ACCOUNT, epoch, { requestId: 'r2', threadId: THREAD, status: 'success',
+    response: { reply: YES_REPLY, model: 'gemini-3.5-flash', effort: 'medium' } }));
+  expect(screen.getByText(YES_REPLY)).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Plan del Estudio: Taza humeante al amanecer' })).toHaveTextContent('Como máximo ≈ 0,82 €');
+  // Lo de hoy, no una decisión (README de 0.2-app, «Pendientes»): con la opción (a), aquí seguiría «Crear»; con la (b),
+  // Uony prepara otra tarjeta y su «Crear» es el único del hilo. Esta comprobación cambia con la opción que elija el dueño.
+  expect(screen.queryByRole('button', { name: 'Crear' })).not.toBeInTheDocument();
+  // Con cualquier opción, un «sí» escrito nunca abre la puerta del dinero: ni authorize ni confirmations.
+  expect(post.mock.calls.filter(([route]) => String(route).includes('/creative-clips'))).toEqual([]);
 });
 
 it('sin precio, de otro hilo o fuera de la guarda: se pinta tal cual o nada, sin «Crear» y sin llamar a nada', () => {

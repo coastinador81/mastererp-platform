@@ -125,7 +125,8 @@ export function ConversationEstudioCard({ card, active, handlers, planState }: {
               ? <><strong>Como máximo ≈ {formatEur(card.maxEur)} €</strong> · lo paga tu proyecto de Google</>
               : <span className="estudio-cost-pending">Te digo el precio exacto antes de empezar.</span>}
         </p>
-        {/* Sin «o contesta «sí»»: el motor 090 no tiene «sí» escrito; solo cuenta el clic en «Crear». */}
+        {/* Sin «o contesta «sí»»: el motor 090 no tiene «sí» escrito; solo cuenta el clic en «Crear». La Ayuda, la web
+            pública y /terminos aún lo prometen: lo decide el dueño (README de 0.2-app, «Pendientes»). */}
         {active ? (
           <div className="estudio-actions">
             <button type="button" className="estudio-primary" disabled={!canCreate} onClick={onCreate}>Crear</button>
