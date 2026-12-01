@@ -1,0 +1,51 @@
+name: Deploy agent-builder Lambda PROD
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: mastererp-create-agent-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::277352717693:role/mastererp-create-agent-github-role
+          aws-region: us-west-1
+          role-session-name: agent-builder-prod-${{ github.run_id }}
+      - name: Package and update Lambda code
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(aws sts get-caller-identity --query Account --output text)" = 277352717693
+          name=mastererp-create-agent-api
+          root=backend/modules/2.6-agent-center/2.6.4-agent-builder
+          aws lambda get-function-configuration --function-name "$name" > before.json
+          jq -e '.Runtime == "python3.12" and .State == "Active" and .Handler == "lambda_function.lambda_handler"' before.json >/dev/null
+          node "$root/aws/package.mjs" | tee package.env
+          zip_path=$(sed -n 's/^PACKAGE=//p' package.env | tr -d '\r')
+          test -f "$zip_path"
+          expected=$(openssl dgst -sha256 -binary "$zip_path" | openssl base64 -A)
+          revision=$(jq -r '.RevisionId' before.json)
+          aws lambda update-function-code \
+            --function-name "$name" \
+            --revision-id "$revision" \
+            --zip-file "fileb://$zip_path" > updated.json
+          aws lambda wait function-updated-v2 --function-name "$name"
+          aws lambda get-function-configuration --function-name "$name" > after.json
+          jq -e --arg sha "$expected" '.State == "Active" and .LastUpdateStatus == "Successful" and .CodeSha256 == $sha' after.json >/dev/null
+          jq -e --slurpfile old before.json '.Role == $old[0].Role and .Environment == $old[0].Environment and .Handler == $old[0].Handler' after.json >/dev/null
+          echo "Source commit: $GITHUB_SHA"
+          jq '{FunctionArn,CodeSha256,State,LastUpdateStatus,RevisionId}' after.json

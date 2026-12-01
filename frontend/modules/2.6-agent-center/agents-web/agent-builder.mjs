@@ -669,17 +669,39 @@ function bindPanel() {
       free.hidden = scenario.value !== 'free';
     });
     document.getElementById('run-sim')?.addEventListener('click', runSimulation);
-    document.getElementById('save-draft')?.addEventListener('click', () => {
-      if (!validateStep(2, true)) {
+    document.getElementById('save-draft')?.addEventListener('click', async () => {
+      const result = await persistDraft({ announce: true });
+      if (result === 'invalid' || result?.ok === 'invalid') {
         draft.step = 2;
         render();
-        return;
       }
-      const id = saveDraft(draft);
-      draft.id = id;
-      showToast('Borrador guardado en memoria. Visible en el catálogo hasta recargar.');
     });
   }
+}
+
+async function persistDraft({ announce = true } = {}) {
+  if (!validateStep(2, true)) return { ok: 'invalid' };
+  const id = saveDraft(draft);
+  draft.id = id;
+  try {
+    const { isAgentsApiConfigured, getAgentsApiBase, saveRemoteAgent } = await import('./agents-api.mjs');
+    if (isAgentsApiConfigured()) {
+      const agent = await saveRemoteAgent(draft);
+      draft.id = agent.agentId;
+      draft.remoteId = agent.agentId;
+      draft.dirty = false;
+      saveDraft(draft);
+      if (announce) showToast('Borrador guardado en DynamoDB vía Lambda.');
+      return { ok: 'remote', base: getAgentsApiBase() };
+    }
+  } catch (err) {
+    const message = err?.message || String(err);
+    if (announce) showToast(`Guardado local OK. API: ${message}`);
+    return { ok: 'local-error', message };
+  }
+  draft.dirty = false;
+  if (announce) showToast('Borrador guardado en memoria (sin API). Usa ?api=FUNCTION_URL para Dynamo.');
+  return { ok: 'local' };
 }
 
 const RAG_SCENARIO_IDS = new Set(DEMO_RAG_QUESTIONS.map((q) => q.id));
@@ -757,17 +779,26 @@ function render() {
   renderPreview();
 }
 
-function goNext() {
+async function goNext() {
   if (draft.step < 6) {
     if (!validateStep(draft.step)) return;
     draft.step += 1;
     render();
     document.getElementById('builder-panel')?.querySelector('h1')?.focus?.();
-  } else {
-    if (draft.dirty && !confirm('¿Salir del asistente? Los cambios no guardados se perderán al abandonar sin guardar borrador.')) return;
-    skipDiscardCheck = true;
-    location.href = './?vista=agentes';
+    return;
   }
+  const result = await persistDraft({ announce: true });
+  if (result === 'invalid' || result?.ok === 'invalid') {
+    draft.step = 2;
+    render();
+    return;
+  }
+  if (result?.ok === 'local-error') {
+    const detail = result.message || 'error desconocido';
+    if (!confirm(`No se pudo guardar en Dynamo (${detail}). ¿Salir igual? El borrador local se conservó.`)) return;
+  }
+  skipDiscardCheck = true;
+  location.href = './?vista=agentes';
 }
 
 function goBack() {
@@ -798,15 +829,35 @@ document.getElementById('toggle-preview')?.addEventListener('click', () => {
 });
 
 const params = new URLSearchParams(location.search);
-const draftId = params.get('borrador');
-if (draftId) {
-  const loaded = loadDraft(draftId);
-  if (loaded) draft = { ...defaultDraft(), ...loaded, dirty: false };
+if (params.get('api')) {
+  import('./agents-api-config.mjs').then(({ setAgentsApiBase }) => setAgentsApiBase(params.get('api')));
 }
 
-if (params.get('plantilla') === 'cobrador') {
-  const t = DEMO_TEMPLATES.cobrador;
-  draft = { ...defaultDraft(), ...t, templateKey: 'cobrador', mode: t.mode };
+async function boot() {
+  const draftId = params.get('borrador');
+  if (draftId) {
+    let loaded = loadDraft(draftId);
+    if (!loaded) {
+      try {
+        const { isAgentsApiConfigured, listRemoteAgents, agentToDraft } = await import('./agents-api.mjs');
+        if (isAgentsApiConfigured()) {
+          const remote = await listRemoteAgents();
+          const hit = remote.find((a) => a.agentId === draftId);
+          if (hit) loaded = agentToDraft(hit);
+        }
+      } catch {
+        /* API opcional */
+      }
+    }
+    if (loaded) draft = { ...defaultDraft(), ...loaded, dirty: false };
+  }
+
+  if (params.get('plantilla') === 'cobrador') {
+    const t = DEMO_TEMPLATES.cobrador;
+    draft = { ...defaultDraft(), ...t, templateKey: 'cobrador', mode: t.mode };
+  }
+
+  render();
 }
 
-render();
+boot();

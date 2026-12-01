@@ -30,8 +30,12 @@ jobs:
           aws-region: us-west-1
       - name: Package Agent Center frontend
         run: |
-          cp frontend/modules/2.6-agent-center/agents-web/index.html index.html
-          mkdir -p publish/shared
+          set -euo pipefail
+          mkdir -p publish/shared publish/agents-web
+          cp frontend/modules/2.6-agent-center/agents-web/index.html publish/index.html
+          cp frontend/modules/2.6-agent-center/agents-web/*.html publish/ || true
+          cp frontend/modules/2.6-agent-center/agents-web/*.mjs publish/agents-web/
+          cp frontend/modules/2.6-agent-center/agents-web/*.css publish/agents-web/ 2>/dev/null || true
           cp frontend/modules/2.2-finance/src/assets/brands/uonify-isotipo.svg publish/shared/uonify-isotipo.svg
           cp frontend/shared/module-launcher/module-launcher.mjs publish/shared/module-launcher.mjs
           cp frontend/modules/2.2-finance/src/assets/fonts/Inter-latin-variable.woff2 publish/shared/Inter-latin-variable.woff2
@@ -48,6 +52,21 @@ jobs:
           aws s3 cp publish/shared/module-launcher.mjs "s3://$BUCKET/shared/module-launcher.mjs" --content-type 'text/javascript; charset=utf-8' --cache-control 'no-cache,max-age=0,must-revalidate'
           aws s3 cp publish/shared/Inter-latin-variable.woff2 "s3://$BUCKET/shared/Inter-latin-variable.woff2" --content-type 'font/woff2' --cache-control 'public,max-age=86400'
           aws s3 cp publish/shared/Inter-OFL.txt "s3://$BUCKET/shared/Inter-OFL.txt" --content-type 'text/plain; charset=utf-8' --cache-control 'no-cache,max-age=0,must-revalidate'
-          aws s3 cp index.html "s3://$BUCKET/index.html" --content-type 'text/html; charset=utf-8' --cache-control 'no-cache,max-age=0,must-revalidate'
-          invalidation=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" --paths / /index.html "/shared/*" --query Invalidation.Id --output text)
+          aws s3 cp publish/index.html "s3://$BUCKET/index.html" --content-type 'text/html; charset=utf-8' --cache-control 'no-cache,max-age=0,must-revalidate'
+          for html in publish/*.html; do
+            name=$(basename "$html")
+            [ "$name" = "index.html" ] && continue
+            aws s3 cp "$html" "s3://$BUCKET/$name" --content-type 'text/html; charset=utf-8' --cache-control 'no-cache,max-age=0,must-revalidate'
+          done
+          for mjs in publish/agents-web/*.mjs; do
+            name=$(basename "$mjs")
+            aws s3 cp "$mjs" "s3://$BUCKET/agents-web/$name" --content-type 'text/javascript; charset=utf-8' --cache-control 'no-cache,max-age=0,must-revalidate'
+          done
+          if compgen -G "publish/agents-web/*.css" > /dev/null; then
+            for css in publish/agents-web/*.css; do
+              name=$(basename "$css")
+              aws s3 cp "$css" "s3://$BUCKET/agents-web/$name" --content-type 'text/css; charset=utf-8' --cache-control 'no-cache,max-age=0,must-revalidate'
+            done
+          fi
+          invalidation=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" --paths / /index.html "/crear-agente.html" "/configuracion.html" "/agents-web/*" "/shared/*" --query Invalidation.Id --output text)
           aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION" --id "$invalidation"

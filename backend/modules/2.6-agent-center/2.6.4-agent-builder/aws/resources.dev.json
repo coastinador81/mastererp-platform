@@ -1,0 +1,16 @@
+{
+  "stackName": "mastererp-dev-create-agent-api",
+  "region": "us-west-1",
+  "lambdaFunctionName": "mastererp-create-agent-dev-api",
+  "lambdaHandler": "lambda_function.lambda_handler",
+  "lambdaRoleName": "mastererp-create-agent-dev-lambda",
+  "githubDeployRoleArn": "arn:aws:iam::277352717693:role/mastererp-create-agent-dev-github-role",
+  "dynamoTableName": "mastererp-create-agent-dev-agents",
+  "functionUrl": "",
+  "note": "Stack propietario en mastererp-infrastructure/modules/2.6-agent-center/2.6.4-agent-builder/resources.yml. Rellenar functionUrl desde Outputs del stack.",
+  "environment": {
+    "AGENTS_TABLE": "mastererp-create-agent-dev-agents",
+    "DEFAULT_OWNER": "local-user",
+    "CORS_ALLOWED_ORIGINS": "http://127.0.0.1:5183,https://agentes-dev.uonify.com"
+  }
+}
