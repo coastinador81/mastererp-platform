@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Uonify · paso F1.5a del plan F1 · pruebas de la imagen de la API sin salida a internet (job imagen de
 # uonify-backend-ci.yml): dependencias nativas, entradas de los procesos que corren este digest, cadena
-# 001→N dos veces con el Database.migrate() de la propia imagen, humo de python -m app.run y una prueba
+# 001→N dos veces con el Database.migrate() de la propia imagen, humo de python -m app.run, humo del worker
+# de conversación (python -m app.run_conversation_worker, con el perfil de su servicio) y una prueba
 # negativa del guardia de migrate().
 # Uso: IMAGEN=<Id> IMAGEN_PG=<postgres de DEV por digest> LOCK=<migrations.lock> \
 #      MANIFIESTO=<manifiesto de migraciones.py> SONDA=<sonda_humo.py> TRABAJO=<carpeta nueva de resultados> \
@@ -30,18 +31,18 @@ mkdir "$TRABAJO"
 # Carpeta nueva (si ya existe, para aquí, antes de la trampa que la borra al salir).
 secretos=$SECRETOS
 mkdir -m 0711 "$secretos"
-RED=uonify-ci-interna DB=uonify-ci-db API=uonify-ci-api
+RED=uonify-ci-interna DB=uonify-ci-db API=uonify-ci-api CONV=uonify-ci-conv
 
 limpiar() {
   local codigo=$?
   if [ "$codigo" -ne 0 ]; then
-    for c in "$DB" "$API"; do
+    for c in "$DB" "$API" "$CONV"; do
       docker container inspect "$c" >/dev/null 2>&1 || continue
       echo "--- últimas líneas de $c (solo datos de prueba)"
       docker logs --tail 80 "$c" 2>&1 || true
     done
   fi
-  docker rm -f "$API" "$DB" >/dev/null 2>&1 || true
+  docker rm -f "$CONV" "$API" "$DB" >/dev/null 2>&1 || true
   docker network rm "$RED" >/dev/null 2>&1 || true
   rm -rf "$secretos"
 }
@@ -128,12 +129,14 @@ cat "$TRABAJO/dependencias.txt"
 pip_check=limpio
 docker run --rm "${backend[@]}" "$IMAGEN" python -m pip check > "$TRABAJO/pip-check.txt" 2>&1 || {
   pip_check=con-avisos; echo "::warning::pip check no sale limpio (detalle en la ficha, pip-check.txt)"; }
-# Las entradas de los procesos que el compose corre con este digest (api, materials-worker y billing-worker)
-# y de clips (F1.9), en un contenedor nuevo: un import roto en un worker para aquí y no en DEV. Ninguna hace
-# E/S al importarse (su main() va bajo __main__: app/run_material_worker.py:61, app/billing_worker.py:73 y
-# app/run_clips_only_worker.py:81).
+# Las entradas de los procesos que el compose corre con este digest (api, materials-worker y billing-worker),
+# de clips (F1.9) y de conversation-worker (uonify-dev/conv), en un contenedor nuevo: un import roto en un
+# worker para aquí y no en DEV. Ninguna hace E/S al importarse (su main() va bajo __main__:
+# app/run_material_worker.py:61, app/billing_worker.py:73, app/run_clips_only_worker.py:81 y
+# app/run_conversation_worker.py:62).
 ENTRADAS='import importlib
-for modulo in ("app.main", "app.run_material_worker", "app.billing_worker", "app.run_clips_only_worker"):
+for modulo in ("app.main", "app.run_material_worker", "app.billing_worker", "app.run_clips_only_worker",
+               "app.run_conversation_worker"):
     importlib.import_module(modulo)
     print("importa " + modulo)'
 docker run --rm "${backend[@]}" "$IMAGEN" python -c "$ENTRADAS" > "$TRABAJO/entradas.txt" 2>&1 \
@@ -198,7 +201,62 @@ fi
 case "$parada" in 0|143) ;; *) fallo "la API no paró limpia (código $parada)" ;; esac
 echo "Humo: en verde; arranque en $arranque ms; parada con código $parada"
 
-# 6. Prueba negativa: con un checksum aplicado distinto, migrate() tiene que negarse a arrancar
+# 6. Humo del worker de conversación: esta imagen con el perfil de conversation-worker en el compose de DEV
+#    (infrastructure host/runtime/compose.yaml:278-300: su command, --init, /tmp de 256m, /var/tmp de 16m,
+#    /run/lock de 1m y 2g de memoria) y su entorno (el de la API sin FORWARDED_ALLOW_IPS), sobre la base que dejó
+#    la API. Al arrancar aplica migrate() (app/run_conversation_worker.py:27), aquí sin nada que aplicar, y deja su
+#    latido en uony_conversation_workers (app/uony_queue_health.py:79), que renueva cada 10 s con una ronda de
+#    alertas de la cola (:84-90; app/uony_queue_state.py:48). Su bucle atrapa cada error, lo anota y sigue
+#    (app/run_conversation_worker.py:56-58): no basta con que siga en marcha, también se mira el log. Con SIGTERM
+#    acaba la vuelta, deja su fila en 'stopped' y sale con 0 (:36 y :41; app/uony_queue_health.py:99-103).
+desde=$(sql "SELECT extract(epoch FROM now())")
+[[ $desde =~ ^[0-9]+(\.[0-9]+)?$ ]] || fallo "la base no da su hora"
+t0=$(date +%s%N)
+docker run -d --name "$CONV" "${backend[@]}" --init --tmpfs /var/tmp:size=16m --tmpfs /run/lock:size=1m \
+  --memory 2g "$IMAGEN" python -m app.run_conversation_worker >/dev/null
+vivo() {
+  local estado
+  estado=$(docker inspect -f '{{.State.Status}}' "$CONV")
+  [ "$estado" = running ] \
+    || fallo "el worker de conversación se paró ($estado, código $(docker inspect -f '{{.State.ExitCode}}' "$CONV"))"
+}
+id_conv=""
+while [ -z "$id_conv" ] && [ "$(( ($(date +%s%N) - t0) / 1000000000 ))" -lt 180 ]; do
+  vivo
+  id_conv=$(sql "SELECT worker_id FROM uony_conversation_workers WHERE started_at >= to_timestamp($desde)")
+  [ -n "$id_conv" ] || sleep 1
+done
+[ -n "$id_conv" ] || fallo "el worker de conversación no dejó su latido en 180 s"
+[[ $id_conv =~ ^conversation-[0-9a-f]{32}$ ]] || fallo "latido inesperado en uony_conversation_workers"
+latido=$(ms "$t0")
+renovado=0
+for _ in $(seq 1 30); do
+  sleep 1
+  vivo
+  if [ "$(sql "SELECT count(*) FROM uony_conversation_workers WHERE worker_id = '$id_conv'
+               AND status = 'idle' AND heartbeat_at > started_at")" = 1 ]; then renovado=$(ms "$t0"); break; fi
+done
+[ "$renovado" != 0 ] || fallo "el worker de conversación no renovó su latido en 30 s"
+sleep 3  # la ronda de alertas que sigue al latido renovado (app/uony_queue_health.py:87-90)
+vivo
+docker stop -t 30 "$CONV" >/dev/null
+parada_conv=$(docker inspect -f '{{.State.ExitCode}}' "$CONV")
+docker logs "$CONV" > "$TRABAJO/conversacion.log" 2>&1
+if grep -Eq 'Traceback \(most recent call last\)|Conversation (worker failure|monitor (shutdown )?unavailable)' \
+     "$TRABAJO/conversacion.log"; then
+  cat "$TRABAJO/conversacion.log"
+  fallo "error en el log del worker de conversación"
+fi
+[ "$parada_conv" = 0 ] || fallo "el worker de conversación no paró limpio con SIGTERM (código $parada_conv)"
+final_conv=$(sql "SELECT status || ' ' || (stopped_at IS NOT NULL)::text FROM uony_conversation_workers
+                  WHERE worker_id = '$id_conv'")
+[ "$final_conv" = 'stopped true' ] || fallo "el worker de conversación no dejó su fila en 'stopped' ($final_conv)"
+filas > "$TRABAJO/schema_migrations.4"
+cmp -s "$TRABAJO/schema_migrations.4" "$MANIFIESTO" || fallo "el worker de conversación cambió schema_migrations"
+echo "Humo del worker de conversación: en verde; latido a los $latido ms, renovado a los $renovado ms;" \
+  "parada con código $parada_conv"
+
+# 7. Prueba negativa: con un checksum aplicado distinto, migrate() tiene que negarse a arrancar
 #    (app/database.py:23-24). Solo toca esta base desechable.
 sql "UPDATE schema_migrations SET checksum = repeat('0', 64) WHERE name = '$primera'" >/dev/null
 if docker run --rm "${backend[@]}" "$IMAGEN" python -c "$PASADA" > "$TRABAJO/negativa.txt" 2>&1; then
@@ -209,14 +267,20 @@ grep -qF 'Una migración aplicada ha cambiado' "$TRABAJO/negativa.txt" \
 echo "Prueba negativa: migrate() se niega con un checksum cambiado ($primera)"
 
 python3 -I - "$TRABAJO/pruebas.json" "$pip_check" "$migraciones" "$huella" "${tiempo[1]}" "${tiempo[2]}" \
-  "$arranque" "$parada" <<'PY'
+  "$arranque" "$parada" "$latido" "$renovado" "$parada_conv" <<'PY'
 import json, sys
-destino, pip_check, migraciones, huella, pasada1, pasada2, arranque, parada = sys.argv[1:]
+(destino, pip_check, migraciones, huella, pasada1, pasada2, arranque, parada, latido, renovado,
+ parada_conv) = sys.argv[1:]
 with open(destino, 'w', encoding='utf-8') as fichero:
     json.dump({'dependencias_nativas': 'ok', 'pip_check': pip_check,
-               'entradas': 'importan app.main, app.run_material_worker, app.billing_worker y app.run_clips_only_worker',
+               'entradas': 'importan app.main, app.run_material_worker, app.billing_worker, app.run_clips_only_worker '
+                           'y app.run_conversation_worker',
                'cadena': {'migraciones': int(migraciones), 'huella': huella, 'pasada1_ms': int(pasada1),
                           'pasada2_ms': int(pasada2), 'segunda_pasada': 'sin cambios en schema_migrations ni en el catálogo'},
                'humo': {'arranque_ms': int(arranque), 'codigo_de_parada': int(parada), 'red': 'interna, sin salida'},
+               'humo_conversacion': {'latido_ms': int(latido), 'renovado_ms': int(renovado),
+                                     'codigo_de_parada': int(parada_conv), 'fila_al_parar': 'stopped',
+                                     'perfil': 'conversation-worker del compose: --init, /tmp 256m, /var/tmp 16m, '
+                                               '/run/lock 1m y 2g', 'red': 'interna, sin salida'},
                'negativa': 'migrate() se niega con un checksum cambiado'}, fichero, indent=1, ensure_ascii=False)
 PY

@@ -1,7 +1,7 @@
 # Uonify · CI del backend de dev.uonify.com (backend/modules/0-uonify/0.2-app). Plan F1 (DISENO-F1-GHA-20261120,
 # aprobado por Miguel el 20-11-2026): comprueba el cambio, toma las migraciones del puente con el rol de solo lectura y
 # construye y prueba la imagen arm64 sin salida a internet (/app igual a git, cadena dos veces y humo). En un push a dev
-# con todo en verde la sube a uonify-dev/api y /clips como git-<sha> (F1.5b); no despliega. Detalle: README de 0.2-app,
+# con todo en verde la sube a uonify-dev/api, /clips y /conv como git-<sha> (F1.5b); no despliega. Detalle: README de 0.2-app,
 # «CI del backend», y ci/. Reglas: acciones fijadas por SHA, persist-credentials: false, timeouts, datos del evento solo
 # por env:, permissions: {} e id-token solo en migraciones e imagen; sin caché ni dispatch, y solo PR del propio repo.
 # ⚠ El nombre de este fichero es parte de la confianza de uonify-dev-gha-lectura y -build (job_workflow_ref exacto).
@@ -444,7 +444,7 @@ jobs:
           allowed-account-ids: '277352717693'
           retry-max-attempts: 3
 
-      - name: Subir git-<sha> a uonify-dev/api y /clips con el digest probado (F1.5b)
+      - name: Subir git-<sha> a uonify-dev/api, /clips y /conv con el digest probado (F1.5b)
         id: ecr
         if: success() && steps.credenciales.outcome == 'success'
         timeout-minutes: 15
@@ -494,5 +494,5 @@ jobs:
             cat "$RUNNER_TEMP/ficha/resumen.md"
             echo
             echo "- Ficha uonify-backend-ficha (90 días), sha256 del zip: ${DIGEST:-sin subir}. Se baja con el ID del run: gh run download $GITHUB_RUN_ID -n uonify-backend-ficha"
-            echo "- ECR (F1.5b): ${ECR:-nada subido (solo en un push a dev con todo en verde)}. Desde aquí no se despliega nada."
+            echo "- ECR (F1.5b, api, clips y conv): ${ECR:-nada subido (solo en un push a dev con todo en verde)}. Desde aquí no se despliega nada."
           } >> "$GITHUB_STEP_SUMMARY"
