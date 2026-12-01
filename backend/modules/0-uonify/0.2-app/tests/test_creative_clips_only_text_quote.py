@@ -126,7 +126,11 @@ class FakeConnection:
             self.state['quotes'][key] = {**row, 'currency': 'USD'}
             return _Result(self.state['quotes'][key])
         if 'FROM creative_execution_approvals' in text:
-            return _Result()                       # ni aprobación previa ni cotización ya usada
+            # La aprobación previa de la misma petición, o la que ya usó la cotización.
+            column = 'request_id' if 'AND request_id=%s' in text else 'quote_id'
+            found = next((row for row in self.approvals if row['user_id'] == params[0]
+                          and str(row[column]) == str(params[1])), None)
+            return _Result(found)
         if text.startswith('INSERT INTO creative_execution_approvals'):
             row = dict(zip(('id', 'user_id', 'quote_id', 'request_id', 'actor_id', 'quote_sha256',
                             'binding_sha256', 'costs_snapshot_sha256', 'max_total_usd',
@@ -214,6 +218,36 @@ def test_the_quote_still_expires_and_the_approval_checks_it():
         approve(now + QUOTE_TTL)
     assert c.approvals == []
     assert approve(now + QUOTE_TTL - timedelta(seconds=1)).max_total_usd == '0.82'
+
+
+def test_a_retry_of_crear_after_a_table_change_or_expiry_returns_the_existing_approval(monkeypatch):
+    # REA (29-11, Q3): el reintento idempotente va antes de la tabla vigente y de la caducidad.
+    c, now, request_id = FakeConnection(), datetime.now(timezone.utc), uuid4()
+    _quote(c, now)
+    (row,) = c.state['quotes'].values()
+
+    def approve(request, at, **changes):
+        fields = dict(quote_sha256=row['quote_sha256'], binding_sha256=row['binding_sha256'],
+                      costs_snapshot_sha256=row['costs_snapshot_sha256'],
+                      max_total_usd=str(row['max_total_usd']))
+        fields.update(changes)
+        return approve_composite_quote(c, USER, row['id'], request, acknowledged=True, now=at, **fields)
+
+    first = approve(request_id, now + timedelta(minutes=1))
+    assert len(c.approvals) == 1
+    # Un despliegue cambia la tabla: el reintento de la misma petición devuelve la misma aprobación.
+    monkeypatch.setattr(creative_price_table, '_CURRENT', _other_table_version())
+    again = approve(request_id, now + timedelta(minutes=2))
+    assert again == first and len(c.approvals) == 1
+    # Y una aprobación nueva (otra petición) de esa cotización sigue sin pasar.
+    with pytest.raises(ValueError, match='ya tiene una aprobación'):
+        approve(uuid4(), now + timedelta(minutes=2))
+    monkeypatch.undo()
+    # Pasada la caducidad, el reintento también devuelve la misma aprobación.
+    assert approve(request_id, now + QUOTE_TTL + timedelta(minutes=1)) == first and len(c.approvals) == 1
+    # La coherencia de huellas se comprueba siempre, también en el reintento.
+    with pytest.raises(ValueError, match='cotización vigente'):
+        approve(request_id, now + timedelta(minutes=3), quote_sha256='0' * 64)
 
 
 def test_text_quote_persists_once_with_an_empty_manifest():
