@@ -35,7 +35,8 @@ def package(destination, baseline):
     module=ROOT/"backend/modules/1.0-platform-base/1.1-tenant-onboarding"
     for source in (module/"tenant_onboarding").rglob("*.py"):
         sources[source.relative_to(module).as_posix()]=source.read_bytes()
-    for name in ("onboarding-session-manager","onboarding-progress-tracker","onboarding-provisioner"):
+    for name in ("onboarding-session-manager","onboarding-progress-tracker","onboarding-provisioner",
+                 "tenant-creator"):
         path="lambdas/"+name+"/handler.py"
         sources[path]=(module/path).read_bytes()
     with urllib.request.urlopen(ISSUER+"/.well-known/jwks.json",timeout=20) as response:
