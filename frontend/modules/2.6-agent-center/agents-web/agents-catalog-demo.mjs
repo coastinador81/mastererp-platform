@@ -82,7 +82,57 @@ function placeCustomHost(host) {
   }
 }
 
-async function injectDrafts() {
+function ensureHomeCustomHost() {
+  let host = document.querySelector('[data-home-custom-agents]');
+  if (host) return host;
+  const catalog = document.querySelector('#inicio article.catalog');
+  if (!catalog) return null;
+  host = document.createElement('div');
+  host.setAttribute('data-home-custom-agents', '');
+  host.style.marginTop = '18px';
+  catalog.appendChild(host);
+  return host;
+}
+
+function renderHomeCustoms(drafts, remoteError) {
+  const host = ensureHomeCustomHost();
+  if (!host) return;
+  if (!drafts.length) {
+    host.innerHTML = remoteError
+      ? `<p class="notice" role="status">${escapeHtml(remoteError)}</p>`
+      : '';
+    return;
+  }
+  host.innerHTML = `<span class="kicker">PERSONALIZADOS · ${drafts.length}</span>${drafts
+    .map((d) => {
+      const caps = (d.capabilities || []).map(capabilityLabel);
+      const mark = escapeHtml(String(d.name || 'A').trim().charAt(0).toUpperCase() || 'A');
+      const capsLabel = caps.length ? caps.join(', ') : 'Sin integraciones';
+      return `<div class="agent">
+        <span class="mark">${mark}</span>
+        <div>
+          <h3><a href="crear-agente.html?borrador=${encodeURIComponent(d.id)}" style="color:inherit;text-decoration:none">${escapeHtml(d.name || 'Sin nombre')}</a></h3>
+          <p>${escapeHtml(d.objective || d.description || 'Agente personalizado guardado en Dynamo.')}</p>
+        </div>
+        <span class="badge">${escapeHtml(capsLabel)}</span>
+      </div>`;
+    })
+    .join('')}`;
+}
+
+function updateHomeMetrics(customCount) {
+  const active = document.querySelector('#inicio .metrics .metric strong');
+  const hint = document.querySelector('#inicio .metrics .metric small');
+  if (!active || !hint) return;
+  const total = 10 + customCount;
+  active.textContent = String(total);
+  hint.textContent =
+    customCount > 0
+      ? `10 predeterminados + ${customCount} personalizado${customCount === 1 ? '' : 's'}`
+      : 'Agentes predeterminados listos';
+}
+
+async function loadDrafts() {
   let drafts = [];
   let remoteError = '';
   try {
@@ -103,6 +153,8 @@ async function injectDrafts() {
           id: agent.agentId,
           remoteId: agent.agentId,
           name: agent.name || draft.name,
+          objective: agent.objective || draft.objective || '',
+          description: agent.description || draft.description || '',
           capabilities: caps.length ? caps : draft.capabilities || [],
           statusLabel: agent.status === 'draft' ? 'Borrador' : agent.status || draft.statusLabel,
         };
@@ -114,6 +166,13 @@ async function injectDrafts() {
   } catch (err) {
     remoteError = err?.message || 'No se pudo cargar Dynamo';
   }
+  return { drafts, remoteError };
+}
+
+async function injectDrafts() {
+  const { drafts, remoteError } = await loadDrafts();
+  renderHomeCustoms(drafts, remoteError);
+  updateHomeMetrics(drafts.length);
 
   const host = document.querySelector('[data-custom-agents]');
   if (!host) return;
