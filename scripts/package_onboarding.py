@@ -11,7 +11,7 @@ from pathlib import Path
 import urllib.request
 import zipfile
 ROOT=Path(__file__).resolve().parents[1]
-BASELINE_SHA="x+gtWZli7bgxQQFIm/atMT2OCw4DPwhhOqNDvZpjiO4="
+BASELINE_SHA="m3JbOpzFqozb3mUa0LRsGf0T3tia8ay04xBz6iA42K4="
 ISSUER="https://cognito-idp.us-west-1.amazonaws.com/us-west-1_oCn3VipDO"
 
 def package(destination, baseline):
@@ -35,7 +35,8 @@ def package(destination, baseline):
     module=ROOT/"backend/modules/1.0-platform-base/1.1-tenant-onboarding"
     for source in (module/"tenant_onboarding").rglob("*.py"):
         sources[source.relative_to(module).as_posix()]=source.read_bytes()
-    for name in ("onboarding-session-manager","onboarding-progress-tracker","onboarding-provisioner"):
+    for name in ("onboarding-session-manager","onboarding-progress-tracker","onboarding-provisioner",
+                 "tenant-creator"):
         path="lambdas/"+name+"/handler.py"
         sources[path]=(module/path).read_bytes()
     with urllib.request.urlopen(ISSUER+"/.well-known/jwks.json",timeout=20) as response:

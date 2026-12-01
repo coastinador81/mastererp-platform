@@ -38,7 +38,8 @@ amazon-config.json
 jev-api-key
 .pgpass
 pgpass
-# Listas piloto (UUID de usuarios) y tarifas: viven en Parameter Store
+# Listas piloto (UUID de usuarios): viven en Parameter Store. La tarifa antigua del operador ya no se lee
+# (S4: los precios están en app/creative_price_table.py), pero el fichero sigue sin versionarse.
 *-pilot-users.json
 live-adk-users.json
 live-gateway-users.json

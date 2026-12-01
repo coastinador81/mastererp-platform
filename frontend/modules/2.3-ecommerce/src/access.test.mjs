@@ -24,3 +24,9 @@ test('requires the Ecommerce read permission for payment configuration', () => {
   assert.equal(canOpenOperationsRoute(ecommerce, 'delivery'), true);
   assert.equal(canOpenOperationsRoute({...authorized, permissions: []}, 'payments'), false);
 });
+
+test('TEMP: Orden de compra is open to any user with an active company, without module or permission', () => {
+  assert.equal(canOpenOperationsRoute({modules: [], permissions: [], companies: [{id: 'c1'}]}, 'purchase-orders'), true);
+  assert.equal(canOpenOperationsRoute({modules: ['erp.catalog'], permissions: [], companies: []}, 'purchase-orders'), false);
+  assert.equal(canOpenOperationsRoute(null, 'purchase-orders'), false);
+});

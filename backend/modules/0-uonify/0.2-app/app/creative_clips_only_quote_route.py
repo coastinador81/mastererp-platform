@@ -3,11 +3,14 @@
 Dos fronteras de petición (admission.py:13-17: emitir → el cliente revisa → el cliente autoriza):
   * `POST /api/uony/threads/{thread_id}/creative-clips/quote`: compone la cotización (composer) y, SOLO si
     la readiness es COMPLETA (hay techos de coste), la persiste (issue_clips_only_quote). Devuelve un
-    `estudioCard` kind='plan' card-safe. Sin rate snapshots verificados ⇒ readiness INCOMPLETA ⇒ `maxEur=null`
-    («sin precio», estado defensivo APROBADO en la maqueta) y NO se persiste (sin quoteId, «Crear» deshabilitado).
+    `estudioCard` kind='plan' card-safe. Las tarifas salen de la tabla de precios en código (S4,
+    creative_price_table); si los techos no validan ⇒ readiness INCOMPLETA ⇒ `maxEur=null` («sin precio»,
+    estado defensivo APROBADO en la maqueta) y NO se persiste (sin quoteId, «Crear» deshabilitado). Sin tarifa
+    de Veo en la tabla, 400.
   * `POST .../creative-clips/quotes/{quote_id}/authorize` (body VACÍO): recarga la cotización por quote_id del
     path (deriva el resto server-side), autoriza (gate seam = el POST autenticado del cliente), RETIENE el grafo
     (crea el job 090) y lo ADMITE (raíces queued). Devuelve {jobId, requestSha256} para la confirmación de gasto.
+    La aprobación revalida la cotización: caducada o hecha con otra versión de la tabla de precios ⇒ 400.
 
 SEGURIDAD (como la confirmación, ya verde): `require_user` saca el usuario de la SESIÓN (nunca del cuerpo);
 `require_origin` cierra CSRF; `StrictBody` rechaza campos extra. El gasto NO ocurre aquí: authorize CREA el job
@@ -18,7 +21,6 @@ MONTADA, INERTE DE GASTO: `routes(...)` SÍ se incluye en main.create_app (main:
 «inerte» = sin gasto (flag maestro False + confirmación client_explicit + WIF), NUNCA «no montada».
 """
 from datetime import datetime, timedelta, timezone
-from decimal import ROUND_CEILING, Decimal
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from fastapi import APIRouter, HTTPException, Request
@@ -38,10 +40,11 @@ from .creative_clips_only_plan_bootstrap import (ClipsOnlyCloudNotReadyError,
                                                  ClipsOnlyPlanBootstrapError,
                                                  clips_only_ensure_plan_anchor,
                                                  is_estudio_clip_thread)
+from .creative_clips_only_pricing import clips_only_table_rates
 from .creative_clips_only_quote_orchestration import (ClipsOnlyPlanAnchorError,
                                                       clips_only_build_quote_inputs)
-from .creative_clips_only_rate_snapshots import clips_only_operator_rate_snapshots
 from .creative_composite_quote import CompositeQuoteReadiness, canonical_json
+from .creative_price_table import usd_to_eur
 from .onboarding import StrictBody, require_user
 from .security import require_origin
 
@@ -69,16 +72,11 @@ def _require_pilot(settings, user) -> None:
     if str(user['id']) not in getattr(settings, 'creative_upload_pilot_user_ids', ()):
         raise HTTPException(403, detail=_PILOT_ONLY)
 
-# Tipo de cambio PINADO y CONSERVADOR (€ por USD) para mostrar el MÁXIMO en € (D-PROTECCIÓN: la card
-# muestra € SOLO, nunca USD). 1.00 sobreestima el € (el EUR suele valer < USD) → el máximo mostrado nunca
-# queda por debajo del real; el redondeo del máximo es HACIA ARRIBA (ROUND_CEILING). Ajustable por el dueño.
-_EUR_PER_USD = Decimal('1.00')
-
-
 def _max_eur(max_total_usd: str) -> str:
-    """Convierte el máximo USD a € server-side, conservador (FX pinado + redondeo al alza a céntimo)."""
-    return str((Decimal(max_total_usd) * _EUR_PER_USD).quantize(
-        Decimal('0.01'), rounding=ROUND_CEILING))
+    """El máximo USD en €, en el servidor: el cambio explícito de la tabla de precios
+    (creative_price_table.EUR_PER_USD, fijo y conservador) con redondeo al alza al céntimo. D-PROTECCIÓN: la
+    card muestra € SOLO, nunca USD."""
+    return str(usd_to_eur(max_total_usd))
 
 
 class QuoteClip(StrictBody):
@@ -233,10 +231,10 @@ def routes(settings, database):
             raise HTTPException(400, detail=_QUOTE_FAILED)
         issue_request_id = uuid4()
         now = datetime.now(timezone.utc)
-        # Rate snapshots por CONFIG DE OPERADOR (veredicto Consultor): si faltan/malformados ⇒ (None, None)
-        # ⇒ composer deja ceilings=() ⇒ readiness incompleta ⇒ «sin precio». El gate ≤24 h (_validate_rates
-        # / infra) corre dentro de los ceilings contra `now`; si no valida, el composer degrada a «sin precio».
-        generation_rates, infrastructure_rates = clips_only_operator_rate_snapshots(settings, now=now)
+        # Tarifas de la tabla de precios en código (S4): sin fichero de operador ni reinicio. Los validadores de
+        # los techos piden la versión vigente de la tabla y la ventana de la cotización contra `now`; si no
+        # validan, el composer degrada a «sin precio».
+        generation_rates, infrastructure_rates = clips_only_table_rates(now=now)
         with database.connect() as c:
             user = require_user(c, request)
             _require_pilot(settings, user)  # C1: gate piloto ANTES de cualquier escritura de `ensure`.
@@ -274,8 +272,8 @@ def routes(settings, database):
                 except ValueError:
                     raise HTTPException(400, detail=_QUOTE_FAILED) from None
                 quote_id = view['quoteId']
-        # maxEur en € SOLO (D-PROTECCIÓN), conservador (FX pinado + redondeo al alza), server-side. Con
-        # readiness incompleta (sin rates vigentes) ⇒ max_total_usd=None ⇒ maxEur=null («sin precio»).
+        # maxEur en € SOLO (D-PROTECCIÓN), con el cambio de la tabla y redondeo al alza, server-side. Con
+        # readiness incompleta (los techos no validaron) ⇒ max_total_usd=None ⇒ maxEur=null («sin precio»).
         max_eur = _max_eur(readiness.max_total_usd) if readiness.complete else None
         return _plan_card(thread_id, body.aspectRatio, quote_id, max_eur)
 

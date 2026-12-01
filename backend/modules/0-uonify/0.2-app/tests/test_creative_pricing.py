@@ -27,6 +27,44 @@ def test_veo_audited_modes_have_published_generation_subtotal_only():
     assert standard.pricing_url.startswith('https://cloud.google.com/')
 
 
+def test_text_video_of_8_seconds_in_16_9_is_priced_per_audited_second():
+    fast = veo_rate_estimate(veo_request(
+        PROJECT, 'veo-3.1-fast-generate-001', 'Zorro en la nieve', duration_seconds=8))
+    assert (fast.seconds, fast.amount_usd) == (8, Decimal('0.80'))
+    # Veto de consultor-google (29-11): el texto de 8 s solo con Veo 3.1 Fast.
+    with pytest.raises(ValueError, match='Solo se auditó el texto de 8 s'):
+        veo_rate_estimate(veo_request(
+            PROJECT, 'veo-3.1-generate-001', 'Zorro en la nieve', duration_seconds=8))
+    # El texto de 4 s de Veo 3.1 (planos del montaje) no cambia.
+    standard_four = veo_rate_estimate(veo_request(
+        PROJECT, 'veo-3.1-generate-001', 'Zorro en la nieve', duration_seconds=4))
+    assert (standard_four.seconds, standard_four.amount_usd) == (4, Decimal('1.60'))
+    four = veo_rate_estimate(veo_request(
+        PROJECT, 'veo-3.1-fast-generate-001', 'Zorro en la nieve', duration_seconds=4))
+    assert (four.seconds, four.amount_usd) == (4, Decimal('0.40'))
+    assert fast.approval_ready is False
+
+
+def test_unaudited_text_video_shapes_are_still_rejected():
+    for changes in ({'durationSeconds': 6}, {'durationSeconds': 8.0},
+                    {'durationSeconds': True}, {'aspectRatio': '9:16'}):
+        request = veo_request(PROJECT, 'veo-3.1-fast-generate-001', 'Zorro', duration_seconds=8)
+        changed = replace(request, body={**request.body, 'parameters': {
+            **request.body['parameters'], **changes}})
+        with pytest.raises(ValueError, match='distintos'):
+            veo_rate_estimate(changed)
+    with pytest.raises(ValueError, match='distintos'):
+        veo_rate_estimate(veo_request(PROJECT, 'veo-3.1-fast-generate-001', 'Zorro',
+                                      duration_seconds=6))
+    with pytest.raises(ValueError, match='distintos'):
+        veo_rate_estimate(veo_request(PROJECT, 'veo-3.1-fast-generate-001', 'Zorro',
+                                      aspect_ratio='9:16', duration_seconds=8))
+    # La referencia sigue siendo solo de 8 s.
+    with pytest.raises(ValueError, match='distintos'):
+        veo_rate_estimate(veo_request(PROJECT, 'veo-3.1-fast-generate-001', 'Cubo azul', IMAGE,
+                                      duration_seconds=4))
+
+
 def test_changed_parameters_and_omni_cannot_be_quoted_as_veo():
     request = veo_request(PROJECT, 'veo-3.1-fast-generate-001', 'Ciudad futurista')
     changed = replace(request, body={**request.body, 'parameters': {

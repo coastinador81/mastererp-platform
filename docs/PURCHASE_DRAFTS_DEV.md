@@ -73,3 +73,7 @@ La carga persistente autorizada de tres ejemplos en Tumandaito pertenece a Datab
 El problema previo de jspdf en el build fue corregido en dev por Andrea (be76633 y 97a8058); se conserva su dependencia y alias sin duplicar esa solucion. El pipeline de Finanzas ejecuta tambien las ocho pruebas del directorio de ordenes.
 
 El retorno PKCE automatico de Finanzas conserva ahora la ruta logica igual que el login interactivo. El ajuste condicional de session.jsx solo actua en el origen de Finanzas; sus workflows consumidores tambien pueden reconstruirse al cambiar ese archivo compartido. El preflight contra Cognito/API/RDS reales aprobo login y retorno a ordenes, listado de tres registros, filtro, detalle persistido y recarga, historial y ausencia de datos anteriores al seleccionar otra empresa. API: 24 verificaciones, incluidos 401/403/404/409 y seis eventos de auditoria. Son fixtures QA separadas; no una sesion del propietario de Tumandaito.
+
+## Órdenes aprobadas desde sugerencias (27-11-2026)
+
+La lectura de órdenes incorpora el estado de la sugerencia asociada: una sugerencia aprobada se muestra como nviada, y su orden entra en el filtro predeterminado de la lista. Los documentos sin sugerencia aprobada permanecen como orrador. Esta es una proyección de lectura del estado comercial, no una emisión de correo al proveedor. La definición está en la migración 132 de Database.

@@ -14,13 +14,15 @@ import { assertStorefrontContext, storefrontConfig, storefrontScope } from './co
 import { fetchWithTimeout } from './request-timeout.mjs';
 import { currentAuthReturnPath, safeAuthReturnPath } from './auth-return.mjs';
 
-const localOrigin = typeof window !== 'undefined' && ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
+const browserAuthOrigin = typeof window !== 'undefined'
+  && storefrontConfig.tenant
+  && window.location.hostname.toLocaleLowerCase('en-US') === storefrontConfig.hostDomain
   ? window.location.origin
   : '';
-const effectiveAuthConfig = localOrigin ? {
+const effectiveAuthConfig = browserAuthOrigin ? {
   ...authConfig,
-  callbackUrl: `${localOrigin}/auth/callback`,
-  logoutUrl: `${localOrigin}/`,
+  callbackUrl: `${browserAuthOrigin}/auth/callback`,
+  logoutUrl: `${browserAuthOrigin}/`,
 } : authConfig;
 const invitationKey = () => `mastererp.storefront.invitation:${storefrontScope()}`;
 const returnKey = () => `mastererp.storefront.auth-return:${storefrontScope()}`;

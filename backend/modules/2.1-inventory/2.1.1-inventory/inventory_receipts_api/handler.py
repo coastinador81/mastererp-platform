@@ -1,3 +1,4 @@
+import re
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -75,6 +76,7 @@ def _validation(order, *, detail=False):
 def _safe_order(order, *, detail=False):
     status = normalize_status(order.get("estado")) or order.get("estado")
     version = order.get("estado_version") or 0
+    blind_count = status in {"transito", "recepcion"}
     result = {
         "id": order.get("id"),
         "company_id": order.get("company_id"),
@@ -92,21 +94,23 @@ def _safe_order(order, *, detail=False):
         "node": order.get("nodo"),
         "currency": order.get("moneda"),
         "base_currency": order.get("moneda_base"),
-        "total": order.get("total"),
-        "total_base": order.get("total_base"),
+        "total": None if blind_count else order.get("total"),
+        "total_base": None if blind_count else order.get("total_base"),
         "receipt_validation": _validation(order, detail=detail),
     }
     if detail:
-        result["lines"] = [
-            {
-                "product_id": line.get("product_id"),
+        result["blind_count_required"] = blind_count
+        result["lines"] = []
+        for line in order.get("lineas", []):
+            safe_line = {
+                "line_id": line.get("id"),
+                "product_id": line.get("product_id") or line.get("producto_id"),
+                "sku": line.get("sku") or line.get("codigo"),
                 "description": line.get("descripcion"),
-                "quantity_ordered": line.get("cantidad"),
-                "unit_price": line.get("precio_unitario"),
-                "line_total": line.get("total"),
             }
-            for line in order.get("lineas", [])
-        ]
+            if not blind_count:
+                safe_line["quantity_ordered"] = line.get("cantidad")
+            result["lines"].append(safe_line)
     return result
 
 
@@ -117,6 +121,40 @@ def _request(event, repository):
     company_id = _parse_uuid(params.get("company_id"))
     order_id = params.get("purchase_order_id")
     query = event.get("queryStringParameters") or {}
+    path = event.get("rawPath") or event.get("path") or ""
+    if order_id and path.rstrip("/").endswith("/count"):
+        order_id = _parse_uuid(order_id)
+        if method == "POST":
+            if query:
+                raise HttpError(400, "Invalid request values", code="invalid_request")
+            body = parse_body(event)
+            invoice_number = body.get("invoice_number")
+            if set(body) != {"invoice_number"} or not isinstance(invoice_number, str) or not 1 <= len(invoice_number.strip()) <= 120:
+                raise HttpError(400, "Invalid receipt invoice number", code="invalid_request")
+            return 201, {"item": repository.start_count(company_id, order_id, invoice_number.strip())}
+        if method == "GET":
+            if query:
+                raise HttpError(400, "Invalid request values", code="invalid_request")
+            return 200, {"item": repository.get_count(company_id, order_id)}
+        if method == "PUT":
+            if query:
+                raise HttpError(400, "Invalid request values", code="invalid_request")
+            body = parse_body(event)
+            lines = body.get("lines")
+            version = body.get("version")
+            if set(body) != {"lines", "version"} or type(version) is not int or version < 1 or not isinstance(lines, list) or not 1 <= len(lines) <= 500:
+                raise HttpError(400, "Invalid receipt count", code="invalid_request")
+            normalized_lines = []
+            for line in lines:
+                if not isinstance(line, dict) or set(line) != {"line_id", "quantity"}:
+                    raise HttpError(400, "Invalid receipt count line", code="invalid_request")
+                line_id = _parse_uuid(line.get("line_id"))
+                quantity = line.get("quantity")
+                if not isinstance(quantity, (str, int, float)) or isinstance(quantity, bool) or not re.fullmatch(r"(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,6})?", str(quantity)):
+                    raise HttpError(400, "Invalid receipt count quantity", code="invalid_request")
+                normalized_lines.append({"line_id": line_id, "quantity": str(quantity)})
+            return 200, {"item": repository.save_count(company_id, order_id, version, normalized_lines)}
+        raise HttpError(404, "Route not found", code="not_found")
     if method == "PATCH" and order_id:
         if query:
             raise HttpError(400, "Invalid request values", code="invalid_request")

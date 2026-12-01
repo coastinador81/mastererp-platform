@@ -15,6 +15,12 @@ navegador. Esto no acopla la tienda base a Repartidores. Variables:
 estas variables no conceden acceso. El carrito se separa por tenant y dominio.
 No usa access tokens públicos ni secretos.
 
+El piloto `salascorreia.pt` resuelve exclusivamente el tenant
+`672a0493-5912-4a0d-8059-476f3289d631`. El callback Cognito usa el origen
+efectivo únicamente cuando el hostname está incluido en el mapa de tenants del
+build; un dominio desconocido continúa fallando cerrado y nunca hereda el
+tenant de Tu Mandaito.
+
 Decisión de identidad para el corte: los clientes migran al Cognito de
 MasterERP y deben autenticarse nuevamente. Una invitación explícita conserva el
 carrito durante PKCE y vincula exclusivamente por `issuer + sub`; nunca por

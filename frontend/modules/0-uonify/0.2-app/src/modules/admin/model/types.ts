@@ -141,6 +141,53 @@ export interface AdjustmentResult {
   entry: LedgerEntry;
 }
 
+export type InstallationProfile = 'STANDARD_SERVERLESS' | 'SCALE_RELATIONAL';
+
+export interface CustomerAssessmentInput {
+  monthlyOrders: number;
+  skuCount: number;
+  storeCount: number;
+  nodeCount: number;
+  integrationCount: number;
+  concurrentUsers: number;
+  annualGrowthPercent: number;
+  requiresDedicatedIsolation: boolean;
+  requiresAdvancedReporting: boolean;
+}
+
+export interface AssistedCustomerInput {
+  companyName: string;
+  ownerName: string;
+  ownerEmail: string;
+  accessOwnerEmail: string;
+  storefrontDomain: string | null;
+  countryCode: string;
+  baseCurrencyCode: string;
+  timezone: string;
+  locale: string;
+  modules: string[];
+  assessment: CustomerAssessmentInput;
+}
+
+export interface AssistedCustomerIntake extends AssistedCustomerInput {
+  id: string;
+  customerRef: string;
+  recommendedProfile: InstallationProfile;
+  recommendationReasons: string[];
+  status: 'ASSESSMENT_READY' | 'PROVISIONING' | 'ACTION_REQUIRED' | 'READY' | 'CANCELLED';
+  tenantId: string | null;
+  companyId: string | null;
+  installationId: string | null;
+  provisioningError: string | null;
+  accessOwnerStatus: 'NOT_CONFIGURED' | 'PENDING_FIRST_ACCESS' | 'ACTIVE';
+  accessOwnerUserId: string | null;
+  dnsStatus: 'PENDING' | 'VERIFYING' | 'ACTIVE' | 'FAILED';
+  adminUrl: string | null;
+  storefrontUrl: string | null;
+  version: number;
+  createdAt: string;
+}
+
 // ── Proveedores de IA ────────────────────────────────────────────────────────
 
 export type ProviderId = 'openai' | 'bedrock' | 'veo-gemini' | 'veo-vertex';

@@ -23,9 +23,6 @@ def provision_tenant(conn, auth, tenant_id: UUID, *, idempotency_key: str | None
     ).fetchone()
     if not tenant:
         raise HttpError(404, "Tenant not found")
-    if tenant["status"] == "active":
-        return {"tenant_id": tenant_id, "status": "active", "idempotent": True}
-
     modules = conn.execute(
         """
         SELECT tm.id, tm.module_id, tm.status, m.code, m.requires_company
@@ -87,7 +84,8 @@ def provision_tenant(conn, auth, tenant_id: UUID, *, idempotency_key: str | None
         (tenant_id, auth.user_id, tenant_id),
     )
 
-    result = {"tenant_id": tenant_id, "status": updated["status"], "modules_activated": len(modules)}
+    result = {"tenant_id": str(tenant_id), "status": updated["status"], "modules_activated": len(modules),
+              "idempotent": tenant["status"] == "active" and not modules}
     if idempotency_key:
         conn.execute(
             """

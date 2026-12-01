@@ -36,10 +36,18 @@ export default function CatalogPage() {
   const [maxPrice, setMaxPrice] = useState('');
   const [availableOnly, setAvailableOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const categories = catalog?.categories;
+  const parent = categories?.find(item => item.slug === category)?.parent_slug;
+  const mainCategory = parent || category;
+  const subcategories = useMemo(
+    () => mainCategory ? (categories || []).filter(item => item.parent_slug === mainCategory) : [],
+    [categories, mainCategory],
+  );
   const products = useMemo(() => {
     const term = query.trim().toLocaleLowerCase('es');
     const filtered = (catalog?.products || []).filter(product => {
-      const matchesCategory = !category || product.category_ref === category;
+      const matchesCategory = !category || product.category_ref === category ||
+        (!parent && subcategories.some(item => item.slug === product.category_ref));
       const matchesQuery = !term || `${product.name} ${product.description || ''} ${product.brand_ref || ''}`.toLocaleLowerCase('es').includes(term);
       const matchesOffers = params.offers !== '1' || effectivePrice(product) < product.price;
       const matchesBrand = !brand || product.brand_ref === brand;
@@ -50,7 +58,7 @@ export default function CatalogPage() {
     if (sort === 'priceDesc') return uniqueProductPresentations(filtered.sort((left, right) => effectivePrice(right) - effectivePrice(left)));
     if (sort === 'name') return uniqueProductPresentations(filtered.sort((left, right) => left.name.localeCompare(right.name, 'es')));
     return uniqueProductPresentations(filtered);
-  }, [availableOnly, brand, catalog?.products, category, maxPrice, params.offers, query, sort]);
+  }, [availableOnly, brand, catalog?.products, category, maxPrice, params.offers, parent, query, sort, subcategories]);
   const brands = useMemo(() => [...new Set((catalog?.products || []).map(product => product.brand_ref).filter(Boolean))] as string[], [catalog?.products]);
   const cardWidth = width < 520 ? '47%' : '31%';
   const activeFilterCount = Number(availableOnly) + Number(sort !== 'relevance') + Number(Boolean(brand)) + Number(Boolean(maxPrice));
@@ -60,8 +68,12 @@ export default function CatalogPage() {
     <View style={styles.searchRow}><View style={styles.search}><Ionicons name="search" size={20} color={colors.muted} /><TextInput value={query} onChangeText={setQuery} placeholder="Buscar productos o marcas" placeholderTextColor={colors.muted} style={styles.input} /></View><Pressable style={[styles.filterButton,filtersOpen&&{backgroundColor:theme.primary}]} onPress={() => setFiltersOpen(open => !open)} accessibilityLabel="Abrir filtros"><Ionicons name="options-outline" size={21} color={filtersOpen ? colors.surface : colors.ink} />{activeFilterCount ? <View style={[styles.filterBadge,{backgroundColor:theme.secondary}]}><Text style={styles.filterBadgeText}>{activeFilterCount}</Text></View> : null}</Pressable></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
       <FilterChip label="Todos" active={!category} onPress={() => setCategory('')} />
-      {catalog?.categories.map(item => <FilterChip key={item.slug} label={item.name} active={category === item.slug} onPress={() => setCategory(item.slug)} />)}
+      {categories?.filter(item => !item.parent_slug).map(item => <FilterChip key={item.slug} label={item.name} active={mainCategory === item.slug} onPress={() => setCategory(item.slug)} />)}
     </ScrollView>
+    {subcategories.length > 0 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      <FilterChip label="Todas las subcategorías" active={!parent} onPress={() => setCategory(mainCategory)} />
+      {subcategories.map(item => <FilterChip key={item.slug} label={item.name} active={category === item.slug} onPress={() => setCategory(item.slug)} />)}
+    </ScrollView> : null}
     {filtersOpen ? <View style={styles.filterPanel}><Text style={styles.filterTitle}>Ordenar por</Text><View style={styles.sortOptions}>{sortOptions.map(([value, label]) => <FilterChip key={value} label={label} active={sort === value} onPress={() => setSort(value)} />)}</View>{brands.length?<><Text style={styles.filterTitle}>Marca</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortOptions}><FilterChip label="Todas" active={!brand} onPress={()=>setBrand('')}/>{brands.map(value=><FilterChip key={value} label={value} active={brand===value} onPress={()=>setBrand(value)}/>)}</ScrollView></>:null}<Text style={styles.filterTitle}>Precio máximo</Text><View style={styles.priceFilter}><Text style={styles.currency}>$</Text><TextInput value={maxPrice} onChangeText={value=>setMaxPrice(value.replace(/[^0-9.]/g,''))} placeholder="Sin límite" keyboardType="decimal-pad" placeholderTextColor={colors.muted} style={styles.priceInput}/></View><Pressable style={styles.available} onPress={() => setAvailableOnly(value => !value)}><Ionicons name={availableOnly ? 'checkbox' : 'square-outline'} size={22} color={theme.primaryDark} /><Text style={styles.availableText}>Solo productos disponibles</Text></Pressable></View> : null}
     <View style={styles.results}><Text style={styles.resultCount}>{products.length} {products.length === 1 ? 'producto' : 'productos'}</Text>{activeFilterCount ? <Pressable onPress={() => { setSort('relevance'); setAvailableOnly(false); setBrand(''); setMaxPrice(''); }}><Text style={[styles.clear,{color:theme.primaryDark}]}>Limpiar filtros</Text></Pressable> : null}</View>
     {products.length ? <View style={styles.products}>{products.map(product => <ProductCard key={product.id} product={product} width={cardWidth} />)}</View> : <View style={styles.empty}><Ionicons name="search-outline" size={38} color={theme.primary} /><Text style={styles.emptyTitle}>No encontramos productos</Text><Text style={styles.emptyText}>Prueba otra búsqueda o categoría.</Text></View>}
@@ -70,7 +82,7 @@ export default function CatalogPage() {
 
 function FilterChip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
   const brand=useBrand();
-  return <Pressable style={[styles.chip,active&&{borderColor:brand.primary,backgroundColor:brand.primary}]} onPress={onPress}><Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} style={[styles.chip,active&&{borderColor:brand.primary,backgroundColor:brand.primary}]} onPress={onPress}><Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text></Pressable>;
 }
 
 const styles = StyleSheet.create({

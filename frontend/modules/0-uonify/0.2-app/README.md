@@ -73,6 +73,7 @@ Paso F1.3 del plan F1. `.github/workflows/uonify-web-ci.yml` comprueba, compila 
 Normas del dueño para su frontend, que se suman a las Reglas comunes.
 
 - Conversación primero: todo se inicia, completa y revisa desde el chat de Uony. Las preguntas ordinarias van en texto; un formulario, solo si el cliente lo pide o hace falta una selección estructurada. Conexiones, revisiones y aprobaciones, con tarjetas o diálogos en ese contexto; las autorizaciones externas vuelven al hilo. Los módulos son una vista manual opcional sobre los mismos datos: ningún flujo obliga a ir a un módulo ni presenta como real lo simulado.
+- La consola interna reutiliza `/admin/clientes`: el alta asistida registra contacto, módulos y evaluación, muestra la recomendación de perfil y no crea una identidad, una instalación ni recursos AWS antes de las aprobaciones correspondientes.
 - Preguntas y progreso de Uony: un solo indicador activo sobre el compositor; una pregunta guardada se reabre tras comprobar su vigencia por GET; una ejecución nunca se repite sola, y un resultado desconocido exige aceptar el posible consumo adicional antes de repetir.
 - Aspecto: además de la sección 9 de las Reglas comunes, una aprobación funcional no autoriza a rediseñar, y volver a un aspecto anterior no autoriza a crear otro.
 - Marca: la IA se llama Uony; sus acciones dicen «… con Uony» y llevan `<Icon name="uony">`; aqua solo para lo que hace Uony; un solo botón sólido por vista; colores solo con los tokens de `src/shared/styles/tokens.css`, sin hex sueltos en CSS nuevo.

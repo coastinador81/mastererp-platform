@@ -5,7 +5,29 @@
 .adm-page > .adm-grid-2 > ul { padding: 20px; border: 1px solid var(--line); border-radius: 12px; }
 .adm-page textarea { max-width: 100%; }
 .adm-page .adm-timeline button { justify-self: start; }
+.adm-assisted-form { display: grid; gap: 18px; }
+.adm-assisted-section { margin: 0; padding: 18px; border: 1px solid var(--line); border-radius: 12px; }
+.adm-assisted-section legend { padding: 0 6px; color: var(--ink); font-size: 15px; font-weight: 600; }
+.adm-assisted-section > p { margin: 0 0 14px; color: var(--muted); }
+.adm-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.adm-check-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.adm-check-stack { display: grid; gap: 10px; margin-top: 16px; }
+.adm-check-stack > div { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface, #fff); }
+.adm-check-help { margin: 7px 0 0 28px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.adm-progress-compact { display: grid; gap: 6px; min-width: 180px; max-width: 230px; }
+.adm-progress-summary { display: flex; align-items: baseline; gap: 7px; font-size: 12px; }
+.adm-progress-summary strong { flex: 0 0 auto; color: var(--text); }
+.adm-progress-summary span { color: var(--muted); line-height: 1.25; }
+.adm-progress-track { height: 7px; overflow: hidden; border-radius: 999px; background: #e2e8f0; }
+.adm-progress-track > span { display: block; height: 100%; border-radius: inherit; background: #64748b; transition: width 180ms ease; }
+.adm-progress-compact[data-state="working"] .adm-progress-track > span { background: #2563eb; }
+.adm-progress-compact[data-state="error"] .adm-progress-track > span { background: #dc2626; }
+.adm-retry-domain { display: grid; gap: 8px; min-width: 180px; }
+.adm-customer-actions,.adm-owner-access { display: grid; gap: 8px; min-width: 190px; }
+.adm-customer-actions > a { color: #075fc7; font-weight: 650; text-decoration: none; }
+.adm-customer-actions > a:hover { text-decoration: underline; }
 @media (max-width: 600px) {
  .adm-panel { padding: 16px; }
  .adm-page .adm-actions-row { justify-content: flex-start; }
+ .adm-form-grid, .adm-check-grid { grid-template-columns: 1fr; }
 }

@@ -1,4 +1,8 @@
-"""Tarifas Google observadas; no son una autorización ni un tope de gasto total."""
+"""Tarifas Google observadas; no son una autorización ni un tope de gasto total.
+
+La tarifa por segundo de Veo sale de la tabla de precios en código (creative_price_table, S4): la misma que usan
+los techos de la cotización, para que el subtotal del borrador y el máximo no puedan divergir.
+"""
 
 from dataclasses import dataclass
 from decimal import Decimal
@@ -6,17 +10,20 @@ from hashlib import sha256
 import json
 
 from .creative_google_capabilities import ModelId
+from .creative_price_table import (GENERATIVE_AI_PRICING_URL, VEO_FAST, current_price_table,
+                                   veo_audio_720p_usd_per_second)
 from .creative_request_fingerprint import fingerprint
 from .creative_shot_allocation import shot_allocation
 from .creative_video_contracts import VideoRequest
 
 
-PRICING_URL = 'https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing'
-OBSERVED_AT = '2026-10-18'
-_VEO_AUDIO_720P_USD_PER_SECOND = {
-    ModelId.VEO_31: Decimal('0.40'),
-    ModelId.VEO_31_FAST: Decimal('0.10'),
-}
+PRICING_URL = GENERATIVE_AI_PRICING_URL
+# La fecha de la observación con evidencia de la fila de Veo 3.1 Fast en la tabla (antes, 2026-10-18 fijo).
+OBSERVED_AT = getattr(current_price_table().price(VEO_FAST), 'observed_at', '')
+# Segundos auditados por modo; la tarifa por segundo es la misma. Referencia: solo 8 s (lo único que admite
+# Veo con imagen). Texto: 4 s (planos del montaje) u 8 s (vídeo desde texto del chat, un solo plano; paso 2
+# del 28-11). Cualquier otra duración se rechaza; la proporción sigue siendo solo 16:9.
+_AUDITED_SECONDS = {'reference_to_video': (8,), 'text_to_video': (4, 8)}
 
 
 @dataclass(frozen=True)
@@ -47,20 +54,35 @@ class VeoPlanRateEstimate:
     approval_ready: bool = False
 
 
-def veo_rate_estimate(request: VideoRequest) -> MediaRateEstimate:
-    """Calcula el subtotal publicado del modo fijo; no cubre otros servicios ni impuestos.
+def _audited_seconds(mode: str, params) -> int:
+    """La duración de la petición, si es una de las auditadas para su modo. Si no, rechazo (fail-closed)."""
+    seconds = params.get('durationSeconds') if isinstance(params, dict) else None
+    if (isinstance(seconds, int) and not isinstance(seconds, bool)
+            and seconds in _AUDITED_SECONDS.get(mode, ())):
+        return seconds
+    raise ValueError('Parámetros Veo distintos de los auditados.')
 
-    La página Cloud dice USD/count; la página Google Developer explicita USD/segundo.
+
+def veo_rate_estimate(request: VideoRequest) -> MediaRateEstimate:
+    """Calcula el subtotal publicado de los modos auditados; no cubre otros servicios ni impuestos.
+
+    Modos y segundos auditados en `_AUDITED_SECONDS` (texto 4 u 8 s; referencia 8 s), 720p, 16:9, con
+    audio y una salida. La página Cloud dice USD/count; la página Google Developer explicita USD/segundo.
     Antes de convertirlo en tope aprobable se debe validar SKU, pagador y costes
     auxiliares de la cuenta concreta.
     """
-    if not isinstance(request, VideoRequest) or request.model not in _VEO_AUDIO_720P_USD_PER_SECOND:
+    rates = veo_audio_720p_usd_per_second()
+    if not isinstance(request, VideoRequest) or request.model not in rates:
         raise ValueError('La tarifa solo corresponde a Veo 3.1/Fast.')
     if request.mode == 'reference_to_video' and request.model != ModelId.VEO_31_FAST:
         raise ValueError('Solo se auditó referencia con Veo 3.1 Fast.')
     body = request.body
     params = body.get('parameters', {})
-    expected_seconds = 8 if request.mode == 'reference_to_video' else 4
+    expected_seconds = _audited_seconds(request.mode, params)
+    # Veto de consultor-google (29-11): el texto de 8 s (vídeo desde el chat) solo con Veo 3.1 Fast, que es lo
+    # auditado con cargo real. El texto de 4 s de Veo 3.1 (planos del montaje, hoy inerte) queda como estaba.
+    if request.mode == 'text_to_video' and expected_seconds == 8 and request.model != ModelId.VEO_31_FAST:
+        raise ValueError('Solo se auditó el texto de 8 s con Veo 3.1 Fast.')
     expected = {'sampleCount': 1, 'durationSeconds': expected_seconds,
                 'resolution': '720p', 'aspectRatio': '16:9',
                 'generateAudio': True, 'personGeneration': 'disallow'}
@@ -77,8 +99,8 @@ def veo_rate_estimate(request: VideoRequest) -> MediaRateEstimate:
     instances = body.get('instances', [])
     # F5 (clips-only): la imagen de referencia puede declararse INLINE (`referenceImages`,
     # forma sujeto) o como PRIMER FOTOGRAMA GCS (`image.gcsUri`, veo_first_frame_request).
-    # Ambas son referencia AUDITADA con la MISMA tarifa (Veo 3.1 Fast reference_to_video,
-    # _VEO_AUDIO_720P_USD_PER_SECOND); solo cambia CÓMO se pasa la imagen, no el precio.
+    # Ambas son referencia AUDITADA con la MISMA tarifa (Veo 3.1 Fast reference_to_video, fila VEO_FAST de
+    # la tabla de precios); solo cambia CÓMO se pasa la imagen, no el precio.
     has_reference = (isinstance(instances, list) and len(instances) == 1
                      and isinstance(instances[0], dict)
                      and (bool(instances[0].get('referenceImages'))
@@ -92,7 +114,7 @@ def veo_rate_estimate(request: VideoRequest) -> MediaRateEstimate:
             or not request.endpoint.endswith(
                 f'/models/{request.model}:predictLongRunning')):
         raise ValueError('Parámetros Veo distintos de los auditados.')
-    rate = _VEO_AUDIO_720P_USD_PER_SECOND[request.model]
+    rate = rates[request.model]
     return MediaRateEstimate(request.model, fingerprint(request).sha256,
                              rate * expected_seconds,
                              rate, expected_seconds, PRICING_URL, OBSERVED_AT)

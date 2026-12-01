@@ -1,4 +1,4 @@
-export type Category = { slug: string; name: string; image_url?: string };
+export type Category = { slug: string; name: string; image_url?: string; parent_slug?: string | null };
 
 export type Product = {
   id: string;

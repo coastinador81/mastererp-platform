@@ -49,3 +49,17 @@ def resolve_service_auth(conn, role_arn: str, tenant_id: UUID, delegated_admin: 
     auth = AuthContext(user_id=row["actor_user_id"], email=None, groups=frozenset(),
                        claims={"auth_type": "AWS_IAM", "delegated_admin_id": str(delegated_admin)})
     return auth, row["principal_id"]
+
+
+def resolve_global_service_auth(conn, role_arn: str, delegated_admin: UUID) -> tuple[AuthContext, UUID]:
+    row = conn.execute(
+        "SELECT principal_id,actor_user_id FROM plataforma.resolve_global_control_plane_principal(%s,%s)",
+        (role_arn, "customer.create"),
+    ).fetchone()
+    if not row:
+        raise HttpError(403, "Control-plane customer creation denied")
+    auth = AuthContext(user_id=row["actor_user_id"], email=None, groups=frozenset(),
+                       claims={"auth_type": "AWS_IAM", "delegated_admin_id": str(delegated_admin),
+                               "principal_id": str(row["principal_id"]),
+                               "control_capability": "customer.create"})
+    return auth, row["principal_id"]

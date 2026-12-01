@@ -35,3 +35,11 @@ Resumen es la primera entrada de Gestión de compras en la revisión local. Comp
 ## Ordenes conectadas
 
 `PurchaseOrders.jsx` lista y consulta los borradores reales de la empresa activa mediante mastererp-dev-adm-compras; `purchaseOrders.mjs` valida y recorre las paginas autorizadas antes de filtrar. Los enlaces antiguos de demostracion para ordenes tambien entran por la sesion real, sin filas ficticias de respaldo. Crear/editar reutiliza Purchases.jsx. Nodo y entrega requieren ampliar el contrato; no se inventan datos. Ver el contrato y procedimiento de pruebas enlazados arriba.
+
+## Archivos de facturas como objetos
+
+Carga privada desde el detalle de Órdenes mediante Compras y S3, sin registrar una factura financiera ni añadir SQL. Ver [contrato, despliegue y límites](../../../../../../../docs/PURCHASE_INVOICE_FILES_DEV.md).
+
+## Reconocimiento y revisión
+
+Textract Forms/Tables propone datos de los archivos para revisión humana; no hay escrituras SQL ni operaciones financieras automáticas. Ver [contrato, límites y despliegue](../../../../../../../docs/INVOICE_RECOGNITION_DEV.md).

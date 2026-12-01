@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import Purchases from './Purchases.jsx';
+import OrderInvoiceObjects from './OrderInvoiceObjects.jsx';
 import OrderDirectoryFilters from './OrderDirectoryFilters.jsx';
 import {loadOrderDirectory,readOrder,matchesOrder,orderState,orderStateClass,updateOrderState,ORDER_STATES} from './purchaseOrders.mjs';
 import {amount,date} from '../../../2.2.1.1-gestion-comercial/2.2.1.1.3-ventas/screens/list/salesFormat.mjs';
@@ -64,6 +65,7 @@ export default function PurchaseOrders({workspace,path,navigate}){
     {status.saved&&<p className="notice order-state-saved" role="status">{status.saved}</p>}
    </section>
    <section className="panel"><h2>Productos y servicios</h2><div className="table-scroll"><table><caption className="order-directory-sr">Detalles de la orden</caption><thead><tr><th>Descripción</th><th>Cantidad</th><th>Precio unitario</th><th>Total</th></tr></thead><tbody>{order.lineas.map((line,index)=><tr key={index}><td>{line.descripcion}</td><td>{amount(line.cantidad,0)}</td><td>{amount(line.precio_unitario)}</td><td>{amount(line.total)}</td></tr>)}</tbody></table></div></section>
+   <OrderInvoiceObjects key={tenant+company+id} workspace={workspace} orderId={id}/>
    {canWrite&&order.editable&&<a href={'/?vista=ordenes-compra&id='+id+'&accion=editar'} onClick={e=>go(e,base+'/'+id+'/editar')}>Editar borrador</a>}
   </>:<>
    <OrderDirectoryFilters draft={draft} change={change} items={items} error={filterError}/>
