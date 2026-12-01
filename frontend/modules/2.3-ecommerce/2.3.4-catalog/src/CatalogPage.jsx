@@ -42,7 +42,7 @@ function CatalogSession({runtime, route}) {
   const [stockByProduct, setStockByProduct] = useState({});
   const [stockLoading, setStockLoading] = useState(false);
   const [stockError, setStockError] = useState(false);
-  const [query, setQuery] = useState({search: '', status: '', offset: 0}), [revision, setRevision] = useState(0);
+  const [query, setQuery] = useState({search: '', status: '', category: '', subcategory: '', offset: 0}), [revision, setRevision] = useState(0);
   const alive = useRef(true), lock = useRef(false), idempotency = useRef(null), runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
   useEffect(() => {alive.current = true; return () => {alive.current = false;};}, []);
@@ -67,13 +67,31 @@ function CatalogSession({runtime, route}) {
     const params = new URLSearchParams({limit: '15', offset: String(query.offset)});
     if (query.search) params.set('search', query.search); if (query.status) params.set('status', query.status);
     const path = location.mode === 'view' ? `${definition.path}/${encodeURIComponent(location.id)}` : `${definition.path}?${params}`;
-    catalogRequest(runtimeRef.current, path, {signal: controller.signal}).then(data => {
+    async function loadPage() {
+      if (location.mode !== 'list' || route !== 'products' || !query.category) {
+        return catalogRequest(runtimeRef.current, path, {signal: controller.signal});
+      }
+      const categories = new Set([query.subcategory || query.category]);
+      for (const parent of categories) {
+        for (const item of categoryOptions) {
+          if (item.parent_slug === parent) categories.add(item.slug);
+        }
+      }
+      params.delete('limit');
+      params.delete('offset');
+      const search = params.toString();
+      const matchingPath = search ? definition.path + '?' + search : definition.path;
+      const products = await loadCatalogOptions(runtimeRef.current, matchingPath, controller.signal);
+      const matches = products.filter(product => categories.has(product.category_ref));
+      return {items: matches.slice(query.offset, query.offset + 15), total: matches.length};
+    }
+    loadPage().then(data => {
       if (!active) return;
       if (location.mode === 'view') {if (!data || !data[definition.key]) throw new Error('Registro no disponible.'); setRecord(data);}
       else {if (!Array.isArray(data.items)) throw new Error('Respuesta no válida.'); setItems(data.items); setTotal(Number(data.total ?? data.items.length));}
     }).catch(() => {if (active) {setError('No se pudo cargar la información. Verifica tu acceso o intenta actualizar.'); setItems([]); setTotal(0); setRecord(null);}}).finally(() => {if (active) setLoading(false);});
     return () => {active = false; controller.abort();};
-  }, [definition, location, query, revision, route]);
+  }, [categoryOptions, definition, location, query, revision, route]);
   useEffect(() => {
     if (route !== 'products' || location.mode !== 'list' || !runtime.company || !items.length) {
       setStockByProduct({}); setStockError(false); setStockLoading(false);
@@ -103,10 +121,10 @@ function CatalogSession({runtime, route}) {
     return () => { active = false; controller.abort(); };
   }, [route, location.mode, runtime.company, runtime.tenant, runtime.api, items]);
   useEffect(() => {
-    if (!['products', 'categories'].includes(route) || location.mode === 'list') return;
+    if (route !== 'products' && (route !== 'categories' || location.mode === 'list')) return;
     const controller = new AbortController();
     loadCatalogOptions(runtimeRef.current, '/v1/catalog/categories', controller.signal)
-      .then(setCategoryOptions)
+      .then(options => {if (!controller.signal.aborted) setCategoryOptions(options);})
       .catch(() => {if (!controller.signal.aborted) setNotice('No se pudieron cargar las categorías disponibles.');});
     return () => controller.abort();
   }, [location.mode, route, revision]);
@@ -194,7 +212,10 @@ function CatalogSession({runtime, route}) {
   }
   return <section className="catalog-ui" aria-label={definition.title}>
     <Toast message={error} tone="error" onClose={() => setError('')}/><Toast message={!error && notice} tone="success" onClose={() => setNotice('')}/>
-    {location.mode === 'list' ? <CatalogListPage {...{definition, route, items, total, loading, busy, writable, refresh, publish, download, error, stockByProduct, stockLoading, stockError, onPublishRow: item => publish([item]), onDeleteRow: item => setConfirmation({kind: 'delete', item})}} serverOffset={query.offset} searchRemote={(search, status, page = 1) => setQuery({search, status, offset: (page - 1) * 15})}/>
+    {location.mode === 'list' ? <CatalogListPage {...{definition, route, items, total, loading, busy, writable, refresh, publish, download, error, stockByProduct, stockLoading, stockError, onPublishRow: item => publish([item]), onDeleteRow: item => setConfirmation({kind: 'delete', item})}} serverOffset={query.offset} category={query.category} subcategory={query.subcategory} categoryOptions={categoryOptions}
+      onCategory={category => setQuery(current => ({...current, category, subcategory: '', offset: 0}))}
+      onSubcategory={subcategory => setQuery(current => ({...current, subcategory, offset: 0}))}
+      searchRemote={(search, status, page = 1) => setQuery(current => ({...current, search, status, offset: (page - 1) * 15}))}/>
       : loading ? <LoadingState label="Cargando ficha…"/>
       : location.mode === 'invalid' || (location.mode === 'view' && !record) ? <a href={catalogHref(route)}>Volver a {definition.title.toLowerCase()}</a>
       : <CatalogEditorPage
