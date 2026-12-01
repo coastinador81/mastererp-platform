@@ -27,7 +27,10 @@ _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 # El hilo de la tarjeta: el del chat o su hilo Estudio dedicado («estudio-clip:» + el del chat), con el formato
 # de la migración 148 (uony_estudio_card_valid). Un uuid también cabe.
 _THREAD = re.compile(r"(?:estudio-clip:)?[A-Za-z0-9_-]{1,80}\Z")
-_HEX64 = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
+# Un sha256: 64 hexadecimales seguidos, en mayúsculas o minúsculas y aunque vayan pegados a más. Es el patrón de
+# `_SHA256` de `_leak` (creative_estudio_agent_tools.py) y el de la migración 148, que lo busca en todo el texto de
+# la tarjeta, también en threadId (H2): un hash que la base rechazaría al guardar el turno ya no pasa aquí.
+_HEX64 = re.compile(r"[0-9a-fA-F]{64}")
 _USD = re.compile(r"\$\s?\d|\bUSD\b|\bus\$\b", re.IGNORECASE)
 _PROJECT = re.compile(r"\bprojects/|\bproject[_-]?id\b", re.IGNORECASE)
 # Ids de modelo CRUDOS (D-PROTECCION: mostrar el label, no el id). El patrón exige guion+dígito en
@@ -144,6 +147,18 @@ def validate_estudio_card(card: dict) -> dict:
 
     _assert_card_safe(card)
     return card
+
+
+def thread_fits_card(thread_id: object) -> bool:
+    """¿Puede ir este hilo en el threadId de una tarjeta? Las mismas reglas que `validate_estudio_card`: el formato
+    del hilo y el guard card-safe. Un hilo con 64 hexadecimales seguidos no cabe (H2), y ningún texto lo arregla."""
+    if not isinstance(thread_id, str) or not _THREAD.fullmatch(thread_id):
+        return False
+    try:
+        _assert_card_safe_string(thread_id, "threadId")
+    except EstudioCardError:
+        return False
+    return True
 
 
 def estudio_card_or_none(card: dict | None) -> dict | None:

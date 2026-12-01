@@ -34,7 +34,7 @@ from .creative_clips_only_text_quote import (ClipsOnlyTextQuoteError,
                                              quote_clips_only_text_video)
 from .creative_estudio_agent_tools import guard_model_output
 from .creative_estudio_card import (EstudioCardError, project_estudio_card,
-                                    validate_estudio_card)
+                                    thread_fits_card, validate_estudio_card)
 
 logger = logging.getLogger(__name__)
 
@@ -143,7 +143,10 @@ class TextVideoTools:
             return dict(_WRITTEN_ONLY)
         if not self.enabled:
             return dict(_PILOT_ONLY)
-        if not self.thread_id:
+        if not self.thread_id or not thread_fits_card(estudio_clip_thread_id(self.thread_id)):
+            # Sin hilo, o con uno que la tarjeta no admite (H2: 64 hexadecimales seguidos, que la migración 148
+            # también rechaza en threadId). Corregir el brief no lo arregla: no se prepara nada, el turno contesta
+            # sin tarjeta y nunca llega a guardar una que la base rechazaría.
             return dict(_QUOTE_FAILED)
         try:
             brief = parse_text_video_brief(args)
