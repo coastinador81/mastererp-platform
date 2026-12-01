@@ -35,7 +35,8 @@ from .creative_adoption_reasons import (
     ADOPTION_FINALIZE_INVALID, ADOPTION_INPUT_INVALID, ADOPTION_REJECTED,
     ADOPTION_REQUEST_INVALID, ADOPTION_REVISION_CONFLICT, ADOPTION_UNKNOWN,
     ADOPTION_UNVERIFIABLE, IMPORT_BUCKET_UNKNOWN, IMPORT_INPUT_INVALID,
-    PROVIDER_IMPORT_UNKNOWN, PROVIDER_OBJECT_INVALID, STAGING_AMBIGUOUS,
+    PROVIDER_IMPORT_UNKNOWN, PROVIDER_OBJECT_INVALID,
+    STAGING_ABSENT_PAST_DEADLINE, STAGING_AMBIGUOUS, VEO_POLL_OUTPUT_INVALID,
     VEO_RESULT_FAILED)
 from .creative_envelope_journal import (AdoptionRevisionConflict,
                                         CreativeExecutionEnvelopeJournal,
@@ -159,8 +160,11 @@ def run_google_adoption_once(
                 1 if getattr(error, 'done_present', False) else 0)
         elif branch == 'bad_json':
             reason = 'veo_poll_json'
-        elif branch in ('network', 'output_invalid'):
-            reason = 'veo_poll_%s' % branch
+        elif branch == 'output_invalid':
+            # Terminó sin un vídeo utilizable: la tarjeta lo lee como google_no_video (creative_adoption_reasons).
+            reason = VEO_POLL_OUTPUT_INVALID
+        elif branch == 'network':
+            reason = 'veo_poll_network'
         else:
             reason = 'veo_poll_unknown'
         journal.record_unknown(authority, fence, reason=reason)
@@ -369,8 +373,8 @@ def adopt_from_staging(database, settings, claim: CreativeAttemptClaim, *,
         if (started is not None and getattr(started, 'tzinfo', None) is not None
                 and now >= started + timedelta(seconds=_RENDER_WINDOW_SECONDS)):
             journal.record_failed(
-                authority, fence, reason='staging_absent_past_deadline')
-            return AdoptionOutcome('failed', ('staging_absent_past_deadline',))
+                authority, fence, reason=STAGING_ABSENT_PAST_DEADLINE)
+            return AdoptionOutcome('failed', (STAGING_ABSENT_PAST_DEADLINE,))
         return AdoptionOutcome('pending')
 
     # 2) Adoptar el único clip — MISMO camino endurecido que la adopción normal.

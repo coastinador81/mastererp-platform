@@ -1,4 +1,5 @@
-"""Paso 5 del vídeo desde texto, ronda 2: la tarjeta solo dice «Tu vídeo se creó» con la prueba de que el vídeo existe.
+"""Paso 5 del vídeo desde texto, ronda 2: la tarjeta no dice «Tu vídeo se creó» de un vídeo que Google no dio (M1), ni
+«Sin vídeo» de uno pagado que puede existir y recuperarse (H1): `google_no_video` solo con la prueba de que no lo dio.
 
 Las pruebas pasan por el código que escribe cada motivo (el runner de adopción y, en las de punta a punta, el journal y
 el coordinador de verdad), con Google, Cloud Storage y la base del motor 090 falsos (clips_only_ledger_fake), y después
@@ -15,8 +16,11 @@ import requests
 
 from app import creative_adoption_reasons as reasons
 from app import creative_clips_only_clip_status as clip_status
+from app import creative_execution_coordinator as coordinator
 from app import creative_google_adoption_runner as runner
-from app.creative_adoption_reasons import VEO_RESULT_FAILED, video_located
+from app.creative_adoption_reasons import (STAGING_ABSENT_PAST_DEADLINE, VEO_POLL_OUTPUT_INVALID, VEO_RESULT_FAILED,
+                                           video_absent, video_located)
+from app.creative_clips_only_token_provider import ClipsOnlyTokenError
 from app.creative_envelope_journal import (AdoptionRevisionConflict, CreativeExecutionEnvelopeJournal,
                                            EnvelopeJournalError)
 from app.creative_execution_coordinator import CreativeAttemptClaim
@@ -48,12 +52,12 @@ def generated_job(ledger):
     return quote, job
 
 
-def adopt(ledger, job, answer, *, attempts=3):
+def adopt(ledger, job, *answers, attempts=3):
     """El worker reclama la adopción y corre el runner de verdad hasta que el paso sale de la cola. Cada vuelta hace
-    una sola consulta de la operación, nunca otra generación."""
+    una sola consulta de la operación, nunca otra generación: la respuesta de su vuelta o, después, la última."""
     outcomes = []
     while ledger.step(job, 'storage_adopt')['status'] == 'queued':
-        session = GoogleSession(answer)
+        session = GoogleSession(answers[min(len(outcomes), len(answers) - 1)])
         outcomes.append(runner.run_google_adoption_once(
             ledger.database(), None, ledger.claim_adoption(job), context_loader=AdoptionLoader(),
             session=session, max_attempts=attempts))
@@ -74,12 +78,83 @@ def test_google_done_without_videos_is_google_no_video_and_never_a_saved_video(g
     quote, job = generated_job(ledger)
     outcomes = adopt(ledger, job, google)
     # Sin filtro RAI ni error, veo_completed_uris lo rechaza y el journal lo reencola hasta el tope de intentos.
-    assert [outcome.reasons for outcome in outcomes] == [('veo_poll_output_invalid',)] * 3
-    assert ledger.adoption_codes(job) == ([('cancelled', 'veo_poll_output_invalid')] * 2
+    assert [outcome.reasons for outcome in outcomes] == [(VEO_POLL_OUTPUT_INVALID,)] * 3
+    assert ledger.adoption_codes(job) == ([('cancelled', VEO_POLL_OUTPUT_INVALID)] * 2
                                           + [('failed', 'claim_limit_reached')])
     # La ruta vieja (jobs/{jobId}/status) sigue diciendo entrega fallida; la tarjeta del chat, no.
     assert clip_status._clip_status(ledger, USER, job, NOW) == 'generated_delivery_failed'
     assert card(ledger, quote) == {'quoteId': quote, 'status': 'google_no_video', 'jobId': job}
+
+
+def test_a_finished_operation_without_videos_stays_proven_when_the_next_polls_get_no_answer():
+    """Una operación terminada no cambia: la prueba queda en el intento que la vio, aunque los siguientes se queden sin
+    red y el último solo guarde claim_limit_reached."""
+    ledger = Ledger()
+    quote, job = generated_job(ledger)
+    adopt(ledger, job, done(response={'videos': []}), requests.ConnectionError('sin red'))
+    assert ledger.adoption_codes(job) == [('cancelled', VEO_POLL_OUTPUT_INVALID), ('cancelled', 'veo_poll_network'),
+                                          ('failed', 'claim_limit_reached')]
+    assert card(ledger, quote) == {'quoteId': quote, 'status': 'google_no_video', 'jobId': job}
+
+
+# H1 (ronda 2): sin respuesta de Google no hay prueba en ningún sentido. El coordinador da esos finales por recuperables
+# (_REQUEUEABLE_ADOPTION_ERRORS, requeue_failed_internal_step), así que la tarjeta no dice «Sin vídeo»: sigue
+# generated_delivery_failed («Guardado pendiente», con «Comprobar de nuevo») hasta que decidan el dueño y REA.
+@pytest.mark.parametrize('google,reason', ((requests.ConnectionError('sin red'), 'veo_poll_network'),
+                                           (Response({}, 503), 'veo_poll_http_503'),
+                                           (Response({}, 404), 'veo_operation_not_found')),
+                         ids=('sin_red', 'google_503', 'operacion_404'))
+def test_a_poll_without_an_answer_never_says_that_google_gave_no_video(google, reason):
+    ledger = Ledger()
+    quote, job = generated_job(ledger)
+    adopt(ledger, job, google)
+    assert ledger.adoption_codes(job) == [('cancelled', reason)] * 2 + [('failed', 'claim_limit_reached')]
+    assert card(ledger, quote) == {'quoteId': quote, 'status': 'generated_delivery_failed', 'jobId': job}
+
+
+class TokenDown(AdoptionLoader):
+    def load(self, c, claim):
+        raise ClipsOnlyTokenError('No se pudo renovar el token del cliente.')
+
+
+def test_a_token_that_could_not_be_renewed_never_says_that_google_gave_no_video():
+    ledger = Ledger()
+    quote, job = generated_job(ledger)
+    outcome = runner.run_google_adoption_once(ledger.database(), None, ledger.claim_adoption(job),
+                                              context_loader=TokenDown(), session=GoogleSession())
+    assert outcome.reasons == ('adoption_context_unknown',)
+    assert ledger.adoption_codes(job) == [('failed', 'adoption_context_unknown')]
+    assert card(ledger, quote) == {'quoteId': quote, 'status': 'generated_delivery_failed', 'jobId': job}
+
+
+def test_a_slow_render_that_runs_out_of_claims_never_says_that_google_gave_no_video():
+    """El runner devuelve 'pending' sin escribir nada; el lease caduca y la recuperación lo reencola hasta su tope."""
+    ledger = Ledger()
+    quote, job = generated_job(ledger)
+    while ledger.step(job, 'storage_adopt')['status'] == 'queued':
+        outcome = runner.run_google_adoption_once(
+            ledger.database(), None, ledger.claim_adoption(job), context_loader=AdoptionLoader(),
+            session=GoogleSession({'name': OPERATION}))  # En curso: Google omite `done`.
+        assert outcome.state == 'pending'
+        ledger.lease_expired(job)
+    assert ledger.adoption_codes(job) == ([('cancelled', 'pre_provider_interrupted')] * 2
+                                          + [('failed', 'claim_limit_reached')])
+    assert card(ledger, quote) == {'quoteId': quote, 'status': 'generated_delivery_failed', 'jobId': job}
+
+
+def test_a_video_located_later_by_the_staging_recovery_wins_over_an_earlier_finish_without_videos():
+    ledger = Ledger()
+    quote, job = generated_job(ledger)
+    adopt(ledger, job, done(response={'videos': []}))
+    # El operador la reencola (requeue_failed_internal_step: claim_limit_reached es recuperable) y la recuperación por
+    # staging encuentra dos clips bajo el prefijo: hay vídeo, aunque no adopte ninguno al azar.
+    ledger.step(job, 'storage_adopt').update(status='queued', error_code=None)
+    ledger.jobs[job].update(status='queued', error_code=None)
+    two = {'items': [{'name': 'clips/sample_0.mp4'}, {'name': 'clips/1/sample_0.mp4'}]}
+    runner.adopt_from_staging(ledger.database(), None, ledger.claim_adoption(job), session=GoogleSession(BUCKET, two),
+                              context_loader=AdoptionLoader(started_at=NOW - timedelta(minutes=11)), clock=lambda: NOW)
+    assert ledger.adoption_codes(job)[-1] == ('failed', 'staging_ambiguous')
+    assert card(ledger, quote) == {'quoteId': quote, 'status': 'generated_delivery_failed', 'jobId': job}
 
 
 @pytest.mark.parametrize('minutes,outcome_state,expected', ((11, 'failed', 'google_no_video'),
@@ -94,7 +169,7 @@ def test_staging_without_the_clip_is_google_no_video_only_after_the_render_windo
         context_loader=AdoptionLoader(started_at=NOW - timedelta(minutes=minutes)))
     assert outcome.state == outcome_state and [method for method, _ in session.calls] == ['GET', 'GET']
     if outcome_state == 'failed':
-        assert ledger.adoption_codes(job) == [('failed', 'staging_absent_past_deadline')]
+        assert ledger.adoption_codes(job) == [('failed', STAGING_ABSENT_PAST_DEADLINE)]
         assert clip_status._clip_status(ledger, USER, job, NOW) == 'generated_delivery_failed'
     assert card(ledger, quote) == {'quoteId': quote, 'status': expected, 'jobId': job}
 
@@ -190,28 +265,28 @@ def test_every_reason_written_after_locating_the_video_proves_it_exists(monkeypa
     monkeypatch.setattr(runner, 'adopt_provider_video_once', case.get('adopt', returning(RECEIPT)))
     runner.run_google_adoption_once(NO_BASE, None, CLAIM, context_loader=AdoptionLoader(),
                                     session=GoogleSession(done(response={'videos': [VIDEO]})))
-    assert recorded == ['adopting', expected] and video_located(expected)
+    assert recorded == ['adopting', expected] and video_located(expected) and not video_absent(expected)
 
 
-BEFORE_LOCATING = {  # El motivo que queda y lo que contesta Google a la consulta de la operación.
-    'veo_operation_not_found': Response({}, 404),
-    'veo_poll_http_500': Response({}, 500),
-    'veo_poll_network': requests.ConnectionError('sin red'),
-    'veo_poll_json': Response(ValueError('no es JSON')),
-    'veo_poll_name_mismatch:form_other:done_1': {'name': 'operations/otra', 'done': True},
-    'veo_poll_output_invalid': done(response={'videos': []}),
-    VEO_RESULT_FAILED: done(response={'raiMediaFilteredCount': 1}),
+BEFORE_LOCATING = {  # El motivo que queda, lo que contesta Google a la consulta y si prueba que no dio el vídeo.
+    'veo_operation_not_found': (Response({}, 404), False),
+    'veo_poll_http_500': (Response({}, 500), False),
+    'veo_poll_network': (requests.ConnectionError('sin red'), False),
+    'veo_poll_json': (Response(ValueError('no es JSON')), False),
+    'veo_poll_name_mismatch:form_other:done_1': ({'name': 'operations/otra', 'done': True}, False),
+    'veo_poll_input_invalid': (None, False),  # Sin token: no llega a consultar.
+    VEO_POLL_OUTPUT_INVALID: (done(response={'videos': []}), True),
+    VEO_RESULT_FAILED: (done(response={'raiMediaFilteredCount': 1}), True),
 }
 
 
-@pytest.mark.parametrize('expected', sorted(BEFORE_LOCATING) + ['veo_poll_input_invalid'])
-def test_no_reason_written_before_locating_the_video_proves_it_exists(monkeypatch, expected):
-    recorded = []
+@pytest.mark.parametrize('expected', sorted(BEFORE_LOCATING))
+def test_before_locating_the_video_only_a_finished_operation_proves_that_google_gave_none(monkeypatch, expected):
+    recorded, (google, absent) = [], BEFORE_LOCATING[expected]
     monkeypatch.setattr(runner, 'CreativeExecutionEnvelopeJournal', recording_journal(recorded))
     loader = AdoptionLoader(token='') if expected == 'veo_poll_input_invalid' else AdoptionLoader()
-    runner.run_google_adoption_once(NO_BASE, None, CLAIM, context_loader=loader,
-                                    session=GoogleSession(BEFORE_LOCATING.get(expected)))
-    assert recorded == [expected] and not video_located(expected)
+    runner.run_google_adoption_once(NO_BASE, None, CLAIM, context_loader=loader, session=GoogleSession(google))
+    assert recorded == [expected] and not video_located(expected) and video_absent(expected) is absent
 
 
 @pytest.mark.parametrize('answers,expected,located', (
@@ -225,7 +300,7 @@ def test_the_staging_recovery_only_proves_a_video_when_it_lists_one(monkeypatch,
     monkeypatch.setattr(runner, 'CreativeExecutionEnvelopeJournal', recording_journal(recorded))
     runner.adopt_from_staging(NO_BASE, None, CLAIM, context_loader=AdoptionLoader(started_at=NOW),
                               session=GoogleSession(*answers), clock=lambda: NOW)
-    assert recorded == [expected] and video_located(expected) is located
+    assert recorded == [expected] and video_located(expected) is located and not video_absent(expected)
 
 
 def test_every_reason_after_locating_the_video_is_a_shared_constant_that_proves_it():
@@ -244,9 +319,28 @@ def test_every_reason_after_locating_the_video_is_a_shared_constant_that_proves_
     assert isinstance(label, ast.Name) and label.id == 'ADOPTION_REJECTED'
 
 
-def test_the_proof_survives_the_journal_cut_and_nothing_else_counts():
+def test_the_runner_records_each_proof_by_its_shared_constant_and_never_copies_its_text():
+    tree = ast.parse(inspect.getsource(runner))
+    texts = {node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+    assert not texts & (reasons.NO_VIDEO_REASONS | reasons.VIDEO_LOCATED_REASONS)
+    used = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+    names = ('VEO_RESULT_FAILED', 'VEO_POLL_OUTPUT_INVALID', 'STAGING_ABSENT_PAST_DEADLINE')
+    assert all(name in used and getattr(runner, name) == getattr(reasons, name) for name in names)
+    assert reasons.NO_VIDEO_REASONS == {getattr(reasons, name) for name in names}
+
+
+def test_the_proofs_survive_the_journal_cut_and_nothing_else_counts():
     assert video_located(CreativeExecutionEnvelopeJournal._code('adoption_rejected:http_400:' + 'x' * 200, None))
+    for code in reasons.NO_VIDEO_REASONS:  # El journal guarda el motivo sin el detalle.
+        assert video_absent(CreativeExecutionEnvelopeJournal._code(code, 'detalle')) and not video_located(code)
     for code in (None, '', 'claim_limit_reached', 'pre_provider_interrupted', 'admission_invalid',
-                 'adoption_context_unknown', 'adoption_context_invalid', 'staging_absent_past_deadline',
-                 'adoption_rejected_x', VEO_RESULT_FAILED):
-        assert not video_located(code)
+                 'adoption_context_unknown', 'adoption_context_invalid', 'adoption_rejected_x', 'veo_poll_network',
+                 'veo_poll_http_503', 'veo_operation_not_found', 'staging_list_unknown', 'staging_list_invalid'):
+        assert not video_located(code) and not video_absent(code)
+
+
+def test_nothing_the_coordinator_can_still_recover_reads_as_no_video():
+    """Lo que el coordinador reencola, o deja reencolar al operador, no prueba que Google no diera el vídeo: la tarjeta
+    no dice «Sin vídeo» de un clip pagado que aún se puede entregar (H1)."""
+    recoverable = (*coordinator._REQUEUEABLE_ADOPTION_ERRORS, 'pre_provider_interrupted')
+    assert 'claim_limit_reached' in recoverable and not any(video_absent(code) for code in recoverable)

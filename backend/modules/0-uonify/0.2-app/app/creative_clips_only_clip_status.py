@@ -9,14 +9,14 @@ con la constante de quien la escribe), que también usa la lectura por cotizaci�
 «Para crear» que se guarda con el turno lleva su quoteId, y al recargar recupera con ella su estado sin crear nada.
 Además de los estados del trabajo, dice si la cotización sigue valiendo para «Crear» (`quoted`) o hay que pedir el
 precio de nuevo (`expired`), si la confirmación caducó sin despacho (`confirmation_expired`), y separa el vídeo que
-Google no llegó a dar (`google_no_video`) de una entrega que falló (`generated_delivery_failed`): esta solo con la
-prueba de que el vídeo existe, para que la tarjeta no diga «Tu vídeo se creó» de un vídeo que no existe (crítica del
-escéptico, «estado honesto si Google filtra el vídeo»; revisión del paso 5, ronda 2). Card-safe: solo quoteId, jobId
-y el estado. Solo lee.
+Google no llegó a dar (`google_no_video`) de una entrega que falló (`generated_delivery_failed`). La tarjeta no dice
+«Tu vídeo se creó» de un vídeo que no existe (crítica del escéptico, «estado honesto si Google filtra el vídeo»), ni
+«Sin vídeo» de uno pagado que puede existir y recuperarse: `google_no_video` solo con la prueba de que Google no lo dio
+(revisión del paso 5, ronda 2, M1 y H1). Card-safe: solo quoteId, jobId y el estado. Solo lee.
 """
 from datetime import datetime, timedelta
 
-from .creative_adoption_reasons import video_located
+from .creative_adoption_reasons import video_absent, video_located
 from .creative_clips_only_confirmation import CONFIRMATION_SOURCE
 from .creative_price_table import quote_priced_with_current_table
 
@@ -129,17 +129,19 @@ def _confirmation_lapsed(confirmation, now: datetime) -> bool:
     return now - confirmed_at > _CONFIRMATION_MAX_AGE
 
 
-def _video_located(c, user, job_id: str) -> bool:
-    """¿Hay prueba de que Google dio el vídeo? Algún intento de la adopción acabó con un motivo que el runner solo
-    registra con el vídeo ya localizado (creative_adoption_reasons.video_located). Los intentos guardan el motivo de
-    cada vuelta, también el de los reencolados; el paso solo el último (p. ej., `claim_limit_reached`)."""
+def _google_gave_no_video(c, user, job_id: str) -> bool:
+    """¿Hay prueba de que Google NO dio el vídeo, y ninguna de que lo diera? Algún intento de la adopción acabó con un
+    motivo de `NO_VIDEO_REASONS` y ninguno con uno de `VIDEO_LOCATED_REASONS` (creative_adoption_reasons). Los intentos
+    guardan el motivo de cada vuelta, también el de los reencolados; el paso, solo el último (p. ej.,
+    `claim_limit_reached`). Sin prueba en ningún sentido, no: ese clip pagado puede existir y recuperarse."""
     rows = c.execute(
         '''SELECT a.error_code FROM creative_execution_attempts a
            JOIN creative_execution_steps s ON s.user_id=a.user_id
              AND s.job_id=a.job_id AND s.step_id=a.step_id
            WHERE a.user_id=%s AND a.job_id=%s AND s.kind='storage_adopt' ''',
         (str(user['id']), job_id)).fetchall()
-    return any(video_located(row['error_code']) for row in rows)
+    codes = [row['error_code'] for row in rows]
+    return any(video_absent(code) for code in codes) and not any(video_located(code) for code in codes)
 
 
 def quote_job_status(c, user, quote_row: dict, now: datetime) -> dict:
@@ -152,8 +154,11 @@ def quote_job_status(c, user, quote_row: dict, now: datetime) -> dict:
         coste: «Crear» no la renueva;
       * autorizada, nada despachado, sin confirmar y la cotización caducada → `expired`, sin jobId: el reintento de
         «Crear» daría 400 (hold_execution_graph y la admisión exigen la cotización vigente);
-      * hubo POST y la adopción falló sin ninguna prueba de que el vídeo exista → `google_no_video`, nunca
-        `generated_delivery_failed`, que la tarjeta pinta como «Tu vídeo se creó · Guardado pendiente»."""
+      * hubo POST y la adopción falló con la prueba de que Google no dio el vídeo, y ninguna de que lo diera →
+        `google_no_video`, nunca `generated_delivery_failed`, que la tarjeta pinta como «Tu vídeo se creó · Guardado
+        pendiente». Sin prueba en ningún sentido (la consulta sin red, un 5xx o un 404, el token caído, el tope de
+        intentos tras un render lento…) sigue `generated_delivery_failed`, con «Comprobar de nuevo»: el clip pagado
+        puede existir, y el operador lo recupera con requeue_failed_internal_step (coordinador)."""
     quote_id = str(quote_row['id'])
     job = c.execute(
         '''SELECT j.id FROM creative_execution_approvals a
@@ -171,6 +176,6 @@ def quote_job_status(c, user, quote_row: dict, now: datetime) -> dict:
             status = 'confirmation_expired'
         elif quote_row['expires_at'] <= now:
             return {'quoteId': quote_id, 'status': 'expired'}
-    elif status == 'generated_delivery_failed' and not _video_located(c, user, job_id):
+    elif status == 'generated_delivery_failed' and _google_gave_no_video(c, user, job_id):
         status = 'google_no_video'
     return {'quoteId': quote_id, 'status': status, 'jobId': job_id}

@@ -1,15 +1,17 @@
-"""Paso 5 del vídeo desde texto, ronda 2: la ruta GET …/quotes/{quoteId}/job y sus estados (hallazgos B5 y H4).
+"""Paso 5 del vídeo desde texto, ronda 2: la ruta GET …/quotes/{quoteId}/job y sus estados (hallazgos B5, H4 y H1).
 
 La ruta de verdad con TestClient (sesión por cookie, lista piloto, hilo dedicado y la cotización atada al usuario y al
 hilo) sobre la base falsa del motor 090 (clips_only_ledger_fake). Es red interna: la prueba de verdad es la del dueño
 por la interfaz real.
 """
+import ast
 import inspect
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from urllib.parse import quote as escape
 
 import pytest
+import requests
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -163,6 +165,33 @@ def test_after_the_real_runner_the_route_only_says_the_video_exists_with_the_pro
     adopt(ledger, job, google)  # Hasta el tope de intentos: claim_limit_reached en los dos casos.
     assert ledger.step(job, 'storage_adopt')['error_code'] == 'claim_limit_reached'
     assert get(ledger, quote).json() == {'quoteId': quote, 'status': expected, 'jobId': job}
+
+
+def _worker_adoption_attempts():
+    """El tope de intentos con que el worker arma la adopción (build_clips_only_real_handlers, F9(d))."""
+    tree = ast.parse(inspect.getsource(bootstrap.build_clips_only_real_handlers))
+    (value,) = [keyword.value.value for node in ast.walk(tree)
+                if isinstance(node, ast.Call) and getattr(node.func, 'id', None) == 'GoogleAdoptionClaimHandler'
+                for keyword in node.keywords if keyword.arg == 'max_attempts']
+    return value
+
+
+@pytest.mark.parametrize('cap', ('runner', 'worker'))
+def test_without_network_to_google_the_route_never_says_that_google_gave_no_video(get, cap):
+    """H1: la consulta de la operación se queda sin red en cada vuelta y el journal la reencola hasta
+    claim_limit_reached, con el tope del runner y con el del worker. No hay prueba de que Google no diera el vídeo, y el
+    operador aún puede recuperarlo (requeue_failed_internal_step): la tarjeta sigue «Guardado pendiente», con
+    «Comprobar de nuevo», nunca «Sin vídeo»."""
+    attempts = 3 if cap == 'runner' else _worker_adoption_attempts()
+    ledger = Ledger()
+    quote, job = generated_job(ledger)
+    adopt(ledger, job, requests.ConnectionError('sin red'), attempts=attempts)
+    assert ledger.adoption_codes(job) == ([('cancelled', 'veo_poll_network')] * (attempts - 1)
+                                          + [('failed', 'claim_limit_reached')])
+    assert ledger.step(job, 'storage_adopt')['error_code'] == 'claim_limit_reached'
+    response = get(ledger, quote)
+    assert response.status_code == 200
+    assert response.json() == {'quoteId': quote, 'status': 'generated_delivery_failed', 'jobId': job}
 
 
 def test_the_confirmation_window_and_source_are_the_ones_of_the_gate_that_spends():

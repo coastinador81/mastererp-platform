@@ -2,14 +2,15 @@
 
 Guarda en memoria sesiones, cotizaciones, trabajos, pasos, intentos y confirmaciones, y solo entiende las sentencias de
 la ruta GET …/quotes/{quoteId}/job, de la lectura (creative_clips_only_clip_status) y del journal y el coordinador
-cuando el runner de adopción registra un resultado: cualquier otra rompe la prueba. Google y Cloud Storage también son
-falsos. Es red interna: la prueba de verdad es la del dueño por la interfaz real.
+cuando el runner de adopción registra un resultado: cualquier otra rompe la prueba. La recuperación de un lease
+caducado es una réplica de su regla (`lease_expired`). Google y Cloud Storage también son falsos. Es red interna: la
+prueba de verdad es la del dueño por la interfaz real.
 """
 from contextlib import nullcontext
 from types import SimpleNamespace
 from uuid import uuid4
 
-from app.creative_execution_coordinator import CreativeAttemptClaim
+from app.creative_execution_coordinator import CreativeAttemptClaim, mark_failed
 from app.creative_google_adoption_runner import AdoptionContext
 from app.creative_google_generation_authority import GoogleGenerationAuthority, GoogleGenerationFence
 from app.creative_price_table import price_table_sha256
@@ -114,6 +115,21 @@ class Ledger:
         job.update(status='running', lease_token=lease)
         return CreativeAttemptClaim(attempt['user_id'], job_id, step['step_id'], attempt['id'], attempt['attempt_no'],
                                     lease, attempt['fence_epoch'], 'storage_adopt', False, HASH, HASH)
+
+    def lease_expired(self, job_id, max_claims=3):
+        """Lo que hace recover_expired_creative_attempts (coordinador; max_claims=3 por defecto) con la adopción cuyo
+        lease caducó sin resultado, como tras un 'pending' del runner: sin POST propio, el intento queda
+        pre_provider_interrupted y el paso vuelve a la cola; en el tope, claim_limit_reached con el mark_failed de
+        verdad. Réplica de su regla: la base falsa no entiende el SQL de la recuperación."""
+        step = self.step(job_id, 'storage_adopt')
+        (attempt,) = [item for item in self.attempts
+                      if item['step_id'] == step['step_id'] and item['status'] == 'running']
+        if attempt['attempt_no'] >= max_claims:
+            mark_failed(self, attempt, 'claim_limit_reached')
+            return
+        attempt.update(status='cancelled', error_code='pre_provider_interrupted', lease_token=None)
+        step.update(status='queued', error_code=None, lease_token=None)
+        self.jobs[job_id].update(status='queued', error_code=None, lease_token=None)
 
     def adoption_codes(self, job_id):
         step = self.step(job_id, 'storage_adopt')
