@@ -59,7 +59,8 @@ export function CustomersPage() {
         empty={!customers.isPending && filtered.length === 0} emptyIcon="adm-users" emptyTitle="No hay altas con esos filtros"
         emptyDescription="Crea un cliente nuevo o cambia los filtros de búsqueda.">
         {filtered.length ? <CustomersTable customers={filtered} canRetry={can(member.role, 'customers.create')}
-          retrying={retry.variables?.id} ownerSaving={ownerAccess.variables?.id} onEdit={setEditing}
+          retrying={retry.isPending ? retry.variables?.id : undefined}
+          ownerSaving={ownerAccess.isPending ? ownerAccess.variables?.id : undefined} onEdit={setEditing}
           onOwnerAccess={(id, email) => ownerAccess.mutate({ id, email }, { onSuccess: setCreated })}
           onRetry={(id, storefrontDomain) => retry.mutate({ id, storefrontDomain }, { onSuccess: setCreated })} /> : null}
       </QueryState>
@@ -108,8 +109,8 @@ function CustomersTable({ customers, canRetry, retrying, ownerSaving, onEdit, on
                 <Input aria-label={`Propietario de acceso de ${customer.companyName}`} type="email" placeholder="propietario@empresa.com"
                   value={owners[customer.id] ?? customer.accessOwnerEmail ?? ''} onChange={event => setOwners(current => ({ ...current, [customer.id]: event.target.value }))} />
                 <Button onClick={() => onOwnerAccess(customer.id, (owners[customer.id] ?? customer.accessOwnerEmail ?? '').trim().toLowerCase())}
-                  loading={ownerSaving === customer.id}>Vincular propietario</Button>
-                {customer.accessOwnerStatus === 'PENDING_FIRST_ACCESS' ? <span className="adm-cell-sub">Pendiente de primer acceso</span> : null}
+                  loading={ownerSaving === customer.id}>{customer.accessOwnerStatus === 'PENDING_FIRST_ACCESS' ? 'Comprobar y activar' : 'Vincular propietario'}</Button>
+                {customer.accessOwnerStatus === 'PENDING_FIRST_ACCESS' ? <span className="adm-cell-sub">El usuario debe aceptar la invitación, definir su contraseña e iniciar sesión. Después pulsa Comprobar y activar.</span> : null}
               </div> : customer.accessOwnerStatus === 'ACTIVE' ? <span className="adm-cell-sub">Propietario activo: {customer.accessOwnerEmail}</span> : null}
               {canRetry && customer.status === 'ACTION_REQUIRED' ? <div className="adm-retry-domain">
               {!customer.storefrontDomain ? <Input aria-label={`Dominio de ${customer.companyName}`} placeholder="salascorreia.pt" value={domain} onChange={event => setDomains(current => ({ ...current, [customer.id]: event.target.value }))} /> : null}
