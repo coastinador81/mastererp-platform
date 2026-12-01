@@ -30,6 +30,7 @@ from typing import Protocol, runtime_checkable
 
 import requests
 
+from .creative_adoption_reasons import VEO_RESULT_FAILED
 from .creative_envelope_journal import (AdoptionRevisionConflict,
                                         CreativeExecutionEnvelopeJournal,
                                         EnvelopeJournalError)
@@ -169,9 +170,10 @@ def run_google_adoption_once(
     if not poll.done:
         return AdoptionOutcome('pending')
     if poll.status != 'completed' or not poll.outputs:
-        # done + failed / RAI / sin medios: rechazo determinista (ficha veo §2.4, U7).
-        reasons = poll.reasons or ('veo_result_failed',)
-        journal.record_failed(authority, fence, reason='veo_result_failed',
+        # done + failed / RAI / sin medios: rechazo determinista (ficha veo §2.4, U7). El motivo es el que lee el
+        # estado del clip como google_no_video (creative_adoption_reasons, una sola fuente).
+        reasons = poll.reasons or (VEO_RESULT_FAILED,)
+        journal.record_failed(authority, fence, reason=VEO_RESULT_FAILED,
                              detail=';'.join(reasons)[:120])
         return AdoptionOutcome('failed', reasons)
 

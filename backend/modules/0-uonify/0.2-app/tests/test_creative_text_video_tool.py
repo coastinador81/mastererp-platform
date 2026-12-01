@@ -4,7 +4,10 @@ Sin PostgreSQL ni Google: la herramienta no toca la base (se construye con datab
 verdad sobre la `FakeConnection` en memoria de test_creative_clips_only_text_quote. Es red interna: la prueba de
 verdad es la del dueño por la interfaz real.
 """
+from contextlib import nullcontext
 import json
+import re
+from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
@@ -16,10 +19,11 @@ from app.creative_clips_only_text_direction import TextVideoBrief
 from app.creative_estudio_card import project_estudio_card
 from app.creative_text_video_tool import (DECLARATION, PENDING_REPLY, TOOL_NAME, TextVideoTools,
                                           quote_request_id, server_reply)
+from app.uony_conversation_finish import finish
 from app.uony_conversation_worker import (ADK_ALLOWED_TOOLS, CREATIVE_LIVE_HANDOFF_TOOLS,
                                           LIVE_HANDOFF_ALLOWED_TOOLS, UNFENCED_TOOLS)
 from app.uony_provider import UonyProvider
-from test_creative_clips_only_text_quote import BRIEF, USER, USER_ID, FakeConnection, _settings
+from test_creative_clips_only_text_quote import BRIEF, USER, USER_ID, FakeConnection, _Result, _settings
 from test_uony_provider import response
 
 CHAT_THREAD = 'thread-0b9d6c1a2e3f'
@@ -149,3 +153,70 @@ def test_the_classic_engine_closes_the_turn_after_the_tool_without_another_call(
                                                [{'role': 'user', 'parts': [{'text': 'Hazme un vídeo'}]}], tools)
     assert reply == PENDING_REPLY and post.call_count == 1 and usage['calls'] == 1
     assert tools.text_video.prepared == TextVideoBrief.model_validate(BRIEF)
+
+
+# M2: el cableado de finish() con la tarjeta, de punta a punta sin PostgreSQL.
+class _TurnConnection(FakeConnection):
+    """La conexión del turno: la cotización en memoria de FakeConnection y el guardado de la respuesta."""
+
+    def __init__(self):
+        super().__init__()
+        self.saved = None
+
+    def execute(self, sql, params=()):
+        text = ' '.join(sql.split())
+        if not text.startswith("UPDATE uony_requests SET status='success'"):
+            return super().execute(sql, params)
+        self.statements.append(text)
+        # Por nombre de columna, como lo guardaría PostgreSQL: si el UPDATE no lleva estudio_card, aquí no está.
+        columns = re.findall(r'(\w+)=%s', text.split(' WHERE ')[0])
+        self.saved = dict(zip(columns, (getattr(value, 'obj', value) for value in params)))
+        return _Result()
+
+
+class _Queue:
+    def __init__(self):
+        self.closed = []
+
+    def terminal(self, c, job, status, code=None, usage=None, provider_code=None):
+        self.closed.append((status, code, provider_code))
+
+
+class _Worker:
+    """Lo que finish() usa del worker; validate() ya comprobó el lease, la identidad y la cuenta."""
+    requirements = None
+
+    def __init__(self, connection):
+        self.settings, self.queue = _settings(), _Queue()
+        self.database = SimpleNamespace(connect=lambda: nullcontext(connection))
+
+    def validate(self, c, job, body):
+        return USER, None, None, {'liveVoice': 'not_integrated'}
+
+
+def _finish(tools, reply):
+    c, job = _TurnConnection(), {'request_id': uuid4(), 'user_id': USER_ID}
+    worker = _Worker(c)
+    finish(worker, job, SimpleNamespace(threadId=CHAT_THREAD, requestId=job['request_id']), tools, reply,
+           {'calls': 1}, voice_model='gemini-3.5-flash')
+    return c, job, worker
+
+
+def test_finish_saves_the_card_and_the_server_reply_with_the_turn():
+    tools = context()
+    assert tools.call(TOOL_NAME, BRIEF)['prepared'] is True
+    c, job, worker = _finish(tools, tools.final_reply)
+    # Una cotización, con el issue_request_id estable del turno (REA, O1), y su tarjeta guardada con el turno.
+    (row,) = c.state['quotes'].values()
+    assert (USER_ID, str(quote_request_id(job['request_id']))) in c.state['quotes']
+    card = c.saved['estudio_card']
+    assert card == project_estudio_card(card) and card['quoteId'] == str(row['id']) and card['maxEur'] == '0.82'
+    # La respuesta del turno es el texto del servidor, nunca el provisional del modelo.
+    assert c.saved['reply'] == server_reply(card) and PENDING_REPLY not in c.saved['reply']
+    assert worker.queue.closed == [('success', None, None)]
+
+
+def test_finish_without_a_prepared_video_keeps_the_reply_and_saves_no_card():
+    c, _, worker = _finish(context(), 'Hola, ¿en qué te ayudo?')
+    assert c.saved['reply'] == 'Hola, ¿en qué te ayudo?' and c.saved['estudio_card'] is None
+    assert c.state['quotes'] == {} and worker.queue.closed == [('success', None, None)]

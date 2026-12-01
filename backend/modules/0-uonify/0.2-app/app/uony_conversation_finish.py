@@ -51,10 +51,9 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
                 'message':'La ficha cambió mientras Uony respondía. Consulta su estado actual.'})
         assignment_result=context.assignment.commit(c,user)
         creative_plan=context.creative.commit(c,user)
-        # Vídeo desde texto: la cotización del propio servidor, con el issue_request_id estable del turno.
-        text_video_tools=getattr(context,'text_video',None)
-        text_video=(text_video_tools.commit(c,settings=worker.settings,user=user,request_id=job['request_id'])
-                    if text_video_tools is not None else None)
+        # Vídeo desde texto: la cotización del propio servidor, con el issue_request_id estable del turno. Acceso
+        # directo (BusinessTools siempre lo tiene): si el atributo cambia, el turno falla con ruido, no sin tarjeta.
+        text_video=context.text_video.commit(c,settings=worker.settings,user=user,request_id=job['request_id'])
         # A model-produced create/update is only a proposal. A separate
         # owner-bound typed decision may apply it after customer review.
         proposal=prepare_product_proposal(c,user,body.threadId,body.requestId,context.pending)

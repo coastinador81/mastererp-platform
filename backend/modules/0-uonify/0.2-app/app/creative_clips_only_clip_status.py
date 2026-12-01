@@ -12,6 +12,7 @@ escéptico, «estado honesto si Google filtra el vídeo»). Card-safe: solo quot
 """
 from datetime import datetime, timedelta
 
+from .creative_adoption_reasons import VEO_RESULT_FAILED
 from .creative_price_table import quote_priced_with_current_table
 
 # Estado del clip para el sondeo del front (contrato v1.1-FINAL de Frontend-app): enum EXACTO de 5 cadenas.
@@ -101,9 +102,8 @@ def _delivery_reason(c, user, job_id: str) -> str | None:
 # Lectura por cotización (paso 5): los estados que puede devolver `quote_job_status`.
 QUOTE_JOB_STATES = ('quoted', 'expired', 'unconfirmed', 'queued', 'creating', 'generated_delivery_pending',
                     'generated_delivery_failed', 'google_no_video', 'ready', 'failed')
-# Motivo del storage_adopt cuando Google terminó sin vídeo (error de la operación o filtro de contenido, RAI):
-# creative_google_adoption_runner lo registra así; el vídeo no existe y no hay nada que entregar.
-_NO_VIDEO_REASON = 'veo_result_failed'
+# El motivo del storage_adopt cuando Google terminó sin vídeo (error de la operación o filtro de contenido, RAI) es
+# VEO_RESULT_FAILED, la misma constante con la que lo registra creative_google_adoption_runner.
 
 
 def quote_job_status(c, user, quote_row: dict, now: datetime) -> dict:
@@ -124,6 +124,6 @@ def quote_job_status(c, user, quote_row: dict, now: datetime) -> dict:
         return {'quoteId': quote_id, 'status': 'quoted' if current else 'expired'}
     job_id = str(job['id'])
     status = _clip_status(c, user, job_id, now)
-    if status == 'generated_delivery_failed' and _delivery_reason(c, user, job_id) == _NO_VIDEO_REASON:
+    if status == 'generated_delivery_failed' and _delivery_reason(c, user, job_id) == VEO_RESULT_FAILED:
         status = 'google_no_video'
     return {'quoteId': quote_id, 'status': status, 'jobId': job_id}
