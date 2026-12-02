@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from nexus_api.onboarding import OnboardingService
+from nexus_api.authority_handler import _operation
 from nexus_api.completion import CompletionService
 from nexus_api.handler import HttpError, _validated_secret
 from nexus_api.stripe_adapter import StripeAdapter, StripeError, StripeSettings
@@ -70,6 +71,28 @@ class Response:
 
 
 class PaymentProviderOnboardingTests(unittest.TestCase):
+    def test_completion_commands_share_the_authorized_database_operation(self):
+        self.assertEqual('integrations.provider_onboarding.complete', _operation('resolve'))
+        self.assertEqual('integrations.provider_onboarding.complete', _operation('complete'))
+        self.assertEqual('integrations.provider_connection.read', _operation('connection'))
+        self.assertEqual('integrations.provider_connection.resume', _operation('resume'))
+
+    def test_resume_reuses_the_existing_account_and_rotates_state(self):
+        class ResumeRepository(Repository):
+            def resume(self, event, company, provider, state_hash, expires, key):
+                self.states.append(state_hash)
+                return {'connection_ref': 'connection.stripe.attempt-1', 'setup_mode': 'CREATE_NEW',
+                        'provider_account_ref': 'acct_portugal', 'version': 3}
+        class ResumeStripe(Stripe):
+            def account_link(self, account, state, key):
+                self.states.append(state); self.account = account
+                return {'url': 'https://connect.stripe.test/resume'}
+        repository, stripe = ResumeRepository(), ResumeStripe()
+        result = OnboardingService(repository, stripe, b'x' * 32).resume({}, 'company-1', 'request-123')
+        self.assertEqual('acct_portugal', stripe.account)
+        self.assertNotEqual(repository.states[0], stripe.states[0])
+        self.assertEqual('ACTION_REQUIRED', result['status'])
+
     def test_unsupported_country_stops_before_attempt_or_provider_call(self):
         class VenezuelaRepository(Repository):
             def company(self, event, company):
@@ -133,6 +156,9 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         self.assertEqual('https://api.stripe.com/v2/core/accounts', requests[0].full_url)
         self.assertEqual('https://api.stripe.com/v1/account_links', requests[1].full_url)
         self.assertEqual('2026-11-18.endive', requests[0].headers['Stripe-version'])
+        link_payload = parse_qs(requests[1].data.decode())
+        self.assertEqual(['refresh'], parse_qs(urlparse(link_payload['refresh_url'][0]).query)['stripe_flow'])
+        self.assertEqual(['return'], parse_qs(urlparse(link_payload['return_url'][0]).query)['stripe_flow'])
 
     def test_country_rejection_is_sanitized_for_the_company(self):
         def opener(request, timeout):

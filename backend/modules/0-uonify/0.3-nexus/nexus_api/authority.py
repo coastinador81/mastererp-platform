@@ -25,6 +25,14 @@ class AuthorityClient:
     def company(self, event, company):
         return self._call('company', event, {'company_id': company})
 
+    def connection(self, event, company, provider):
+        return self._call('connection', event, {'company_id': company, 'provider': provider})
+
+    def resume(self, event, company, provider, state_hash, expires_at, key):
+        return self._call('resume', event, {'company_id': company, 'provider': provider,
+                          'state_hash': state_hash, 'expires_at': expires_at.isoformat(),
+                          'idempotency_key': key})
+
     def mark_action(self, event, company, attempt, version, account_ref):
         return self._call('action', event, {'company_id': company, 'attempt_id': attempt,
                           'version': version, 'account_ref': account_ref})

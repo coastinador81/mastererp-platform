@@ -54,9 +54,10 @@ class StripeAdapter:
                 'account_ref': account_ref}
 
     def account_link(self, account_ref, state, idempotency_key):
-        callback = f"{self.settings.redirect_url}?{urlencode({'state': state})}"
+        refresh = f"{self.settings.redirect_url}?{urlencode({'state': state, 'stripe_flow': 'refresh'})}"
+        returned = f"{self.settings.redirect_url}?{urlencode({'state': state, 'stripe_flow': 'return'})}"
         link = self._form('https://api.stripe.com/v1/account_links', {
-            'account': account_ref, 'refresh_url': callback, 'return_url': callback,
+            'account': account_ref, 'refresh_url': refresh, 'return_url': returned,
             'type': 'account_onboarding',
         }, idempotency_key)
         url = link.get('url')

@@ -93,6 +93,27 @@ def _eligibility(event, authority):
     return provider_eligibility(authority.company(event, company_id))
 
 
+def _connection(event, authority):
+    company_id = (event.get('pathParameters') or {}).get('company_id')
+    UUID(company_id or '')
+    value = authority.connection(event, company_id, 'STRIPE')
+    return {'schema_version': 'payment-provider-connection-v1', **value}
+
+
+def _resume(event, authority):
+    company_id = (event.get('pathParameters') or {}).get('company_id')
+    UUID(company_id or '')
+    key = _header(event, 'idempotency-key')
+    if not isinstance(key, str) or not 8 <= len(key) <= 128:
+        raise HttpError(400, 'A valid Idempotency-Key is required', code='invalid_request')
+    secret = _secret('CREATE_NEW')
+    stripe = StripeAdapter(StripeSettings(secret['secret_key'], secret.get('connect_client_id', ''),
+                                          os.environ['NEXUS_STRIPE_REDIRECT_URL'],
+                                          os.environ['NEXUS_STRIPE_API_VERSION']))
+    return OnboardingService(authority, stripe, secret['state_hmac_secret'].encode()).resume(
+        event, company_id, key)
+
+
 def _completion(event, authority):
     company_id = (event.get('pathParameters') or {}).get('company_id'); UUID(company_id or '')
     payload = parse_body(event)
@@ -146,7 +167,11 @@ def lambda_handler(event, context):
         _claims(event)
         tenant = _header(event, 'x-tenant-id')
         UUID(tenant or '')
-        if method == 'GET' and path.endswith('/nexus/payment-providers'):
+        if method == 'GET' and path.endswith('/nexus/payment-providers/stripe/connection'):
+            body = _connection(event, authority)
+        elif method == 'POST' and path.endswith('/nexus/payment-providers/stripe/connection/resume'):
+            body = _resume(event, authority)
+        elif method == 'GET' and path.endswith('/nexus/payment-providers'):
             body = _eligibility(event, authority)
         elif method == 'POST' and path.endswith('/onboarding/complete'):
             body = _completion(event, authority)

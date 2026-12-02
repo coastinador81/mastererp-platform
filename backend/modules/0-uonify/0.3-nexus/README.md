@@ -30,4 +30,10 @@ webhook público solo acepta firmas Stripe vigentes, deduplica eventos en Postgr
 no confía en tenant o empresa enviados por el proveedor. Finance y Ecommerce aún no
 habilitan cobros hasta completar el smoke Stripe sandbox y su contrato de capacidades.
 
+`GET /v1/companies/{company_id}/nexus/payment-providers/stripe/connection`
+devuelve una proyección sin secretos del último estado persistido. La autoridad
+usa `integrations.provider_onboarding.complete` tanto para resolver como para
+completar el retorno; `refresh_url` y `return_url` de Stripe permanecen
+diferenciadas para regenerar enlaces expirados sin crear otra cuenta.
+
 Capa: backend. Correspondencia: `frontend/modules/0-uonify/0.3-nexus`, `modules/0-uonify/0.3-nexus` (Infrastructure y Database).

@@ -10,6 +10,16 @@ LOGGER = logging.getLogger(__name__)
 LOGGER.setLevel(logging.INFO)
 
 
+def _operation(command):
+    if command in ('resolve', 'complete'):
+        return 'integrations.provider_onboarding.complete'
+    if command == 'connection':
+        return 'integrations.provider_connection.read'
+    if command == 'resume':
+        return 'integrations.provider_connection.resume'
+    return f'integrations.provider_onboarding.{command}'
+
+
 def _header(event, name):
     return {k.lower(): v for k, v in (event.get('headers') or {}).items()}.get(name.lower())
 
@@ -31,6 +41,11 @@ def _execute(repository, command, values):
                                 datetime.fromisoformat(values['expires_at']), values['idempotency_key'])
     if command == 'company':
         return repository.company(company)
+    if command == 'connection':
+        return repository.current_connection(company, values['provider'])
+    if command == 'resume':
+        return repository.resume(company, values['provider'], values['state_hash'],
+                                 datetime.fromisoformat(values['expires_at']), values['idempotency_key'])
     if command == 'action':
         UUID(values['attempt_id'])
         return repository.mark_action(company, values['attempt_id'], values['version'], values.get('account_ref'))
@@ -50,7 +65,7 @@ def lambda_handler(payload, context):
         tenant = None if webhook else _header(event, 'x-tenant-id')
         if not webhook: UUID(tenant or '')
         correlation = None if webhook else _header(event, 'x-correlation-id')
-        operation = f'integrations.provider_onboarding.{command}'
+        operation = _operation(command)
         with db_connection(tenant_id=tenant, correlation_id=correlation, operation=operation) as connection:
             if not webhook:
                 auth = resolve_auth(event, connection, verified_claims=claims)

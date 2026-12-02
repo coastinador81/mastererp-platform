@@ -20,6 +20,13 @@ Infrastructure (`mastererp-infrastructure/modules/0-uonify/0.3-nexus`) conserva 
   adaptadores. Tarjetas, Pago Móvil C2P, Klarna, MB WAY o Payshop son capacidades que se
   configuran después mediante un proveedor compatible, no conexiones independientes.
 - Stripe retorna a la raíz de NEXUS sin tokens Uonify en la URL. La SPA limpia `state` y el código OAuth, recupera la sesión y completa la verificación mediante la API autenticada; muestra estados verificando, conectado, acción requerida y error sin simular éxito.
+- El retorno y la renovación de Stripe son flujos distintos: una renovación
+  regenera el enlace alojado y vuelve automáticamente a Stripe. NEXUS consulta
+  la proyección segura de la conexión para conservar el estado tras recargar.
+- “Ya tengo una cuenta Stripe” requiere `connect_client_id` en el secreto del
+  backend. Si falta, el OAuth existente no está operativo aunque la opción esté
+  catalogada; el identificador debe obtenerse de la configuración Connect de la
+  plataforma Stripe y nunca inventarse ni exponerse al navegador.
 - El catálogo consulta `payment-provider-eligibility-v1` por empresa y muestra solo los
   proveedores elegibles. El backend repite la validación antes de crear cualquier intento.
 

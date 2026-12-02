@@ -14,6 +14,12 @@ test('Stripe callback is consumed only for the contracted hexadecimal state', ()
   const location={search:`?code=stripe-code&state=${state}`,pathname:'/auth/callback',hash:''};
   let replacement='';
   assert.deepEqual(readStripeReturn(location,{replaceState:(_state,_title,url)=>{replacement=url;}}),
-    {state,authorizationCode:'stripe-code',error:null});
+    {state,authorizationCode:'stripe-code',error:null,flow:'return'});
   assert.equal(replacement,'/auth/callback#/payments');
+});
+
+test('Stripe refresh callback is distinguished from a completed return', () => {
+  const state='b'.repeat(64);
+  const location={search:`?state=${state}&stripe_flow=refresh`,pathname:'/auth/callback',hash:''};
+  assert.equal(readStripeReturn(location,{replaceState:()=>{}}).flow,'refresh');
 });
