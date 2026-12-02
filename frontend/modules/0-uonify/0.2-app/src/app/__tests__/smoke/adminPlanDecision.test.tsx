@@ -103,7 +103,9 @@ test('la vista del plan no muestra ninguna huella técnica del manifiesto', asyn
 
   expect(screen.queryByText(/Ver huella técnica del plan/i)).toBeNull();
   expect(screen.queryByText(/huella técnica/i)).toBeNull();
-  // Ninguna cadena de 64 hex (formato SHA-256) en el texto renderizado.
-  expect(document.body.textContent ?? '').not.toMatch(/(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])/);
+  // Ninguna tira de 64 (o más) hex en el texto renderizado. Sin lookarounds: textContent
+  // junta los textos sin espacios, así que una huella pegada a una palabra acabada en hex
+  // formaría una tira más larga que un patrón acotado no vería.
+  expect(document.body.textContent ?? '').not.toMatch(/[0-9a-fA-F]{64}/);
   expect(errors).toEqual([]);
 });
