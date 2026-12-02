@@ -132,9 +132,8 @@ export function ConversationEstudioCard({ card, active, handlers, planState, res
               ? <><strong>Como máximo ≈ {formatEur(card.maxEur)} €</strong> · lo paga tu proyecto de Google</>
               : <span className="estudio-cost-pending">Te digo el precio exacto antes de empezar.</span>}
         </p>
-        {/* Sin «o contesta «sí»»: solo el clic en «Crear» crea el vídeo y gasta (decisión del dueño del 02-12-2026,
-            «Sí, solo el clic»). La Ayuda, la web pública y /terminos aún prometen el «sí» escrito: los corrigen Legal y
-            web-ayuda, con el visto del dueño (README de 0.2-app, «Pendientes»). */}
+        {/* Sin «o contesta «sí»»: solo el clic en «Crear» crea el vídeo y gasta. Lo decidió el dueño el 02-12-2026
+            («Sí, solo el clic») y lo recogen el apartado 3.2 del Estudio y el 8.3 de las Condiciones, en /terminos. */}
         {active ? (
           <div className="estudio-actions">
             {planState?.note ? null
