@@ -112,6 +112,7 @@ body{margin:0}.inventory-app *{box-sizing:border-box}.inventory-app button,.inve
 .inventory-product-status-good{background:#eaf6ef;color:#147341}
 .inventory-product-status-unconfigured{background:#f1f3f5;color:#667085}
 .inventory-live-error{padding:12px 14px;border:1px solid #f1c7c2;border-radius:9px;background:#fff5f3;color:#a83226;font-size:13px}
+.inventory-live-success{padding:12px 14px;border:1px solid #b9dfc8;border-radius:9px;background:#eef9f2;color:#187044;font-size:13px}.inventory-stock-adjustment{display:grid;grid-template-columns:minmax(140px,220px) minmax(260px,1fr) auto;align-items:end;gap:14px;margin-top:18px;padding:18px;border:1px solid var(--inventory-border);border-radius:10px;background:var(--inventory-surface)}.inventory-stock-adjustment h3,.inventory-stock-adjustment p{grid-column:1/-1;margin:0}.inventory-stock-adjustment label{display:grid;gap:6px;font-size:12px}.inventory-stock-adjustment textarea{min-height:42px;resize:vertical}@media(max-width:760px){.inventory-stock-adjustment{grid-template-columns:1fr}.inventory-stock-adjustment h3,.inventory-stock-adjustment p{grid-column:auto}}
 .inventory-products-note{margin:14px 0 0;color:var(--inventory-muted);font-size:11px;line-height:1.6}
 .inventory-products-empty{padding:28px 18px;text-align:center}
 .inventory-products-empty h3{margin:0;color:var(--inventory-title);font-size:14px;font-weight:500}
