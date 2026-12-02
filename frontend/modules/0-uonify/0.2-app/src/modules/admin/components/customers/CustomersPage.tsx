@@ -130,11 +130,15 @@ function CustomersTable({ customers, canRetry, retrying, verifying, ownerSaving,
 
 function ProvisioningProgress({ intake }: { intake: AssistedCustomerIntake }) {
   const logicalReady = Boolean(intake.tenantId && intake.companyId && intake.installationId);
-  const domainReady = !intake.modules.includes('digital_sales.ecommerce') || Boolean(intake.storefrontDomain);
-  const completed = intake.status === 'READY' ? 7 : 1 + Number(domainReady) + (logicalReady ? 2 : 0);
+  const ecommerce = intake.modules.includes('digital_sales.ecommerce');
+  const domainReady = !ecommerce || Boolean(intake.storefrontDomain);
+  const storefrontReady = !ecommerce || intake.dnsStatus === 'ACTIVE';
+  const completed = intake.status === 'READY' ? (storefrontReady ? 8 : 7) : 1 + Number(domainReady) + (logicalReady ? 2 : 0);
   const current = !domainReady ? 'Dominio de tienda' : !logicalReady ? 'Tenant, empresa e instalación'
-    : intake.status === 'READY' ? 'DNS y certificado público' : 'Plan de infraestructura';
-  const tone = intake.status === 'ACTION_REQUIRED' ? 'error' : intake.status === 'PROVISIONING' ? 'working' : 'pending';
+    : intake.status === 'READY' && !storefrontReady ? 'DNS y certificado público'
+      : intake.status === 'READY' ? 'Aprovisionamiento completado' : 'Plan de infraestructura';
+  const tone = intake.status === 'ACTION_REQUIRED' ? 'error' : intake.status === 'PROVISIONING' ? 'working'
+    : intake.status === 'READY' && storefrontReady ? 'complete' : 'pending';
   return <div className="adm-progress-compact" data-state={tone} aria-label={`Progreso de ${intake.companyName}: ${completed} de 8, ${current}`}>
     <div className="adm-progress-summary"><strong>{completed}/8</strong><span>{current}</span></div>
     <div className="adm-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={8} aria-valuenow={completed}>
