@@ -15,7 +15,13 @@ const STEPS = ['Alta', 'Conexión AWS', 'Evaluación', 'Aprobación', 'Aprovisio
 export function InstallationOverview({ installation, canApprove, pending, onPlanDecision }: Props) {
   const [reason, setReason] = useState('Revisado contra la evaluación y los módulos contratados.');
   const pendingPlan = installation.plans.find(plan => plan.status === 'AWAITING_APPROVAL');
-  const readiness = installation.activationReadiness;
+  const readiness = installation.activationReadiness ?? {
+    ready: false,
+    missing_connections: ['AWS', 'GITHUB'],
+    missing_repositories: ['PLATFORM', 'INFRASTRUCTURE', 'DATABASE', 'DOCUMENTATION'],
+    missing_evidence: ['FUNCTIONAL', 'ISOLATION', 'BACKUP_RESTORE', 'ACCESS'],
+    deployment_succeeded: false,
+  };
   const pendingRequirements = [
     ...readiness.missing_connections.map(value => `Conexión ${value}`),
     ...readiness.missing_repositories.map(value => `Repositorio ${value}`),
@@ -37,7 +43,7 @@ export function InstallationOverview({ installation, canApprove, pending, onPlan
       </dl>
     </section>
     <section className="adm-panel">
-      <div className="adm-panel-head"><div><h2>Requisitos de activación</h2><p>El backend impide activar mientras falte una verificación real.</p></div><Badge tone={readiness.ready ? 'success' : 'warning'}>{readiness.ready ? 'Listo' : 'Pendiente'}</Badge></div>
+      <div className="adm-panel-head"><div><h2>Requisitos de activación</h2><p>El backend impide activar mientras falte una verificación real.</p></div><Badge tone={readiness.ready ? 'green' : 'amber'}>{readiness.ready ? 'Listo' : 'Pendiente'}</Badge></div>
       {pendingRequirements.length ? <ul className="adm-timeline">{pendingRequirements.map(item => <li key={item}><strong>{item}</strong></li>)}</ul> : <p className="adm-inline-note">Conexiones, repositorios, despliegue y evidencias verificados.</p>}
     </section>
     <section className="adm-panel">
