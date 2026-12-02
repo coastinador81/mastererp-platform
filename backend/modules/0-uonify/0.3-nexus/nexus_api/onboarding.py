@@ -42,11 +42,11 @@ class OnboardingService:
         expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
         current = self.repository.resume(event, company_id, 'STRIPE',
                                          hashlib.sha256(state.encode()).hexdigest(), expires_at, idempotency_key)
-        action = self.stripe.account_link(current['provider_account_ref'], state, idempotency_key)
+        action_url = self.stripe.account_link(current['provider_account_ref'], state, idempotency_key)
         return {
             'schema_version': 'payment-provider-onboarding-v1',
             'connection_ref': current['connection_ref'], 'provider_code': 'stripe',
             'setup_mode': current['setup_mode'], 'status': 'ACTION_REQUIRED',
-            'action': {'type': 'REDIRECT', 'url': action['url'], 'expires_at': expires_at.isoformat()},
+            'action': {'type': 'REDIRECT', 'url': action_url, 'expires_at': expires_at.isoformat()},
             'version': current['version'],
         }

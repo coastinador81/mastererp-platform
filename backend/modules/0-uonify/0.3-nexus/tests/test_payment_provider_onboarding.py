@@ -86,12 +86,13 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         class ResumeStripe(Stripe):
             def account_link(self, account, state, key):
                 self.states.append(state); self.account = account
-                return {'url': 'https://connect.stripe.test/resume'}
+                return 'https://connect.stripe.test/resume'
         repository, stripe = ResumeRepository(), ResumeStripe()
         result = OnboardingService(repository, stripe, b'x' * 32).resume({}, 'company-1', 'request-123')
         self.assertEqual('acct_portugal', stripe.account)
         self.assertNotEqual(repository.states[0], stripe.states[0])
         self.assertEqual('ACTION_REQUIRED', result['status'])
+        self.assertEqual('https://connect.stripe.test/resume', result['action']['url'])
 
     def test_unsupported_country_stops_before_attempt_or_provider_call(self):
         class VenezuelaRepository(Repository):
