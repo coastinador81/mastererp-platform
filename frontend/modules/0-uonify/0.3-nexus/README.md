@@ -23,10 +23,13 @@ Infrastructure (`mastererp-infrastructure/modules/0-uonify/0.3-nexus`) conserva 
 - El retorno y la renovación de Stripe son flujos distintos: una renovación
   regenera el enlace alojado y vuelve automáticamente a Stripe. NEXUS consulta
   la proyección segura de la conexión para conservar el estado tras recargar.
-- “Ya tengo una cuenta Stripe” requiere `connect_client_id` en el secreto del
-  backend. Si falta, el OAuth existente no está operativo aunque la opción esté
-  catalogada; el identificador debe obtenerse de la configuración Connect de la
-  plataforma Stripe y nunca inventarse ni exponerse al navegador.
+- “Ya tengo una cuenta Stripe” usa el `connect_client_id` de la plataforma
+  Uonify guardado en Secrets Manager; nunca se inventa ni se expone al
+  navegador. En DEV, OAuth está habilitado para cuentas con Dashboard y el
+  retorno registrado es `https://nexus-dev.uonify.com/`.
+- “Continuar verificación” reutiliza exclusivamente la cuenta creada por NEXUS
+  y solicita un nuevo Account Link. La regresión que trataba la URL como un
+  objeto fue corregida en `01a55e5` y tiene una prueba específica.
 - El catálogo consulta `payment-provider-eligibility-v1` por empresa y muestra solo los
   proveedores elegibles. El backend repite la validación antes de crear cualquier intento.
 
