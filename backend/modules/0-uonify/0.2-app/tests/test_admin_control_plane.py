@@ -65,8 +65,10 @@ def test_socket_transport_fails_closed(monkeypatch):
 # (ver 1.1-tenant-onboarding/tests/test_deployment_control.py); aquí se fija la parte del borde.
 
 def _persisted_plan(**changes):
-    value = dict(id='00000000-0000-4000-8000-00000000000a', plan_version=1,
-                 manifest_sha256='a' * 64, status='AWAITING_APPROVAL', version=1,
+    # plan_version (inmutable, 7) y versión OPTIMISTA (3) deliberadamente distintos: la consola manda
+    # la optimista (optimisticVersion), así que comparar con plan_version sería el error que detectó el CEO.
+    value = dict(id='00000000-0000-4000-8000-00000000000a', plan_version=7,
+                 manifest_sha256='a' * 64, status='AWAITING_APPROVAL', version=3,
                  profile='STANDARD_SERVERLESS')
     value.update(changes)
     return value
@@ -98,27 +100,34 @@ def test_la_decision_no_acepta_la_huella_del_navegador():
     assert DecisionBody(decision='APPROVED', reason='Motivo suficiente', version=1).version == 1
 
 
-def test_la_huella_y_la_version_salen_del_plan_persistido():
-    payload = _plan_decision_payload(_persisted_plan(manifest_sha256='b' * 64), True, 'APPROVED', 'Motivo', 1)
+def test_la_huella_y_la_version_optimista_salen_del_plan_persistido():
+    # La versión optimista correcta (3) vale; la huella sale del plan persistido.
+    payload = _plan_decision_payload(_persisted_plan(manifest_sha256='b' * 64), True, 'APPROVED', 'Motivo', 3)
     assert payload == {'decision': 'APPROVED', 'reason': 'Motivo', 'plan_sha256': 'b' * 64}
 
 
-def test_version_no_vigente_devuelve_409():
+def test_version_optimista_vieja_devuelve_409():
     with pytest.raises(HTTPException) as error:
-        _plan_decision_payload(_persisted_plan(plan_version=2), True, 'APPROVED', 'Motivo', 1)
+        _plan_decision_payload(_persisted_plan(version=4), True, 'APPROVED', 'Motivo', 3)
     assert error.value.status_code == 409 and error.value.detail['error'] == 'plan_version_conflict'
+
+
+def test_un_plan_version_distinto_de_la_optimista_no_da_409():
+    # El plan_version (aquí 99) no interviene en la comparación: con la optimista correcta (3) NO hay 409.
+    payload = _plan_decision_payload(_persisted_plan(plan_version=99), True, 'APPROVED', 'Motivo', 3)
+    assert payload['plan_sha256'] == 'a' * 64
 
 
 def test_plan_obsoleto_hay_version_mas_reciente_devuelve_409():
     with pytest.raises(HTTPException) as error:
-        _plan_decision_payload(_persisted_plan(status='AWAITING_APPROVAL'), False, 'APPROVED', 'Motivo', 1)
+        _plan_decision_payload(_persisted_plan(status='AWAITING_APPROVAL'), False, 'APPROVED', 'Motivo', 3)
     assert error.value.status_code == 409 and error.value.detail['error'] == 'plan_superseded'
 
 
 def test_plan_ya_decidido_lo_resuelve_masererp_idempotencia_intacta():
     # Un plan ya decidido (no AWAITING) no lo bloquea el borde aunque no sea el vigente: se reenvía
     # a MasterERP con la huella persistida, que repite idempotente o devuelve 409 si cambia la decisión.
-    payload = _plan_decision_payload(_persisted_plan(status='APPROVED'), False, 'APPROVED', 'Motivo', 1)
+    payload = _plan_decision_payload(_persisted_plan(status='APPROVED'), False, 'APPROVED', 'Motivo', 3)
     assert payload['plan_sha256'] == 'a' * 64
 
 

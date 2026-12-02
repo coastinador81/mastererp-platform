@@ -60,23 +60,27 @@ def _profile(answers):
 
 def _locate_plan(connection, binding, admin, customer_id, plan_id):
     """Busca el plan PERSISTIDO por su id entre las instalaciones del cliente (así se valida que le
-    pertenece: si no aparece, 404). Los planes llegan ordenados por plan_version DESC, de modo que el
-    de índice 0 es la versión vigente de su instalación. Devuelve (plan_remoto, es_vigente) o None."""
+    pertenece: si no aparece, 404). «Es vigente» = su plan_version es el máximo de los planes de esa
+    instalación (no se fía del orden que devuelva MasterERP). Devuelve (plan_remoto, es_vigente) o None."""
     rows = connection.execute("""SELECT installation_id FROM admin_customer_installations
         WHERE customer_id=%s ORDER BY created_at""", (customer_id,)).fetchall()
     for local in rows:
         remote = _remote('GET', installation_path(str(local['installation_id'])), binding, admin)
-        for index, plan in enumerate(remote.get('plans', [])):
+        plans = remote.get('plans', [])
+        for plan in plans:
             if str(plan['id']) == plan_id:
-                return plan, index == 0
+                latest = max(p['plan_version'] for p in plans)
+                return plan, plan['plan_version'] == latest
     return None
 
 
 def _plan_decision_payload(plan, is_current, decision, reason, version):
-    """Lo que se manda a MasterERP: la huella y la versión salen del plan PERSISTIDO, nunca del
-    navegador. Versión no vigente o plan obsoleto (existe una versión más reciente) → 409; un plan ya
-    decidido lo resuelve MasterERP (idempotente si repite la decisión, 409 si la cambia)."""
-    if version != plan['plan_version']:
+    """Lo que se manda a MasterERP: la huella sale del plan PERSISTIDO, nunca del navegador. `version`
+    es la versión OPTIMISTA que la consola ve como `optimisticVersion` (p['version']); si no coincide
+    con la persistida → 409 (el plan cambió bajo los pies del operador). Si el plan sigue a la espera
+    pero ya no es el vigente de su instalación → 409 obsoleto. Un plan ya decidido lo resuelve
+    MasterERP (idempotente si repite la decisión, 409 si la cambia)."""
+    if version != plan['version']:
         raise HTTPException(409, detail={'error': 'plan_version_conflict',
                                          'message': 'La versión del plan ya no es la vigente.'})
     if plan['status'] == 'AWAITING_APPROVAL' and not is_current:
