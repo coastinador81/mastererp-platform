@@ -41,6 +41,17 @@ test('la ficha de cliente (solo lectura) abre suscripción, movimientos y notas'
   expect(errors).toEqual([]);
 });
 
+test('la ficha abre el control de productos, perfil y aprovisionamiento', async () => {
+  const { customers } = await api.get<{ customers: { id: string }[] }>('/admin/customers');
+  renderApp(`/admin/clientes/${customers[0].id}/instalaciones`);
+  await screen.findByRole('heading', { level: 1, name: 'Productos e instalaciones' });
+  expect(await screen.findByRole('heading', { name: 'Productos contratados' })).toBeVisible();
+  expect(screen.getAllByText('Standard Serverless').length).toBeGreaterThan(0);
+  expect(screen.getByRole('button', { name: 'Aprobar plan' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Historial de aprovisionamiento' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('el editor carga un artículo completo y soporte permite cerrar y reabrir', async () => {
   renderApp('/admin/articulos/entrar-en-uonify');
   await screen.findByRole('textbox', { name: 'Contenido (Markdown)' });

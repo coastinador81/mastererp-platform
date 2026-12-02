@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router';
-import { Alert, Icon } from '@/shared/ui';
+import { Alert, Icon, buttonClass } from '@/shared/ui';
 import { useCustomer } from '../../hooks/useCustomers';
 import type { CustomerDetail } from '../../model/types';
 import { PageHeader, QueryState, StatusBadge } from '../common/PageParts';
@@ -39,6 +39,7 @@ function CustomerView({ customer }: { customer: CustomerDetail }) {
             {customer.ownerName} · {customer.ownerEmail} · Suscripción {customer.planName} <StatusBadge status={CUSTOMER_STATUS[customer.status]} />
           </>
         }
+        actions={<Link className={buttonClass('outline')} to={`/admin/clientes/${customer.id}/instalaciones`}><Icon name="cloud" size={16} />Productos e instalaciones</Link>}
       />
       <StatusAlerts customer={customer} />
       <div className="adm-grid-2">

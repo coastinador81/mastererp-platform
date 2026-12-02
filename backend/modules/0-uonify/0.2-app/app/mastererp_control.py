@@ -2,6 +2,7 @@
 import json
 import os
 import socket
+from urllib.parse import quote
 
 
 class ControlPlaneUnavailable(Exception):
@@ -35,3 +36,7 @@ def request(method: str, path: str, *, admin_id: str, tenant_id: str | None = No
         return int(response['status']), response['body']
     except (ValueError, TypeError, KeyError, json.JSONDecodeError) as error:
         raise ControlPlaneUnavailable('invalid_control_response') from error
+
+
+def installation_path(installation_id: str, suffix: str = '') -> str:
+    return '/v1/installations/' + quote(installation_id, safe='') + suffix

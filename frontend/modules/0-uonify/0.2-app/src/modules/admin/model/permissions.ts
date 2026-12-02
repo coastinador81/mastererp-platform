@@ -30,6 +30,8 @@ export type AdminAction =
   | 'customers.adjust'
   | 'customers.approve'
   | 'customers.note'
+  | 'customers.provisioningReview'
+  | 'customers.provisioningApprove'
   | 'pricing.edit'
   | 'providers.edit'
   | 'support.reply'
@@ -57,6 +59,8 @@ const ACTION_ROLES: Record<AdminAction, AdminRole[]> = {
   'customers.adjust': ['superadmin', 'soporte', 'finanzas'],
   'customers.approve': ['superadmin', 'finanzas'],
   'customers.note': ['superadmin', 'operaciones', 'soporte', 'finanzas'],
+  'customers.provisioningReview': ['superadmin', 'operaciones'],
+  'customers.provisioningApprove': ['superadmin'],
   'pricing.edit': ['superadmin'],
   'providers.edit': ['superadmin', 'operaciones'],
   'support.reply': ['superadmin', 'soporte', 'operaciones'],

@@ -70,7 +70,6 @@ function readTransaction(state) {
   const cookieRaw = readCookie(state);
   let cookieTransaction=null;
   try { cookieTransaction=cookieRaw?JSON.parse(cookieRaw):null; } catch {}
-  try { console.debug('[pkce-diag]',{state:state?.slice(0,8),ss:!!sessionTransaction,ls:!!backup,cookie:!!cookieRaw}); } catch {}
   if(sessionTransaction?.state===state)return sessionTransaction;
   if(backup){ try { const t=JSON.parse(backup); if(t?.state===state)return t; } catch {} }
   return cookieTransaction;

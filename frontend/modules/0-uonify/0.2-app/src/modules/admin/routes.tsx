@@ -27,6 +27,7 @@ export const routes: RouteObject[] = [
       { index: true, lazy: async () => ({ Component: (await import('./components/overview/OverviewPage')).OverviewPage }) },
       { path: 'clientes', lazy: async () => ({ Component: (await import('./components/customers/CustomersPage')).CustomersPage }) },
       { path: 'clientes/:customerId', lazy: async () => ({ Component: (await import('./components/customers/CustomerPage')).CustomerPage }) },
+      { path: 'clientes/:customerId/instalaciones', lazy: async () => ({ Component: (await import('./components/control/CustomerControlPage')).CustomerControlPage }) },
       { path: 'planes', lazy: async () => ({ Component: (await import('./components/pricing/PricingPage')).PricingPage }) },
       { path: 'proveedores', lazy: async () => ({ Component: (await import('./components/providers/ProvidersPage')).ProvidersPage }) },
       {

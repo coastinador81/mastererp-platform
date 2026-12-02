@@ -61,6 +61,7 @@ from .creative_clips_only_quote_route import routes as clips_only_quote_routes
 from .uony_monitoring_routes import routes as uony_monitoring_routes
 from .admin_auth import routes as admin_auth_routes
 from .admin_customers import routes as admin_customer_routes
+from .admin_control_plane import routes as admin_control_plane_routes
 
 
 def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uony=None, amazon=None, incidents=None, requirements=None, materials=None, billing_reports=None, live=None):
@@ -142,6 +143,7 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     app.include_router(checkout_routes(settings, database, stripe))
     app.include_router(admin_auth_routes(settings, database))
     app.include_router(admin_customer_routes(settings, database))
+    app.include_router(admin_control_plane_routes(settings, database))
 
     @app.middleware('http')
     async def private_responses(request: Request, call_next):

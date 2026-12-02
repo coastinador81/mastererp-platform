@@ -50,6 +50,7 @@ export function WorkspaceProvider({children}) {
       sessionStorage.removeItem('mastererp.dev.selection');result=await request(base);
     }
     if(!validSpaces(result))throw new Error('invalid_context');
+    localStorage.removeItem('mastererp.dev.interactive_fallback');
     sessionStorage.removeItem('mastererp.dev.returning');setSpaces(result.spaces);setSignedIn(true);setAuthenticating(false);
     if(candidate.tenant&&validContext(result.context,candidate.tenant)){
       const nextCompany=selectedCompany(result.context,candidate.company);
@@ -71,6 +72,11 @@ export function WorkspaceProvider({children}) {
         else if(await restoreSession(config)) {stage='discover_spaces';await discover();}
       } catch(error) {
         console.error('[workspace-auth]', {stage,code:error?.code||null,status:error?.status||null,name:error?.name||'Error'});
+        if(error?.code==='pkce_transaction_invalid'&&stage==='complete_login'&&!localStorage.getItem('mastererp.dev.interactive_fallback')){
+          localStorage.setItem('mastererp.dev.interactive_fallback','1');
+          rememberFinanceRoute();login(config);return;
+        }
+        localStorage.removeItem('mastererp.dev.interactive_fallback');
         const message=error?.code==='silent_login_required'
           ? 'Tu sesión venció. Accede nuevamente para continuar.'
           : stage==='discover_spaces'

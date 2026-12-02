@@ -76,3 +76,4 @@
 .adm-timeline-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
 .adm-timeline-meta { color: var(--muted); font-size: 12px; }
 .adm-timeline p { margin: 0; color: var(--text); line-height: 1.5; overflow-wrap: anywhere; }
+.adm-plan-hash { display: block; max-width: 100%; overflow-wrap: anywhere; color: var(--text); font-family: var(--pim-mono); font-size: 12px; }

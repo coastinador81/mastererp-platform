@@ -23,6 +23,7 @@ import type {
   SuspendReason,
   Withdrawal,
 } from '../model/types';
+import type { AssessmentInput, CapacityAssessment, CustomerControlPlane } from '../model/controlPlane';
 
 /**
  * API de administración (/api/admin/*), la única que simula este módulo. Contrato
@@ -76,6 +77,28 @@ export const customersApi = {
     api.post<{ intake: AssistedCustomerIntake }>(`/admin/customers/assisted/${encodeURIComponent(id)}/retry`, { storefrontDomain }).then(r => r.intake),
   updateOwnerAccess: (id: string, email: string) =>
     api.put<{ intake: AssistedCustomerIntake }>(`/admin/customers/assisted/${encodeURIComponent(id)}/owner-access`, { email }).then(r => r.intake),
+};
+
+// ── Productos MasterERP e instalaciones ────────────────────────────────────
+
+export const customerControlApi = {
+  get: (customerId: string) =>
+    api.get<CustomerControlPlane>(`/admin/customers/${encodeURIComponent(customerId)}/control-plane`),
+  assess: (customerId: string, input: AssessmentInput) =>
+    api.post<{ assessment: CapacityAssessment }>(
+      `/admin/customers/${encodeURIComponent(customerId)}/control-plane/assessments`,
+      input,
+    ),
+  decideAssessment: (customerId: string, assessmentId: string, input: { decision: 'APPROVED' | 'REJECTED'; reason: string; version: number }) =>
+    api.post<{ assessment: CapacityAssessment }>(
+      `/admin/customers/${encodeURIComponent(customerId)}/control-plane/assessments/${encodeURIComponent(assessmentId)}/decision`,
+      input,
+    ),
+  decidePlan: (customerId: string, planId: string, input: { decision: 'APPROVED' | 'REJECTED'; reason: string; planSha256: string; version: number }) =>
+    api.post<{ ok: true }>(
+      `/admin/customers/${encodeURIComponent(customerId)}/control-plane/plans/${encodeURIComponent(planId)}/decision`,
+      input,
+    ),
 };
 
 // ── Proveedores de IA ───────────────────────────────────────────────────────

@@ -25,6 +25,8 @@ CAPABILITY_ROLES = {
     'customers.adjust': {'superadmin', 'soporte', 'finanzas'},
     'customers.approve': {'superadmin', 'finanzas'},
     'customers.note': {'superadmin', 'operaciones', 'soporte', 'finanzas'},
+    'customers.provisioningReview': {'superadmin', 'operaciones'},
+    'customers.provisioningApprove': {'superadmin'},
     'pricing.edit': {'superadmin'},
     'providers.edit': {'superadmin', 'operaciones'},
     'support.reply': {'superadmin', 'soporte', 'operaciones'},

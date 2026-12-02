@@ -1,0 +1,162 @@
+"""Uonify admin facade for customer installations; credentials never reach the browser."""
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import Field
+
+from .admin_security import require_admin, require_capability, audit
+from .mastererp_control import ControlPlaneUnavailable, installation_path, request as control_request
+from .onboarding import StrictBody
+from .security import require_origin
+
+
+class AssessmentBody(StrictBody):
+    installationId: str
+    companyId: str
+    monthlyOrders: int = Field(ge=0, le=100_000_000)
+    catalogSkus: int = Field(ge=0, le=100_000_000)
+    stores: int = Field(ge=1, le=100_000)
+    nodes: int = Field(ge=1, le=100_000)
+    requiresFinance: bool
+    relationalReporting: bool
+
+
+class DecisionBody(StrictBody):
+    decision: str
+    reason: str = Field(min_length=3, max_length=1000)
+    version: int = Field(ge=1)
+
+
+class PlanDecisionBody(DecisionBody):
+    planSha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+def _binding(connection, customer_id):
+    row = connection.execute("""SELECT customer_id,tenant_id,company_id FROM admin_customer_control_bindings
+        WHERE customer_id=%s AND status='active'""", (customer_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, detail={'error': 'control_binding_not_found',
+                                         'message': 'El cliente todavía no está vinculado con MasterERP.'})
+    return row
+
+
+def _remote(method, path, binding, admin, payload=None):
+    try:
+        status, data = control_request(method, path, tenant_id=str(binding['tenant_id']),
+                                       admin_id=str(admin['id']), payload=payload)
+    except ControlPlaneUnavailable:
+        raise HTTPException(503, detail={'error': 'control_plane_unavailable',
+                                         'message': 'El control de instalaciones no está disponible.'}) from None
+    if status >= 400:
+        code = data.get('code', 'control_plane_error') if isinstance(data, dict) else 'control_plane_error'
+        message = data.get('error', 'No se pudo completar la operación.') if isinstance(data, dict) else 'No se pudo completar la operación.'
+        raise HTTPException(status if status in (400, 403, 404, 409) else 503,
+                            detail={'error': code, 'message': message})
+    return data
+
+
+def _profile(answers):
+    relational = (answers.relationalReporting or answers.requiresFinance
+                  or answers.monthlyOrders > 50_000 or answers.catalogSkus > 100_000
+                  or answers.stores > 10 or answers.nodes > 25)
+    return 'SCALE_RELATIONAL' if relational else 'STANDARD_SERVERLESS'
+
+
+def routes(settings, database):
+    router = APIRouter(prefix='/api/admin/customers')
+
+    @router.get('/{customer_id}/control-plane')
+    def get_control(customer_id: str, incoming: Request):
+        with database.connect() as connection:
+            admin = require_admin(connection, incoming)
+            require_capability(admin, 'customers.provisioningReview')
+            binding = _binding(connection, customer_id)
+            modules = connection.execute("""SELECT module_code,module_name,contract_version,status,required
+                FROM admin_customer_modules WHERE customer_id=%s ORDER BY required DESC,module_name""",
+                (customer_id,)).fetchall()
+            installations = connection.execute("""SELECT installation_id,nexus_connection_ref,account_label,
+                region,connection_status,checked_at FROM admin_customer_installations
+                WHERE customer_id=%s ORDER BY created_at""", (customer_id,)).fetchall()
+            values = []
+            for local in installations:
+                remote = _remote('GET', installation_path(str(local['installation_id'])), binding, admin)
+                values.append(_project_installation(remote, local))
+            return {'customerId': customer_id, 'tenantId': str(binding['tenant_id']),
+                    'companyId': str(binding['company_id']),
+                    'modules': [{'code': row['module_code'], 'name': row['module_name'],
+                                 'version': row['contract_version'], 'status': row['status'],
+                                 'required': row['required']} for row in modules], 'installations': values}
+
+    @router.post('/{customer_id}/control-plane/assessments')
+    def assess(customer_id: str, body: AssessmentBody, incoming: Request):
+        require_origin(incoming, settings.origin)
+        with database.connect() as connection:
+            admin = require_admin(connection, incoming)
+            require_capability(admin, 'customers.provisioningReview')
+            binding = _binding(connection, customer_id)
+            if str(binding['company_id']) != body.companyId:
+                raise HTTPException(403, detail={'error': 'company_mismatch', 'message': 'La empresa no pertenece al cliente.'})
+            answers = body.model_dump(exclude={'installationId', 'companyId'})
+            payload = {'assessment_id': str(uuid4()), 'company_id': body.companyId,
+                       'answers': answers, 'recommended_profile': _profile(body)}
+            result = _remote('POST', installation_path(body.installationId, '/assessments'), binding, admin, payload)
+            audit(connection, admin, 'customer.provisioning.assessment', target_type='cliente',
+                  target_id=customer_id, target_label=customer_id, detail='Evaluación creada')
+            return {'assessment': _assessment(result['assessment'], answers)}
+
+    @router.post('/{customer_id}/control-plane/assessments/{assessment_id}/decision')
+    def decide_assessment(customer_id: str, assessment_id: str, body: DecisionBody, incoming: Request):
+        require_origin(incoming, settings.origin)
+        if body.decision not in ('APPROVED', 'REJECTED'):
+            raise HTTPException(400, detail={'error': 'invalid_decision', 'message': 'Decisión inválida.'})
+        with database.connect() as connection:
+            admin = require_admin(connection, incoming); require_capability(admin, 'customers.provisioningApprove')
+            binding = _binding(connection, customer_id)
+            result = _remote('POST', '/v1/assessments/' + str(UUID(assessment_id)) + '/decision', binding, admin,
+                             body.model_dump())
+            audit(connection, admin, 'customer.provisioning.assessment_decision', target_type='cliente',
+                  target_id=customer_id, target_label=customer_id, reason=body.reason, detail=body.decision)
+            return {'assessment': _assessment(result['assessment'], None)}
+
+    @router.post('/{customer_id}/control-plane/plans/{plan_id}/decision')
+    def decide_plan(customer_id: str, plan_id: str, body: PlanDecisionBody, incoming: Request):
+        require_origin(incoming, settings.origin)
+        if body.decision not in ('APPROVED', 'REJECTED'):
+            raise HTTPException(400, detail={'error': 'invalid_decision', 'message': 'Decisión inválida.'})
+        with database.connect() as connection:
+            admin = require_admin(connection, incoming); require_capability(admin, 'customers.provisioningApprove')
+            binding = _binding(connection, customer_id)
+            payload = {'decision': body.decision, 'reason': body.reason, 'plan_sha256': body.planSha256}
+            _remote('POST', '/v1/deployment-plans/' + str(UUID(plan_id)) + '/decision', binding, admin, payload)
+            audit(connection, admin, 'customer.provisioning.plan_decision', target_type='cliente',
+                  target_id=customer_id, target_label=customer_id, reason=body.reason,
+                  detail=body.decision + ' · ' + body.planSha256)
+            return {'ok': True}
+
+    return router
+
+
+def _assessment(row, answers):
+    return {'id': str(row['id']), 'companyId': str(row['company_id']),
+            'recommendedProfile': row.get('recommended_profile'), 'status': row['status'],
+            'version': row['version'], 'answers': answers or row.get('answers') or {}}
+
+
+def _project_installation(remote, local):
+    item = remote['installation']; assessments = remote.get('assessments', [])
+    plans = remote.get('plans', []); runs = remote.get('deployment_runs', [])
+    latest = _assessment(assessments[0], None) if assessments else None
+    return {'id': str(item['id']), 'reference': item['installation_ref'], 'environment': item['environment'],
+            'region': item['region'], 'status': item['status'], 'version': item['version'],
+            'profile': plans[0].get('profile') if plans else None, 'assessment': latest,
+            'connection': {'reference': local['nexus_connection_ref'], 'accountLabel': local['account_label'],
+                           'region': local['region'], 'status': local['connection_status'],
+                           'checkedAt': local['checked_at'].isoformat() if local['checked_at'] else None},
+            'plans': [{'id': str(p['id']), 'version': p['plan_version'], 'profile': p.get('profile'),
+                       'manifestSha256': p['manifest_sha256'].strip(), 'status': p['status'],
+                       'optimisticVersion': p['version'], 'createdAt': p['created_at'].isoformat()} for p in plans],
+            'runs': [{'id': str(r['id']), 'planId': str(r['plan_id']), 'attempt': r['attempt'],
+                      'operationMode': r['operation_mode'], 'status': r['status'],
+                      'createdAt': r['created_at'].isoformat(),
+                      'finishedAt': r['finished_at'].isoformat() if r['finished_at'] else None,
+                      'errorCode': r['error_code']} for r in runs]}
