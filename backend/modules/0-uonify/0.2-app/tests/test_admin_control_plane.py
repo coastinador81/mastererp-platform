@@ -19,6 +19,7 @@ def assessment(**changes):
 
 def test_profile_is_calculated_server_side():
     assert _profile(assessment()) == 'STANDARD_SERVERLESS'
+    assert _profile(assessment(monthlyOrders=50_000)) == 'STANDARD_SERVERLESS'
     assert _profile(assessment(monthlyOrders=50_001)) == 'SCALE_RELATIONAL'
     assert _profile(assessment(requiresFinance=True)) == 'SCALE_RELATIONAL'
 
