@@ -102,9 +102,9 @@ export interface EstudioCardHandlers {
 export interface EstudioPlanState { busy?: boolean; note?: string }
 
 /** Opciones de la tarjeta de resultado que pinta quien la cablea. Hoy solo las usa la del vídeo del chat
- *  (ConversationClipCard), por decisión del dueño del 02-12-2026: `publish: false` quita «Publicar», que ahí no haría
- *  nada (ese vídeo aún no tiene forma de publicarse), y `note` añade una línea bajo los metadatos. Sin ellas, la
- *  tarjeta de resultado es la de siempre. */
+ *  (ConversationClipCard), por decisión del dueño del 02-12-2026: `publish: false` quita «Publicar» de la tarjeta y de
+ *  su vista ampliada, porque ahí no haría nada (ese vídeo aún no tiene forma de publicarse), y `note` añade una línea
+ *  bajo los metadatos. Sin ellas, la tarjeta de resultado es la de siempre. */
 export interface EstudioResultState { publish?: boolean; note?: string }
 
 /** Tarjeta del Estudio en el chat. Los datos vienen del backend (card-safe); las
@@ -261,7 +261,7 @@ export function ConversationEstudioCard({ card, active, handlers, planState, res
               Reactivar como navegación al módulo Estudio cuando exista una vista de la pieza. */}
         </div>
       ) : null}
-      {viewer ? <EstudioViewer card={card} onClose={() => setViewer(false)} /> : null}
+      {viewer ? <EstudioViewer card={card} publish={resultState?.publish !== false} onClose={() => setViewer(false)} /> : null}
     </section>
   );
 }

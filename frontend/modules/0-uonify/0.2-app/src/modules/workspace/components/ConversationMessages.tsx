@@ -114,18 +114,22 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
   const lastConnectionIndex = new Map<ConnectionProvider, number>();
   actionsByMessage.forEach((actions, index) => actions?.forEach(action => lastConnectionIndex.set(action.provider, index)));
   // Tarjeta del Estudio de un turno y, si es la «Para crear» del vídeo desde texto, de este hilo y con cotización, su
-  // quoteId: su «Crear» es el del motor 090. La misma regla decide qué tarjeta se cablea y cuál es la más reciente.
+  // quoteId: su «Crear» es el del motor 090.
   const estudioOf = (entry: ChatMessage) => !USE_MOCKS && account ? estudioCardOf(entry.estudioCard, entry.role) : undefined;
-  const clipQuoteOf = (estudio?: EstudioCard) => estudio && thread ? chatClipQuoteId(estudio, estudioClipThreadId(thread.id)) : null;
+  const clipThread = thread ? estudioClipThreadId(thread.id) : null;
+  const clipQuoteOf = (estudio?: EstudioCard) => estudio && clipThread ? chatClipQuoteId(estudio, clipThread) : null;
   const lastIntakeIndex = new Map<string, number>();
   const lastInstructionJobIndex = new Map<string, number>();
+  // La tarjeta de vídeo más reciente es la última «Para crear» de este hilo, tenga precio o no: si la última llega sin
+  // precio, ninguna anterior conserva «Crear» (dueño, 02-12-2026: las anteriores, con su precio y sin «Crear»).
   let lastClipIndex = -1;
   thread?.messages.forEach((entry, index) => {
     const intake = productIntakeOf(entry.productIntake, entry.role);
     if (intake) lastIntakeIndex.set(intake.id, index);
     const instruction = instructionMaterialAnalysisOf(materialAnalysisOf(entry.materialAnalysis, entry.role));
     if (instruction) lastInstructionJobIndex.set(instruction.jobId, index);
-    if (clipQuoteOf(estudioOf(entry))) lastClipIndex = index;
+    const estudio = estudioOf(entry);
+    if (estudio?.kind === 'plan' && estudio.threadId === clipThread) lastClipIndex = index;
   });
   const previous = useRef<{ id?: string; count: number; pending: boolean; preview?: string; writing?: string } | null>(null);
   const followLatest = useRef(true);
@@ -273,10 +277,12 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
             isCurrent={() => useWorkspaceStore.getState().activeThreadId === thread.id
               && useWorkspaceStore.getState().historyAccount === account}
             onReview={(sku, analysisId) => useWorkspaceStore.getState().activeThreadId === thread.id && startMaterialReview(sku, analysisId)} />}
-          {/* La tarjeta de vídeo más reciente del hilo es la activa aunque el cliente escriba después (dueño,
-              02-12-2026, opción (a) de H1); las demás tarjetas del Estudio, solo en el último mensaje. */}
+          {/* La tarjeta de vídeo más reciente del hilo conserva «Crear» aunque el cliente escriba después (dueño,
+              02-12-2026, opción (a) de H1); sus demás acciones y las del resto de tarjetas del Estudio, solo en el
+              último mensaje. */}
           {estudio && (clipQuote
-            ? <ConversationClipCard key={clipQuote} card={estudio} quoteId={clipQuote} active={index === lastClipIndex} />
+            ? <ConversationClipCard key={clipQuote} card={estudio} quoteId={clipQuote} active={index === lastClipIndex}
+              last={index === thread.messages.length - 1} />
             : <ConversationEstudioCard card={estudio} active={index === thread.messages.length - 1} />)}
         </div>
         {entry.role === 'user' && assistantPreviewFor(entry.turnId)}

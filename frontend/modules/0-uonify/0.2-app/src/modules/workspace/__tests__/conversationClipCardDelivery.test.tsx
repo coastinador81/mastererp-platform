@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { api } from '@/shared/api/client';
+import { CHAT_CLIP_DRIVE_NOTE } from '../components/ConversationClipCard';
 import { ConversationMessages } from '../components/ConversationMessages';
 import { ensureDurablePrompt, settleDurableRequest, showDurablePending } from '../hooks/durableDelivery';
 import { useGooglePreferences } from '../hooks/googlePreferences';
@@ -23,8 +24,11 @@ const QUOTE = '3f1d2c4b-5a6e-4f70-8a9b-0c1d2e3f4a5b';
 const QUOTE_2 = '7c6b5a49-3827-4165-8a43-2b1c0d9e8f7a';
 const JOB = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 const SHA = 'b'.repeat(64);
+const FILE = 'drive-file-0123456789';
 const BASE = '/uony/threads/estudio-clip%3Athread-1733000000000-ab12/creative-clips';
 const REPLY = 'Te propongo este vídeo: Una taza de café humea junto a la ventana mientras sale el sol. Es un vídeo rápido de 8 s, en horizontal (16:9) y con sonido. Como máximo cuesta ≈ 0,82 € y lo paga tu proyecto de Google. Si te encaja, pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.';
+// Lo que escribe el servidor (creative_text_video_tool.server_reply) cuando no puede poner precio a la tarjeta.
+const NO_PRICE_REPLY = 'Te propongo este vídeo: Una taza de café humea junto a la ventana al atardecer. Es un vídeo rápido de 8 s, en horizontal (16:9) y con sonido. Todavía no puedo darte su precio y, sin precio, no se puede crear. Pídemelo de nuevo en un rato.';
 // Lo que el texto base de Uony (uony_provider.py) le pide contestar hoy si el cliente le pide en el chat que lo cree.
 const YES_REPLY = 'Para crearlo, pulsa «Crear» en la tarjeta.';
 interface FsLike {
@@ -68,21 +72,22 @@ function turn(requestId: string, text: string, reply: string, estudioCard?: unkn
     response: { reply, model: 'gemini-3.5-flash', effort: 'medium', estudioCard } }));
 }
 
-/** Las rutas del motor 090 de este hilo (cada cotización, en quoted hasta que su «Crear» la autoriza) y las del chat
- *  que pida la prueba (`chat`: respuesta por ruta, de GET o de POST). */
-function clipRoutes(chat: Record<string, unknown> = {}) {
+/** Las rutas del motor 090 de este hilo (cada cotización, en quoted hasta que su «Crear» la autoriza; después, en
+ *  `after`), la entrega a Drive y las del chat que pida la prueba (`chat`: respuesta por ruta, de GET o de POST). */
+function clipRoutes(chat: Record<string, unknown> = {}, after: 'queued' | 'ready' = 'queued') {
   const authorized = new Set<string>();
   const get = vi.spyOn(api, 'get').mockImplementation(async (route: string) => {
     if (Object.hasOwn(chat, route)) return chat[route];
     const quoteId = [QUOTE, QUOTE_2].find(id => route === `${BASE}/quotes/${id}/job`);
     if (!quoteId) throw new Error(`GET inesperado: ${route}`);
-    return authorized.has(quoteId) ? { quoteId, status: 'queued', jobId: JOB } : { quoteId, status: 'quoted' };
+    return authorized.has(quoteId) ? { quoteId, status: after, jobId: JOB } : { quoteId, status: 'quoted' };
   });
   const post = vi.spyOn(api, 'post').mockImplementation(async (route: string) => {
     if (Object.hasOwn(chat, route)) return chat[route];
     const quoteId = [QUOTE, QUOTE_2].find(id => route === `${BASE}/quotes/${id}/authorize`);
     if (quoteId) { authorized.add(quoteId); return { jobId: JOB, requestSha256: SHA, status: 'queued' }; }
     if (route === `${BASE}/confirmations`) return { status: 'confirmed' };
+    if (route === `/uony/estudio/clips/${JOB}/preview`) return { fileId: FILE };
     throw new Error(`POST inesperado: ${route}`);
   });
   const routes = (calls: unknown[][]) => calls.map(([route]) => String(route));
@@ -162,6 +167,69 @@ it('con dos tarjetas de vídeo en el hilo, solo la más reciente tiene «Crear»
   expect(within(older).queryByRole('button', { name: 'Cambiar' })).not.toBeInTheDocument();
   expect(screen.getAllByRole('button', { name: 'Crear' })).toHaveLength(1);
   expect(clipPosts()).toEqual([]);
+});
+
+// La más reciente es la última «Para crear» del hilo, tenga precio o no: si no, el único «Crear» que crea sería el de la
+// versión que el cliente pidió cambiar (dueño, 02-12-2026: las anteriores, con su precio y sin «Crear»).
+const noPrice = () => card({ title: 'Taza humeante al atardecer', maxEur: null, quoteId: null });
+
+it('si la tarjeta de vídeo más reciente llega sin precio, la anterior se queda con su precio y sin «Crear», también tras un «sí»', async () => {
+  const { get, clipPosts } = clipRoutes();
+  mount();
+  deliver(card());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Crear' })).toBeEnabled());
+  turn('r2', 'Mejor al atardecer', NO_PRICE_REPLY, noPrice());
+  const older = screen.getByRole('region', { name: 'Plan del Estudio: Taza humeante al amanecer' });
+  const latest = screen.getByRole('region', { name: 'Plan del Estudio: Taza humeante al atardecer' });
+  expect(older).toHaveTextContent('Como máximo ≈ 0,82 €');
+  expect(within(older).queryByRole('button', { name: 'Crear' })).not.toBeInTheDocument();
+  expect(within(older).queryByRole('button', { name: 'Cambiar' })).not.toBeInTheDocument();
+  expect(latest).toHaveTextContent('Te digo el precio exacto antes de empezar.');
+  // Un solo «Crear», el de la tarjeta sin precio, desactivado y sin llamar a nada.
+  expect(screen.getAllByRole('button', { name: 'Crear' })).toEqual([within(latest).getByRole('button', { name: 'Crear' })]);
+  expect(within(latest).getByRole('button', { name: 'Crear' })).toBeDisabled();
+  turn('r3', 'Sí, créalo', YES_REPLY);
+  expect(screen.queryAllByRole('button', { name: 'Crear' })).toEqual([]);
+  // Solo se lee la cotización de la anterior; la sin precio no llama a nada, y nada autoriza ni confirma.
+  expect(new Set(get.mock.calls.map(([route]) => String(route)).filter(route => route.includes('/creative-clips'))))
+    .toEqual(new Set([`${BASE}/quotes/${QUOTE}/job`]));
+  expect(clipPosts()).toEqual([]);
+});
+
+it('al recargar, tras una tarjeta de vídeo sin precio, la anterior tampoco tiene «Crear»', async () => {
+  resetWorkspaceStore();
+  setUi({ pendingReply: null, provisionalReply: null });
+  const { get, clipPosts } = clipRoutes({ '/uony/threads': { threads: [{ id: THREAD, title: 'Vídeo',
+    service: null, view: 'default', messages: [
+      { role: 'user', text: 'Hazme un vídeo de una taza de café al amanecer', requestId: 'r1' },
+      { role: 'assistant', text: REPLY, requestId: 'r1', model: 'gemini-3.5-flash', estudioCard: card() },
+      { role: 'user', text: 'Mejor al atardecer', requestId: 'r2' },
+      { role: 'assistant', text: NO_PRICE_REPLY, requestId: 'r2', model: 'gemini-3.5-flash', estudioCard: noPrice() },
+    ] }] } });
+  mount(<History />);
+  const older = await screen.findByRole('region', { name: 'Plan del Estudio: Taza humeante al amanecer' });
+  await waitFor(() => expect(get).toHaveBeenCalledWith(`${BASE}/quotes/${QUOTE}/job`, { signal: expect.any(AbortSignal) }));
+  expect(older).toHaveTextContent('Como máximo ≈ 0,82 €');
+  expect(within(older).queryByRole('button', { name: 'Crear' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Crear' })).toBeDisabled(); // el de la tarjeta sin precio
+  expect(clipPosts()).toEqual([]);
+});
+
+it('tras crear el vídeo, si el cliente escribe después, la tarjeta del vídeo terminado deja sus acciones al último mensaje', async () => {
+  // Solo «Crear» se queda aunque el cliente escriba después (dueño, 02-12-2026); el resto, como en el resto del Estudio.
+  clipRoutes({}, 'ready');
+  mount();
+  deliver(card());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Crear' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Crear' }));
+  const name = 'Resultado: Taza humeante al amanecer';
+  expect(within(await screen.findByRole('region', { name })).getByRole('button', { name: 'Descargar' })).toBeEnabled();
+  turn('r2', 'Gracias', 'De nada.');
+  const result = screen.getByRole('region', { name });
+  expect(within(result).getByRole('button', { name: 'Reproducir el vídeo aquí' })).toBeEnabled();
+  expect(within(result).getByText(CHAT_CLIP_DRIVE_NOTE)).toBeInTheDocument();
+  expect(within(result).queryByRole('button', { name: 'Descargar' })).not.toBeInTheDocument();
+  expect(within(result).queryByRole('button', { name: 'Cambiar una escena' })).not.toBeInTheDocument();
 });
 
 it('al recargar, la tarjeta vuelve con el historial, lee su estado por la cotización y, con quoted, ofrece «Crear»', async () => {

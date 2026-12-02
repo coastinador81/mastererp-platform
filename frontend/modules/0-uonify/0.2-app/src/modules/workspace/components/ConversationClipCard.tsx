@@ -28,26 +28,31 @@ const RESULT: EstudioResultState = {
  * «Crear» es el clic del cliente (authorize y confirmations); después sigue el estado, lo lleva a su Drive y reproduce
  * el vídeo dentro de la tarjeta. Al recargar recupera su estado por la cotización. Pinta siempre las tarjetas
  * aprobadas («Para crear», «Creando», resultado y la entrega honesta) con el título y la escena del propio turno.
- * `active` lo tiene la tarjeta de vídeo más reciente del hilo, aunque el cliente escriba después (decisión del dueño
- * del 02-12-2026, opción (a) de H1): solo su clic en «Crear» crea el vídeo; si escribe «sí», no se crea nada y Uony le
- * recuerda que pulse «Crear». Sus acciones siguen ahí mientras el precio valga; las tarjetas de vídeo anteriores
- * conservan su precio, sin «Crear» ni «Cambiar», y su «Comprobar de nuevo» o «Reintentar» va como botón secundario.
+ * `active`: es la tarjeta de vídeo más reciente del hilo (la última «Para crear», tenga precio o no). Solo ella tiene
+ * «Crear», aunque el cliente escriba después, mientras su precio valga (decisión del dueño del 02-12-2026, opción (a)
+ * de H1): solo su clic crea el vídeo; si escribe «sí», no se crea nada y Uony le recuerda que pulse «Crear». Si ese
+ * clic falla sin coste, su «Reintentar» sigue la misma regla. Las tarjetas de vídeo anteriores conservan su precio, sin
+ * «Crear» ni «Reintentar». `last`: está en el último mensaje del hilo. El resto de acciones (las del vídeo terminado,
+ * el «Cambiar» de los avisos y «Comprobar de nuevo» como botón sólido) sigue la regla del resto de tarjetas del
+ * Estudio: solo en el último mensaje (un solo botón sólido por vista).
  */
-export function ConversationClipCard({ card, quoteId, active, client }: { card: EstudioCard; quoteId: string; active: boolean; client?: EstudioClipClient }) {
+export function ConversationClipCard({ card, quoteId, active, last, client }: { card: EstudioCard; quoteId: string; active: boolean; last: boolean; client?: EstudioClipClient }) {
   const { phase, card: progress, message, hasJob, create, recheck } = useChatClip({ plan: card, quoteId, client });
+  // Fuera de «Crear», como el resto de tarjetas del Estudio: acciones solo en el último mensaje.
+  const live = active && last;
 
   if (phase === 'checking' || phase === 'plan' || phase === 'authorizing') {
     return <ConversationEstudioCard card={card} active={active} handlers={{ onCreate: create }} planState={{ busy: phase !== 'plan' }} />;
   }
   // Caducada: la nota pide el precio de nuevo y no queda «Crear» (ConversationEstudioCard, `planState.note`).
   if (phase === 'expired') return <ConversationEstudioCard card={card} active={active} planState={{ note: CHAT_CLIP_EXPIRED }} />;
-  if (progress) return <ConversationEstudioCard card={progress} active={active} resultState={RESULT} />;
+  if (progress) return <ConversationEstudioCard card={progress} active={live} resultState={RESULT} />;
   if (phase === 'delivering') {
-    return <EstudioDeliveryCard eyebrow={message ? 'Guardado pendiente' : 'Guardándose en tu Drive'} text={message ?? undefined} onRecheck={recheck} secondary={!active} />;
+    return <EstudioDeliveryCard eyebrow={message ? 'Guardado pendiente' : 'Guardándose en tu Drive'} text={message ?? undefined} onRecheck={recheck} secondary={!live} />;
   }
-  if (phase === 'deliveryFailed') return <EstudioDeliveryCard eyebrow="Guardado pendiente" onRecheck={recheck} secondary={!active} />;
+  if (phase === 'deliveryFailed') return <EstudioDeliveryCard eyebrow="Guardado pendiente" onRecheck={recheck} secondary={!live} />;
 
-  const change = active ? <button type="button" className="estudio-secondary" onClick={focusComposer}>Cambiar</button> : null;
+  const change = live ? <button type="button" className="estudio-secondary" onClick={focusComposer}>Cambiar</button> : null;
   if (phase === 'noVideo') return <EstudioClipNotice eyebrow="Sin vídeo" title={card.title} text={CHAT_CLIP_NO_VIDEO}>{change}</EstudioClipNotice>;
   if (phase === 'failed') return <EstudioClipNotice eyebrow="No creada · sin coste" title={card.title} text={CHAT_CLIP_FAILED}>{change}</EstudioClipNotice>;
   if (phase === 'stuck') return <EstudioClipNotice eyebrow="Sin confirmar · sin coste" title={card.title} text={CHAT_CLIP_STUCK}>{change}</EstudioClipNotice>;
@@ -57,9 +62,12 @@ export function ConversationClipCard({ card, quoteId, active, client }: { card: 
   // cuando la lectura lo confirmó (CHAT_CLIP_NOT_CHARGED); si no se sabe, no se promete.
   const text = message ?? CHAT_CLIP_UNKNOWN;
   const notCharged = text === CHAT_CLIP_NOT_CHARGED;
+  // «Crear» falló sin coste: «Reintentar» vuelve a su «Crear» y sigue su regla. En una tarjeta de vídeo anterior ya no
+  // se puede crear: conserva su precio, sin acciones, en vez de invitar a un reintento que no puede hacerse.
+  if (notCharged && !active) return <ConversationEstudioCard card={card} active={false} />;
   return (
     <EstudioClipNotice eyebrow={hasJob && !notCharged ? 'Creando' : 'Para crear'} text={text} alert>
-      <button type="button" className={active ? 'estudio-primary' : 'estudio-secondary'} onClick={recheck}>{notCharged ? 'Reintentar' : 'Comprobar de nuevo'}</button>
+      <button type="button" className={notCharged || live ? 'estudio-primary' : 'estudio-secondary'} onClick={recheck}>{notCharged ? 'Reintentar' : 'Comprobar de nuevo'}</button>
     </EstudioClipNotice>
   );
 }
