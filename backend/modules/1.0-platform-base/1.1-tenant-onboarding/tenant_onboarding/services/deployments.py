@@ -1,3 +1,5 @@
+"""Installation planning and server-verified activation readiness."""
+
 import json
 from typing import Any
 from uuid import UUID
