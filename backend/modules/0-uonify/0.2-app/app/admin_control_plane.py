@@ -68,8 +68,8 @@ def _is_current_plan(plan, plans):
 
 def _projected_plan_status(plan, plans):
     """Status que ve la consola: un plan a la espera que YA NO es el vigente de su instalación se
-    proyecta 'SUPERSEDED' (la web lo pinta «Sustituido» y no lo ofrece). Misma regla que la decisión,
-    así que la consola nunca ofrece un plan que la fachada rechazaría con 409 plan_superseded."""
+    proyecta 'SUPERSEDED', así la consola deja de ofrecerlo como pendiente. Misma regla que la
+    decisión, así que la consola nunca ofrece un plan que la fachada rechazaría con 409 plan_superseded."""
     if plan['status'] == 'AWAITING_APPROVAL' and not _is_current_plan(plan, plans):
         return 'SUPERSEDED'
     return plan['status']
@@ -109,17 +109,20 @@ def _plan_decision_detail(decision, plan_id, plan_version):
 
 def _plan_decision_payload(plan, is_current, decision, reason, version):
     """Lo que se manda a MasterERP: la huella sale del plan PERSISTIDO, nunca del navegador. `version`
-    es la versión OPTIMISTA que la consola ve como `optimisticVersion` (p['version']); si no coincide
-    con la persistida → 409 (el plan cambió bajo los pies del operador). Si el plan sigue a la espera
-    pero ya no es el vigente de su instalación → 409 obsoleto. La huella persistida se verifica aquí
-    (503 si es inválida). Al decidir, la base sube la versión optimista del plan (trigger
-    guard_plan_approval_state), así que repetir la decisión con la versión anterior da 409
-    plan_version_conflict aquí; la rama idempotente de MasterERP solo se alcanza si la versión optimista
-    aún coincide (p. ej. dos clics simultáneos, serializados por FOR UPDATE)."""
+    es la versión OPTIMISTA que la consola ve como `optimisticVersion` (p['version']). Comprueba, EN
+    ESTE ORDEN: (1) versión optimista distinta → 409 plan_version_conflict; (2) el plan ya no está a la
+    espera → 409 plan_already_decided (si no, repetir la decisión de un plan ya decidido que no es el
+    vigente devolvería la instalación a PLANNING con una huella vieja por la rama idempotente de
+    MasterERP, deployments.py:284-287); (3) sigue AWAITING pero no es el vigente de su instalación →
+    409 plan_superseded; (4) huella persistida inválida → 503. La rama idempotente de MasterERP solo
+    queda para dos peticiones simultáneas (las serializa el FOR UPDATE)."""
     if version != plan['version']:
         raise HTTPException(409, detail={'error': 'plan_version_conflict',
                                          'message': 'La versión del plan ya no es la vigente.'})
-    if plan['status'] == 'AWAITING_APPROVAL' and not is_current:
+    if plan['status'] != 'AWAITING_APPROVAL':
+        raise HTTPException(409, detail={'error': 'plan_already_decided',
+                                         'message': 'El plan ya está decidido.'})
+    if not is_current:
         raise HTTPException(409, detail={'error': 'plan_superseded',
                                          'message': 'Existe una versión más reciente del plan.'})
     return {'decision': decision, 'reason': reason, 'plan_sha256': _stored_plan_hash(plan)}

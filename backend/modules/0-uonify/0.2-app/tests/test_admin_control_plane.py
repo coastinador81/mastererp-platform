@@ -98,7 +98,7 @@ def test_la_respuesta_de_la_consola_no_lleva_ninguna_huella():
 
 
 def test_la_decision_no_acepta_la_huella_del_navegador():
-    # StrictBody(extra='forbid'): un planSha256 enviado por el navegador se rechaza (422 en la API).
+    # StrictBody(extra='forbid'): un planSha256 enviado por el navegador se rechaza con 400 invalid_request en la API real (main.py:167).
     with pytest.raises(pydantic.ValidationError):
         DecisionBody(decision='APPROVED', reason='Motivo suficiente', version=1, planSha256='a' * 64)
     assert DecisionBody(decision='APPROVED', reason='Motivo suficiente', version=1).version == 1
@@ -252,6 +252,7 @@ def _client(monkeypatch, *, role, installation_ids, remotes, capture):
                         lambda connection, admin, action, **kw: capture.setdefault('audit', []).append((action, kw)))
 
     def fake_remote(method, path, binding_, admin_, payload=None):
+        capture.setdefault('calls', []).append((method, path))  # GET y POST, para fijar «ni una llamada»
         if method == 'POST':
             capture.setdefault('post', []).append((path, payload))
             return {}
@@ -294,13 +295,14 @@ def test_ruta_encuentra_el_plan_en_la_segunda_instalacion_vigente_por_version_ma
     assert capture['post'][0][1] == {'decision': 'APPROVED', 'reason': 'Motivo', 'plan_sha256': 'd' * 64}
 
 
-def test_ruta_rol_sin_capacidad_da_403_sin_llamar_a_masererp(monkeypatch):
+def test_ruta_rol_con_review_pero_sin_approve_da_403_sin_tocar_masererp(monkeypatch):
+    # 'operaciones' tiene customers.provisioningReview pero NO provisioningApprove: la ruta pide Approve.
     capture = {}
-    client = _client(monkeypatch, role='soporte', installation_ids=['inst-uno'],
+    client = _client(monkeypatch, role='operaciones', installation_ids=['inst-uno'],
                      remotes={'inst-uno': _remote_installation(_persisted_plan(id=_PLAN_ID))}, capture=capture)
     response = _decide(client, {'decision': 'APPROVED', 'reason': 'Motivo', 'version': 3})
     assert response.status_code == 403
-    assert 'post' not in capture
+    assert 'calls' not in capture  # ni un GET ni un POST a MasterERP antes del 403
 
 
 def test_ruta_caso_bueno_envia_huella_persistida_y_audita_sin_huella(monkeypatch):
@@ -326,3 +328,61 @@ def test_ruta_rechaza_el_cuerpo_con_planSha256(monkeypatch):
     response = _decide(client, {'decision': 'APPROVED', 'reason': 'Motivo', 'version': 3, 'planSha256': 'a' * 64})
     assert response.status_code == 422
     assert 'post' not in capture
+
+
+# --- Cierre del riesgo del plan ya decidido (encargo del CEO 02-12, última ronda) ---
+# Orden en la decisión: versión optimista → plan_already_decided (status ≠ AWAITING) → plan_superseded
+# (AWAITING no vigente) → huella. Así un plan ya decidido NO llega a MasterERP y no revive la instalación.
+
+def test_ruta_awaiting_no_vigente_da_409_plan_superseded_sin_post(monkeypatch):
+    # [v2 AWAITING, v1 AWAITING], decisión sobre v1 con su versión correcta → superseded, sin POST.
+    capture = {}
+    v2 = _persisted_plan(id='00000000-0000-4000-8000-0000000000b2', plan_version=2, version=8)
+    v1 = _persisted_plan(id=_PLAN_ID, plan_version=1, version=3)
+    client = _client(monkeypatch, role='superadmin', installation_ids=['inst-uno'],
+                     remotes={'inst-uno': _remote_installation(v2, v1)}, capture=capture)
+    response = _decide(client, {'decision': 'APPROVED', 'reason': 'Motivo', 'version': 3})
+    assert response.status_code == 409 and _error(response) == 'plan_superseded'
+    assert 'post' not in capture
+
+
+def test_ruta_vigente_en_medio_de_la_lista_200_y_post(monkeypatch):
+    # Objetivo = plan_version máximo pero EN MEDIO [v1, objetivo, v2]: caen las mutaciones plans[0] y plans[-1].
+    capture = {}
+    v1 = _persisted_plan(id='00000000-0000-4000-8000-0000000000c1', plan_version=1, version=5)
+    objetivo = _persisted_plan(id=_PLAN_ID, plan_version=3, version=3, manifest_sha256='d' * 64)
+    v2 = _persisted_plan(id='00000000-0000-4000-8000-0000000000c2', plan_version=2, version=6)
+    client = _client(monkeypatch, role='superadmin', installation_ids=['inst-uno'],
+                     remotes={'inst-uno': _remote_installation(v1, objetivo, v2)}, capture=capture)
+    response = _decide(client, {'decision': 'APPROVED', 'reason': 'Motivo', 'version': 3})
+    assert response.status_code == 200
+    assert capture['post'][0][1] == {'decision': 'APPROVED', 'reason': 'Motivo', 'plan_sha256': 'd' * 64}
+
+
+def test_ruta_vigente_ya_aprobado_da_409_plan_already_decided_sin_post(monkeypatch):
+    capture = {}
+    objetivo = _persisted_plan(id=_PLAN_ID, plan_version=4, version=3, status='APPROVED')  # vigente y ya decidido
+    client = _client(monkeypatch, role='superadmin', installation_ids=['inst-uno'],
+                     remotes={'inst-uno': _remote_installation(objetivo)}, capture=capture)
+    response = _decide(client, {'decision': 'APPROVED', 'reason': 'Motivo', 'version': 3})
+    assert response.status_code == 409 and _error(response) == 'plan_already_decided'
+    assert 'post' not in capture
+
+
+def test_ruta_no_vigente_ya_aprobado_da_409_plan_already_decided_sin_post(monkeypatch):
+    # Ya decidido y NO vigente: already_decided va ANTES que superseded, y sin POST (no revive la instalación).
+    capture = {}
+    vigente = _persisted_plan(id='00000000-0000-4000-8000-0000000000d9', plan_version=5, version=1)
+    objetivo = _persisted_plan(id=_PLAN_ID, plan_version=2, version=3, status='APPROVED')
+    client = _client(monkeypatch, role='superadmin', installation_ids=['inst-uno'],
+                     remotes={'inst-uno': _remote_installation(vigente, objetivo)}, capture=capture)
+    response = _decide(client, {'decision': 'APPROVED', 'reason': 'Motivo', 'version': 3})
+    assert response.status_code == 409 and _error(response) == 'plan_already_decided'
+    assert 'post' not in capture
+
+
+def test_un_plan_decidido_no_vigente_conserva_su_status_no_superseded():
+    # Proyección: un APPROVED no vigente se queda APPROVED (solo los AWAITING no vigentes son SUPERSEDED).
+    proyectado = _project_installation(_remote_installation(_plan('b', 2, 'AWAITING_APPROVAL'),
+                                                            _plan('a', 1, 'APPROVED')), _local_installation())
+    assert {p['version']: p['status'] for p in proyectado['plans']} == {2: 'AWAITING_APPROVAL', 1: 'APPROVED'}
