@@ -29,7 +29,7 @@ export function useCustomerControlActions(customerId: string) {
   });
   const decidePlan = useMutation({
     meta: ADMIN_META,
-    mutationFn: ({ planId, ...input }: { planId: string; decision: 'APPROVED' | 'REJECTED'; reason: string; planSha256: string; version: number }) =>
+    mutationFn: ({ planId, ...input }: { planId: string; decision: 'APPROVED' | 'REJECTED'; reason: string; version: number }) =>
       customerControlApi.decidePlan(customerId, planId, input),
     onSuccess: refresh,
   });

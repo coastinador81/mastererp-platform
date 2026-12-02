@@ -94,7 +94,7 @@ export const customerControlApi = {
       `/admin/customers/${encodeURIComponent(customerId)}/control-plane/assessments/${encodeURIComponent(assessmentId)}/decision`,
       input,
     ),
-  decidePlan: (customerId: string, planId: string, input: { decision: 'APPROVED' | 'REJECTED'; reason: string; planSha256: string; version: number }) =>
+  decidePlan: (customerId: string, planId: string, input: { decision: 'APPROVED' | 'REJECTED'; reason: string; version: number }) =>
     api.post<{ ok: true }>(
       `/admin/customers/${encodeURIComponent(customerId)}/control-plane/plans/${encodeURIComponent(planId)}/decision`,
       input,
