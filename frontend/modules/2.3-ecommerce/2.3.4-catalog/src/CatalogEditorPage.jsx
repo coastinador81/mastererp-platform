@@ -35,6 +35,7 @@ export default function CatalogEditorPage({definition, route, record, writable, 
   }));
   const [tab, setTab] = useState('general'), [dirty, setDirty] = useState(false);
   const [variantUploading, setVariantUploading] = useState(false);
+  const [gallerySelection, setGallerySelection] = useState(null);
   const disabled = !writable || busy || variantUploading;
   const canSetStatus = Boolean(record) || route === 'products';
   const update = (key, value) => {
@@ -74,6 +75,28 @@ export default function CatalogEditorPage({definition, route, record, writable, 
   const catalogAttributes = {attribute_codes: [], variants: [], ...draft.attributes?._catalog};
   const savedVariantKeys = new Set((record?.attributes?._catalog?.variants || []).map(item => item.key));
   const gallery = draft.attributes?._media?.images || [];
+  const variantGalleries = draft.attributes?._media?.variant_images || {};
+  const galleryVariants = catalogAttributes.variants.filter(variant => variant.active !== false && variant.sku);
+  const defaultGallery = galleryVariants.find(variant => variantGalleries[variant.key]?.length);
+  const galleryVariant = gallerySelection === null ? defaultGallery : galleryVariants.find(variant => variant.key === gallerySelection);
+
+  function saveGallery(images, imageUrl) {
+    setDraft(current => {
+      const attributes = current.attributes || {};
+      const media = attributes._media || {};
+      if (!galleryVariant) return {...current, image_url: imageUrl, attributes: {...attributes, _media: {...media, images}}};
+      const catalog = attributes._catalog || {};
+      const variants = (catalog.variants || []).map(variant => variant.key === galleryVariant.key
+        ? {...variant, image_url: imageUrl, ...(imageUrl ? {image_kind: 'specific'} : {})}
+        : variant);
+      return {...current, attributes: {...attributes,
+        _catalog: {...catalog, variants},
+        _media: {...media, variant_images: {...media.variant_images, [galleryVariant.key]: images}},
+      }};
+    });
+    setDirty(true);
+  }
+
   const images = draft.image_url && !gallery.some(image => image.url === draft.image_url)
     ? [...gallery, {name: 'Portada del producto', url: draft.image_url}]
     : gallery;
@@ -229,7 +252,19 @@ export default function CatalogEditorPage({definition, route, record, writable, 
           <aside className="cat-full cat-info-block"><span aria-hidden="true">i</span><p>Para editar o agregar variantes, utiliza esta pestaña antes de guardar el producto.</p></aside>
         </CatalogFormSection>}
         {key === 'price' && <CatalogProductPriceSection draft={draft} disabled={disabled} update={update} applyPricingFields={applyPricingFields} financePricingConfig={financePricingConfig}/>}
-        {key === 'images' && <CatalogFormSection title="Imágenes" description="Gestiona la portada y las fotografías del producto desde una sola galería."><CatalogImageGallery saved={Boolean(record?.id)} images={draft.attributes?._media?.images || []} coverUrl={draft.image_url} upload={file => uploadProductImage(record.id, file)} onChange={(images, imageUrl) => {setDraft(current => ({...current, image_url: imageUrl, attributes: {...(current.attributes || {}), _media: {images}}})); setDirty(true);}} disabled={disabled}/></CatalogFormSection>}
+        {key === 'images' && <CatalogFormSection title="Imágenes">
+          {galleryVariants.length > 0 && <label>
+            Presentación
+            <select value={galleryVariant?.key || ''} onChange={event => setGallerySelection(event.target.value)} aria-label="Presentación de la galería">
+              <option value="">Portada de la ficha</option>
+              {galleryVariants.map(variant => <option key={variant.key} value={variant.key}>{variant.label || variant.sku}{variant.label ? ' · ' + variant.sku : ''}</option>)}
+            </select>
+          </label>}
+          <CatalogImageGallery key={galleryVariant?.key || 'product-cover'} saved={Boolean(record?.id)}
+            images={galleryVariant ? variantGalleries[galleryVariant.key] || [] : gallery}
+            coverUrl={galleryVariant ? (variantGalleries[galleryVariant.key] || []).find(image => image.url === galleryVariant.image_url)?.url || variantGalleries[galleryVariant.key]?.[0]?.url : draft.image_url}
+            upload={file => uploadProductImage(record.id, file)} onChange={saveGallery} disabled={disabled}/>
+        </CatalogFormSection>}
       </div>)}
       <div className="cat-editor-footer"><a href={catalogHref(route)} onClick={back}>Cancelar</a>{writable && <button className="cat-primary" disabled={busy}>Guardar {definition.singular}</button>}</div>
     </div><CatalogPublishPanel record={record} status={draft.status} setStatus={value => update('status', value)} disabled={disabled} canSetStatus={canSetStatus}/></div>
