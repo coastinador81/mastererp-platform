@@ -7,8 +7,8 @@ import pydantic
 import pytest
 from fastapi import HTTPException
 
-from app.admin_control_plane import (AssessmentBody, DecisionBody, _plan_decision_payload,
-                                      _profile, _project_installation)
+from app.admin_control_plane import (AssessmentBody, DecisionBody, _plan_decision_detail,
+                                      _plan_decision_payload, _profile, _project_installation)
 from app.admin_security import require_capability
 from app.mastererp_control import ControlPlaneUnavailable, request
 
@@ -137,3 +137,23 @@ def test_autorizacion_por_capacidad_intacta():
         with pytest.raises(HTTPException) as error:
             require_capability({'role': rol}, 'customers.provisioningApprove')
         assert error.value.status_code == 403
+
+
+@pytest.mark.parametrize('huella', [None, '', 'a' * 63, 'A' * 64, 'g' * 64])
+def test_la_huella_almacenada_invalida_falla_cerrado(huella):
+    # Verificación server-side: huella persistida ausente, corta o en mayúsculas → 503, sin llamar a MasterERP.
+    with pytest.raises(HTTPException) as error:
+        _plan_decision_payload(_persisted_plan(manifest_sha256=huella), True, 'APPROVED', 'Motivo', 3)
+    assert error.value.status_code == 503 and error.value.detail['error'] == 'plan_hash_invalid'
+
+
+def test_la_huella_almacenada_valida_pasa():
+    # Una huella buena (64 hex en minúscula) sí pasa y se reenvía tal cual.
+    payload = _plan_decision_payload(_persisted_plan(manifest_sha256='c' * 64), True, 'APPROVED', 'Motivo', 3)
+    assert payload['plan_sha256'] == 'c' * 64
+
+
+def test_el_detalle_de_auditoria_dice_el_plan_sin_huella():
+    detalle = _plan_decision_detail('APPROVED', '00000000-0000-4000-8000-00000000000a', 7)
+    assert detalle == 'APPROVED · plan 00000000-0000-4000-8000-00000000000a · versión 7'
+    assert 'a' * 64 not in detalle  # la huella no entra en la bitácora de la consola

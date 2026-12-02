@@ -1,4 +1,5 @@
 """Uonify admin facade for customer installations; credentials never reach the browser."""
+import re
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request
@@ -74,19 +75,37 @@ def _locate_plan(connection, binding, admin, customer_id, plan_id):
     return None
 
 
+def _stored_plan_hash(plan):
+    """Verificación server-side de la huella PERSISTIDA antes de llamar a MasterERP: si falta o, tras
+    strip, no son exactamente 64 hex en minúscula, se corta (falla cerrado). La huella nunca viene del
+    navegador, así que una inválida aquí es un problema de integridad del servidor, no del cliente → 503."""
+    digest = (plan.get('manifest_sha256') or '').strip()
+    if not re.fullmatch(r'[0-9a-f]{64}', digest):
+        raise HTTPException(503, detail={'error': 'plan_hash_invalid',
+                                         'message': 'La huella almacenada del plan no es válida.'})
+    return digest
+
+
+def _plan_decision_detail(decision, plan_id, plan_version):
+    """Detalle de auditoría de la decisión: dice QUÉ plan se decidió, SIN la huella. La huella queda en
+    MasterERP (deployment_plan_approvals, con el actor); nuestra bitácora la lee la consola, así que ahí no va."""
+    return decision + ' · plan ' + plan_id + ' · versión ' + str(plan_version)
+
+
 def _plan_decision_payload(plan, is_current, decision, reason, version):
     """Lo que se manda a MasterERP: la huella sale del plan PERSISTIDO, nunca del navegador. `version`
     es la versión OPTIMISTA que la consola ve como `optimisticVersion` (p['version']); si no coincide
     con la persistida → 409 (el plan cambió bajo los pies del operador). Si el plan sigue a la espera
-    pero ya no es el vigente de su instalación → 409 obsoleto. Un plan ya decidido lo resuelve
-    MasterERP (idempotente si repite la decisión, 409 si la cambia)."""
+    pero ya no es el vigente de su instalación → 409 obsoleto. La huella persistida se verifica aquí
+    (503 si es inválida). Un plan ya decidido lo resuelve MasterERP (idempotente si repite la decisión,
+    409 si la cambia)."""
     if version != plan['version']:
         raise HTTPException(409, detail={'error': 'plan_version_conflict',
                                          'message': 'La versión del plan ya no es la vigente.'})
     if plan['status'] == 'AWAITING_APPROVAL' and not is_current:
         raise HTTPException(409, detail={'error': 'plan_superseded',
                                          'message': 'Existe una versión más reciente del plan.'})
-    return {'decision': decision, 'reason': reason, 'plan_sha256': plan['manifest_sha256'].strip()}
+    return {'decision': decision, 'reason': reason, 'plan_sha256': _stored_plan_hash(plan)}
 
 
 def routes(settings, database):
@@ -162,7 +181,8 @@ def routes(settings, database):
             payload = _plan_decision_payload(plan, is_current, body.decision, body.reason, body.version)
             _remote('POST', '/v1/deployment-plans/' + canonical + '/decision', binding, admin, payload)
             audit(connection, admin, 'customer.provisioning.plan_decision', target_type='cliente',
-                  target_id=customer_id, target_label=customer_id, reason=body.reason, detail=body.decision)
+                  target_id=customer_id, target_label=customer_id, reason=body.reason,
+                  detail=_plan_decision_detail(body.decision, canonical, plan['plan_version']))
             return {'ok': True}
 
     return router
