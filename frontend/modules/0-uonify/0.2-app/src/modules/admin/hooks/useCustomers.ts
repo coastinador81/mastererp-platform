@@ -109,3 +109,12 @@ export function useAssistedCustomerOwnerAccess() {
     onSuccess: () => void client.invalidateQueries({ queryKey: [...customersKey, 'assisted'] }),
   });
 }
+
+export function useAssistedStorefrontVerification() {
+  const client = useQueryClient();
+  return useMutation({
+    meta: ADMIN_META,
+    mutationFn: (id: string) => customersApi.verifyStorefrontDomain(id),
+    onSuccess: () => void client.invalidateQueries({ queryKey: [...customersKey, 'assisted'] }),
+  });
+}

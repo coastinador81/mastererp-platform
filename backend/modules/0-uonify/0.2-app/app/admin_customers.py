@@ -1,6 +1,9 @@
 """Alta asistida de clientes sin crear identidades ficticias ni infraestructura."""
 import json
 import re
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request as UrlRequest, urlopen
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request
@@ -163,6 +166,18 @@ def _record_provisioning(database, identifier, admin, modules, status, remote):
     return row
 
 
+def _storefront_ready(api_url, domain, tenant_id):
+    if not api_url:
+        return False
+    url = f"{api_url}/v1/storefront/catalog?{urlencode({'domain': domain, 'limit': 1})}"
+    request = UrlRequest(url, headers={'X-Tenant-Id': str(tenant_id), 'Accept': 'application/json'})
+    try:
+        with urlopen(request, timeout=5) as response:
+            return response.status == 200
+    except (HTTPError, URLError, TimeoutError, OSError):
+        return False
+
+
 def routes(settings, database):
     router = APIRouter(prefix='/api/admin/customers')
 
@@ -270,6 +285,36 @@ def routes(settings, database):
             audit(connection, admin, 'customer.owner_access_update', target_type='cliente',
                   target_id=row['customer_ref'], target_label=row['company_name'],
                   detail='ACTIVE' if active else 'PENDING_FIRST_ACCESS')
+        return {'intake': _public(row)}
+
+    @router.post('/assisted/{identifier}/storefront-domain/verify')
+    def verify_storefront_domain(identifier: str, request: Request):
+        require_origin(request, settings.origin)
+        try:
+            intake_id = str(UUID(identifier))
+        except (ValueError, TypeError, AttributeError):
+            raise HTTPException(400, detail={'error': 'invalid_customer',
+                                             'message': 'El identificador no es válido.'}) from None
+        with database.connect() as connection:
+            admin = require_admin(connection, request)
+            require_capability(admin, 'customers.create')
+            current = connection.execute(
+                'SELECT * FROM admin_customer_intakes WHERE id=%s', (intake_id,)).fetchone()
+        if not current or not current['tenant_id'] or not current['storefront_domain']:
+            raise HTTPException(409, detail={'error': 'storefront_not_ready',
+                                             'message': 'La tienda todavía no tiene tenant y dominio.'})
+        active = _storefront_ready(settings.storefront_api_url, current['storefront_domain'],
+                                   current['tenant_id'])
+        with database.connect() as connection:
+            row = connection.execute('''UPDATE admin_customer_intakes SET dns_status=%s,
+                version=version+1,updated_at=now() WHERE id=%s RETURNING *''',
+                ('ACTIVE' if active else 'FAILED', intake_id)).fetchone()
+            audit(connection, admin, 'customer.storefront_domain_verify', target_type='cliente',
+                  target_id=row['customer_ref'], target_label=row['company_name'],
+                  detail='ACTIVE' if active else 'FAILED')
+        if not active:
+            raise HTTPException(409, detail={'error': 'storefront_domain_unverified',
+                                             'message': 'El dominio aún no publica la tienda de este tenant.'})
         return {'intake': _public(row)}
 
     @router.post('/assisted/{identifier}/retry')

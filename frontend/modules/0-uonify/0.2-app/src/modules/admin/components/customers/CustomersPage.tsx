@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Alert, Badge, Button, Field, Input, Select } from '@/shared/ui';
 import { useAdminMember } from '../../hooks/useAdminSession';
-import { useAssistedCustomerOwnerAccess, useAssistedCustomerRetry, useAssistedCustomers } from '../../hooks/useCustomers';
+import { useAssistedCustomerOwnerAccess, useAssistedCustomerRetry, useAssistedCustomers, useAssistedStorefrontVerification } from '../../hooks/useCustomers';
 import { formatDate } from '../../model/format';
 import { can } from '../../model/permissions';
 import type { AssistedCustomerIntake } from '../../model/types';
@@ -34,6 +34,7 @@ export function CustomersPage() {
   const customers = useAssistedCustomers();
   const retry = useAssistedCustomerRetry();
   const ownerAccess = useAssistedCustomerOwnerAccess();
+  const storefrontVerification = useAssistedStorefrontVerification();
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return (customers.data ?? []).filter(customer =>
@@ -60,7 +61,9 @@ export function CustomersPage() {
         emptyDescription="Crea un cliente nuevo o cambia los filtros de búsqueda.">
         {filtered.length ? <CustomersTable customers={filtered} canRetry={can(member.role, 'customers.create')}
           retrying={retry.isPending ? retry.variables?.id : undefined}
+          verifying={storefrontVerification.isPending ? storefrontVerification.variables : undefined}
           ownerSaving={ownerAccess.isPending ? ownerAccess.variables?.id : undefined} onEdit={setEditing}
+          onVerifyStorefront={id => storefrontVerification.mutate(id, { onSuccess: setCreated })}
           onOwnerAccess={(id, email) => ownerAccess.mutate({ id, email }, { onSuccess: setCreated })}
           onRetry={(id, storefrontDomain) => retry.mutate({ id, storefrontDomain }, { onSuccess: setCreated })} /> : null}
       </QueryState>
@@ -79,10 +82,10 @@ function CreationResult({ intake }: { intake: AssistedCustomerIntake }) {
   </Alert>;
 }
 
-function CustomersTable({ customers, canRetry, retrying, ownerSaving, onEdit, onOwnerAccess, onRetry }: { customers: AssistedCustomerIntake[];
-  canRetry: boolean; retrying?: string; ownerSaving?: string; onEdit: (intake: AssistedCustomerIntake) => void;
+function CustomersTable({ customers, canRetry, retrying, verifying, ownerSaving, onEdit, onOwnerAccess, onRetry, onVerifyStorefront }: { customers: AssistedCustomerIntake[];
+  canRetry: boolean; retrying?: string; verifying?: string; ownerSaving?: string; onEdit: (intake: AssistedCustomerIntake) => void;
   onOwnerAccess: (id: string, email: string) => void;
-  onRetry: (id: string, storefrontDomain: string | null) => void }) {
+  onRetry: (id: string, storefrontDomain: string | null) => void; onVerifyStorefront: (id: string) => void }) {
   const [domains, setDomains] = useState<Record<string, string>>({});
   const [owners, setOwners] = useState<Record<string, string>>({});
   return <>
@@ -104,7 +107,8 @@ function CustomersTable({ customers, canRetry, retrying, ownerSaving, onEdit, on
             <td><div className="adm-customer-actions">
               {customer.adminUrl ? <a href={customer.adminUrl} target="_blank" rel="noreferrer">Abrir Admin</a> : null}
               {customer.storefrontUrl ? <a href={customer.storefrontUrl} target="_blank" rel="noreferrer">Abrir Storefront</a>
-                : customer.storefrontDomain ? <span className="adm-cell-sub">Storefront: DNS pendiente</span> : null}
+                : customer.storefrontDomain ? <div><span className="adm-cell-sub">Storefront: dominio sin verificar</span>
+                  {canRetry && customer.tenantId ? <Button onClick={() => onVerifyStorefront(customer.id)} loading={verifying === customer.id}>Comprobar dominio</Button> : null}</div> : null}
               {canRetry && customer.status === 'READY' && customer.accessOwnerStatus !== 'ACTIVE' ? <div className="adm-owner-access">
                 <Input aria-label={`Propietario de acceso de ${customer.companyName}`} type="email" placeholder="propietario@empresa.com"
                   value={owners[customer.id] ?? customer.accessOwnerEmail ?? ''} onChange={event => setOwners(current => ({ ...current, [customer.id]: event.target.value }))} />
