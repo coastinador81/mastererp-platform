@@ -71,7 +71,7 @@ Si un Elemento es una persona real, hace falta su permiso. Los personajes pueden
     body: `
 ## Cómo apruebo un gasto
 
-Antes de crear una pieza, Uony te enseña una tarjeta con lo que va a crear, su precio máximo en euros y quién lo paga. Pulsas **Crear** o respondes «sí».
+Antes de crear una pieza, Uony te enseña una tarjeta con lo que va a crear, su precio máximo en euros y quién lo paga. Pulsas **Crear** en la tarjeta.
 
 ## Un lote de piezas
 

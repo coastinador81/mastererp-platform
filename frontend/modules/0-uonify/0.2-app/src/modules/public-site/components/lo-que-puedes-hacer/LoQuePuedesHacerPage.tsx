@@ -218,7 +218,7 @@ export function LoQuePuedesHacerPage() {
                     <div className="scene"><span className="mono">3</span><div><b>La torre</b><small>La torre terminada, en el salón</small></div><span className="chip"><I id="pin" w={14} h={14} />Salón</span></div>
                   </div>
                   <div className="price"><b>Como máximo ≈ 3,60 €</b><span>· lo paga tu proyecto de Google</span></div>
-                  <div className="acts"><span className="fake blue">Crear</span><span className="fake">Cambiar</span><small>o contesta «sí»</small></div>
+                  <div className="acts"><span className="fake blue">Crear</span><span className="fake">Cambiar</span></div>
                 </div>
                 <figcaption className="card-cap">Así te lo enseña Uony en el chat, antes de crear nada. El precio es un ejemplo; en cada pieza ves el suyo.</figcaption>
               </figure>
