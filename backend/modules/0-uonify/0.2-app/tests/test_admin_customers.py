@@ -63,3 +63,17 @@ def test_storefront_verification_uses_domain_and_tenant(monkeypatch):
 
 def test_storefront_verification_fails_closed_without_api():
     assert not _storefront_ready('', 'shop.example', 'tenant-1')
+
+
+def test_storefront_verification_does_not_activate_on_non_success(monkeypatch):
+    class Response:
+        status = 503
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+    monkeypatch.setattr('app.admin_customers.urlopen', lambda *_args, **_kwargs: Response())
+    assert not _storefront_ready('https://storefront-api.example', 'shop.example', 'tenant-1')
