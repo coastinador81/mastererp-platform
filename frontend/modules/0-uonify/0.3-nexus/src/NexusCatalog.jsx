@@ -93,7 +93,6 @@ export default function NexusCatalog({section, canManage, workspace, eligibility
     </header>
     {section === 'payments' && eligibility?.status === 'LOADING' ? <div className="notice" role="status">Comprobando proveedores disponibles para el país legal de esta empresa…</div> : null}
     {section === 'payments' && eligibility?.status === 'ERROR' ? <div className="notice is-error" role="alert">No se pudo comprobar la disponibilidad regional. NEXUS no habilitará proveedores hasta validarla.</div> : null}
-    {section === 'payments' && stripeConnection?.status === 'CONNECTED' ? <div className="notice is-success" role="status">Stripe está conectado para esta empresa. Cobros {stripeConnection.charges_enabled ? 'habilitados' : 'pendientes'}.</div> : null}
     {section === 'payments' && stripeConnection?.status === 'ACTION_REQUIRED' ? <div className="notice" role="status">Stripe está conectado, pero la cuenta todavía requiere completar información.</div> : null}
     {section === 'payments' && stripeConnection?.status === 'ERROR' ? <div className="notice is-error" role="alert">{stripeConnection.message || 'No se pudo consultar el estado actual de Stripe.'}</div> : null}
     {!count ? <div className="nexus-empty" role="status"><h2>No encontramos esa conexión</h2><p>Prueba con otro nombre o consulta todas las secciones.</p></div> : null}
