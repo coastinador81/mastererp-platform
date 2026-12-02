@@ -46,6 +46,7 @@ const friendlyCatalogError = (reason: unknown, fallback = 'No se pudo abrir la t
 
 export function StoreProvider({ children }: PropsWithChildren) {
   const initialCatalog = useMemo(() => cachedCatalog(), []);
+  const initialSelectedNode = useMemo(() => initialNode() || initialCatalog?.store.node_id || '', [initialCatalog]);
   const [catalog, setCatalog] = useState<StorefrontCatalog | null>(initialCatalog);
   const [cart, setCart] = useState<CartLine[]>(initialCart);
   const [authenticated, setAuthenticated] = useState(false);
@@ -53,7 +54,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [sessionError, setSessionError] = useState('');
   const [error, setError] = useState('');
-  const [selectedNode, setSelectedNode] = useState(initialNode() || initialCatalog?.store.node_id || '');
+  const [selectedNode, setSelectedNode] = useState(initialSelectedNode);
 
   const refreshCatalog = useCallback(async () => {
     setLoading(true);
@@ -72,16 +73,18 @@ export function StoreProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     let cancelled = false;
-    loadCatalogWithRate(selectedNode || undefined)
-      .then(nextCatalog => {
-        if (cancelled) return;
-        setCatalog(nextCatalog);
-        setSelectedNode(nextCatalog.store.node_id);
-        if (typeof localStorage !== 'undefined') localStorage.setItem(nodeKey(), nextCatalog.store.node_id);
-        if (typeof localStorage !== 'undefined') writeCatalogCache(localStorage, storefrontScope(), nextCatalog);
-      })
-      .catch(reason => { if (!cancelled) setError(friendlyCatalogError(reason)); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+    if (!initialCatalog) {
+      loadCatalogWithRate(initialSelectedNode || undefined)
+        .then(nextCatalog => {
+          if (cancelled) return;
+          setCatalog(nextCatalog);
+          setSelectedNode(nextCatalog.store.node_id);
+          if (typeof localStorage !== 'undefined') localStorage.setItem(nodeKey(), nextCatalog.store.node_id);
+          if (typeof localStorage !== 'undefined') writeCatalogCache(localStorage, storefrontScope(), nextCatalog);
+        })
+        .catch(reason => { if (!cancelled) setError(friendlyCatalogError(reason)); })
+        .finally(() => { if (!cancelled) setLoading(false); });
+    }
     completeLoginIfNeeded()
       .then(session => { if (!cancelled) setAuthenticated(session); })
       .catch(reason => {
@@ -91,7 +94,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
       })
       .finally(() => { if (!cancelled) setSessionLoading(false); });
     return () => { cancelled = true; };
-  }, []);
+  }, [initialCatalog, initialSelectedNode]);
 
   useEffect(() => {
     if (!authenticated) return;
