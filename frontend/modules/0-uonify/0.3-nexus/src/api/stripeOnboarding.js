@@ -69,6 +69,18 @@ export async function resumeStripeOnboarding(workspace) {
   return destination.href;
 }
 
+export async function disconnectStripeConnection(workspace, version) {
+  const result = await workspace.request(
+    `/v1/companies/${encodeURIComponent(workspace.company)}/nexus/payment-providers/stripe/connection`,
+    {method: 'DELETE', headers: {'content-type': 'application/json', 'x-tenant-id': workspace.tenant,
+      'idempotency-key': crypto.randomUUID()}, body: JSON.stringify({version})},
+  );
+  if (result?.schema_version !== 'payment-provider-connection-v1' || result.status !== 'DISCONNECTED') {
+    throw new Error('NEXUS no pudo confirmar la desconexión de Stripe.');
+  }
+  return result;
+}
+
 export async function completeStripeOnboarding(workspace, returned) {
   if (returned.error) throw new Error(returned.error === 'access_denied'
     ? 'La autorización de Stripe fue cancelada. No se realizó ningún cambio.'

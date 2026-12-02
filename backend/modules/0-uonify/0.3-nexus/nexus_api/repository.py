@@ -21,6 +21,16 @@ class NexusRepository:
             "SELECT integraciones.proveedor_conexion_reanudar(%s,%s,%s,%s,%s) value",
             (company_id, provider, state_hash, expires_at, key)).fetchone()['value']
 
+    def disconnect_context(self, company_id, provider):
+        return self.connection.execute(
+            "SELECT integraciones.proveedor_conexion_desconexion_contexto(%s,%s) value",
+            (company_id, provider)).fetchone()['value']
+
+    def disconnect(self, company_id, provider, version, key):
+        return self.connection.execute(
+            "SELECT integraciones.proveedor_conexion_desconectar(%s,%s,%s,%s) value",
+            (company_id, provider, version, key)).fetchone()['value']
+
     def mark_action(self, company_id, attempt_id, version, account_ref):
         self.connection.execute("SELECT set_config('app.current_operation','integrations.provider_onboarding.action',true)")
         return self.connection.execute(

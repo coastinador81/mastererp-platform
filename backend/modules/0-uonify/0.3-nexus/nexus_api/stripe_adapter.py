@@ -79,6 +79,15 @@ class StripeAdapter:
             raise StripeError('invalid_oauth_response')
         return account_ref
 
+    def deauthorize(self, account_ref):
+        if not isinstance(account_ref, str) or not account_ref.startswith('acct_'):
+            raise StripeError('invalid_account_reference')
+        value = self._form('https://connect.stripe.com/oauth/deauthorize', {
+            'client_id': self.settings.connect_client_id, 'stripe_user_id': account_ref,
+        }, '')
+        if value.get('stripe_user_id') != account_ref:
+            raise StripeError('invalid_oauth_response')
+
     def account_status(self, account_ref):
         if not isinstance(account_ref, str) or not account_ref.startswith('acct_'):
             raise StripeError('invalid_account_reference')

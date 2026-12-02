@@ -114,6 +114,25 @@ def _resume(event, authority):
         event, company_id, key)
 
 
+def _disconnect(event, authority):
+    company_id = (event.get('pathParameters') or {}).get('company_id'); UUID(company_id or '')
+    key = _header(event, 'idempotency-key'); payload = parse_body(event)
+    version = payload.get('version')
+    if set(payload) != {'version'} or not isinstance(version, int) or isinstance(version, bool) or version < 1 \
+            or not isinstance(key, str) or not 8 <= len(key) <= 128:
+        raise HttpError(400, 'Invalid provider disconnect request', 'invalid_request')
+    context = authority.disconnect_context(event, company_id, 'STRIPE')
+    if context.get('status') != 'DISCONNECTED' and context.get('version') != version:
+        raise HttpError(409, 'Provider connection changed; refresh before disconnecting', 'stale_version')
+    if context.get('status') != 'DISCONNECTED' and context.get('setup_mode') == 'CONNECT_EXISTING':
+        secret = _secret('CONNECT_EXISTING')
+        StripeAdapter(StripeSettings(secret['secret_key'], secret['connect_client_id'],
+                      os.environ['NEXUS_STRIPE_REDIRECT_URL'],
+                      os.environ['NEXUS_STRIPE_API_VERSION'])).deauthorize(context.get('provider_account_ref'))
+    value = authority.disconnect(event, company_id, 'STRIPE', version, key)
+    return {'schema_version': 'payment-provider-connection-v1', **value}
+
+
 def _completion(event, authority):
     company_id = (event.get('pathParameters') or {}).get('company_id'); UUID(company_id or '')
     payload = parse_body(event)
@@ -169,6 +188,8 @@ def lambda_handler(event, context):
         UUID(tenant or '')
         if method == 'GET' and path.endswith('/nexus/payment-providers/stripe/connection'):
             body = _connection(event, authority)
+        elif method == 'DELETE' and path.endswith('/nexus/payment-providers/stripe/connection'):
+            body = _disconnect(event, authority)
         elif method == 'POST' and path.endswith('/nexus/payment-providers/stripe/connection/resume'):
             body = _resume(event, authority)
         elif method == 'GET' and path.endswith('/nexus/payment-providers'):
@@ -191,7 +212,7 @@ def lambda_handler(event, context):
             'invalid_webhook_body', 'invalid_webhook_signature', 'expired_webhook_signature',
             'unsupported_webhook_event', 'invalid_webhook_event', 'invalid_authorization_code'}
         provider_rejection = code in ('provider_country_unsupported', 'provider_request_rejected')
-        status = 400 if stripe_rejection else 422 if provider_rejection else 403 if code == 'forbidden' \
+        status = 400 if stripe_rejection or code == 'invalid_request' else 422 if provider_rejection else 403 if code == 'forbidden' \
             else 409 if code in ('conflict', 'stale_version', 'invalid_state') \
             else 404 if code == 'not_found' else 502
         return api_response(status, {'error': {'code': code, 'message': str(error)},

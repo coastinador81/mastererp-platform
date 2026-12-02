@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 from nexus_api.onboarding import OnboardingService
 from nexus_api.authority_handler import _operation
 from nexus_api.completion import CompletionService
-from nexus_api.handler import HttpError, _validated_secret
+from nexus_api.handler import HttpError, _disconnect, _validated_secret
 from nexus_api.stripe_adapter import StripeAdapter, StripeError, StripeSettings
 from nexus_api.webhook import verified_stripe_event
 
@@ -76,6 +76,8 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         self.assertEqual('integrations.provider_onboarding.complete', _operation('complete'))
         self.assertEqual('integrations.provider_connection.read', _operation('connection'))
         self.assertEqual('integrations.provider_connection.resume', _operation('resume'))
+        self.assertEqual('integrations.provider_connection.disconnect', _operation('disconnect_context'))
+        self.assertEqual('integrations.provider_connection.disconnect', _operation('disconnect'))
 
     def test_resume_reuses_the_existing_account_and_rotates_state(self):
         class ResumeRepository(Repository):
@@ -139,6 +141,35 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         self.assertEqual(['state-value'], query['state'])
         self.assertEqual(['https://nexus.test/callback'], query['redirect_uri'])
         self.assertNotIn('secret', result['url'])
+
+    def test_existing_oauth_account_is_deauthorized_server_side(self):
+        requests = []
+        def opener(request, timeout):
+            requests.append(request)
+            return Response({'stripe_user_id': 'acct_existing'})
+        adapter = StripeAdapter(StripeSettings('secret', 'ca_test', 'https://nexus.test/callback',
+                                               '2026-11-18.endive'), opener)
+        adapter.deauthorize('acct_existing')
+        payload = parse_qs(requests[0].data.decode())
+        self.assertEqual('https://connect.stripe.com/oauth/deauthorize', requests[0].full_url)
+        self.assertEqual(['ca_test'], payload['client_id'])
+        self.assertEqual(['acct_existing'], payload['stripe_user_id'])
+
+    def test_platform_created_account_disconnects_without_deleting_stripe_account(self):
+        class Authority:
+            def disconnect_context(self, event, company, provider):
+                return {'setup_mode': 'CREATE_NEW', 'status': 'CONNECTED',
+                        'provider_account_ref': 'acct_portugal', 'version': 3}
+            def disconnect(self, event, company, provider, version, key):
+                self.command = (company, provider, version, key)
+                return {'provider_code': 'stripe', 'status': 'DISCONNECTED', 'version': 4}
+        authority = Authority()
+        event = {'pathParameters': {'company_id': '8eea4288-9bfb-4968-87a4-b04ccc4203c4'},
+                 'headers': {'idempotency-key': 'request-123'}, 'body': '{"version":3}'}
+        result = _disconnect(event, authority)
+        self.assertEqual('DISCONNECTED', result['status'])
+        self.assertEqual(('8eea4288-9bfb-4968-87a4-b04ccc4203c4', 'STRIPE', 3, 'request-123'),
+                         authority.command)
 
     def test_new_account_uses_accounts_v2_and_hosted_onboarding(self):
         requests = []

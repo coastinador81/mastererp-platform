@@ -1,11 +1,12 @@
 import React, {useMemo, useState} from 'react';
 import {NEXUS_APPS, NEXUS_CONNECTORS, NEXUS_PLATFORMS, STRIPE_SETUP_OPTIONS} from './model/nexusCatalog.ts';
 import {resumeStripeOnboarding, startStripeOnboarding} from './api/stripeOnboarding.js';
+import StripeConnectionPanel from './StripeConnectionPanel.jsx';
 
 const ACTIVE_IN_UONIFY = new Set(['cloud', 'drive', 'blender', 'amazon']);
 const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
-function ConnectorDialog({item, onClose, canManage, workspace, eligibility, stripeConnection}) {
+function ConnectorDialog({item, onClose, canManage, workspace, eligibility, stripeConnection, onStripeConnectionChanged}) {
   const [setupMode, setSetupMode] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -39,7 +40,8 @@ function ConnectorDialog({item, onClose, canManage, workspace, eligibility, stri
       {item.permissions?.length ? <><h3>Permisos que controlarás</h3><ul>{item.permissions.map(value => <li key={value}>{value}</li>)}</ul></> : null}
       {unavailable ? <p className="nexus-dialog-note" role="status">No disponible para empresas con país legal {eligibility.value.country_code}. {provider.reason}</p>
         : item.id === 'payments-stripe' && stripeConnection?.status === 'CONNECTED'
-          ? <p className="nexus-dialog-note is-success" role="status">Cuenta Stripe conectada y activa. Cobros {stripeConnection.charges_enabled ? 'habilitados' : 'pendientes'} y transferencias {stripeConnection.payouts_enabled ? 'habilitadas' : 'pendientes'}.</p>
+          ? <StripeConnectionPanel connection={stripeConnection} workspace={workspace} canManage={canManage}
+              onChanged={onStripeConnectionChanged} />
         : item.id === 'payments-stripe' && stripeConnection?.status === 'ACTION_REQUIRED'
           ? <section className="nexus-provider-setup"><p className="nexus-dialog-note" role="status">La cuenta Stripe está creada, pero aún requiere completar su verificación.</p><button type="button" className="nexus-primary" disabled={submitting} onClick={resumeStripe}>{submitting ? 'Abriendo Stripe…' : 'Continuar verificación'}</button>{error ? <p className="nexus-dialog-note is-error" role="alert">{error}</p> : null}</section>
         : item.id === 'payments-stripe' && canManage ? <section className="nexus-provider-setup" aria-labelledby="nexus-provider-setup-title">
@@ -65,7 +67,7 @@ function Card({item, platform, onOpen}) {
   </button></li>;
 }
 
-export default function NexusCatalog({section, canManage, workspace, eligibility, stripeConnection}) {
+export default function NexusCatalog({section, canManage, workspace, eligibility, stripeConnection, onStripeConnectionChanged}) {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
   const groups = useMemo(() => {
@@ -97,6 +99,8 @@ export default function NexusCatalog({section, canManage, workspace, eligibility
     {!count ? <div className="nexus-empty" role="status"><h2>No encontramos esa conexión</h2><p>Prueba con otro nombre o consulta todas las secciones.</p></div> : null}
     {groups.applicationItems.length ? <section className="nexus-group"><header><h2>Conexiones disponibles</h2><span>{groups.applicationItems.length}</span></header><ul>{groups.applicationItems.map(item => <Card key={item.id} item={item} onOpen={setSelected} />)}</ul></section> : null}
     {groups.connectorGroups.map(({platform, items}) => <section className="nexus-group" key={platform.id}><header><div><h2>{platform.name}</h2><p>{platform.summary}</p></div><span>{items.length}</span></header><ul>{items.map(item => <Card key={item.id} item={item} platform={platform} onOpen={setSelected} />)}</ul></section>)}
-    <ConnectorDialog item={selected} canManage={canManage} workspace={workspace} eligibility={eligibility} stripeConnection={stripeConnection} onClose={() => setSelected(null)} />
+    <ConnectorDialog item={selected} canManage={canManage} workspace={workspace} eligibility={eligibility}
+      stripeConnection={stripeConnection} onStripeConnectionChanged={onStripeConnectionChanged}
+      onClose={() => setSelected(null)} />
   </div>;
 }

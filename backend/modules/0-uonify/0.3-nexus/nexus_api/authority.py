@@ -33,6 +33,13 @@ class AuthorityClient:
                           'state_hash': state_hash, 'expires_at': expires_at.isoformat(),
                           'idempotency_key': key})
 
+    def disconnect_context(self, event, company, provider):
+        return self._call('disconnect_context', event, {'company_id': company, 'provider': provider})
+
+    def disconnect(self, event, company, provider, version, key):
+        return self._call('disconnect', event, {'company_id': company, 'provider': provider,
+                          'version': version, 'idempotency_key': key})
+
     def mark_action(self, event, company, attempt, version, account_ref):
         return self._call('action', event, {'company_id': company, 'attempt_id': attempt,
                           'version': version, 'account_ref': account_ref})

@@ -17,6 +17,8 @@ def _operation(command):
         return 'integrations.provider_connection.read'
     if command == 'resume':
         return 'integrations.provider_connection.resume'
+    if command in ('disconnect_context', 'disconnect'):
+        return 'integrations.provider_connection.disconnect'
     return f'integrations.provider_onboarding.{command}'
 
 
@@ -46,6 +48,10 @@ def _execute(repository, command, values):
     if command == 'resume':
         return repository.resume(company, values['provider'], values['state_hash'],
                                  datetime.fromisoformat(values['expires_at']), values['idempotency_key'])
+    if command == 'disconnect_context':
+        return repository.disconnect_context(company, values['provider'])
+    if command == 'disconnect':
+        return repository.disconnect(company, values['provider'], values['version'], values['idempotency_key'])
     if command == 'action':
         UUID(values['attempt_id'])
         return repository.mark_action(company, values['attempt_id'], values['version'], values.get('account_ref'))
@@ -73,7 +79,7 @@ def lambda_handler(payload, context):
             return {'ok': True, 'value': _execute(NexusRepository(connection), command, values)}
     except Exception as error:
         LOGGER.exception('nexus_authority_failed command=%s sqlstate=%s', payload.get('command'), getattr(error, 'sqlstate', None))
-        code = {'23505': 'conflict', '23514': 'invalid_state', '40001': 'stale_version',
+        code = {'22023': 'invalid_request', '23505': 'conflict', '23514': 'invalid_state', '40001': 'stale_version',
                 '42501': 'forbidden', 'P0002': 'not_found'}.get(
             getattr(error, 'sqlstate', None), 'authority_failed')
         return {'ok': False, 'error': {'code': code, 'message': 'NEXUS authority rejected the request'}}
