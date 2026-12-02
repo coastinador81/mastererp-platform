@@ -217,6 +217,7 @@ def _assessment(row, answers):
 def _project_installation(remote, local):
     item = remote['installation']; assessments = remote.get('assessments', [])
     plans = remote.get('plans', []); runs = remote.get('deployment_runs', [])
+    # Only server-verified status is projected; provider credentials never cross this facade.
     readiness = remote.get('readiness') or {'ready': False}
     latest = _assessment(assessments[0], None) if assessments else None
     return {'id': str(item['id']), 'reference': item['installation_ref'], 'environment': item['environment'],
