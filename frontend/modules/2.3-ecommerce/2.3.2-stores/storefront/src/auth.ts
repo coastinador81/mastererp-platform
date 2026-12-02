@@ -81,7 +81,7 @@ export const startLogin = (provider?: 'Google') => Platform.OS === 'web'
   }))
   : Promise.resolve(nativeAuthPending());
 export const startRegistration = () => Platform.OS === 'web'
-  ? (rememberAuthReturn(), login(effectiveAuthConfig, { screen: 'signup', prompt: 'login' }))
+  ? (rememberAuthReturn(), login(effectiveAuthConfig, { screen: 'signup' }))
   : Promise.resolve(nativeAuthPending());
 export const signOut = () => Platform.OS === 'web' ? logout(effectiveAuthConfig) : undefined;
 

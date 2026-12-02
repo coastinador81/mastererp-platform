@@ -37,10 +37,11 @@ test('silent authorization preserves PKCE and requests no interactive login', as
   assert.equal(request.prompt,'none');
 });
 
-test('signup requires interaction and opens the registration screen', async () => {
-  const request=await authorizationRequest(config,{screen:'signup',prompt:'login'});
+test('signup uses the explicit registration endpoint', async () => {
+  const request=await authorizationRequest(config,{screen:'signup'});
   const url=new URL(request.url);
-  assert.equal(url.searchParams.get('prompt'),'login');
+  assert.equal(url.pathname,'/signup');
+  assert.equal(url.searchParams.has('prompt'),false);
   assert.equal(url.searchParams.get('screen_hint'),'signup');
   assert.equal(url.searchParams.get('lang'),'es');
   assert.equal(url.searchParams.get('code_challenge_method'),'S256');
