@@ -2,11 +2,14 @@ import json
 import socket
 import threading
 from datetime import datetime
+from types import SimpleNamespace
 
 import pydantic
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
 
+import app.admin_control_plane as acp
 from app.admin_control_plane import (AssessmentBody, DecisionBody, _plan_decision_detail,
                                       _plan_decision_payload, _profile, _project_installation)
 from app.admin_security import require_capability
@@ -61,8 +64,9 @@ def test_socket_transport_fails_closed(monkeypatch):
 
 # --- Contrato 2b sin huella en el navegador (encargo del CEO 02-12, autorizado por Andrea) ---
 # El navegador no recibe ninguna huella y no la devuelve: la huella y la versión salen del plan
-# PERSISTIDO. La idempotencia y el 409 de «plan ya decidido» los gobierna MasterERP
-# (ver 1.1-tenant-onboarding/tests/test_deployment_control.py); aquí se fija la parte del borde.
+# PERSISTIDO. Al decidir, la base sube la versión optimista (trigger guard_plan_approval_state), así
+# que repetir con la versión vieja da 409 plan_version_conflict en la fachada; la rama idempotente de
+# MasterERP solo se alcanza con la versión aún vigente (dos clics simultáneos). Aquí se fija el borde.
 
 def _persisted_plan(**changes):
     # plan_version (inmutable, 7) y versión OPTIMISTA (3) deliberadamente distintos: la consola manda
@@ -74,12 +78,12 @@ def _persisted_plan(**changes):
     return value
 
 
-def _remote_installation(plan):
+def _remote_installation(*plans):
     return {'installation': {'id': '00000000-0000-4000-8000-000000000001', 'installation_ref': 'ref-1',
                              'environment': 'DEV', 'region': 'eu-west-1', 'status': 'AWAITING_APPROVAL',
                              'version': 2},
             'assessments': [], 'deployment_runs': [],
-            'plans': [{**plan, 'created_at': datetime(2026, 1, 1)}]}
+            'plans': [{**plan, 'created_at': datetime(2026, 1, 1)} for plan in plans]}
 
 
 def _local_installation():
@@ -124,11 +128,17 @@ def test_plan_obsoleto_hay_version_mas_reciente_devuelve_409():
     assert error.value.status_code == 409 and error.value.detail['error'] == 'plan_superseded'
 
 
-def test_plan_ya_decidido_lo_resuelve_masererp_idempotencia_intacta():
-    # Un plan ya decidido (no AWAITING) no lo bloquea el borde aunque no sea el vigente: se reenvía
-    # a MasterERP con la huella persistida, que repite idempotente o devuelve 409 si cambia la decisión.
-    payload = _plan_decision_payload(_persisted_plan(status='APPROVED'), False, 'APPROVED', 'Motivo', 3)
-    assert payload['plan_sha256'] == 'a' * 64
+def test_repetir_la_decision_con_la_version_vieja_da_409():
+    # La base sube la versión optimista al decidir; repetir con la vieja (3) no coincide con la
+    # persistida (4) → 409 plan_version_conflict en la fachada (no se alcanza la rama idempotente).
+    with pytest.raises(HTTPException) as error:
+        _plan_decision_payload(_persisted_plan(status='APPROVED', version=4), True, 'APPROVED', 'Motivo', 3)
+    assert error.value.status_code == 409 and error.value.detail['error'] == 'plan_version_conflict'
+
+
+def test_misma_version_optimista_y_awaiting_pasa():
+    payload = _plan_decision_payload(_persisted_plan(status='AWAITING_APPROVAL', version=3), True, 'APPROVED', 'Motivo', 3)
+    assert payload == {'decision': 'APPROVED', 'reason': 'Motivo', 'plan_sha256': 'a' * 64}
 
 
 def test_autorizacion_por_capacidad_intacta():
@@ -157,3 +167,162 @@ def test_el_detalle_de_auditoria_dice_el_plan_sin_huella():
     detalle = _plan_decision_detail('APPROVED', '00000000-0000-4000-8000-00000000000a', 7)
     assert detalle == 'APPROVED · plan 00000000-0000-4000-8000-00000000000a · versión 7'
     assert 'a' * 64 not in detalle  # la huella no entra en la bitácora de la consola
+
+
+# --- Hueco del plan obsoleto: GET y decisión con la MISMA regla (encargo del CEO 02-12) ---
+# La proyección marca 'SUPERSEDED' el AWAITING que ya no es el vigente, así la consola no ofrece un
+# plan que la decisión rechazaría con 409. Vigencia por plan_version máximo, sin fiarse del orden.
+
+def _plan(sufijo, plan_version, status, optimista=1):
+    return _persisted_plan(id='00000000-0000-4000-8000-00000000000' + sufijo,
+                           plan_version=plan_version, status=status, version=optimista)
+
+
+def test_un_awaiting_que_no_es_el_vigente_se_proyecta_superseded():
+    proyectado = _project_installation(_remote_installation(_plan('b', 2, 'APPROVED'),
+                                                            _plan('a', 1, 'AWAITING_APPROVAL')), _local_installation())
+    assert {p['version']: p['status'] for p in proyectado['plans']} == {2: 'APPROVED', 1: 'SUPERSEDED'}
+
+
+def test_de_dos_awaiting_solo_el_de_version_maxima_sigue_pendiente():
+    proyectado = _project_installation(_remote_installation(_plan('b', 2, 'AWAITING_APPROVAL'),
+                                                            _plan('a', 1, 'AWAITING_APPROVAL')), _local_installation())
+    assert {p['version']: p['status'] for p in proyectado['plans']} == {2: 'AWAITING_APPROVAL', 1: 'SUPERSEDED'}
+
+
+def test_la_vigencia_proyectada_no_depende_del_orden_de_masererp():
+    v2, v1 = _plan('b', 2, 'AWAITING_APPROVAL'), _plan('a', 1, 'AWAITING_APPROVAL')
+    directo = _project_installation(_remote_installation(v2, v1), _local_installation())['plans']
+    inverso = _project_installation(_remote_installation(v1, v2), _local_installation())['plans']
+    esperado = {2: 'AWAITING_APPROVAL', 1: 'SUPERSEDED'}
+    assert {p['version']: p['status'] for p in directo} == esperado
+    assert {p['version']: p['status'] for p in inverso} == esperado
+
+
+# --- Pruebas de la ruta POST .../plans/{id}/decision y de _locate_plan (encargo del CEO 02-12) ---
+# Sin Postgres: FastAPI + TestClient con el router de routes(settings, database); una BD falsa
+# (connect() como context manager; execute() devuelve filas dict con fetchone/fetchall) y monkeypatch
+# en el módulo de require_origin, require_admin, audit y _remote. require_capability es el REAL.
+
+_PLAN_ID = '00000000-0000-4000-8000-00000000000a'
+
+
+class _Result:
+    def __init__(self, rows): self._rows = rows
+    def fetchone(self): return self._rows[0] if self._rows else None
+    def fetchall(self): return list(self._rows)
+
+
+class _FakeConnection:
+    def __init__(self, binding, installation_ids):
+        self._binding, self._installation_ids = binding, installation_ids
+
+    def execute(self, sql, params=()):
+        if 'admin_customer_control_bindings' in sql:
+            return _Result([self._binding] if self._binding else [])
+        if 'admin_customer_installations' in sql:
+            return _Result([{'installation_id': iid} for iid in self._installation_ids])
+        return _Result([])
+
+    def __enter__(self): return self
+    def __exit__(self, *exc): return False
+
+
+class _FakeDatabase:
+    def __init__(self, binding, installation_ids):
+        self._binding, self._installation_ids = binding, installation_ids
+
+    def connect(self):
+        return _FakeConnection(self._binding, self._installation_ids)
+
+
+def _error(response):
+    body = response.json()
+    if 'error' in body:
+        return body['error']
+    detail = body.get('detail')
+    return detail.get('error') if isinstance(detail, dict) else None
+
+
+def _client(monkeypatch, *, role, installation_ids, remotes, capture):
+    binding = {'customer_id': 'cli-1', 'tenant_id': 'ten-1', 'company_id': 'comp-1'}
+    monkeypatch.setattr(acp, 'require_origin', lambda incoming, origin: None)
+    monkeypatch.setattr(acp, 'require_admin', lambda connection, incoming: {'id': 'adm-1', 'role': role})
+    monkeypatch.setattr(acp, 'audit',
+                        lambda connection, admin, action, **kw: capture.setdefault('audit', []).append((action, kw)))
+
+    def fake_remote(method, path, binding_, admin_, payload=None):
+        if method == 'POST':
+            capture.setdefault('post', []).append((path, payload))
+            return {}
+        for iid, inst in remotes.items():
+            if iid in path:
+                return inst
+        return {'plans': []}
+
+    monkeypatch.setattr(acp, '_remote', fake_remote)
+    application = FastAPI()
+    application.include_router(acp.routes(SimpleNamespace(origin='https://dev'),
+                                          _FakeDatabase(binding, installation_ids)))
+    return TestClient(application)
+
+
+def _decide(client, body):
+    return client.post('/api/admin/customers/cli-1/control-plane/plans/' + _PLAN_ID + '/decision', json=body)
+
+
+def test_ruta_plan_que_no_pertenece_al_cliente_da_404_sin_llamar_a_masererp(monkeypatch):
+    capture = {}
+    ajeno = _persisted_plan(id='00000000-0000-4000-8000-0000000000ff')
+    client = _client(monkeypatch, role='superadmin', installation_ids=['inst-uno'],
+                     remotes={'inst-uno': _remote_installation(ajeno)}, capture=capture)
+    response = _decide(client, {'decision': 'APPROVED', 'reason': 'Motivo', 'version': 3})
+    assert response.status_code == 404 and _error(response) == 'plan_not_found'
+    assert 'post' not in capture  # no se llamó al POST de MasterERP
+
+
+def test_ruta_encuentra_el_plan_en_la_segunda_instalacion_vigente_por_version_maxima(monkeypatch):
+    capture = {}
+    objetivo = _persisted_plan(id=_PLAN_ID, plan_version=5, version=3, manifest_sha256='d' * 64)
+    vieja = _persisted_plan(id='00000000-0000-4000-8000-0000000000e1', plan_version=2, version=9)
+    # El objetivo (plan_version 5, el máximo) va DESPUÉS de la vieja: vigente por máximo, no por orden.
+    client = _client(monkeypatch, role='superadmin', installation_ids=['inst-uno', 'inst-dos'],
+                     remotes={'inst-uno': _remote_installation(_persisted_plan(id='00000000-0000-4000-8000-0000000000aa')),
+                              'inst-dos': _remote_installation(vieja, objetivo)}, capture=capture)
+    response = _decide(client, {'decision': 'APPROVED', 'reason': 'Motivo', 'version': 3})
+    assert response.status_code == 200
+    assert capture['post'][0][1] == {'decision': 'APPROVED', 'reason': 'Motivo', 'plan_sha256': 'd' * 64}
+
+
+def test_ruta_rol_sin_capacidad_da_403_sin_llamar_a_masererp(monkeypatch):
+    capture = {}
+    client = _client(monkeypatch, role='soporte', installation_ids=['inst-uno'],
+                     remotes={'inst-uno': _remote_installation(_persisted_plan(id=_PLAN_ID))}, capture=capture)
+    response = _decide(client, {'decision': 'APPROVED', 'reason': 'Motivo', 'version': 3})
+    assert response.status_code == 403
+    assert 'post' not in capture
+
+
+def test_ruta_caso_bueno_envia_huella_persistida_y_audita_sin_huella(monkeypatch):
+    capture = {}
+    objetivo = _persisted_plan(id=_PLAN_ID, plan_version=7, version=3, manifest_sha256='e' * 64)
+    client = _client(monkeypatch, role='superadmin', installation_ids=['inst-uno'],
+                     remotes={'inst-uno': _remote_installation(objetivo)}, capture=capture)
+    response = _decide(client, {'decision': 'APPROVED', 'reason': 'Motivo', 'version': 3})
+    assert response.status_code == 200 and response.json() == {'ok': True}
+    assert capture['post'][0][1] == {'decision': 'APPROVED', 'reason': 'Motivo', 'plan_sha256': 'e' * 64}
+    accion, kw = capture['audit'][0]
+    assert accion == 'customer.provisioning.plan_decision'
+    assert kw['detail'] == 'APPROVED · plan ' + _PLAN_ID + ' · versión 7'
+    assert 'e' * 64 not in kw['detail']
+
+
+def test_ruta_rechaza_el_cuerpo_con_planSha256(monkeypatch):
+    # StrictBody(extra='forbid'): en esta app de prueba sale 422; en la API real main.py:167 lo
+    # convierte en 400 invalid_request.
+    capture = {}
+    client = _client(monkeypatch, role='superadmin', installation_ids=['inst-uno'],
+                     remotes={'inst-uno': _remote_installation(_persisted_plan(id=_PLAN_ID))}, capture=capture)
+    response = _decide(client, {'decision': 'APPROVED', 'reason': 'Motivo', 'version': 3, 'planSha256': 'a' * 64})
+    assert response.status_code == 422
+    assert 'post' not in capture

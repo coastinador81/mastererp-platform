@@ -59,10 +59,26 @@ def _profile(answers):
     return 'SCALE_RELATIONAL' if relational else 'STANDARD_SERVERLESS'
 
 
+def _is_current_plan(plan, plans):
+    """Regla ÚNICA de vigencia, compartida por la proyección (status) y la decisión (409), sin fiarse
+    del orden en que MasterERP devuelva los planes: un plan es el vigente de su instalación si su
+    plan_version es el máximo."""
+    return plan['plan_version'] == max(p['plan_version'] for p in plans)
+
+
+def _projected_plan_status(plan, plans):
+    """Status que ve la consola: un plan a la espera que YA NO es el vigente de su instalación se
+    proyecta 'SUPERSEDED' (la web lo pinta «Sustituido» y no lo ofrece). Misma regla que la decisión,
+    así que la consola nunca ofrece un plan que la fachada rechazaría con 409 plan_superseded."""
+    if plan['status'] == 'AWAITING_APPROVAL' and not _is_current_plan(plan, plans):
+        return 'SUPERSEDED'
+    return plan['status']
+
+
 def _locate_plan(connection, binding, admin, customer_id, plan_id):
     """Busca el plan PERSISTIDO por su id entre las instalaciones del cliente (así se valida que le
-    pertenece: si no aparece, 404). «Es vigente» = su plan_version es el máximo de los planes de esa
-    instalación (no se fía del orden que devuelva MasterERP). Devuelve (plan_remoto, es_vigente) o None."""
+    pertenece: si no aparece, 404). Devuelve (plan_remoto, es_vigente) o None; «es vigente» por
+    _is_current_plan, la misma regla que usa la proyección."""
     rows = connection.execute("""SELECT installation_id FROM admin_customer_installations
         WHERE customer_id=%s ORDER BY created_at""", (customer_id,)).fetchall()
     for local in rows:
@@ -70,8 +86,7 @@ def _locate_plan(connection, binding, admin, customer_id, plan_id):
         plans = remote.get('plans', [])
         for plan in plans:
             if str(plan['id']) == plan_id:
-                latest = max(p['plan_version'] for p in plans)
-                return plan, plan['plan_version'] == latest
+                return plan, _is_current_plan(plan, plans)
     return None
 
 
@@ -97,8 +112,10 @@ def _plan_decision_payload(plan, is_current, decision, reason, version):
     es la versión OPTIMISTA que la consola ve como `optimisticVersion` (p['version']); si no coincide
     con la persistida → 409 (el plan cambió bajo los pies del operador). Si el plan sigue a la espera
     pero ya no es el vigente de su instalación → 409 obsoleto. La huella persistida se verifica aquí
-    (503 si es inválida). Un plan ya decidido lo resuelve MasterERP (idempotente si repite la decisión,
-    409 si la cambia)."""
+    (503 si es inválida). Al decidir, la base sube la versión optimista del plan (trigger
+    guard_plan_approval_state), así que repetir la decisión con la versión anterior da 409
+    plan_version_conflict aquí; la rama idempotente de MasterERP solo se alcanza si la versión optimista
+    aún coincide (p. ej. dos clics simultáneos, serializados por FOR UPDATE)."""
     if version != plan['version']:
         raise HTTPException(409, detail={'error': 'plan_version_conflict',
                                          'message': 'La versión del plan ya no es la vigente.'})
@@ -205,7 +222,7 @@ def _project_installation(remote, local):
                            'region': local['region'], 'status': local['connection_status'],
                            'checkedAt': local['checked_at'].isoformat() if local['checked_at'] else None},
             'plans': [{'id': str(p['id']), 'version': p['plan_version'], 'profile': p.get('profile'),
-                       'status': p['status'], 'optimisticVersion': p['version'],
+                       'status': _projected_plan_status(p, plans), 'optimisticVersion': p['version'],
                        'createdAt': p['created_at'].isoformat()} for p in plans],
             'runs': [{'id': str(r['id']), 'planId': str(r['plan_id']), 'attempt': r['attempt'],
                       'operationMode': r['operation_mode'], 'status': r['status'],
