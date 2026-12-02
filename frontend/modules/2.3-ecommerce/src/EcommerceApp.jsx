@@ -18,6 +18,7 @@ import EcommerceSummary from './EcommerceSummary.jsx';
 import {canOpenOperationsRoute, operationsModule} from './access.mjs';
 import ApplicationShell from '../../../shared/ui/ApplicationShell.jsx';
 import BcvRateBadge from './BcvRateBadge.jsx';
+import {isVenezuelanCompany} from './bcv-rate.mjs';
 
 const routeLabels = {
   summary: 'Resumen de Ecommerce',
@@ -63,6 +64,7 @@ export default function EcommerceApp() {
     request: workspace.request,
     refresh: workspace.refresh,
   }), [workspace.tenant, workspace.company, workspace.context?.companies, permissions, workspace.request]);
+  const showBcvRate = workspace.signedIn && isVenezuelanCompany(runtime.companyProfile);
 
   const navigate = value => { window.location.hash = `/${value}`; };
   const allowed = value => canOpenOperationsRoute(workspace.context, value);
@@ -98,7 +100,7 @@ export default function EcommerceApp() {
       contextLabel={routeLabels[route]}
       contextKey={[workspace.signedIn, workspace.tenant, workspace.company].join(':')}
       navigation={<OperationsNavigation context={workspace.context} route={route} navigate={navigate} />}
-      headerActions={<BcvRateBadge runtime={runtime} enabled={workspace.signedIn && Boolean(workspace.tenant)} />}
+      headerActions={<BcvRateBadge runtime={runtime} enabled={showBcvRate} />}
       environmentLabel="Uonify Commerce · Entorno de desarrollo"
       error={workspace.error}
     >
