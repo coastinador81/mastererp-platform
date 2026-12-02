@@ -123,9 +123,27 @@ def get_installation(conn, auth, tenant_id: UUID, installation_id: UUID) -> dict
         WHERE r.tenant_id=%s AND p.installation_id=%s ORDER BY r.created_at DESC""",
         (tenant_id, installation_id),
     ).fetchall()
+    connections = conn.execute(
+        """SELECT connection_type,status,aws_account_id,aws_region,github_owner,verified_at
+        FROM plataforma.installation_connections WHERE tenant_id=%s AND installation_id=%s
+        ORDER BY connection_type""", (tenant_id, installation_id),
+    ).fetchall()
+    repositories = conn.execute(
+        """SELECT repository_type,github_owner,repository_name,default_branch,status,release_ref,
+        workflow_verified_at FROM plataforma.installation_repositories WHERE tenant_id=%s
+        AND installation_id=%s ORDER BY repository_type""", (tenant_id, installation_id),
+    ).fetchall()
+    evidence = conn.execute(
+        """SELECT evidence_type,status,receipt_ref,checked_at FROM plataforma.installation_validation_evidence
+        WHERE tenant_id=%s AND installation_id=%s ORDER BY evidence_type""", (tenant_id, installation_id),
+    ).fetchall()
+    readiness = conn.execute(
+        "SELECT plataforma.installation_activation_readiness(%s) AS value", (installation_id,),
+    ).fetchone()["value"]
     return {"installation": installation, "resource_sets": resource_sets, "bindings": bindings,
             "assessments": assessments,
-            "plans": plans, "deployment_runs": runs}
+            "plans": plans, "deployment_runs": runs, "connections": connections,
+            "repositories": repositories, "validation_evidence": evidence, "readiness": readiness}
 
 
 def create_assessment(conn, auth, tenant_id: UUID, installation_id: UUID, payload: dict[str, Any]) -> dict[str, Any]:

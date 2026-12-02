@@ -42,6 +42,14 @@ export interface NexusAwsConnection {
   checkedAt: string | null;
 }
 
+export interface ActivationReadiness {
+  ready: boolean;
+  missing_connections: string[];
+  missing_repositories: string[];
+  missing_evidence: string[];
+  deployment_succeeded: boolean;
+}
+
 export interface DeploymentPlanSummary {
   id: string;
   version: number;
@@ -72,6 +80,10 @@ export interface CustomerInstallationSummary {
   profile: DeploymentProfile | null;
   assessment: CapacityAssessment | null;
   connection: NexusAwsConnection | null;
+  activationReadiness: ActivationReadiness;
+  sourceConnections: Array<{ type: 'AWS' | 'GITHUB'; status: string; owner: string | null; region: string | null }>;
+  repositories: Array<{ type: string; owner: string; name: string; status: string }>;
+  validationEvidence: Array<{ type: string; status: string }>;
   plans: DeploymentPlanSummary[];
   runs: DeploymentRunSummary[];
 }
