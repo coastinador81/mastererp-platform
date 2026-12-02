@@ -78,6 +78,27 @@ class EcommerceApiTest(unittest.TestCase):
         with self.assertRaises(HttpError):
             _validate_payment_configuration(invalid)
 
+    def test_payment_provider_configuration_is_exact(self):
+        self.assertIsNone(_validate_payment_configuration({"configuration": {
+            "paymentProviders": {"stripe": {"enabled": True}}}}))
+        for providers in ({"paypal": {"enabled": True}},
+                          {"stripe": {"enabled": "yes"}},
+                          {"stripe": {"enabled": True, "secret": "no"}}):
+            with self.assertRaises(HttpError):
+                _validate_payment_configuration({"configuration": {"paymentProviders": providers}})
+
+    def test_payment_provider_publication_route_is_not_a_store_id(self):
+        repository = Mock()
+        repository.payment_providers.return_value = [{"provider_code": "stripe"}]
+        company_id = "00000000-0000-0000-0000-000000000001"
+        event = {"requestContext": {"http": {"method": "GET", "path":
+                 f"/v1/companies/{company_id}/stores/payment-providers"}},
+                 "pathParameters": {"company_id": company_id}}
+        status, body = _request(event, repository)
+        self.assertEqual(status, 200)
+        self.assertEqual(body["schema_version"], "commerce-provider-publication-v1")
+        repository.payment_providers.assert_called_once_with(company_id)
+
     def test_company_fiscal_profile_is_exact_and_validated(self):
         valid = {"legal_name": "Empresa C.A.", "trade_name": "Empresa", "tax_identifier": "J-123",
                  "address": "Caracas", "phone": "0212-0000000", "email": "facturas@example.com",

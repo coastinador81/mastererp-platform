@@ -40,6 +40,11 @@ def _validate_payment_configuration(changes):
     for key in ("efectivo", "al-recibir", "pago-movil", "transferencia", "punto-venta-entrega", "punto-venta-retiro"):
         if key in payments and not isinstance(payments[key], bool):
             raise HttpError(400, "Payment flags must be boolean", code="invalid_request")
+    providers = configuration.get("paymentProviders", {})
+    if (not isinstance(providers, dict) or set(providers) - {"stripe"}
+            or any(not isinstance(item, dict) or set(item) != {"enabled"}
+                   or not isinstance(item["enabled"], bool) for item in providers.values())):
+        raise HttpError(400, "Invalid payment provider configuration", code="invalid_request")
     _validate_custom_methods(details.get("customMethods", []))
     mobile = details.get("mobilePayment")
     transfer = details.get("bankTransfer")
@@ -169,6 +174,9 @@ def _request(event, repository, public=False, media=None):
             UUID(node_id)
         return 200, repository.public_catalog(domain, int(query.get("limit", 100)), node_id)
     UUID(company_id or "")
+    if method == "GET" and path.endswith("/payment-providers"):
+        return 200, {"schema_version": "commerce-provider-publication-v1",
+                     "items": repository.payment_providers(company_id)}
     if store_id:
         UUID(store_id)
     if method == "GET" and store_id:

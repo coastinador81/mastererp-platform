@@ -30,6 +30,11 @@ class EcommerceRepository:
         ).fetchone()["value"]
         return {**store, "company_profile": self.company_profile(company_id)}
 
+    def payment_providers(self, company_id):
+        return self.connection.execute(
+            "SELECT ventas_digitales.proveedores_pago_publicables(%s) value", (company_id,)
+        ).fetchone()["value"]
+
     def public_catalog(self, domain, limit, node_id=None):
         catalog = self.connection.execute("SELECT ventas_digitales.catalogo_publico(%s,%s,%s) value", (domain, limit, node_id)).fetchone()["value"]
         currency = ((catalog.get("store") or {}).get("configuration") or {}).get("currency")
