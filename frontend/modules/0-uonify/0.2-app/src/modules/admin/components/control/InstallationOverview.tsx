@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Button, InformationDisclosure, Stepper, Textarea } from '@/shared/ui';
+import { Badge, Button, Stepper, Textarea } from '@/shared/ui';
 import type { CustomerInstallationSummary } from '../../model/controlPlane';
 import { controlStep, PROFILE_LABELS, statusLabel, statusTone } from './controlLabels';
 
@@ -7,7 +7,7 @@ interface Props {
   installation: CustomerInstallationSummary;
   canApprove: boolean;
   pending: boolean;
-  onPlanDecision(input: { planId: string; decision: 'APPROVED' | 'REJECTED'; reason: string; planSha256: string; version: number }): void;
+  onPlanDecision(input: { planId: string; decision: 'APPROVED' | 'REJECTED'; reason: string; version: number }): void;
 }
 
 const STEPS = ['Alta', 'Conexión AWS', 'Evaluación', 'Aprobación', 'Aprovisionamiento', 'Validación', 'Activo'].map(label => ({ label }));
@@ -37,13 +37,12 @@ export function InstallationOverview({ installation, canApprove, pending, onPlan
           <div><dt>Perfil</dt><dd>{PROFILE_LABELS[pendingPlan.profile]}</dd></div>
           <div><dt>Estado</dt><dd>{statusLabel(pendingPlan.status)}</dd></div>
         </dl>
-        <InformationDisclosure label="Ver huella técnica del plan"><code className="adm-plan-hash">{pendingPlan.manifestSha256}</code></InformationDisclosure>
         {canApprove ? <>
           <label className="pim-label" htmlFor={`plan-reason-${pendingPlan.id}`}>Motivo de la decisión</label>
           <Textarea id={`plan-reason-${pendingPlan.id}`} value={reason} onChange={event => setReason(event.target.value)} rows={3} />
           <div className="adm-actions-row">
-            <Button variant="danger" disabled={reason.trim().length < 3 || pending} onClick={() => onPlanDecision({ planId: pendingPlan.id, decision: 'REJECTED', reason, planSha256: pendingPlan.manifestSha256, version: pendingPlan.optimisticVersion })}>Rechazar</Button>
-            <Button variant="primary" loading={pending} disabled={reason.trim().length < 3} onClick={() => onPlanDecision({ planId: pendingPlan.id, decision: 'APPROVED', reason, planSha256: pendingPlan.manifestSha256, version: pendingPlan.optimisticVersion })}>Aprobar plan</Button>
+            <Button variant="danger" disabled={reason.trim().length < 3 || pending} onClick={() => onPlanDecision({ planId: pendingPlan.id, decision: 'REJECTED', reason, version: pendingPlan.optimisticVersion })}>Rechazar</Button>
+            <Button variant="primary" loading={pending} disabled={reason.trim().length < 3} onClick={() => onPlanDecision({ planId: pendingPlan.id, decision: 'APPROVED', reason, version: pendingPlan.optimisticVersion })}>Aprobar plan</Button>
           </div>
         </> : <p className="adm-inline-note">Solo un superadmin puede aprobar o rechazar el plan.</p>}
       </> : <p className="adm-inline-note">No hay un plan pendiente de aprobación.</p>}

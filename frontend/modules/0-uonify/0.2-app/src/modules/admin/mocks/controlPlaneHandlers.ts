@@ -4,8 +4,6 @@ import type { CustomerControlPlane } from '../model/controlPlane';
 import { currentMember, db, forbidden, unauthenticated } from './adminDb';
 import { can } from '../model/permissions';
 
-const SHA = '5f6d3d8929368d0046fbc1c55b55c5a900b29c4611e45bd3cc2df5a58d99c217';
-
 function controlPlane(customerId: string): CustomerControlPlane {
   return {
     customerId,
@@ -28,7 +26,7 @@ function controlPlane(customerId: string): CustomerControlPlane {
         answers: { monthlyOrders: 1000, catalogSkus: 5000, stores: 1, nodes: 1, requiresFinance: false, relationalReporting: false },
       },
       connection: { reference: 'nexus://aws/portugal-pilot', accountLabel: 'Cuenta AWS Portugal · terminación 9012', region: 'eu-west-1', status: 'CONNECTED', checkedAt: '2026-11-26T09:00:00Z' },
-      plans: [{ id: 'ba5b071f-4dad-433e-9830-c3cb4e04e47b', version: 1, profile: 'STANDARD_SERVERLESS', manifestSha256: SHA, status: 'AWAITING_APPROVAL', optimisticVersion: 1, createdAt: '2026-11-26T09:15:00Z' }],
+      plans: [{ id: 'ba5b071f-4dad-433e-9830-c3cb4e04e47b', version: 1, profile: 'STANDARD_SERVERLESS', status: 'AWAITING_APPROVAL', optimisticVersion: 1, createdAt: '2026-11-26T09:15:00Z' }],
       runs: [],
     }],
   };

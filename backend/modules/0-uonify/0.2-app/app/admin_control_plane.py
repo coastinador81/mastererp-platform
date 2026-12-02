@@ -1,4 +1,5 @@
 """Uonify admin facade for customer installations; credentials never reach the browser."""
+import re
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request
@@ -25,10 +26,6 @@ class DecisionBody(StrictBody):
     decision: str
     reason: str = Field(min_length=3, max_length=1000)
     version: int = Field(ge=1)
-
-
-class PlanDecisionBody(DecisionBody):
-    planSha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 def _binding(connection, customer_id):
@@ -60,6 +57,75 @@ def _profile(answers):
                   or answers.monthlyOrders > 50_000 or answers.catalogSkus > 100_000
                   or answers.stores > 10 or answers.nodes > 25)
     return 'SCALE_RELATIONAL' if relational else 'STANDARD_SERVERLESS'
+
+
+def _is_current_plan(plan, plans):
+    """Regla ÚNICA de vigencia, compartida por la proyección (status) y la decisión (409), sin fiarse
+    del orden en que MasterERP devuelva los planes: un plan es el vigente de su instalación si su
+    plan_version es el máximo."""
+    return plan['plan_version'] == max(p['plan_version'] for p in plans)
+
+
+def _projected_plan_status(plan, plans):
+    """Status que ve la consola: un plan a la espera que YA NO es el vigente de su instalación se
+    proyecta 'SUPERSEDED', así la consola deja de ofrecerlo como pendiente. Misma regla que la
+    decisión, así que la consola nunca ofrece un plan que la fachada rechazaría con 409 plan_superseded."""
+    if plan['status'] == 'AWAITING_APPROVAL' and not _is_current_plan(plan, plans):
+        return 'SUPERSEDED'
+    return plan['status']
+
+
+def _locate_plan(connection, binding, admin, customer_id, plan_id):
+    """Busca el plan PERSISTIDO por su id entre las instalaciones del cliente (así se valida que le
+    pertenece: si no aparece, 404). Devuelve (plan_remoto, es_vigente) o None; «es vigente» por
+    _is_current_plan, la misma regla que usa la proyección."""
+    rows = connection.execute("""SELECT installation_id FROM admin_customer_installations
+        WHERE customer_id=%s ORDER BY created_at""", (customer_id,)).fetchall()
+    for local in rows:
+        remote = _remote('GET', installation_path(str(local['installation_id'])), binding, admin)
+        plans = remote.get('plans', [])
+        for plan in plans:
+            if str(plan['id']) == plan_id:
+                return plan, _is_current_plan(plan, plans)
+    return None
+
+
+def _stored_plan_hash(plan):
+    """Verificación server-side de la huella PERSISTIDA antes de llamar a MasterERP: si falta o, tras
+    strip, no son exactamente 64 hex en minúscula, se corta (falla cerrado). La huella nunca viene del
+    navegador, así que una inválida aquí es un problema de integridad del servidor, no del cliente → 503."""
+    digest = (plan.get('manifest_sha256') or '').strip()
+    if not re.fullmatch(r'[0-9a-f]{64}', digest):
+        raise HTTPException(503, detail={'error': 'plan_hash_invalid',
+                                         'message': 'La huella almacenada del plan no es válida.'})
+    return digest
+
+
+def _plan_decision_detail(decision, plan_id, plan_version):
+    """Detalle de auditoría de la decisión: dice QUÉ plan se decidió, SIN la huella. La huella queda en
+    MasterERP (deployment_plan_approvals, con el actor); nuestra bitácora la lee la consola, así que ahí no va."""
+    return decision + ' · plan ' + plan_id + ' · versión ' + str(plan_version)
+
+
+def _plan_decision_payload(plan, is_current, decision, reason, version):
+    """Lo que se manda a MasterERP: la huella sale del plan PERSISTIDO, nunca del navegador. `version`
+    es la versión OPTIMISTA que la consola ve como `optimisticVersion` (p['version']). Comprueba, EN
+    ESTE ORDEN: (1) versión optimista distinta → 409 plan_version_conflict; (2) el plan ya no está a la
+    espera → 409 plan_already_decided (si no, repetir la decisión de un plan ya decidido que no es el
+    vigente devolvería la instalación a PLANNING con una huella vieja por la rama idempotente de
+    MasterERP, deployments.py:284-287); (3) sigue AWAITING pero no es el vigente de su instalación →
+    409 plan_superseded; (4) huella persistida inválida → 503. La rama idempotente de MasterERP solo
+    queda para dos peticiones simultáneas (las serializa el FOR UPDATE)."""
+    if version != plan['version']:
+        raise HTTPException(409, detail={'error': 'plan_version_conflict',
+                                         'message': 'La versión del plan ya no es la vigente.'})
+    if plan['status'] != 'AWAITING_APPROVAL':
+        raise HTTPException(409, detail={'error': 'plan_already_decided',
+                                         'message': 'El plan ya está decidido.'})
+    if not is_current:
+        raise HTTPException(409, detail={'error': 'plan_superseded',
+                                         'message': 'Existe una versión más reciente del plan.'})
+    return {'decision': decision, 'reason': reason, 'plan_sha256': _stored_plan_hash(plan)}
 
 
 def routes(settings, database):
@@ -119,18 +185,24 @@ def routes(settings, database):
             return {'assessment': _assessment(result['assessment'], None)}
 
     @router.post('/{customer_id}/control-plane/plans/{plan_id}/decision')
-    def decide_plan(customer_id: str, plan_id: str, body: PlanDecisionBody, incoming: Request):
+    def decide_plan(customer_id: str, plan_id: str, body: DecisionBody, incoming: Request):
         require_origin(incoming, settings.origin)
         if body.decision not in ('APPROVED', 'REJECTED'):
             raise HTTPException(400, detail={'error': 'invalid_decision', 'message': 'Decisión inválida.'})
         with database.connect() as connection:
             admin = require_admin(connection, incoming); require_capability(admin, 'customers.provisioningApprove')
             binding = _binding(connection, customer_id)
-            payload = {'decision': body.decision, 'reason': body.reason, 'plan_sha256': body.planSha256}
-            _remote('POST', '/v1/deployment-plans/' + str(UUID(plan_id)) + '/decision', binding, admin, payload)
+            canonical = str(UUID(plan_id))
+            located = _locate_plan(connection, binding, admin, customer_id, canonical)
+            if not located:
+                raise HTTPException(404, detail={'error': 'plan_not_found',
+                                                 'message': 'El plan no pertenece a este cliente.'})
+            plan, is_current = located
+            payload = _plan_decision_payload(plan, is_current, body.decision, body.reason, body.version)
+            _remote('POST', '/v1/deployment-plans/' + canonical + '/decision', binding, admin, payload)
             audit(connection, admin, 'customer.provisioning.plan_decision', target_type='cliente',
                   target_id=customer_id, target_label=customer_id, reason=body.reason,
-                  detail=body.decision + ' · ' + body.planSha256)
+                  detail=_plan_decision_detail(body.decision, canonical, plan['plan_version']))
             return {'ok': True}
 
     return router
@@ -153,8 +225,8 @@ def _project_installation(remote, local):
                            'region': local['region'], 'status': local['connection_status'],
                            'checkedAt': local['checked_at'].isoformat() if local['checked_at'] else None},
             'plans': [{'id': str(p['id']), 'version': p['plan_version'], 'profile': p.get('profile'),
-                       'manifestSha256': p['manifest_sha256'].strip(), 'status': p['status'],
-                       'optimisticVersion': p['version'], 'createdAt': p['created_at'].isoformat()} for p in plans],
+                       'status': _projected_plan_status(p, plans), 'optimisticVersion': p['version'],
+                       'createdAt': p['created_at'].isoformat()} for p in plans],
             'runs': [{'id': str(r['id']), 'planId': str(r['plan_id']), 'attempt': r['attempt'],
                       'operationMode': r['operation_mode'], 'status': r['status'],
                       'createdAt': r['created_at'].isoformat(),
