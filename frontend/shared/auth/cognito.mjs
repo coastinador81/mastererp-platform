@@ -122,7 +122,10 @@ export async function authorizationRequest(config, options = {}) {
     redirect_uri: config.callbackUrl, scope: config.scopes.join(' '), state,
     code_challenge: await pkceChallenge(verifier), code_challenge_method: 'S256'};
   if (options.identityProvider) params.identity_provider = options.identityProvider;
-  if (options.screen === 'signup') params.lang = 'es';
+  if (options.screen === 'signup') {
+    params.lang = 'es';
+    params.screen_hint = 'signup';
+  }
   if (options.prompt === 'none' || options.prompt === 'login') params.prompt = options.prompt;
   url.search = new URLSearchParams(params).toString();
   return {url: url.href, verifier, state, createdAt: Date.now(), prompt: options.prompt || null};

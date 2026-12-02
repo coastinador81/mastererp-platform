@@ -37,6 +37,15 @@ test('silent authorization preserves PKCE and requests no interactive login', as
   assert.equal(request.prompt,'none');
 });
 
+test('signup requires interaction and opens the registration screen', async () => {
+  const request=await authorizationRequest(config,{screen:'signup',prompt:'login'});
+  const url=new URL(request.url);
+  assert.equal(url.searchParams.get('prompt'),'login');
+  assert.equal(url.searchParams.get('screen_hint'),'signup');
+  assert.equal(url.searchParams.get('lang'),'es');
+  assert.equal(url.searchParams.get('code_challenge_method'),'S256');
+});
+
 test('silent callback reports an expired login session without exchanging tokens', async () => {
   const store=new Map();
   globalThis.sessionStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)};
