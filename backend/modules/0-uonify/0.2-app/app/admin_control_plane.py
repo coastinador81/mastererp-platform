@@ -27,10 +27,6 @@ class DecisionBody(StrictBody):
     version: int = Field(ge=1)
 
 
-class PlanDecisionBody(DecisionBody):
-    planSha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-
-
 def _binding(connection, customer_id):
     row = connection.execute("""SELECT customer_id,tenant_id,company_id FROM admin_customer_control_bindings
         WHERE customer_id=%s AND status='active'""", (customer_id,)).fetchone()
@@ -60,6 +56,33 @@ def _profile(answers):
                   or answers.monthlyOrders > 50_000 or answers.catalogSkus > 100_000
                   or answers.stores > 10 or answers.nodes > 25)
     return 'SCALE_RELATIONAL' if relational else 'STANDARD_SERVERLESS'
+
+
+def _locate_plan(connection, binding, admin, customer_id, plan_id):
+    """Busca el plan PERSISTIDO por su id entre las instalaciones del cliente (así se valida que le
+    pertenece: si no aparece, 404). Los planes llegan ordenados por plan_version DESC, de modo que el
+    de índice 0 es la versión vigente de su instalación. Devuelve (plan_remoto, es_vigente) o None."""
+    rows = connection.execute("""SELECT installation_id FROM admin_customer_installations
+        WHERE customer_id=%s ORDER BY created_at""", (customer_id,)).fetchall()
+    for local in rows:
+        remote = _remote('GET', installation_path(str(local['installation_id'])), binding, admin)
+        for index, plan in enumerate(remote.get('plans', [])):
+            if str(plan['id']) == plan_id:
+                return plan, index == 0
+    return None
+
+
+def _plan_decision_payload(plan, is_current, decision, reason, version):
+    """Lo que se manda a MasterERP: la huella y la versión salen del plan PERSISTIDO, nunca del
+    navegador. Versión no vigente o plan obsoleto (existe una versión más reciente) → 409; un plan ya
+    decidido lo resuelve MasterERP (idempotente si repite la decisión, 409 si la cambia)."""
+    if version != plan['plan_version']:
+        raise HTTPException(409, detail={'error': 'plan_version_conflict',
+                                         'message': 'La versión del plan ya no es la vigente.'})
+    if plan['status'] == 'AWAITING_APPROVAL' and not is_current:
+        raise HTTPException(409, detail={'error': 'plan_superseded',
+                                         'message': 'Existe una versión más reciente del plan.'})
+    return {'decision': decision, 'reason': reason, 'plan_sha256': plan['manifest_sha256'].strip()}
 
 
 def routes(settings, database):
@@ -119,18 +142,23 @@ def routes(settings, database):
             return {'assessment': _assessment(result['assessment'], None)}
 
     @router.post('/{customer_id}/control-plane/plans/{plan_id}/decision')
-    def decide_plan(customer_id: str, plan_id: str, body: PlanDecisionBody, incoming: Request):
+    def decide_plan(customer_id: str, plan_id: str, body: DecisionBody, incoming: Request):
         require_origin(incoming, settings.origin)
         if body.decision not in ('APPROVED', 'REJECTED'):
             raise HTTPException(400, detail={'error': 'invalid_decision', 'message': 'Decisión inválida.'})
         with database.connect() as connection:
             admin = require_admin(connection, incoming); require_capability(admin, 'customers.provisioningApprove')
             binding = _binding(connection, customer_id)
-            payload = {'decision': body.decision, 'reason': body.reason, 'plan_sha256': body.planSha256}
-            _remote('POST', '/v1/deployment-plans/' + str(UUID(plan_id)) + '/decision', binding, admin, payload)
+            canonical = str(UUID(plan_id))
+            located = _locate_plan(connection, binding, admin, customer_id, canonical)
+            if not located:
+                raise HTTPException(404, detail={'error': 'plan_not_found',
+                                                 'message': 'El plan no pertenece a este cliente.'})
+            plan, is_current = located
+            payload = _plan_decision_payload(plan, is_current, body.decision, body.reason, body.version)
+            _remote('POST', '/v1/deployment-plans/' + canonical + '/decision', binding, admin, payload)
             audit(connection, admin, 'customer.provisioning.plan_decision', target_type='cliente',
-                  target_id=customer_id, target_label=customer_id, reason=body.reason,
-                  detail=body.decision + ' · ' + body.planSha256)
+                  target_id=customer_id, target_label=customer_id, reason=body.reason, detail=body.decision)
             return {'ok': True}
 
     return router
@@ -153,8 +181,8 @@ def _project_installation(remote, local):
                            'region': local['region'], 'status': local['connection_status'],
                            'checkedAt': local['checked_at'].isoformat() if local['checked_at'] else None},
             'plans': [{'id': str(p['id']), 'version': p['plan_version'], 'profile': p.get('profile'),
-                       'manifestSha256': p['manifest_sha256'].strip(), 'status': p['status'],
-                       'optimisticVersion': p['version'], 'createdAt': p['created_at'].isoformat()} for p in plans],
+                       'status': p['status'], 'optimisticVersion': p['version'],
+                       'createdAt': p['created_at'].isoformat()} for p in plans],
             'runs': [{'id': str(r['id']), 'planId': str(r['plan_id']), 'attempt': r['attempt'],
                       'operationMode': r['operation_mode'], 'status': r['status'],
                       'createdAt': r['created_at'].isoformat(),
