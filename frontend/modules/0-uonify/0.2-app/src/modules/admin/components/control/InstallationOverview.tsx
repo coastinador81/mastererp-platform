@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Button, InformationDisclosure, Stepper, Textarea } from '@/shared/ui';
+import { Badge, Button, Stepper, Textarea } from '@/shared/ui';
 import type { CustomerInstallationSummary } from '../../model/controlPlane';
 import { controlStep, PROFILE_LABELS, statusLabel, statusTone } from './controlLabels';
 
@@ -37,7 +37,6 @@ export function InstallationOverview({ installation, canApprove, pending, onPlan
           <div><dt>Perfil</dt><dd>{PROFILE_LABELS[pendingPlan.profile]}</dd></div>
           <div><dt>Estado</dt><dd>{statusLabel(pendingPlan.status)}</dd></div>
         </dl>
-        <InformationDisclosure label="Ver huella técnica del plan"><code className="adm-plan-hash">{pendingPlan.manifestSha256}</code></InformationDisclosure>
         {canApprove ? <>
           <label className="pim-label" htmlFor={`plan-reason-${pendingPlan.id}`}>Motivo de la decisión</label>
           <Textarea id={`plan-reason-${pendingPlan.id}`} value={reason} onChange={event => setReason(event.target.value)} rows={3} />

@@ -46,7 +46,6 @@ export interface DeploymentPlanSummary {
   id: string;
   version: number;
   profile: DeploymentProfile;
-  manifestSha256: string;
   status: 'AWAITING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'ACTIVE' | 'SUPERSEDED';
   optimisticVersion: number;
   createdAt: string;
