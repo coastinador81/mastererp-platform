@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { api, ApiError } from '@/shared/api/client';
-import type { ClipQuoteJob, EstudioClipClient } from '../api/estudioClip';
-import { CHAT_CLIP_EXPIRED, CHAT_CLIP_FAILED, CHAT_CLIP_NO_VIDEO, CHAT_CLIP_STUCK,
+import { clipQuoteJob, type ClipQuoteJob, type EstudioClipClient } from '../api/estudioClip';
+import { CHAT_CLIP_DRIVE_NOTE, CHAT_CLIP_EXPIRED, CHAT_CLIP_FAILED, CHAT_CLIP_NO_VIDEO, CHAT_CLIP_STUCK,
   ConversationClipCard } from '../components/ConversationClipCard';
+import { ConversationEstudioCard } from '../components/ConversationEstudioCard';
 import { CHAT_CLIP_NOT_CHARGED, CHAT_CLIP_SLOW, CHAT_CLIP_UNKNOWN } from '../hooks/chatClip';
 import { MAX_POLLS, POLL_MS } from '../hooks/estudioClip';
+import { chatClipResultCard } from '../model/chatClip';
 import type { EstudioCard } from '../model/estudioCard';
 
 // «Crear» de la tarjeta del chat con el motor 090 (vídeo desde texto). El cliente HTTP es un stub del contrato del
@@ -41,8 +43,10 @@ function stub(reads: Array<ClipQuoteJob | Error>, overrides: Partial<EstudioClip
 const mount = (client: EstudioClipClient, active = true) =>
   render(<ConversationClipCard card={plan} quoteId={QUOTE} active={active} client={client} />);
 const createButton = () => screen.getByRole('button', { name: 'Crear' });
+const noCreate = () => expect(screen.queryByRole('button', { name: 'Crear' })).not.toBeInTheDocument();
 const planCard = () => screen.getByRole('region', { name: `Plan del Estudio: ${plan.title}` });
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
+const refused = (code: string) => vi.fn(async () => { throw new ApiError(400, { error: code, message: 'No se pudo.' }); });
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
@@ -117,15 +121,31 @@ it('lista al recargar: «Guardándose en tu Drive» hasta que la entrega da el f
   expect(screen.getByRole('region', { name: `Resultado: ${plan.title}` })).toBeInTheDocument();
 });
 
-it('con la cotización caducada pide el precio de nuevo y no deja crear', async () => {
+it('con la cotización caducada pide el precio de nuevo, sin un «Crear» que no hace nada', async () => {
   const client = stub([{ quoteId: QUOTE, status: 'expired' }]);
   mount(client);
   await screen.findByText(CHAT_CLIP_EXPIRED);
   expect(planCard()).not.toHaveTextContent('Como máximo');
-  expect(createButton()).toBeDisabled();
-  fireEvent.click(createButton());
+  noCreate();
+  expect(screen.getByRole('button', { name: 'Cambiar' })).toBeEnabled(); // lleva al chat para pedir el precio
   expect(client.authorize).not.toHaveBeenCalled();
-  expect(screen.getByRole('button', { name: 'Cambiar' })).toBeEnabled();
+});
+
+// Decisión del dueño (02-12-2026, condición P2 de REA): si el precio o la confirmación caducan, «Crear» no la renueva y
+// la tarjeta lo dice; ningún camino deja un «Crear» que no hace nada.
+it.each<[string, ClipQuoteJob, Partial<EstudioClipClient>, string]>([
+  ['la cotización caducó (authorize da 400)', { quoteId: QUOTE, status: 'expired' }, { authorize: refused('not_authorizable') }, CHAT_CLIP_EXPIRED],
+  ['la confirmación caducó sin despacho', withJob('failed'), {}, CHAT_CLIP_FAILED],
+  ['la confirmación no prendió', withJob('unconfirmed'), {}, CHAT_CLIP_STUCK],
+])('tras un «Crear» en la sesión, si %s, lo dice y no queda ningún «Crear»', async (_case, read, overrides, text) => {
+  const client = stub([quoted, read], overrides);
+  mount(client);
+  await waitFor(() => expect(createButton()).toBeEnabled());
+  fireEvent.click(createButton());
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  noCreate();
+  expect(screen.queryByText(/Vuelve a intentarlo/)).not.toBeInTheDocument();
+  expect(client.authorize).toHaveBeenCalledTimes(1);
 });
 
 it('si Google termina sin vídeo lo dice: ni «se creó» ni «Guardado pendiente», y no pide la entrega', async () => {
@@ -139,9 +159,10 @@ it('si Google termina sin vídeo lo dice: ni «se creó» ni «Guardado pendient
   expect(client.preview).not.toHaveBeenCalled();
 });
 
-it('si falla antes de llamar a Google, «No creada · sin coste»', async () => {
+it('si falla antes de llamar a Google o su confirmación caducó sin despacho, «No creada · sin coste» y sin «Crear»', async () => {
   mount(stub([withJob('failed')]));
   expect(await screen.findByRole('status', { name: `No creada · sin coste: ${plan.title}` })).toHaveTextContent(CHAT_CLIP_FAILED);
+  noCreate();
 });
 
 it('generado con la entrega fallida: «Guardado pendiente», y «Comprobar de nuevo» vuelve a leer sin crear nada', async () => {
@@ -245,14 +266,78 @@ it('autorizada sin confirmar: «Crear» repite authorize y confirma; si no prend
   expect(client.confirm).toHaveBeenCalledWith(CLIP_THREAD, JOB, SHA, expect.any(AbortSignal));
 });
 
-it('fuera del último mensaje no hay «Crear», pero el estado se lee y el vídeo se ve', async () => {
+it('una tarjeta de vídeo que no es la activa no tiene «Crear», pero el estado se lee y el vídeo se ve', async () => {
   const idle = mount(stub([quoted]), false);
   await waitFor(() => expect(planCard()).toBeInTheDocument());
-  expect(screen.queryByRole('button', { name: 'Crear' })).not.toBeInTheDocument();
+  noCreate();
   idle.unmount();
   mount(stub([withJob('ready')]), false);
   const result = await screen.findByRole('region', { name: `Resultado: ${plan.title}` });
   expect(within(result).getByRole('button', { name: 'Reproducir el vídeo aquí' })).toBeEnabled();
+  expect(within(result).getByText(CHAT_CLIP_DRIVE_NOTE)).toBeInTheDocument();
+});
+
+it('el vídeo terminado del chat no ofrece «Publicar» y avisa de que Drive puede tardar en dejarlo listo para verse', async () => {
+  mount(stub([withJob('ready')]));
+  const result = await screen.findByRole('region', { name: `Resultado: ${plan.title}` });
+  expect(CHAT_CLIP_DRIVE_NOTE).toBe('Drive puede tardar unos minutos en dejar el vídeo listo para verse.');
+  expect(within(result).getByText(CHAT_CLIP_DRIVE_NOTE)).toHaveClass('estudio-foot');
+  expect(within(result).queryByRole('button', { name: 'Publicar' })).not.toBeInTheDocument();
+  expect(within(result).getByRole('button', { name: 'Descargar' })).toBeEnabled();
+  expect(within(result).getByRole('button', { name: 'Cambiar una escena' })).toBeEnabled();
+});
+
+it('fuera del vídeo del chat, la tarjeta de resultado y la de «Para publicar» siguen igual', () => {
+  const view = render(<ConversationEstudioCard card={chatClipResultCard(plan, FILE)} active />);
+  const result = screen.getByRole('region', { name: `Resultado: ${plan.title}` });
+  expect(within(result).getByRole('button', { name: 'Publicar' })).toBeEnabled();
+  expect(result).not.toHaveTextContent(CHAT_CLIP_DRIVE_NOTE);
+  view.unmount();
+  render(<ConversationEstudioCard active card={{ kind: 'publish', threadId: CLIP_THREAD, title: 'Ficha de la taza',
+    publishTarget: { label: 'Amazon', detail: 'Imagen principal de la ficha' } }} />);
+  const publish = screen.getByRole('region', { name: 'Para publicar: Ficha de la taza' });
+  expect(within(publish).getByRole('button', { name: 'Publicar' })).toBeEnabled();
+  expect(publish).toHaveTextContent('o contesta «sí»');
+});
+
+it('en una tarjeta de vídeo que no es la activa, «Comprobar de nuevo» va como botón secundario; en la activa, sólido', async () => {
+  for (const [read, active, style] of [
+    [withJob('generated_delivery_failed'), false, 'estudio-secondary'], [withJob('generated_delivery_failed'), true, 'estudio-primary'],
+    [withJob('ready'), false, 'estudio-secondary'], [new TypeError('Failed to fetch'), false, 'estudio-secondary'],
+    [new TypeError('Failed to fetch'), true, 'estudio-primary'],
+  ] as Array<[ClipQuoteJob | Error, boolean, string]>) {
+    const view = mount(stub([read], { preview: vi.fn(async () => { throw new ApiError(409, { error: 'storage_pending' }); }) }), active);
+    expect(await screen.findByRole('button', { name: 'Comprobar de nuevo' })).toHaveClass(style);
+    view.unmount();
+  }
+});
+
+it('«Reintentar» pasa a secundario cuando otra tarjeta de vídeo del hilo pasa a ser la activa', async () => {
+  const client = stub([quoted], { authorize: refused('not_authorizable') });
+  const view = mount(client);
+  await waitFor(() => expect(createButton()).toBeEnabled());
+  fireEvent.click(createButton());
+  expect(await screen.findByRole('button', { name: 'Reintentar' })).toHaveClass('estudio-primary');
+  view.rerender(<ConversationClipCard card={plan} quoteId={QUOTE} active={false} client={client} />);
+  expect(screen.getByRole('button', { name: 'Reintentar' })).toHaveClass('estudio-secondary');
+  expect(client.quoteJob).toHaveBeenCalledTimes(2); // cambiar de activa no vuelve a leer ni autoriza nada
+  expect(client.authorize).toHaveBeenCalledTimes(1);
+});
+
+it('un estado que la web no conoce, con el trabajo ya en marcha en la sesión: «Creando» y «Comprobar de nuevo», sin «Crear»', async () => {
+  // La lectura real (clipQuoteJob) falla cerrada ante un estado que no está en el contrato.
+  vi.spyOn(api, 'get').mockResolvedValueOnce(quoted).mockResolvedValue({ quoteId: QUOTE, status: 'confirmation_expired', jobId: JOB });
+  const client = stub([], { quoteJob: clipQuoteJob });
+  mount(client);
+  await waitFor(() => expect(createButton()).toBeEnabled());
+  fireEvent.click(createButton());
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Creando');
+  expect(alert).toHaveTextContent(CHAT_CLIP_UNKNOWN);
+  expect(alert).not.toHaveTextContent('cobrado');
+  expect(within(alert).getByRole('button', { name: 'Comprobar de nuevo' })).toBeEnabled();
+  noCreate();
+  expect(client.confirm).toHaveBeenCalledTimes(1);
 });
 
 it('sin acceso al Estudio lo dice con el mensaje del servidor y no ofrece «Crear»', async () => {

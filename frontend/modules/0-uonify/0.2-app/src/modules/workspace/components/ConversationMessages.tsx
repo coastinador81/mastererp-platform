@@ -28,7 +28,8 @@ import { startMaterialReview, useConversationRecovery } from '../hooks/liveConve
 import { instructionMaterialAnalysisOf, materialAnalysisOf, productMaterialAnalysisOf, showInstructionDriveJob } from '../model/materialAnalysis';
 import { productIntakeOf } from '../model/productIntake';
 import { productProposalForThread } from '../model/productProposal';
-import { estudioCardOf } from '../model/estudioCard';
+import { estudioCardOf, type EstudioCard } from '../model/estudioCard';
+import type { ChatMessage } from '../model/workspaceState';
 import { chatClipQuoteId } from '../model/chatClip';
 import { estudioClipThreadId } from '../api/estudioClip';
 import { ConversationEstudioCard } from './ConversationEstudioCard';
@@ -112,13 +113,19 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
   const actionsByMessage = !USE_MOCKS && account ? thread?.messages.map(entry => connectionActionsOf(entry.connectionActions, entry.role)) ?? [] : [];
   const lastConnectionIndex = new Map<ConnectionProvider, number>();
   actionsByMessage.forEach((actions, index) => actions?.forEach(action => lastConnectionIndex.set(action.provider, index)));
+  // Tarjeta del Estudio de un turno y, si es la «Para crear» del vídeo desde texto, de este hilo y con cotización, su
+  // quoteId: su «Crear» es el del motor 090. La misma regla decide qué tarjeta se cablea y cuál es la más reciente.
+  const estudioOf = (entry: ChatMessage) => !USE_MOCKS && account ? estudioCardOf(entry.estudioCard, entry.role) : undefined;
+  const clipQuoteOf = (estudio?: EstudioCard) => estudio && thread ? chatClipQuoteId(estudio, estudioClipThreadId(thread.id)) : null;
   const lastIntakeIndex = new Map<string, number>();
   const lastInstructionJobIndex = new Map<string, number>();
+  let lastClipIndex = -1;
   thread?.messages.forEach((entry, index) => {
     const intake = productIntakeOf(entry.productIntake, entry.role);
     if (intake) lastIntakeIndex.set(intake.id, index);
     const instruction = instructionMaterialAnalysisOf(materialAnalysisOf(entry.materialAnalysis, entry.role));
     if (instruction) lastInstructionJobIndex.set(instruction.jobId, index);
+    if (clipQuoteOf(estudioOf(entry))) lastClipIndex = index;
   });
   const previous = useRef<{ id?: string; count: number; pending: boolean; preview?: string; writing?: string } | null>(null);
   const followLatest = useRef(true);
@@ -201,9 +208,8 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
         const showJob = showInstructionDriveJob(instructionAnalysis);
         const proposal = !USE_MOCKS && account && historyAccount === account
           ? productProposalForThread(entry.productProposal, entry.role, thread.id) : undefined;
-        const estudio = !USE_MOCKS && account ? estudioCardOf(entry.estudioCard, entry.role) : undefined;
-        // «Para crear» del vídeo desde texto, de este hilo y con cotización: su «Crear» es el del motor 090.
-        const clipQuote = estudio ? chatClipQuoteId(estudio, estudioClipThreadId(thread.id)) : null;
+        const estudio = estudioOf(entry);
+        const clipQuote = clipQuoteOf(estudio);
         const connections = account ? actionsByMessage[index]?.map(({ provider }) => {
             const accountAction = provider === 'account';
             const name = accountAction ? 'tu cuenta' : NEXUS_APPS.find(app => app.id === provider)?.name ?? provider;
@@ -267,8 +273,10 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
             isCurrent={() => useWorkspaceStore.getState().activeThreadId === thread.id
               && useWorkspaceStore.getState().historyAccount === account}
             onReview={(sku, analysisId) => useWorkspaceStore.getState().activeThreadId === thread.id && startMaterialReview(sku, analysisId)} />}
+          {/* La tarjeta de vídeo más reciente del hilo es la activa aunque el cliente escriba después (dueño,
+              02-12-2026, opción (a) de H1); las demás tarjetas del Estudio, solo en el último mensaje. */}
           {estudio && (clipQuote
-            ? <ConversationClipCard key={clipQuote} card={estudio} quoteId={clipQuote} active={index === thread.messages.length - 1} />
+            ? <ConversationClipCard key={clipQuote} card={estudio} quoteId={clipQuote} active={index === lastClipIndex} />
             : <ConversationEstudioCard card={estudio} active={index === thread.messages.length - 1} />)}
         </div>
         {entry.role === 'user' && assistantPreviewFor(entry.turnId)}

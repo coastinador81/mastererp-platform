@@ -97,12 +97,19 @@ export interface EstudioCardHandlers {
 
 /** Estado de la tarjeta «Para crear» que pinta quien la cablea: `busy` desactiva «Crear» mientras se comprueba la
  *  cotización o se autoriza (sin dobles clics); `note` sustituye la línea del precio (p. ej., una cotización
- *  caducada) y deja «Crear» desactivado. */
+ *  caducada) y quita «Crear»: la nota guía a pedir el precio de nuevo, sin un botón que no hace nada (decisión del
+ *  dueño del 02-12-2026). */
 export interface EstudioPlanState { busy?: boolean; note?: string }
+
+/** Opciones de la tarjeta de resultado que pinta quien la cablea. Hoy solo las usa la del vídeo del chat
+ *  (ConversationClipCard), por decisión del dueño del 02-12-2026: `publish: false` quita «Publicar», que ahí no haría
+ *  nada (ese vídeo aún no tiene forma de publicarse), y `note` añade una línea bajo los metadatos. Sin ellas, la
+ *  tarjeta de resultado es la de siempre. */
+export interface EstudioResultState { publish?: boolean; note?: string }
 
 /** Tarjeta del Estudio en el chat. Los datos vienen del backend (card-safe); las
  *  acciones usan las rutas del clip, la conversación (sendPrompt) o abren el visor; nada se simula. */
-export function ConversationEstudioCard({ card, active, handlers, planState }: { card: EstudioCard; active: boolean; handlers?: EstudioCardHandlers; planState?: EstudioPlanState }) {
+export function ConversationEstudioCard({ card, active, handlers, planState, resultState }: { card: EstudioCard; active: boolean; handlers?: EstudioCardHandlers; planState?: EstudioPlanState; resultState?: EstudioResultState }) {
   const [viewer, setViewer] = useState(false);
   const [playing, setPlaying] = useState(false);
   const onCreate = handlers?.onCreate;
@@ -125,11 +132,13 @@ export function ConversationEstudioCard({ card, active, handlers, planState }: {
               ? <><strong>Como máximo ≈ {formatEur(card.maxEur)} €</strong> · lo paga tu proyecto de Google</>
               : <span className="estudio-cost-pending">Te digo el precio exacto antes de empezar.</span>}
         </p>
-        {/* Sin «o contesta «sí»»: el motor 090 no tiene «sí» escrito; solo cuenta el clic en «Crear». La Ayuda, la web
-            pública y /terminos aún lo prometen: lo decide el dueño (README de 0.2-app, «Pendientes»). */}
+        {/* Sin «o contesta «sí»»: solo el clic en «Crear» crea el vídeo y gasta (decisión del dueño del 02-12-2026,
+            «Sí, solo el clic»). La Ayuda, la web pública y /terminos aún prometen el «sí» escrito: los corrigen Legal y
+            web-ayuda, con el visto del dueño (README de 0.2-app, «Pendientes»). */}
         {active ? (
           <div className="estudio-actions">
-            <button type="button" className="estudio-primary" disabled={!canCreate} onClick={onCreate}>Crear</button>
+            {planState?.note ? null
+              : <button type="button" className="estudio-primary" disabled={!canCreate} onClick={onCreate}>Crear</button>}
             <button type="button" className="estudio-secondary" onClick={onChange}>Cambiar</button>
           </div>
         ) : null}
@@ -240,9 +249,11 @@ export function ConversationEstudioCard({ card, active, handlers, planState }: {
         </div>
       ) : null}
       {card.meta ? <p className="estudio-meta">{card.version ? `Versión ${card.version} · ` : ''}{metaLine(card)}</p> : null}
+      {resultState?.note ? <p className="estudio-foot">{resultState.note}</p> : null}
       {active ? (
         <div className="estudio-actions">
-          <button type="button" className="estudio-primary" onClick={onPublish ?? (() => sendPrompt('Sí, publícalo.'))}>Publicar</button>
+          {resultState?.publish === false ? null
+            : <button type="button" className="estudio-primary" onClick={onPublish ?? (() => sendPrompt('Sí, publícalo.'))}>Publicar</button>}
           <button type="button" className="estudio-secondary" disabled={!downloadHref} onClick={() => { if (downloadHref) window.open(downloadHref, '_blank', 'noopener'); }}><Icon name="download" size={14} /> Descargar</button>
           <button type="button" className="estudio-secondary" onClick={onChange}><Icon name="refresh-cw" size={14} /> Cambiar una escena</button>
           {/* «Abrir en Estudio» RETIRADO (29-10, decisión del dueño): el Estudio vive en el chat (no hay vista de módulo

@@ -59,10 +59,14 @@ export interface ClipLatest extends ClipStatus { createdAt?: string }
 export interface ClipPreview { fileId: string }
 
 /**
- * Estado de una COTIZACIÓN y de su trabajo (contrato del paso 5 del vídeo desde texto). Sin trabajo: `quoted` («Crear»
- * aún puede autorizarla) o `expired` (caducada o calculada con otra tabla de precios: hay que pedir el precio de
- * nuevo). Con trabajo, los estados del clip más `unconfirmed` (authorize sin confirmación vigente) y `google_no_video`
- * (Google terminó sin vídeo: error o filtro de contenido; no hay nada que reproducir y Google puede cobrarlo). */
+ * Estado de una COTIZACIÓN y de su trabajo (contrato del paso 5 del vídeo desde texto: `quote_job_status`, en
+ * backend/modules/0-uonify/0.2-app/app/creative_clips_only_clip_status.py). Sin trabajo: `quoted` («Crear» aún puede
+ * autorizarla) o `expired` (caducada o calculada con otra tabla de precios: hay que pedir el precio de nuevo).
+ * `expired` llega también, sin jobId, cuando el trabajo se autorizó, nunca se confirmó y la cotización caducó: un
+ * reintento de «Crear» daría 400. Con trabajo, los estados del clip más `unconfirmed` (autorizada sin confirmación
+ * vigente: al montar, «Crear» aún puede autorizar y confirmar) y `google_no_video` (Google terminó sin vídeo: error o
+ * filtro de contenido; no hay nada que reproducir y Google puede cobrarlo). Una confirmación que caducó sin despacho
+ * llega como `failed` (terminal y sin coste: «Crear» no la renueva); no tiene un estado propio. */
 export type ClipQuoteJobState = 'quoted' | 'expired' | 'unconfirmed' | 'queued' | 'creating' | 'generated_delivery_pending'
   | 'generated_delivery_failed' | 'google_no_video' | 'ready' | 'failed';
 /** `jobId` solo cuando ya hay trabajo; es un token para sondear y entregar, nunca se muestra. */
@@ -89,7 +93,7 @@ const text = (value: unknown): value is string => typeof value === 'string' && v
 const STATES: ClipStatusState[] = ['queued', 'creating', 'ready', 'failed', 'generated_delivery_pending', 'generated_delivery_failed'];
 const QUOTE_STATES: ClipQuoteJobState[] = ['quoted', 'expired', 'unconfirmed', 'queued', 'creating', 'generated_delivery_pending',
   'generated_delivery_failed', 'google_no_video', 'ready', 'failed'];
-// Sin trabajo todavía: la respuesta no lleva jobId.
+// Sin jobId: sin trabajo todavía, o (`expired`) autorizada sin confirmar con la cotización caducada.
 const WITHOUT_JOB: ClipQuoteJobState[] = ['quoted', 'expired'];
 
 function bad(data: unknown): ApiError {
