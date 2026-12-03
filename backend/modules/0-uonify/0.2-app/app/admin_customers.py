@@ -179,7 +179,7 @@ def _storefront_ready(api_url, domain, tenant_id):
 
 
 def _reconcile_storefront_domains(database, api_url, rows):
-    """Promote verified domains once; transient failures never downgrade a customer."""
+    """Promote verified domains once; bound probes and never downgrade on transient failures."""
     candidates = [row for row in rows if row.get('tenant_id') and row.get('storefront_domain')
                   and row.get('dns_status') != 'ACTIVE'][:3]
     verified = [row['id'] for row in candidates if _storefront_ready(
