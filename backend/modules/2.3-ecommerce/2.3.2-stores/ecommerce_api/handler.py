@@ -182,6 +182,17 @@ def _request(event, repository, public=False, media=None):
             UUID(node_id)
         return 200, repository.public_catalog(domain, int(query.get("limit", 100)), node_id)
     UUID(company_id or "")
+    if path.endswith("/stores/selection"):
+        if method == "GET":
+            return 200, {"store_id": repository.selected_store(company_id)}
+        if method == "PUT":
+            payload = parse_body(event)
+            try:
+                store_id = str(UUID(str(payload.get("store_id", ""))))
+            except ValueError:
+                raise HttpError(400, "Valid store is required", code="invalid_request") from None
+            return 200, {"store_id": str(repository.select_store(company_id, store_id))}
+        raise HttpError(404, "Route not found", code="not_found")
     if method == "GET" and path.endswith("/payment-providers"):
         return 200, {"schema_version": "commerce-provider-publication-v1",
                      "items": repository.payment_providers(company_id)}
