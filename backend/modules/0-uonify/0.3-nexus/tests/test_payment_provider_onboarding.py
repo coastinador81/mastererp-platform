@@ -105,6 +105,25 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         self.assertEqual(['link'], payload['payment_method_types[1]'])
         self.assertEqual('cs_test_fixture', result['session_id'])
 
+    def test_payment_methods_come_from_connected_account_default_configuration(self):
+        requests = []
+        def opener(request, timeout):
+            requests.append(request)
+            return Response({'data': [{
+                'id': 'pmc_connected', 'active': True, 'is_default': True,
+                'card': {'available': True, 'display_preference': {'value': 'on'}},
+                'link': {'available': True, 'display_preference': {'value': 'off'}},
+                'mb_way': {'available': True, 'display_preference': {'value': 'on'}},
+                'paypal': {'available': False, 'display_preference': {'value': 'on'}},
+            }]})
+        adapter = StripeAdapter(StripeSettings('sk_test_fixture', '', 'https://nexus.test/callback',
+                                               '2026-11-18.endive'), opener)
+        self.assertEqual([
+            {'code': 'card', 'label': 'Tarjeta', 'settlement': 'synchronous'},
+            {'code': 'mb_way', 'label': 'MB WAY', 'settlement': 'asynchronous'},
+        ], adapter.payment_methods('acct_portugal'))
+        self.assertEqual('acct_portugal', requests[0].headers['Stripe-account'])
+
     def test_checkout_service_attaches_session_before_returning_redirect(self):
         class Authority:
             def checkout_start(self, event, domain, order, key):

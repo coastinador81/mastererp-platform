@@ -23,6 +23,17 @@ class StripeSettings:
 class StripeAdapter:
     """Adaptador NEXUS. Nunca expone la secret key ni tokens OAuth."""
 
+    CHECKOUT_METHODS = {
+        'card': ('Tarjeta', 'synchronous'),
+        'link': ('Link', 'synchronous'),
+        'mb_way': ('MB WAY', 'asynchronous'),
+        'multibanco': ('Multibanco', 'asynchronous'),
+        'paypal': ('PayPal', 'asynchronous'),
+        'sepa_debit': ('Débito SEPA', 'asynchronous'),
+        'ideal': ('iDEAL', 'asynchronous'),
+        'bancontact': ('Bancontact', 'asynchronous'),
+    }
+
     def __init__(self, settings: StripeSettings, opener=urlopen):
         self.settings = settings
         self.opener = opener
@@ -95,10 +106,41 @@ class StripeAdapter:
                                    headers=self._headers('', 'application/json')))
         requirements = value.get('requirements') if isinstance(value.get('requirements'), dict) else {}
         due = set(requirements.get('currently_due') or ()) | set(requirements.get('past_due') or ())
-        return {'account_ref': account_ref, 'charges_enabled': value.get('charges_enabled') is True,
-                'payouts_enabled': value.get('payouts_enabled') is True,
-                'details_submitted': value.get('details_submitted') is True,
-                'requirements_due_count': len(due)}
+        status = {'account_ref': account_ref, 'charges_enabled': value.get('charges_enabled') is True,
+                  'payouts_enabled': value.get('payouts_enabled') is True,
+                  'details_submitted': value.get('details_submitted') is True,
+                  'requirements_due_count': len(due)}
+        try:
+            status['payment_methods'] = self.payment_methods(account_ref)
+        except StripeError:
+            # Capability discovery must never disconnect an otherwise healthy
+            # account. Preserve the last persisted snapshot and retry on the
+            # next account event.
+            pass
+        return status
+
+    def payment_methods(self, account_ref):
+        if not isinstance(account_ref, str) or not account_ref.startswith('acct_'):
+            raise StripeError('invalid_account_reference')
+        value = self._send(Request(
+            'https://api.stripe.com/v1/payment_method_configurations?active=true&limit=100',
+            headers=self._headers('', 'application/json', account_ref)))
+        configurations = value.get('data')
+        if not isinstance(configurations, list):
+            raise StripeError('invalid_stripe_response')
+        active = [item for item in configurations if isinstance(item, dict) and item.get('active') is True]
+        configuration = next((item for item in active if item.get('is_default') is True),
+                             active[0] if active else None)
+        if configuration is None:
+            return []
+        methods = []
+        for code, (label, settlement) in self.CHECKOUT_METHODS.items():
+            method = configuration.get(code)
+            preference = method.get('display_preference') if isinstance(method, dict) else None
+            if isinstance(method, dict) and method.get('available') is True \
+                    and isinstance(preference, dict) and preference.get('value') == 'on':
+                methods.append({'code': code, 'label': label, 'settlement': settlement})
+        return methods
 
     def create_checkout_session(self, account_ref, payment, success_url, cancel_url, idempotency_key):
         if not isinstance(account_ref, str) or not account_ref.startswith('acct_'):
@@ -108,7 +150,7 @@ class StripeAdapter:
             raise StripeError('invalid_checkout_payment')
         methods = payment.get('payment_methods')
         if not isinstance(methods, list) or not methods or len(methods) > 10 \
-                or any(method not in {'card', 'link', 'mb_way'} for method in methods):
+                or any(method not in self.CHECKOUT_METHODS for method in methods):
             raise StripeError('invalid_checkout_payment_methods')
         payload = {
             'mode': 'payment', 'success_url': success_url, 'cancel_url': cancel_url,
