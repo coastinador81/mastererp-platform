@@ -71,3 +71,4 @@ jobs:
           component: uonify
           bucket: ${{ vars.UONIFY_DEV_BUCKET }}
           distribution: ${{ vars.UONIFY_DEV_DISTRIBUTION_ID }}
+          dist-directory: frontend/modules/0-uonify

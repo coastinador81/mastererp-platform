@@ -53,3 +53,4 @@ jobs:
           component: inventory
           bucket: ${{ vars.INVENTORY_DEV_BUCKET }}
           distribution: ${{ vars.INVENTORY_DEV_DISTRIBUTION_ID }}
+          dist-directory: frontend/modules/2.1-inventory

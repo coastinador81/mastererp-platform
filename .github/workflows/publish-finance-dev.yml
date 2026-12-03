@@ -57,3 +57,4 @@ jobs:
           component: finance
           bucket: ${{ vars.FINANCE_DEV_BUCKET }}
           distribution: ${{ vars.FINANCE_DEV_DISTRIBUTION_ID }}
+          dist-directory: frontend/modules/2.2-finance

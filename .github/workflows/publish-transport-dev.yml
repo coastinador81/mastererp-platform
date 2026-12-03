@@ -56,3 +56,4 @@ jobs:
           component: transport
           bucket: ${{ vars.TRANSPORT_DEV_BUCKET }}
           distribution: ${{ vars.TRANSPORT_DEV_DISTRIBUTION_ID }}
+          dist-directory: frontend/modules/2.10-transport

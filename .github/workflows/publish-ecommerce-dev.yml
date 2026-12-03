@@ -59,3 +59,4 @@ jobs:
           component: ecommerce
           bucket: mastererp-dev-ecommerce-web-277352717693-us-west-1
           distribution: ESVCP7ME3HAFA
+          dist-directory: frontend/modules/2.3-ecommerce

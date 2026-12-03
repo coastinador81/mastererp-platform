@@ -55,4 +55,5 @@ jobs:
           component: nexus
           bucket: ${{ vars.NEXUS_UONIFY_BUCKET }}
           distribution: ${{ vars.NEXUS_UONIFY_DISTRIBUTION_ID }}
+          dist-directory: frontend/modules/0-uonify/0.3-nexus
           entry-paths: '/ /index.html /auth/callback /release.json /assets/*'

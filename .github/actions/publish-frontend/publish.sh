@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 test -n "${RELEASE_COMPONENT:-}" && test -n "${RELEASE_BUCKET:-}" && test -n "${RELEASE_DISTRIBUTION:-}"
-test -f dist/index.html
+test -n "${RELEASE_DIST_DIRECTORY:-}"
+cd "${GITHUB_WORKSPACE}/${RELEASE_DIST_DIRECTORY}"
+if [[ ! -f dist/index.html ]]; then
+  echo "Missing build entry point: ${RELEASE_DIST_DIRECTORY}/dist/index.html" >&2
+  exit 1
+fi
 test "$(aws sts get-caller-identity --query Account --output text)" = 277352717693
 python3 - <<'PY'
 import json, os

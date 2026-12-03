@@ -47,4 +47,5 @@ jobs:
           component: storefront
           bucket: ${{ vars.STOREFRONT_UONIFY_BUCKET }}
           distribution: ${{ vars.STOREFRONT_UONIFY_DISTRIBUTION_ID }}
+          dist-directory: frontend/modules/2.3-ecommerce/2.3.2-stores/storefront
           entry-paths: '/*'
