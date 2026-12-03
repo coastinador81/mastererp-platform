@@ -2,6 +2,13 @@ class DeliveryMethodsRepository:
     def __init__(self, connection):
         self.connection = connection
 
+    def company_currency(self, company_id):
+        row = self.connection.execute(
+            "SELECT transporte.moneda_base_empresa(%s::uuid) currency",
+            (company_id,),
+        ).fetchone()
+        return row["currency"] if row else None
+
     def list(self, company_id, active, status, limit):
         return self.connection.execute(
             "SELECT transporte.metodos_entrega_leer_v2(%s::uuid,NULL::uuid,%s::boolean,%s::text,%s::integer) value",

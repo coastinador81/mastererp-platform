@@ -23,6 +23,9 @@ inactivo para que la activación sea una decisión posterior.
 
 Permisos: `transport.delivery_methods.read/write`. Toda API revalida módulo,
 empresa y nodo en backend. Las escrituras usan idempotencia o versión optimista.
+Las reglas tarifarias deben usar exactamente `base_currency_code` de la empresa;
+la API la consulta dentro del contexto autorizado y rechaza otra moneda. La UI
+solo presenta esa moneda y el checkout verifica además que coincida con la tienda.
 
 El listado normal excluye archivados. `GET ?status=ARCHIVED` ofrece la vista
 histórica y el detalle por ID sigue disponible. `POST /{id}/restore` exige
