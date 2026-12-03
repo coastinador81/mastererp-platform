@@ -81,11 +81,12 @@ class EcommerceApiTest(unittest.TestCase):
     def test_payment_provider_configuration_is_exact(self):
         self.assertIsNone(_validate_payment_configuration({"configuration": {
             "paymentProviders": {"stripe": {"enabled": True, "methods": {
-                "card": True, "link": True, "mb_way": False}}}}}))
+                "card": True, "link": True, "mb_way": False, "multibanco": True}}}}}))
         for providers in ({"paypal": {"enabled": True}},
                           {"stripe": {"enabled": "yes"}},
                           {"stripe": {"enabled": True, "secret": "no"}},
                           {"stripe": {"enabled": True, "methods": {"mb_way": "yes"}}},
+                          {"stripe": {"enabled": True, "methods": {"invalid-code": True}}},
                           {"stripe": {"enabled": True, "methods": {"card": False}}}):
             with self.assertRaises(HttpError):
                 _validate_payment_configuration({"configuration": {"paymentProviders": providers}})

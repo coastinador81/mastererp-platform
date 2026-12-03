@@ -47,7 +47,9 @@ function PaymentSession({runtime}) {
   async function save(event){
     event.preventDefault();if(!selected||!writable||lock.current)return;
     const form=new FormData(event.currentTarget),cash=form.has('cash'),mobile=form.has('mobile'),transfer=form.has('transfer'),posDelivery=form.has('posDelivery'),posPickup=form.has('posPickup'),stripe=form.has('provider-stripe');
-    const stripeMethods={card:form.has('stripe-card'),link:form.has('stripe-link'),mb_way:form.has('stripe-mb_way')};
+    const stripeConnection=providers.find(item=>item.provider_code==='stripe');
+    const detectedStripeMethods=Array.isArray(stripeConnection?.methods)?stripeConnection.methods:[];
+    const stripeMethods=Object.fromEntries(detectedStripeMethods.map(method=>[method.code,form.has(`stripe-${method.code}`)]));
     if(stripe&&!Object.values(stripeMethods).some(Boolean))return setError('Selecciona al menos un método de cobro para Stripe.');
     const storeName=value(form,'storeName');
     if(storeName.length<2||storeName.length>120)return setError('El nombre de la tienda debe tener entre 2 y 120 caracteres.');
@@ -81,7 +83,7 @@ function PaymentSession({runtime}) {
   </section>;
 }
 
-const initialFlags=config=>({cash:config.payments?.efectivo!==false&&config.payments?.['al-recibir']!==false,mobile:config.payments?.['pago-movil']===true,transfer:config.payments?.transferencia===true,posDelivery:config.payments?.['punto-venta-entrega']===true,posPickup:config.payments?.['punto-venta-retiro']===true,stripe:config.paymentProviders?.stripe?.enabled===true,stripeMethods:{card:config.paymentProviders?.stripe?.methods?.card!==false,link:config.paymentProviders?.stripe?.methods?.link!==false,mb_way:config.paymentProviders?.stripe?.methods?.mb_way===true}});
+const initialFlags=config=>({cash:config.payments?.efectivo!==false&&config.payments?.['al-recibir']!==false,mobile:config.payments?.['pago-movil']===true,transfer:config.payments?.transferencia===true,posDelivery:config.payments?.['punto-venta-entrega']===true,posPickup:config.payments?.['punto-venta-retiro']===true,stripe:config.paymentProviders?.stripe?.enabled===true,stripeMethods:{...(config.paymentProviders?.stripe?.methods||{})}});
 const initialCustom=config=>Array.isArray(config.paymentDetails?.customMethods)?config.paymentDetails.customMethods:[];
 function PaymentForm({store,providers,writable,saving,onSubmit,onChange,onReset}){
   const config=store.configuration||{},mobile=config.paymentDetails?.mobilePayment||{},transfer=config.paymentDetails?.bankTransfer||{};

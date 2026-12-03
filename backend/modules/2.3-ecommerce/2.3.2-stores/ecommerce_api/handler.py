@@ -46,8 +46,11 @@ def _validate_payment_configuration(changes):
     for code, item in providers.items():
         methods = item.get("methods") if isinstance(item, dict) else None
         if (set(item) != {"enabled", "methods"} or not isinstance(item["enabled"], bool)
-                or not isinstance(methods, dict) or set(methods) - {"card", "link", "mb_way"}
-                or not methods or any(not isinstance(enabled, bool) for enabled in methods.values())
+                or not isinstance(methods, dict) or not methods or len(methods) > 32
+                or any(not isinstance(method_code, str)
+                       or not re.fullmatch(r"[a-z0-9_]{1,40}", method_code)
+                       for method_code in methods)
+                or any(not isinstance(enabled, bool) for enabled in methods.values())
                 or item["enabled"] and not any(methods.values())):
             raise HttpError(400, "Invalid payment provider methods", code="invalid_request")
     _validate_custom_methods(details.get("customMethods", []))
