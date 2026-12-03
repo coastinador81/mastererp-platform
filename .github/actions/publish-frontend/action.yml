@@ -1,10 +1,17 @@
 name: Publish verified frontend
 description: Publishes immutable assets, invalidates CloudFront and verifies the deployed commit.
 inputs:
-  component: {required: true}
-  bucket: {required: true}
-  distribution: {required: true}
+  component:
+    description: Stable component identifier written to release.json.
+    required: true
+  bucket:
+    description: Destination S3 bucket.
+    required: true
+  distribution:
+    description: CloudFront distribution to invalidate and verify.
+    required: true
   entry-paths:
+    description: Space-separated paths passed to the CloudFront invalidation.
     required: false
     default: '/ /index.html /auth/callback /release.json'
 runs:

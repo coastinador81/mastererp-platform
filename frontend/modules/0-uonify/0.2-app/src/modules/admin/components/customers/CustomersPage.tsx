@@ -58,7 +58,7 @@ export function CustomersPage() {
   return (
     <div className="adm-page">
       <PageHeader title="Clientes" description="Crea y consulta tenants, empresas e instalaciones. La infraestructura y los módulos se activan únicamente después de aprobar el plan."
-        actions={<><Button variant="secondary" onClick={() => setTourOpen(true)}>Ver recorrido guiado</Button>
+        actions={<><Button variant="outline" onClick={() => setTourOpen(true)}>Ver recorrido guiado</Button>
           {can(member.role, 'customers.create') ? <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>Nuevo cliente</Button> : null}</>} />
       {created ? <CreationResult intake={created} /> : null}
       <div className="adm-filters" role="search">
