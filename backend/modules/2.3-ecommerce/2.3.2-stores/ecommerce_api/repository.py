@@ -15,13 +15,13 @@ class EcommerceRepository:
 
     def selected_store(self, company_id):
         row = self.connection.execute(
-            "SELECT ventas_digitales.tienda_preferencia_actual(%s) value", (company_id,)
+            "SELECT ventas_digitales.tienda_preferencia_actual(%s::uuid) value", (company_id,)
         ).fetchone()
         return row["value"]
 
     def select_store(self, company_id, store_id):
         row = self.connection.execute(
-            "SELECT ventas_digitales.tienda_preferencia_guardar(%s,%s) value",
+            "SELECT ventas_digitales.tienda_preferencia_guardar(%s::uuid,%s::uuid) value",
             (company_id, store_id),
         ).fetchone()
         return row["value"]
