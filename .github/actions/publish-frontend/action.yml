@@ -1,0 +1,20 @@
+name: Publish verified frontend
+description: Publishes immutable assets, invalidates CloudFront and verifies the deployed commit.
+inputs:
+  component: {required: true}
+  bucket: {required: true}
+  distribution: {required: true}
+  entry-paths:
+    required: false
+    default: '/ /index.html /auth/callback /release.json'
+runs:
+  using: composite
+  steps:
+    - name: Publish and verify release
+      shell: bash
+      env:
+        RELEASE_COMPONENT: ${{ inputs.component }}
+        RELEASE_BUCKET: ${{ inputs.bucket }}
+        RELEASE_DISTRIBUTION: ${{ inputs.distribution }}
+        RELEASE_ENTRY_PATHS: ${{ inputs.entry-paths }}
+      run: bash "${{ github.action_path }}/publish.sh"

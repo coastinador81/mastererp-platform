@@ -26,11 +26,17 @@
 .adm-progress-compact[data-state="working"] .adm-progress-track > span { background: #2563eb; }
 .adm-progress-compact[data-state="error"] .adm-progress-track > span { background: #dc2626; }
 .adm-retry-domain { display: grid; gap: 8px; min-width: 180px; }
+.adm-release-panel { margin-top: 20px; }
+.adm-release-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.adm-release-list li { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(110px, auto) minmax(160px, auto); gap: 16px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); }
+.adm-release-list code { color: var(--ink); font-size: 12px; }
+.adm-release-list span { color: var(--muted); font-size: 12px; text-align: right; }
 .adm-customer-actions,.adm-owner-access { display: grid; gap: 8px; min-width: 190px; }
 .adm-customer-actions > a { color: #075fc7; font-weight: 650; text-decoration: none; }
 .adm-customer-actions > a:hover { text-decoration: underline; }
 @media (max-width: 600px) {
  .adm-panel { padding: 16px; }
  .adm-page .adm-actions-row { justify-content: flex-start; }
- .adm-form-grid, .adm-check-grid { grid-template-columns: 1fr; }
+ .adm-form-grid, .adm-check-grid, .adm-release-list li { grid-template-columns: 1fr; gap: 4px; }
+ .adm-release-list span { text-align: left; }
 }
