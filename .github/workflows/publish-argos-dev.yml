@@ -1,0 +1,52 @@
+name: Build and publish Argos frontend DEV
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - 'frontend/modules/2.5-services/2.5.5-argos/index.html'
+      - 'frontend/modules/2.5-services/2.5.5-argos/src/**'
+      - 'frontend/modules/2.5-services/2.5.5-argos/scripts/**'
+      - 'frontend/modules/2.5-services/2.5.5-argos/package*.json'
+      - 'frontend/shared/ui/design-tokens.css'
+      - '.github/workflows/publish-argos-dev.yml'
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+concurrency:
+  group: mastererp-dev-argos-frontend
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend/modules/2.5-services/2.5.5-argos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/modules/2.5-services/2.5.5-argos/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: argos-dev-${{ github.sha }}
+          path: frontend/modules/2.5-services/2.5.5-argos/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    uses: eticayservicios/mastererp-infrastructure/.github/workflows/publish-argos-frontend.yml@dev
+    with:
+      artifact_name: argos-dev-${{ github.sha }}
+      bucket_name: ${{ vars.ARGOS_DEV_BUCKET }}
+      distribution_id: ${{ vars.ARGOS_DEV_DISTRIBUTION_ID }}
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
