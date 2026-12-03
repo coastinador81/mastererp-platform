@@ -46,7 +46,7 @@ def _validate_payment_configuration(changes):
     for code, item in providers.items():
         methods = item.get("methods") if isinstance(item, dict) else None
         if (set(item) != {"enabled", "methods"} or not isinstance(item["enabled"], bool)
-                or not isinstance(methods, dict) or not methods or len(methods) > 32
+                or not isinstance(methods, dict) or len(methods) > 32
                 or any(not isinstance(method_code, str)
                        or not re.fullmatch(r"[a-z0-9_]{1,40}", method_code)
                        for method_code in methods)

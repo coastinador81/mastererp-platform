@@ -82,9 +82,12 @@ class EcommerceApiTest(unittest.TestCase):
         self.assertIsNone(_validate_payment_configuration({"configuration": {
             "paymentProviders": {"stripe": {"enabled": True, "methods": {
                 "card": True, "link": True, "mb_way": False, "multibanco": True}}}}}))
+        self.assertIsNone(_validate_payment_configuration({"configuration": {
+            "paymentProviders": {"stripe": {"enabled": False, "methods": {}}}}}))
         for providers in ({"paypal": {"enabled": True}},
                           {"stripe": {"enabled": "yes"}},
                           {"stripe": {"enabled": True, "secret": "no"}},
+                          {"stripe": {"enabled": True, "methods": {}}},
                           {"stripe": {"enabled": True, "methods": {"mb_way": "yes"}}},
                           {"stripe": {"enabled": True, "methods": {"invalid-code": True}}},
                           {"stripe": {"enabled": True, "methods": {"card": False}}}):
