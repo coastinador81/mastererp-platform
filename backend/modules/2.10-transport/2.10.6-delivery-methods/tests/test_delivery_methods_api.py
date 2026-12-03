@@ -43,9 +43,10 @@ class DeliveryMethodsApiTests(unittest.TestCase):
         repository.list.assert_called_once_with(COMPANY, None, "ARCHIVED", 50)
 
     def test_create_requires_idempotency(self):
+        repository = Mock(); repository.company_currency.return_value = "USD"
         with self.assertRaises(HttpError):
             _request(event("POST", body={"type": "PICKUP", "name": "Retiro"},
-                           path=f"/v1/companies/{COMPANY}/delivery-methods"), Mock())
+                           path=f"/v1/companies/{COMPANY}/delivery-methods"), repository)
 
     def test_rejects_unknown_type(self):
         with self.assertRaises(HttpError):
@@ -55,6 +56,7 @@ class DeliveryMethodsApiTests(unittest.TestCase):
 
     def test_validates_node_ids(self):
         repository = Mock()
+        repository.company_currency.return_value = "EUR"
         repository.create.return_value = {"id": METHOD}
         body = {"type": "OWN_DELIVERY", "name": "Delivery",
                 "configuration": {"node_ids": [NODE], "pricing_rules": []}}
@@ -64,16 +66,18 @@ class DeliveryMethodsApiTests(unittest.TestCase):
         self.assertEqual(result[0], 201)
 
     def test_rejects_invalid_pricing_rule_when_saving(self):
+        repository = Mock(); repository.company_currency.return_value = "USD"
         body = {"type": "OWN_DELIVERY", "name": "Delivery",
                 "configuration": {"node_ids": [NODE], "pricing_rules": [{
                     "kind": "DISTANCE", "currency": "USD", "base_fee": -1}]}}
         with self.assertRaises(HttpError):
             _request(event("POST", body=body,
                            path=f"/v1/companies/{COMPANY}/delivery-methods",
-                           headers={"Idempotency-Key": "invalid-pricing"}), Mock())
+                           headers={"Idempotency-Key": "invalid-pricing"}), repository)
 
     def test_quote_preview_delegates_to_canonical_calculator(self):
         repository = Mock(); repository.preview_quote.return_value = {"eligible": True, "fee": 3.5}
+        repository.company_currency.return_value = "USD"
         body = {"rule": {"kind": "DISTANCE", "currency": "USD", "base_fee": 2,
                          "included_km": 5, "per_extra_km": .5, "maximum_km": 15},
                 "subtotal": 20, "distance_km": 8}
@@ -81,6 +85,15 @@ class DeliveryMethodsApiTests(unittest.TestCase):
                                 path=f"/v1/companies/{COMPANY}/delivery-methods/quote-preview"), repository)
         self.assertEqual(result, (200, {"eligible": True, "fee": 3.5}))
         repository.preview_quote.assert_called_once_with(body["rule"], 20.0, 8.0)
+
+    def test_quote_preview_rejects_currency_other_than_company_base(self):
+        repository = Mock(); repository.company_currency.return_value = "EUR"
+        body = {"rule": {"kind": "FIXED", "currency": "USD", "base_fee": 2},
+                "subtotal": 20, "distance_km": 0}
+        with self.assertRaises(HttpError) as raised:
+            _request(event("POST", body=body,
+                           path=f"/v1/companies/{COMPANY}/delivery-methods/quote-preview"), repository)
+        self.assertEqual(raised.exception.code, "invalid_request")
 
     def test_update_requires_version_and_change(self):
         with self.assertRaises(HttpError):

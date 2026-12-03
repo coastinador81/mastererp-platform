@@ -6,7 +6,6 @@ import CatalogSupplierPicker from './CatalogSupplierPicker.jsx';
 import {CatalogStatusBadge} from './CatalogListPage.jsx';
 import CatalogProductPriceSection from './CatalogProductPriceSection.jsx';
 import {catalogHref, packagingRequiresConversionFactor, productIdentificationFromRecord, productMeasureFromRecord, productPackagingUnits, productPricingFromRecord, productSaleUnits, productStorageTypes, statusLabels} from './catalogModel.mjs';
-import {mergeProductPricingDemo} from './productPricingFinance.mjs';
 
 export function CatalogFormSection({title, description, children}) {
   return <section className="cat-form-section"><h2>{title}</h2>{description && <p>{description}</p>}<div className="cat-fields">{children}</div></section>;
@@ -25,13 +24,13 @@ export function CatalogPublishPanel({record, status, setStatus, disabled, canSet
   return <div className="cat-editor-side"><section className="cat-surface"><h2 className="cat-panel-title">Publicación</h2><div className="cat-panel-body"><label className="cat-switch-row"><span>Visible / activo<small>Estado del registro en el catálogo</small></span><input type="checkbox" role="switch" checked={status === 'ACTIVE'} disabled={disabled || !canSetStatus} onChange={e => setStatus(e.target.checked ? 'ACTIVE' : 'INACTIVE')}/></label>{!canSetStatus && <p>Los nuevos registros se crean activos. Puedes cambiar su estado después de guardarlos.</p>}<dl><dt>Estado</dt><dd><CatalogStatusBadge status={status}/></dd><dt>Creado</dt><dd>{dateText(record?.created_at)}</dd><dt>Actualizado</dt><dd>{dateText(record?.updated_at)}</dd></dl></div></section></div>;
 }
 
-export default function CatalogEditorPage({definition, route, record, writable, busy, save, notify, categoryOptions = [], brandOptions = [], supplierOptions = [], attributeOptions = [], uploadProductImage, createVariantAttribute, canCreateAttributes = false, financePricingConfig = {sale_tax_rate: '', cost_tax_rate: '', usd_exchange_rate: '', eur_exchange_rate: ''}}) {
+export default function CatalogEditorPage({definition, route, record, writable, busy, save, notify, categoryOptions = [], brandOptions = [], supplierOptions = [], attributeOptions = [], uploadProductImage, createVariantAttribute, canCreateAttributes = false, companyCurrency = 'USD', financePricingConfig = {sale_tax_rate: '', cost_tax_rate: '', usd_exchange_rate: '', eur_exchange_rate: ''}}) {
   const [draft, setDraft] = useState(() => ({
     name: '', status: 'ACTIVE', description: '', type: 'TEXT', required: false, options: [], category_slugs: [], sort_order: 0, contact: {}, terms: {},
     ...record,
     ...productIdentificationFromRecord(record),
     ...productMeasureFromRecord(record),
-    ...(route === 'products' ? mergeProductPricingDemo(productPricingFromRecord(record)) : productPricingFromRecord(record)),
+    ...productPricingFromRecord(record, companyCurrency),
   }));
   const [tab, setTab] = useState('general'), [dirty, setDirty] = useState(false);
   const [variantUploading, setVariantUploading] = useState(false);
@@ -251,7 +250,7 @@ export default function CatalogEditorPage({definition, route, record, writable, 
             onChange={changeVariant} onRemove={removeVariant} upload={record?.id && uploadProductImage ? uploadVariantImage : undefined}/>
           <aside className="cat-full cat-info-block"><span aria-hidden="true">i</span><p>Para editar o agregar variantes, utiliza esta pestaña antes de guardar el producto.</p></aside>
         </CatalogFormSection>}
-        {key === 'price' && <CatalogProductPriceSection draft={draft} disabled={disabled} update={update} applyPricingFields={applyPricingFields} financePricingConfig={financePricingConfig}/>}
+        {key === 'price' && <CatalogProductPriceSection draft={draft} disabled={disabled} update={update} applyPricingFields={applyPricingFields} notify={notify} financePricingConfig={financePricingConfig}/>}
         {key === 'images' && <CatalogFormSection title="Imágenes">
           {galleryVariants.length > 0 && <label>
             Presentación

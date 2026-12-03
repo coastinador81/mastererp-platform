@@ -75,7 +75,10 @@ const nativeAuthPending = () => {
   Alert.alert('Acceso desde la app', 'El acceso seguro de la app todavía requiere configurar el retorno de Cognito. Mientras tanto, inicia sesión desde tienda-dev.uonify.com.');
 };
 export const startLogin = (provider?: 'Google') => Platform.OS === 'web'
-  ? (rememberAuthReturn(), login(effectiveAuthConfig, provider ? { identityProvider: provider } : {}))
+  ? (rememberAuthReturn(), login(effectiveAuthConfig, {
+    ...(provider ? { identityProvider: provider } : {}),
+    prompt: 'login',
+  }))
   : Promise.resolve(nativeAuthPending());
 export const startRegistration = () => Platform.OS === 'web'
   ? (rememberAuthReturn(), login(effectiveAuthConfig, { screen: 'signup' }))

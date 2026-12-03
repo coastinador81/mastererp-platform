@@ -23,6 +23,17 @@ class StripeSettings:
 class StripeAdapter:
     """Adaptador NEXUS. Nunca expone la secret key ni tokens OAuth."""
 
+    CHECKOUT_METHODS = {
+        'card': ('Tarjeta', 'synchronous'),
+        'link': ('Link', 'synchronous'),
+        'mb_way': ('MB WAY', 'asynchronous'),
+        'multibanco': ('Multibanco', 'asynchronous'),
+        'paypal': ('PayPal', 'asynchronous'),
+        'sepa_debit': ('Débito SEPA', 'asynchronous'),
+        'ideal': ('iDEAL', 'asynchronous'),
+        'bancontact': ('Bancontact', 'asynchronous'),
+    }
+
     def __init__(self, settings: StripeSettings, opener=urlopen):
         self.settings = settings
         self.opener = opener
@@ -95,15 +106,77 @@ class StripeAdapter:
                                    headers=self._headers('', 'application/json')))
         requirements = value.get('requirements') if isinstance(value.get('requirements'), dict) else {}
         due = set(requirements.get('currently_due') or ()) | set(requirements.get('past_due') or ())
-        return {'account_ref': account_ref, 'charges_enabled': value.get('charges_enabled') is True,
-                'payouts_enabled': value.get('payouts_enabled') is True,
-                'details_submitted': value.get('details_submitted') is True,
-                'requirements_due_count': len(due)}
+        status = {'account_ref': account_ref, 'charges_enabled': value.get('charges_enabled') is True,
+                  'payouts_enabled': value.get('payouts_enabled') is True,
+                  'details_submitted': value.get('details_submitted') is True,
+                  'requirements_due_count': len(due)}
+        try:
+            status['payment_methods'] = self.payment_methods(account_ref)
+        except StripeError:
+            # Capability discovery must never disconnect an otherwise healthy
+            # account. Preserve the last persisted snapshot and retry on the
+            # next account event.
+            pass
+        return status
 
-    def _headers(self, key, content_type):
+    def payment_methods(self, account_ref):
+        if not isinstance(account_ref, str) or not account_ref.startswith('acct_'):
+            raise StripeError('invalid_account_reference')
+        value = self._send(Request(
+            'https://api.stripe.com/v1/payment_method_configurations?active=true&limit=100',
+            headers=self._headers('', 'application/json', account_ref)))
+        configurations = value.get('data')
+        if not isinstance(configurations, list):
+            raise StripeError('invalid_stripe_response')
+        active = [item for item in configurations if isinstance(item, dict) and item.get('active') is True]
+        configuration = next((item for item in active if item.get('is_default') is True),
+                             active[0] if active else None)
+        if configuration is None:
+            return []
+        methods = []
+        for code, (label, settlement) in self.CHECKOUT_METHODS.items():
+            method = configuration.get(code)
+            preference = method.get('display_preference') if isinstance(method, dict) else None
+            if isinstance(method, dict) and method.get('available') is True \
+                    and isinstance(preference, dict) and preference.get('value') == 'on':
+                methods.append({'code': code, 'label': label, 'settlement': settlement})
+        return methods
+
+    def create_checkout_session(self, account_ref, payment, success_url, cancel_url, idempotency_key):
+        if not isinstance(account_ref, str) or not account_ref.startswith('acct_'):
+            raise StripeError('invalid_account_reference')
+        if not isinstance(payment, dict) or not isinstance(payment.get('amount_minor'), int) \
+                or payment['amount_minor'] <= 0 or payment.get('currency') != 'eur':
+            raise StripeError('invalid_checkout_payment')
+        methods = payment.get('payment_methods')
+        if not isinstance(methods, list) or not methods or len(methods) > 10 \
+                or any(method not in self.CHECKOUT_METHODS for method in methods):
+            raise StripeError('invalid_checkout_payment_methods')
+        payload = {
+            'mode': 'payment', 'success_url': success_url, 'cancel_url': cancel_url,
+            'client_reference_id': str(payment['attempt_id']),
+            'metadata[attempt_id]': str(payment['attempt_id']),
+            'metadata[order_id]': str(payment['order_id']),
+            'line_items[0][quantity]': '1',
+            'line_items[0][price_data][currency]': payment['currency'],
+            'line_items[0][price_data][unit_amount]': str(payment['amount_minor']),
+            'line_items[0][price_data][product_data][name]': f"Pedido {payment['order_number']}",
+        }
+        for index, method in enumerate(methods):
+            payload[f'allowed_payment_method_types[{index}]'] = method
+        value = self._form('https://api.stripe.com/v1/checkout/sessions', payload,
+                           idempotency_key, account_ref=account_ref)
+        session_id, url = value.get('id'), value.get('url')
+        if not isinstance(session_id, str) or not session_id.startswith('cs_') \
+                or not isinstance(url, str) or not url.startswith('https://checkout.stripe.com/'):
+            raise StripeError('invalid_checkout_session_response')
+        return {'session_id': session_id, 'url': url}
+
+    def _headers(self, key, content_type, account_ref=None):
         headers = {'Authorization': f'Bearer {self.settings.secret_key}',
                    'Stripe-Version': self.settings.api_version, 'Content-Type': content_type}
         if key: headers['Idempotency-Key'] = key
+        if account_ref: headers['Stripe-Account'] = account_ref
         return headers
 
     def _send(self, request):
@@ -148,6 +221,6 @@ class StripeAdapter:
         return self._send(Request(url, data=json.dumps(payload).encode(), method='POST',
                                   headers=self._headers(key, 'application/json')))
 
-    def _form(self, url, payload, key):
+    def _form(self, url, payload, key, account_ref=None):
         return self._send(Request(url, data=urlencode(payload).encode(), method='POST',
-                                  headers=self._headers(key, 'application/x-www-form-urlencoded')))
+                                  headers=self._headers(key, 'application/x-www-form-urlencoded', account_ref)))

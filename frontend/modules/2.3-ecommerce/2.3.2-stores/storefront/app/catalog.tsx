@@ -9,6 +9,7 @@ import { useStore } from '@/store/StoreProvider';
 import { colors, radii, spacing } from '@/theme';
 import { useLayoutWidth } from '@/useLayoutWidth';
 import { useBrand } from '@/brand';
+import { currencySymbol, storeCurrency } from '@/money';
 
 type Sort = 'relevance' | 'priceAsc' | 'priceDesc' | 'name';
 const sortOptions: [Sort, string][] = [['relevance', 'Relevancia'], ['priceAsc', 'Menor precio'], ['priceDesc', 'Mayor precio'], ['name', 'Nombre A-Z']];
@@ -19,6 +20,7 @@ export default function CatalogPage() {
   const width = useLayoutWidth();
   const theme = useBrand();
   const { catalog } = useStore();
+  const currency = storeCurrency(catalog);
   const [category, setCategory] = useState(params.category || '');
   const [requestedCategory, setRequestedCategory] = useState(params.category);
   if (params.category !== requestedCategory) {
@@ -74,7 +76,7 @@ export default function CatalogPage() {
       <FilterChip label="Todas las subcategorías" active={!parent} onPress={() => setCategory(mainCategory)} />
       {subcategories.map(item => <FilterChip key={item.slug} label={item.name} active={category === item.slug} onPress={() => setCategory(item.slug)} />)}
     </ScrollView> : null}
-    {filtersOpen ? <View style={styles.filterPanel}><Text style={styles.filterTitle}>Ordenar por</Text><View style={styles.sortOptions}>{sortOptions.map(([value, label]) => <FilterChip key={value} label={label} active={sort === value} onPress={() => setSort(value)} />)}</View>{brands.length?<><Text style={styles.filterTitle}>Marca</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortOptions}><FilterChip label="Todas" active={!brand} onPress={()=>setBrand('')}/>{brands.map(value=><FilterChip key={value} label={value} active={brand===value} onPress={()=>setBrand(value)}/>)}</ScrollView></>:null}<Text style={styles.filterTitle}>Precio máximo</Text><View style={styles.priceFilter}><Text style={styles.currency}>$</Text><TextInput value={maxPrice} onChangeText={value=>setMaxPrice(value.replace(/[^0-9.]/g,''))} placeholder="Sin límite" keyboardType="decimal-pad" placeholderTextColor={colors.muted} style={styles.priceInput}/></View><Pressable style={styles.available} onPress={() => setAvailableOnly(value => !value)}><Ionicons name={availableOnly ? 'checkbox' : 'square-outline'} size={22} color={theme.primaryDark} /><Text style={styles.availableText}>Solo productos disponibles</Text></Pressable></View> : null}
+    {filtersOpen ? <View style={styles.filterPanel}><Text style={styles.filterTitle}>Ordenar por</Text><View style={styles.sortOptions}>{sortOptions.map(([value, label]) => <FilterChip key={value} label={label} active={sort === value} onPress={() => setSort(value)} />)}</View>{brands.length?<><Text style={styles.filterTitle}>Marca</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortOptions}><FilterChip label="Todas" active={!brand} onPress={()=>setBrand('')}/>{brands.map(value=><FilterChip key={value} label={value} active={brand===value} onPress={()=>setBrand(value)}/>)}</ScrollView></>:null}<Text style={styles.filterTitle}>Precio máximo</Text><View style={styles.priceFilter}><Text style={styles.currency}>{currencySymbol(currency)}</Text><TextInput value={maxPrice} onChangeText={value=>setMaxPrice(value.replace(/[^0-9.]/g,''))} placeholder="Sin límite" keyboardType="decimal-pad" placeholderTextColor={colors.muted} style={styles.priceInput}/></View><Pressable style={styles.available} onPress={() => setAvailableOnly(value => !value)}><Ionicons name={availableOnly ? 'checkbox' : 'square-outline'} size={22} color={theme.primaryDark} /><Text style={styles.availableText}>Solo productos disponibles</Text></Pressable></View> : null}
     <View style={styles.results}><Text style={styles.resultCount}>{products.length} {products.length === 1 ? 'producto' : 'productos'}</Text>{activeFilterCount ? <Pressable onPress={() => { setSort('relevance'); setAvailableOnly(false); setBrand(''); setMaxPrice(''); }}><Text style={[styles.clear,{color:theme.primaryDark}]}>Limpiar filtros</Text></Pressable> : null}</View>
     {products.length ? <View style={styles.products}>{products.map(product => <ProductCard key={product.id} product={product} width={cardWidth} />)}</View> : <View style={styles.empty}><Ionicons name="search-outline" size={38} color={theme.primary} /><Text style={styles.emptyTitle}>No encontramos productos</Text><Text style={styles.emptyText}>Prueba otra búsqueda o categoría.</Text></View>}
   </Screen>;

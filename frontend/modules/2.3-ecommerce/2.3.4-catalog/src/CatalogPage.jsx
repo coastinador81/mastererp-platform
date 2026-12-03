@@ -6,7 +6,6 @@ import Toast from '../../../../shared/toast/Toast.jsx';
 import ActionDialog from '../../../../shared/dialog/ActionDialog.jsx';
 import {catalogHref, catalogRequest, legacyCatalogRoutes, definitions, exportCsv, payloadFor} from './catalogModel.mjs';
 import {financeTaxConfigEvent, loadFinanceConfig, readFinanceConfig} from '../../../../shared/finance-tax-config.mjs';
-import {catalogFinancePricingConfig} from './productPricingFinance.mjs';
 import './catalog.css';
 
 function locationFor(route) {
@@ -27,6 +26,26 @@ async function loadCatalogOptions(runtime, path, signal) {
     if (items.length >= Number(data.total ?? data.items.length) || data.items.length < 100) return items;
   }
 }
+function productSearchResults(products, terms) {
+  if (!terms.length) return products;
+  const matches = value => {
+    const tokens = String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/);
+    return terms.every(term => tokens.some(token => token.includes(term)));
+  };
+  return products.flatMap(product => {
+    const identity = [product.name, product.code, product.external_reference, product.attributes?.sku].join(' ');
+    const matchingVariants = (product.attributes?._catalog?.variants || []).filter(variant =>
+      variant.active !== false && matches([identity, variant.label, variant.sku, variant.barcode, ...Object.values(variant.values || {})].join(' ')));
+    const productMatch = matches(identity);
+    if (!productMatch && !matchingVariants.length) return [];
+    return [{
+      ...product,
+      matchingVariants: matchingVariants.length === 1 ? matchingVariants : [],
+      ambiguousVariantPrice: !productMatch && matchingVariants.length > 1,
+    }];
+  }).sort((left, right) => Number(right.status === 'ACTIVE') - Number(left.status === 'ACTIVE'));
+}
+
 export default function CatalogPage({runtime, route}) {
   // Context changes unmount all drafts, pending responses and local previews.
   return <CatalogSession key={`${route}:${runtime.api}:${runtime.tenant}:${runtime.company}:${(runtime.permissions || []).join(',')}`} runtime={runtime} route={route}/>;
@@ -68,10 +87,11 @@ function CatalogSession({runtime, route}) {
     if (query.search) params.set('search', query.search); if (query.status) params.set('status', query.status);
     const path = location.mode === 'view' ? `${definition.path}/${encodeURIComponent(location.id)}` : `${definition.path}?${params}`;
     async function loadPage() {
-      if (location.mode !== 'list' || route !== 'products' || !query.category) {
+      const terms = query.search.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z0-9]+/g) || [];
+      if (location.mode !== 'list' || route !== 'products' || (!query.category && !terms.length)) {
         return catalogRequest(runtimeRef.current, path, {signal: controller.signal});
       }
-      const categories = new Set([query.subcategory || query.category]);
+      const categories = new Set(query.category ? [query.subcategory || query.category] : []);
       for (const parent of categories) {
         for (const item of categoryOptions) {
           if (item.parent_slug === parent) categories.add(item.slug);
@@ -79,10 +99,12 @@ function CatalogSession({runtime, route}) {
       }
       params.delete('limit');
       params.delete('offset');
+      if (terms.length) params.delete('search');
       const search = params.toString();
       const matchingPath = search ? definition.path + '?' + search : definition.path;
       const products = await loadCatalogOptions(runtimeRef.current, matchingPath, controller.signal);
-      const matches = products.filter(product => categories.has(product.category_ref));
+      const scoped = categories.size ? products.filter(product => categories.has(product.category_ref)) : products;
+      const matches = productSearchResults(scoped, terms);
       return {items: matches.slice(query.offset, query.offset + 15), total: matches.length};
     }
     loadPage().then(data => {
@@ -220,8 +242,9 @@ function CatalogSession({runtime, route}) {
       : location.mode === 'invalid' || (location.mode === 'view' && !record) ? <a href={catalogHref(route)}>Volver a {definition.title.toLowerCase()}</a>
       : <CatalogEditorPage
           key={`${location.mode}:${record?.[definition.key] || 'new'}:${record?.version || ''}`}
-          {...{definition, route, record, writable, busy, save, categoryOptions, brandOptions, supplierOptions, attributeOptions, uploadProductImage, createVariantAttribute, canCreateAttributes, financePricingConfig: route === 'products' ? catalogFinancePricingConfig(financePricingConfig) : undefined}}
+          {...{definition, route, record, writable, busy, save, categoryOptions, brandOptions, supplierOptions, attributeOptions, uploadProductImage, createVariantAttribute, canCreateAttributes, financePricingConfig: route === 'products' ? financePricingConfig : undefined}}
           notify={setNotice}
+          companyCurrency={runtime.companyProfile?.base_currency_code || 'USD'}
         />}
     <ActionDialog open={confirmation?.kind === 'publish'} title="Publicar selección" description={`Se activarán ${confirmation?.selected?.length || 0} registros en el catálogo.`} confirmLabel="Publicar" busy={busy} onCancel={() => setConfirmation(null)} onConfirm={() => confirmPublish(confirmation?.selected)}/>
     <ActionDialog open={confirmation?.kind === 'delete'} title="Eliminar producto" description={`${confirmation?.item?.name || 'Este producto'} no se puede eliminar de forma permanente: el catálogo DEV no expone DELETE. Puedes inactivarlo o descontinuarlo desde Editar.`} confirmLabel="Ir a editar" busy={busy} onCancel={() => setConfirmation(null)} onConfirm={() => {const item = confirmation?.item; setConfirmation(null); if (item) window.location.hash = catalogHref(route, item[definition.key]);}}/>

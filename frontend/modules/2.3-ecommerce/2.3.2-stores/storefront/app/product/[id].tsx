@@ -8,14 +8,14 @@ import { checkoutPresentationVariant, groupCombinations, presentationOptions, pr
 import { cartLinePrice, variantImageUrl } from '@/types';
 import { colors, radii, spacing } from '@/theme';
 import { useBrand } from '@/brand';
-
-const money = (value: number) => new Intl.NumberFormat('es-VE', { style: 'currency', currency: 'USD' }).format(value);
+import { formatStoreMoney, storeCurrency } from '@/money';
 
 export default function ProductPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const brand = useBrand();
   const { catalog, add } = useStore();
+  const money = (value: number) => formatStoreMoney(value, storeCurrency(catalog));
   const [quantity, setQuantity] = useState(1);
   const [variantKey, setVariantKey] = useState('');
   const [presentationId, setPresentationId] = useState('');

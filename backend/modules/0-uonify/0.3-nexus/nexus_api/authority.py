@@ -54,6 +54,19 @@ class AuthorityClient:
         return self._call('webhook', {}, {'account_ref': account_ref, 'event_id': event_id,
                           'event_type': event_type, 'created_at': created_at, **status})
 
+    def checkout_start(self, event, domain, order_id, key):
+        return self._call('checkout_start', event, {'domain': domain, 'order_id': str(order_id),
+                          'idempotency_key': key})
+
+    def checkout_attach(self, event, attempt_id, session_id):
+        return self._call('checkout_attach', event, {'attempt_id': str(attempt_id), 'session_id': session_id})
+
+    def checkout_webhook(self, payment):
+        return self._call('checkout_webhook', {}, payment)
+
+    def checkout_status(self, event, order_id):
+        return self._call('checkout_status', event, {'order_id': str(order_id)})
+
 
 class AuthorityError(RuntimeError):
     def __init__(self, code, message):

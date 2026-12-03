@@ -74,7 +74,7 @@ def handle(event, context):
             checksum = base64.b64encode(bytes.fromhex(body['sha256'])).decode('ascii')
             if not re.fullmatch('[0-9a-f]{64}',body['sha256']):
                 raise ValueError()
-        elif not start_recognition:
+        elif not start_recognition and not close_receipt:
             allowed = {'company_id','job_id'} if recognition else {'company_id','object'} if match[2] == 'descarga' else {'company_id','continuation'}
             if set(query)-allowed:
                 raise ValueError()
@@ -86,7 +86,8 @@ def handle(event, context):
             if len(query.get('continuation','')) > 4096:
                 raise ValueError()
         # Reuse the existing application secret, issuer+sub mapping, module guard,
-        # active membership and PostgreSQL permissions. No database writes/DDL.
+        # active membership and PostgreSQL permissions. This authorization check is read-only;
+        # the close path opens a separate write transaction below.
         with application_connection() as conn:
             actor = _set_actor(conn, issuer, subject)
             conn.run("SELECT set_config('app.current_tenant_id',:tenant,true), set_config('app.current_company_id',:company,true), "
@@ -115,7 +116,7 @@ def handle(event, context):
         s3 = boto3.client('s3',region_name=region,endpoint_url=f'https://s3.{region}.amazonaws.com',config=Config(signature_version='s3v4',s3={'addressing_style':'virtual'}))
         prefix = f'tenants/{tenant}/companies/{company}/purchase-invoices/orders/{order}/'
         if close_receipt:
-            with application_connection() as conn:
+            with application_connection(write=True) as conn:
                 actor = _set_actor(conn, issuer, subject)
                 conn.run("SELECT set_config('app.current_tenant_id',:tenant,true), set_config('app.current_company_id',:company,true), "
                          "set_config('app.current_branch_id','',true), set_config('app.current_operation',:operation,true), "

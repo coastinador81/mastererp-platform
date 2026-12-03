@@ -163,16 +163,45 @@ def _record_provisioning(database, identifier, admin, modules, status, remote):
     return row
 
 
+def _storefront_ready(domain, tenant_id, admin_id):
+    try:
+        status, response = control_request(
+            'GET', f'/v1/storefront-domains/{domain}/verify', admin_id=str(admin_id),
+            tenant_id=str(tenant_id))
+        return status == 200 and response.get('active') is True
+    except (ControlPlaneUnavailable, ValueError, AttributeError):
+        return False
+
+
+def _reconcile_storefront_domains(database, rows, admin_id):
+    """Promote verified domains once; bound probes and never downgrade on transient failures."""
+    candidates = [row for row in rows if row.get('tenant_id') and row.get('storefront_domain')
+                  and row.get('dns_status') != 'ACTIVE'][:3]
+    verified = [row['id'] for row in candidates if _storefront_ready(
+        row['storefront_domain'], row['tenant_id'], admin_id)]
+    if not verified:
+        return rows
+    with database.connect() as connection:
+        connection.execute('''UPDATE admin_customer_intakes SET dns_status='ACTIVE',
+            version=version+1,updated_at=now() WHERE id=ANY(%s::uuid[]) AND dns_status<>'ACTIVE' ''',
+            (verified,))
+        refreshed = connection.execute(
+            '''SELECT * FROM admin_customer_intakes WHERE status <> 'CANCELLED'
+               ORDER BY created_at DESC LIMIT 100''').fetchall()
+    return refreshed
+
+
 def routes(settings, database):
     router = APIRouter(prefix='/api/admin/customers')
 
     @router.get('/assisted')
     def list_assisted(request: Request):
         with database.connect() as connection:
-            require_admin(connection, request)
+            admin = require_admin(connection, request)
             rows = connection.execute(
                 '''SELECT * FROM admin_customer_intakes
                    WHERE status <> 'CANCELLED' ORDER BY created_at DESC LIMIT 100''').fetchall()
+        rows = _reconcile_storefront_domains(database, rows, admin['id'])
         return {'intakes': [_public(row) for row in rows]}
 
     @router.post('/assisted', status_code=201)
@@ -270,6 +299,35 @@ def routes(settings, database):
             audit(connection, admin, 'customer.owner_access_update', target_type='cliente',
                   target_id=row['customer_ref'], target_label=row['company_name'],
                   detail='ACTIVE' if active else 'PENDING_FIRST_ACCESS')
+        return {'intake': _public(row)}
+
+    @router.post('/assisted/{identifier}/storefront-domain/verify')
+    def verify_storefront_domain(identifier: str, request: Request):
+        require_origin(request, settings.origin)
+        try:
+            intake_id = str(UUID(identifier))
+        except (ValueError, TypeError, AttributeError):
+            raise HTTPException(400, detail={'error': 'invalid_customer',
+                                             'message': 'El identificador no es válido.'}) from None
+        with database.connect() as connection:
+            admin = require_admin(connection, request)
+            require_capability(admin, 'customers.create')
+            current = connection.execute(
+                'SELECT * FROM admin_customer_intakes WHERE id=%s', (intake_id,)).fetchone()
+        if not current or not current['tenant_id'] or not current['storefront_domain']:
+            raise HTTPException(409, detail={'error': 'storefront_not_ready',
+                                             'message': 'La tienda todavía no tiene tenant y dominio.'})
+        active = _storefront_ready(current['storefront_domain'], current['tenant_id'], admin['id'])
+        with database.connect() as connection:
+            row = connection.execute('''UPDATE admin_customer_intakes SET dns_status=%s,
+                version=version+1,updated_at=now() WHERE id=%s RETURNING *''',
+                ('ACTIVE' if active else 'FAILED', intake_id)).fetchone()
+            audit(connection, admin, 'customer.storefront_domain_verify', target_type='cliente',
+                  target_id=row['customer_ref'], target_label=row['company_name'],
+                  detail='ACTIVE' if active else 'FAILED')
+        if not active:
+            raise HTTPException(409, detail={'error': 'storefront_domain_unverified',
+                                             'message': 'El dominio aún no publica la tienda de este tenant.'})
         return {'intake': _public(row)}
 
     @router.post('/assisted/{identifier}/retry')

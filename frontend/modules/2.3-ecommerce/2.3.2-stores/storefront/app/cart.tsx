@@ -6,16 +6,15 @@ import { useStore } from '@/store/StoreProvider';
 import { colors, radii, spacing } from '@/theme';
 import {cartLineKey,cartLinePrice,variantImageUrl} from '@/types';
 import { useBrand } from '@/brand';
-
-const money = (value: number) => new Intl.NumberFormat('es-VE', { style: 'currency', currency: 'USD' }).format(value);
+import { formatStoreMoney, storeCurrency } from '@/money';
 
 export default function CartPage() {
   const router = useRouter();
   const brand = useBrand();
   const { cart, catalog, setQuantity } = useStore();
+  const money = (value: number) => formatStoreMoney(value, storeCurrency(catalog));
   const priceOf = cartLinePrice;
   const subtotal = cart.reduce((total, line) => total + priceOf(line) * line.quantity, 0);
-  const deliveryFee = null;
   const total = subtotal;
   return (
     <Screen>

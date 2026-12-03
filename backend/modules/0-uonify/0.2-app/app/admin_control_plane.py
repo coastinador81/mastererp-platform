@@ -217,6 +217,8 @@ def _assessment(row, answers):
 def _project_installation(remote, local):
     item = remote['installation']; assessments = remote.get('assessments', [])
     plans = remote.get('plans', []); runs = remote.get('deployment_runs', [])
+    # Only server-verified status is projected; provider credentials never cross this facade.
+    readiness = remote.get('readiness') or {'ready': False}
     latest = _assessment(assessments[0], None) if assessments else None
     return {'id': str(item['id']), 'reference': item['installation_ref'], 'environment': item['environment'],
             'region': item['region'], 'status': item['status'], 'version': item['version'],
@@ -224,6 +226,15 @@ def _project_installation(remote, local):
             'connection': {'reference': local['nexus_connection_ref'], 'accountLabel': local['account_label'],
                            'region': local['region'], 'status': local['connection_status'],
                            'checkedAt': local['checked_at'].isoformat() if local['checked_at'] else None},
+            'activationReadiness': readiness,
+            'sourceConnections': [{'type': c['connection_type'], 'status': c['status'],
+                                   'owner': c.get('github_owner'), 'region': c.get('aws_region')}
+                                  for c in remote.get('connections', [])],
+            'repositories': [{'type': r['repository_type'], 'owner': r['github_owner'],
+                              'name': r['repository_name'], 'status': r['status']}
+                             for r in remote.get('repositories', [])],
+            'validationEvidence': [{'type': e['evidence_type'], 'status': e['status']}
+                                   for e in remote.get('validation_evidence', [])],
             'plans': [{'id': str(p['id']), 'version': p['plan_version'], 'profile': p.get('profile'),
                        'status': _projected_plan_status(p, plans), 'optimisticVersion': p['version'],
                        'createdAt': p['created_at'].isoformat()} for p in plans],

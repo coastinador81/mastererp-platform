@@ -26,6 +26,8 @@ function controlPlane(customerId: string): CustomerControlPlane {
         answers: { monthlyOrders: 1000, catalogSkus: 5000, stores: 1, nodes: 1, requiresFinance: false, relationalReporting: false },
       },
       connection: { reference: 'nexus://aws/portugal-pilot', accountLabel: 'Cuenta AWS Portugal · terminación 9012', region: 'eu-west-1', status: 'CONNECTED', checkedAt: '2026-11-26T09:00:00Z' },
+      activationReadiness: { ready: false, missing_connections: ['GITHUB'], missing_repositories: ['PLATFORM', 'INFRASTRUCTURE', 'DATABASE', 'DOCUMENTATION'], missing_evidence: ['FUNCTIONAL', 'ISOLATION', 'BACKUP_RESTORE', 'ACCESS'], deployment_succeeded: false },
+      sourceConnections: [], repositories: [], validationEvidence: [],
       plans: [{ id: 'ba5b071f-4dad-433e-9830-c3cb4e04e47b', version: 1, profile: 'STANDARD_SERVERLESS', status: 'AWAITING_APPROVAL', optimisticVersion: 1, createdAt: '2026-11-26T09:15:00Z' }],
       runs: [],
     }],

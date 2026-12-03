@@ -16,7 +16,12 @@ V2_EVENT_TYPES = {
     'v2.core.account[configuration.merchant].updated',
     'v2.core.account[requirements].updated',
 }
-ALLOWED_EVENT_TYPES = V1_EVENT_TYPES | V2_EVENT_TYPES
+CHECKOUT_EVENT_TYPES = {
+    'checkout.session.completed',
+    'checkout.session.async_payment_succeeded',
+    'checkout.session.async_payment_failed',
+}
+ALLOWED_EVENT_TYPES = V1_EVENT_TYPES | V2_EVENT_TYPES | CHECKOUT_EVENT_TYPES
 
 
 def _created_at(value):
@@ -47,7 +52,9 @@ def _account_reference(event):
 def verified_stripe_event(raw_body, signature, secret, now=None):
     if not isinstance(raw_body, str) or len(raw_body.encode()) > 131072:
         raise StripeError('invalid_webhook_body')
-    if not all(isinstance(value, str) and value for value in (signature, secret)):
+    secrets = (secret,) if isinstance(secret, str) else secret
+    if not isinstance(signature, str) or not signature or not isinstance(secrets, (tuple, list)) \
+            or not secrets or not all(isinstance(value, str) and value for value in secrets):
         raise StripeError('invalid_webhook_signature')
     values = {}
     for item in signature.split(','):
@@ -60,8 +67,10 @@ def verified_stripe_event(raw_body, signature, secret, now=None):
     current = int(time.time() if now is None else now)
     if abs(current - timestamp) > 300:
         raise StripeError('expired_webhook_signature')
-    expected = hmac.new(secret.encode(), f'{timestamp}.{raw_body}'.encode(), hashlib.sha256).hexdigest()
-    if not any(hmac.compare_digest(expected, candidate) for candidate in values.get('v1', ())):
+    signed_payload = f'{timestamp}.{raw_body}'.encode()
+    expected = [hmac.new(value.encode(), signed_payload, hashlib.sha256).hexdigest() for value in secrets]
+    if not any(hmac.compare_digest(digest, candidate) for digest in expected
+               for candidate in values.get('v1', ())):
         raise StripeError('invalid_webhook_signature')
     try:
         event = json.loads(raw_body)
@@ -74,5 +83,20 @@ def verified_stripe_event(raw_body, signature, secret, now=None):
     if not isinstance(event_id, str) or not 8 <= len(event_id) <= 200 \
             or not isinstance(account_ref, str) or not account_ref.startswith('acct_'):
         raise StripeError('invalid_webhook_event')
-    return {'event_id': event_id, 'event_type': event['type'], 'created_at': _created_at(created),
-            'account_ref': account_ref, 'livemode': event.get('livemode') is True}
+    result = {'event_id': event_id, 'event_type': event['type'], 'created_at': _created_at(created),
+              'account_ref': account_ref, 'livemode': event.get('livemode') is True}
+    if event['type'] in CHECKOUT_EVENT_TYPES:
+        resource = (event.get('data') or {}).get('object')
+        payment_status = resource.get('payment_status')
+        expected_status = ('paid' if event['type'] == 'checkout.session.async_payment_succeeded'
+                           else 'unpaid' if event['type'] == 'checkout.session.async_payment_failed'
+                           else None)
+        if not isinstance(resource, dict) or not isinstance(resource.get('id'), str) \
+                or not resource['id'].startswith('cs_') or payment_status not in {'paid', 'unpaid'} \
+                or (expected_status is not None and payment_status != expected_status) \
+                or not isinstance(resource.get('amount_total'), int) or resource['amount_total'] <= 0 \
+                or not isinstance(resource.get('currency'), str) or resource['currency'] not in {'eur'}:
+            raise StripeError('invalid_webhook_event')
+        result.update({'session_id': resource['id'], 'payment_status': payment_status,
+                       'amount_total': resource['amount_total'], 'currency': resource['currency']})
+    return result

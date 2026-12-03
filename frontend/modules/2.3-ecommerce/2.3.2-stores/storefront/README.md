@@ -50,6 +50,18 @@ válidas. El checkout no acepta texto libre sin geocodificación; la API y la
 función transaccional vuelven a validar este contrato antes de crear el pedido.
 El pedido conserva nombre y teléfono operativo en su snapshot de cliente.
 
+Stripe solo aparece cuando Ecommerce publicó el proveedor conectado y cobrable para la
+tienda. Al confirmar, el Storefront crea primero el pedido pendiente y solicita a NEXUS
+una Checkout Session; no recibe claves ni confía en el regreso del navegador como prueba
+de pago. `/payment-result` consulta el estado autorizado mientras el webhook firmado
+confirma el cobro de forma idempotente. Cancelar conserva el carrito para reintentar y
+solo un estado `PAID` confirmado lo vacía.
+
+La moneda visible se deriva de `store.configuration.currency`: catálogo, ficha,
+carrito, filtros y checkout usan el mismo código que la orden y la cotización de
+entrega. El navegador no convierte importes ni fija USD; el servidor vuelve a
+validar precios, tarifa, total y moneda antes de crear la orden y cobrarla.
+
 Ubicación canónica: `frontend/modules/2.3-ecommerce/2.3.2-stores/storefront/`.
 Hosting DEV: https://tienda-dev.uonify.com
 

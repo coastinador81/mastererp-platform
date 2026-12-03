@@ -11,6 +11,7 @@ export type AssistantReply = {
 };
 
 let checkoutKey = '';
+let checkoutFingerprint = '';
 
 const portalUrl = (path: string) => `${storefrontConfig.api}${path}?domain=${encodeURIComponent(storefrontConfig.domain)}`;
 const portalOptions = (options: RequestInit = {}) => ({ ...options, headers: { 'X-Tenant-Id': storefrontConfig.tenant, ...options.headers } });
@@ -88,12 +89,6 @@ export const loadOrder = (id: string) => authorizedIdentityFetch(portalUrl(`/v1/
 export async function submitCheckout(lines: CartLine[], address: CustomerAddress | null, paymentMethod: PaymentMethod, paymentReference?: string, payer?: PayerDetails, nodeId?: string, deliveryMethod?: DeliveryMethod | null) {
   assertStorefrontContext();
   const storageKey = `mastererp.storefront.checkout-key:${storefrontConfig.tenant}:${storefrontConfig.domain}`;
-  let key = typeof sessionStorage === 'undefined' ? checkoutKey : sessionStorage.getItem(storageKey) || '';
-  if (!key) {
-    key = `storefront-${crypto.randomUUID()}`;
-    checkoutKey = key;
-    if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(storageKey, key);
-  }
   const detail = {
     items: lines.map(({ product, quantity, variant }) => ({ product_id: product.id, quantity, variant_key: variant?.key })),
     node_id: nodeId,
@@ -107,13 +102,52 @@ export async function submitCheckout(lines: CartLine[], address: CustomerAddress
     payment_method_id: paymentMethod.startsWith('custom:') ? paymentMethod.slice(7) : undefined,
     payment_reference: paymentReference || undefined,
   };
+  const requestBody = { domain: storefrontConfig.domain, ...detail,
+    payer: paymentMethod === 'mobile' || paymentMethod === 'transfer' ? payer : undefined };
+  const fingerprint = JSON.stringify(requestBody);
+  const fingerprintKey = `${storageKey}:fingerprint`;
+  let key = typeof sessionStorage === 'undefined' ? checkoutKey : sessionStorage.getItem(storageKey) || '';
+  const previousFingerprint = typeof sessionStorage === 'undefined'
+    ? checkoutFingerprint : sessionStorage.getItem(fingerprintKey) || '';
+  if (!key || previousFingerprint !== fingerprint) {
+    key = `storefront-${crypto.randomUUID()}`;
+    checkoutKey = key;
+    checkoutFingerprint = fingerprint;
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(storageKey, key);
+      sessionStorage.setItem(fingerprintKey, fingerprint);
+    }
+  }
   if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') window.dispatchEvent(new CustomEvent('mastererp:checkout', { detail }));
   const result = await authorizedIdentityFetch(`${storefrontConfig.api}/v1/storefront/checkout`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, 'X-Tenant-Id': storefrontConfig.tenant },
-    body: JSON.stringify({ domain: storefrontConfig.domain, ...detail, payer: paymentMethod === 'mobile' || paymentMethod === 'transfer' ? payer : undefined }),
+    body: JSON.stringify(requestBody),
   });
-  checkoutKey = '';
-  if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(storageKey);
-  return result as { number: string };
+  if (paymentMethod !== 'stripe') clearCheckoutKey(storageKey);
+  return result as { id: string; number: string };
 }
+
+export function clearCheckoutKey(storageKey = `mastererp.storefront.checkout-key:${storefrontConfig.tenant}:${storefrontConfig.domain}`) {
+  checkoutKey = '';
+  checkoutFingerprint = '';
+  if (typeof sessionStorage !== 'undefined') {
+    sessionStorage.removeItem(storageKey);
+    sessionStorage.removeItem(`${storageKey}:fingerprint`);
+  }
+}
+
+export async function createStripeCheckoutSession(orderId: string) {
+  const result = await authorizedIdentityFetch(`${storefrontConfig.api}/v1/storefront/payments/stripe/sessions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `stripe-${orderId}`, 'X-Tenant-Id': storefrontConfig.tenant },
+    body: JSON.stringify({ schema_version: 'stripe-checkout-session-v1', order_id: orderId, domain: storefrontConfig.domain }),
+  }) as { checkout_url: string };
+  if (!result.checkout_url?.startsWith('https://checkout.stripe.com/')) throw new Error('Invalid Stripe Checkout URL');
+  return result.checkout_url;
+}
+
+export const loadStripeCheckoutStatus = (orderId: string) => authorizedIdentityFetch(
+  `${storefrontConfig.api}/v1/storefront/payments/stripe/orders/${encodeURIComponent(orderId)}`,
+  { headers: { 'X-Tenant-Id': storefrontConfig.tenant } },
+) as Promise<{ order_id: string; order_number: string; order_status: string; payment_status: string }>;

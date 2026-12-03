@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { closeReceiptWithInvoice, getReceiptInvoiceDownload, listReceiptInvoiceFiles, uploadReceiptInvoice } from './inventory-receipts-api.js';
+import { closeReceiptWithInvoice, getReceiptInvoiceDownload, listReceiptInvoiceFiles, loadReceiptCount, uploadReceiptInvoice } from './inventory-receipts-api.js';
 
 function displayName(object) {
   return object?.length > 37 ? object.slice(37) : object;
 }
 
-export default function ReceiptInvoiceFiles({ session, orderId, comparisonStatus, version, closed = false, onClosed }) {
+export default function ReceiptInvoiceFiles({ session, orderId, comparisonStatus, closed = false, onClosed }) {
   const [files, setFiles] = useState([]);
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -74,7 +74,12 @@ export default function ReceiptInvoiceFiles({ session, orderId, comparisonStatus
     setError('');
     setMessage('');
     try {
-      const receipt = await closeReceiptWithInvoice(session.tenantId, session.companyId, orderId, files[0].object, version, result);
+      const latestCount = await loadReceiptCount(session.tenantId, session.companyId, orderId);
+      const currentVersion = Number(latestCount?.version);
+      if (!Number.isSafeInteger(currentVersion) || currentVersion < 1) {
+        throw new Error('No se pudo validar la versión actual del conteo. Actualiza la orden e inténtalo de nuevo.');
+      }
+      const receipt = await closeReceiptWithInvoice(session.tenantId, session.companyId, orderId, files[0].object, currentVersion, result);
       setMessage(result === 'completada'
         ? 'Recepción completada. Las existencias aún no se modifican en esta fase.'
         : 'Recepción marcada como incompleta. Requiere seguimiento antes de ajustar existencias.');

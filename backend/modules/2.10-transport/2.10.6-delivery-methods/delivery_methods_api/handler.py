@@ -31,7 +31,7 @@ def _claims(event):
     return claims
 
 
-def _configuration(value):
+def _configuration(value, expected_currency):
     if value is None:
         return {}
     if not isinstance(value, dict):
@@ -45,8 +45,10 @@ def _configuration(value):
     for rule in rules:
         if not isinstance(rule, dict) or set(rule) - PRICING_FIELDS or rule.get("kind") not in PRICING_KINDS:
             raise HttpError(400, "Invalid delivery pricing rule", code="invalid_request")
-        if rule.get("currency", "USD") != "USD":
-            raise HttpError(400, "Delivery pricing must use the store currency (USD)", code="invalid_request")
+        currency = str(rule.get("currency") or expected_currency or "").upper()
+        if not expected_currency or currency != expected_currency:
+            raise HttpError(400, "Delivery pricing must use the company base currency", code="invalid_request")
+        rule["currency"] = currency
         numeric_fields = PRICING_FIELDS - {"kind", "currency"}
         if any(isinstance(rule.get(field), bool) or not isinstance(rule.get(field), (int, float))
                or rule[field] < 0 for field in numeric_fields if field in rule):
@@ -87,7 +89,10 @@ def _request(event, repository):
     if method == "POST" and path.endswith("/delivery-methods/quote-preview"):
         if set(payload) != {"rule", "subtotal", "distance_km"} or not isinstance(payload.get("rule"), dict):
             raise HttpError(400, "Valid quote preview is required", code="invalid_request")
-        _configuration({"pricing_rules": [payload["rule"]]})
+        company_currency = repository.company_currency(company_id)
+        if not company_currency:
+            raise HttpError(404, "Company not found", code="not_found")
+        _configuration({"pricing_rules": [payload["rule"]]}, company_currency)
         try:
             subtotal, distance = float(payload["subtotal"]), float(payload["distance_km"])
         except (TypeError, ValueError):
@@ -115,7 +120,10 @@ def _request(event, repository):
     if method == "POST" and path.endswith("/delivery-methods"):
         if set(payload) - CREATE_FIELDS or payload.get("type") not in TYPES or not isinstance(payload.get("name"), str):
             raise HttpError(400, "Valid type and name are required", code="invalid_request")
-        payload["configuration"] = _configuration(payload.get("configuration"))
+        company_currency = repository.company_currency(company_id)
+        if not company_currency:
+            raise HttpError(404, "Company not found", code="not_found")
+        payload["configuration"] = _configuration(payload.get("configuration"), company_currency)
         key = _header(event, "idempotency-key")
         if not isinstance(key, str) or not 1 <= len(key) <= 128:
             raise HttpError(400, "A valid Idempotency-Key is required", code="invalid_request")
@@ -124,7 +132,10 @@ def _request(event, repository):
         if set(payload) - UPDATE_FIELDS or not isinstance(payload.get("version"), int) or len(payload) < 2:
             raise HttpError(400, "version and valid changes are required", code="invalid_request")
         if "configuration" in payload:
-            payload["configuration"] = _configuration(payload["configuration"])
+            company_currency = repository.company_currency(company_id)
+            if not company_currency:
+                raise HttpError(404, "Company not found", code="not_found")
+            payload["configuration"] = _configuration(payload["configuration"], company_currency)
         return 200, repository.update(company_id, delivery_method_id, payload)
     if method == "POST" and delivery_method_id and path.endswith("/archive"):
         if not isinstance(payload.get("version"), int) or not isinstance(payload.get("reason"), str) or not 3 <= len(payload["reason"].strip()) <= 500:

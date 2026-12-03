@@ -1,5 +1,5 @@
 const SAFE_PATH = /^\/(?!\/)[^\\]*$/;
-const PUBLIC_ROUTES = new Set(['/', '/account', '/addresses', '/cart', '/catalog', '/checkout', '/help', '/notifications', '/offers', '/orders', '/payment-methods', '/privacy', '/profile', '/security']);
+const PUBLIC_ROUTES = new Set(['/', '/account', '/addresses', '/cart', '/catalog', '/checkout', '/payment-result', '/help', '/notifications', '/offers', '/orders', '/payment-methods', '/privacy', '/profile', '/security']);
 const DETAIL_ROUTE = /^\/(?:order|product)\/[^/]+$/;
 
 export function safeAuthReturnPath(value) {

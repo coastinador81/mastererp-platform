@@ -81,10 +81,16 @@ def test_installation_detail_exposes_plans_and_deployment_runs():
         Result({"id": installation, "status": "PLANNING"}), Result(rows=[]), Result(rows=[]), Result(rows=[]),
         Result(rows=[{"id": plan_id, "status": "APPROVED"}]),
         Result(rows=[{"id": run_id, "plan_id": plan_id, "status": "QUEUED"}]),
+        Result(rows=[{"connection_type": "AWS", "status": "VERIFIED"}]),
+        Result(rows=[{"repository_type": "PLATFORM", "status": "READY"}]),
+        Result(rows=[{"evidence_type": "FUNCTIONAL", "status": "PASSED"}]),
+        Result({"value": {"ready": False, "missing_connections": ["GITHUB"]}}),
     ]
     result = deployments.get_installation(conn, auth(), tenant, installation)
     assert result["plans"][0]["status"] == "APPROVED"
     assert result["deployment_runs"][0]["status"] == "QUEUED"
+    assert result["connections"][0]["connection_type"] == "AWS"
+    assert result["readiness"]["missing_connections"] == ["GITHUB"]
 
 
 def test_create_plan_rejects_sensitive_manifest_before_database_access():

@@ -16,6 +16,7 @@ class Settings:
     origin: str
     database: dict
     encryption_key: bytes
+    storefront_api_url: str = ''
     google_client_id: str = ''
     google_client_secret: str = ''
     secrets_directory: str = '/run/uonify'
@@ -95,6 +96,9 @@ def load_settings():
     directory = Path(os.environ.get('UONIFY_SECRETS_DIR', '/run/uonify'))
     client = json.loads((directory / 'google-oauth.json').read_text()).get('web', {})
     origin = os.environ.get('UONIFY_ORIGIN', 'http://127.0.0.1:5173').rstrip('/')
+    storefront_api_url = os.environ.get('UONIFY_STOREFRONT_API_URL', '').rstrip('/')
+    if storefront_api_url and storefront_api_url != 'https://btqqku792c.execute-api.us-west-1.amazonaws.com':
+        raise RuntimeError('UONIFY_STOREFRONT_API_URL no permitido')
     # Orígenes permitidos de forma explícita: el local y DEV (D-DEV-HOSTING-20261107).
     # Producción necesita otra configuración.
     if origin not in ('http://127.0.0.1:5173', 'https://dev.uonify.com'):
@@ -165,6 +169,7 @@ def load_settings():
         database={'host': os.environ.get('PGHOST', 'db'), 'dbname': 'uonify',
                   'user': 'uonify', 'password': (directory / 'postgres-password').read_text().strip()},
         encryption_key=(directory / 'encryption-key').read_bytes().strip(),
+        storefront_api_url=storefront_api_url,
         google_client_id=client.get('client_id', ''),
         google_client_secret=client.get('client_secret', ''),
         conversation_active_limit=active_limit,

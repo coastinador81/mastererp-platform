@@ -2,7 +2,8 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { StoreProvider } from '@/store/StoreProvider';
+import { StoreProvider, useStore } from '@/store/StoreProvider';
+import { StorefrontSkeleton } from '@/components/StorefrontSkeleton';
 import { colors, contentWidth } from '@/theme';
 import '../src/storefront-theme.css';
 
@@ -12,13 +13,17 @@ export default function RootLayout() {
       <StoreProvider>
         <StatusBar style="dark" />
         <View style={styles.viewport}>
-          <View style={styles.appShell}>
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface } }} />
-          </View>
+          <View style={styles.appShell}><StorefrontContent /></View>
         </View>
       </StoreProvider>
     </SafeAreaProvider>
   );
+}
+
+function StorefrontContent() {
+  const { catalog, loading } = useStore();
+  if (!catalog && loading) return <StorefrontSkeleton />;
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface } }} />;
 }
 
 const styles = StyleSheet.create({

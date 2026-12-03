@@ -1,3 +1,5 @@
+import {formatPricingMoney} from './productPricingFinance.mjs';
+
 export const statusLabels = {ACTIVE: 'Activo', INACTIVE: 'Inactivo', DRAFT: 'Borrador', DISCONTINUED: 'Descontinuado', BLOCKED: 'Bloqueado'};
 const common = {statuses: ['ACTIVE', 'INACTIVE']};
 export const legacyCatalogRoutes = {products: 'productos', categories: 'categorias', attributes: 'atributos', brands: 'marcas', suppliers: 'proveedores'};
@@ -62,10 +64,10 @@ export function productMeasureFromRecord(record) {
     storage_type: String(attributes.storage_type || '').trim(),
   };
 }
-export function productPricingFromRecord(record) {
+export function productPricingFromRecord(record, fallbackCurrency = 'USD') {
   const attributes = record?.attributes || {};
   const numberOrEmpty = value => value == null || value === '' ? '' : Number(value);
-  const currency = String(attributes.pricing_currency || 'USD').trim().toUpperCase();
+  const currency = String(attributes.pricing_currency || fallbackCurrency).trim().toUpperCase();
   return {
     cost_price: numberOrEmpty(attributes.cost_price),
     cost_price_vat_exempt: attributes.cost_price_vat_exempt === true,
@@ -203,7 +205,7 @@ export function cellText(record, field) {
   if (field === 'parent_slug') return value || 'Principal';
   if (field === 'options') return Array.isArray(value) ? String(value.length) : '—';
   if (field === 'terms') return value?.payment_days == null ? 'Sin plazo registrado' : `${value.payment_days} días de pago`;
-  if (field === 'price') return value == null ? 'Sin precio' : Number(value).toLocaleString('es', {minimumFractionDigits: 2, maximumFractionDigits: 6});
+  if (field === 'price') return value == null ? 'Sin precio' : formatPricingMoney(value, record.attributes?.pricing_currency || 'USD');
   return value == null || value === '' ? '—' : String(value);
 }
 export function csvCell(value) {

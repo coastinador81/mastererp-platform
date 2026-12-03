@@ -74,6 +74,7 @@ test('product pricing fields persist in attributes', () => {
     cost_price_vat_exempt: false, logistics_freight_vat_exempt: true, other_expenses_vat_exempt: false,
   });
   assert.equal(productPricingFromRecord({attributes: {}}).pricing_currency, 'USD');
+  assert.equal(productPricingFromRecord({attributes: {}}, 'EUR').pricing_currency, 'EUR');
   assert.deepEqual(payloadFor('products', {
     name: 'Café', price: 10, status: 'ACTIVE', cost_price: 4, pricing_currency: 'EUR', profit_margin: 30, logistics_freight: 2,
     attributes: {sale_tax_rate: 16, cost_tax_rate: 8, tax_rate: 12},
@@ -123,6 +124,11 @@ test('absent backend data is not presented as zero stock or product count', () =
   assert.equal(cellText({}, 'product_count'), '—');
   assert.equal(definitions.products.columns.some(([field]) => field === 'stock'), false);
   assert.equal(cellText({product_count: 0}, 'product_count'), '0');
+});
+test('product list formats prices with two decimals and their stored currency', () => {
+  assert.equal(cellText({price: 1.546667, attributes: {pricing_currency: 'USD'}}, 'price'), '1,55 USD');
+  assert.equal(cellText({price: 1.546667, attributes: {pricing_currency: 'EUR'}}, 'price'), '1,55 EUR');
+  assert.equal(cellText({}, 'price'), 'Sin precio');
 });
 test('requests preserve runtime authentication and tenant isolation', async () => {
   let captured;

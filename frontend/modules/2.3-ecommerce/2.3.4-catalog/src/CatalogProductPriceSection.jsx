@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo} from 'react';
+import React, {useMemo} from 'react';
 import {CatalogFormSection} from './CatalogEditorPage.jsx';
 import {
   calculatedSalePrice,
@@ -7,7 +7,6 @@ import {
   costTotalTaxAmountFromParts,
   fiscalCreditCost,
   fiscalDebitSale,
-  financeRatesFromConfig,
   seniatIvaToDeclare,
   financeTaxFactors,
   formatPricingMoney,
@@ -18,14 +17,18 @@ import {
   totalCostPrice,
 } from './productPricingFinance.mjs';
 
-export default function CatalogProductPriceSection({draft, disabled, update, applyPricingFields, financePricingConfig}) {
-  const rates = useMemo(() => financeRatesFromConfig(financePricingConfig), [financePricingConfig]);
+export default function CatalogProductPriceSection({draft, disabled, update, applyPricingFields, notify, financePricingConfig}) {
+  const rates = {
+    usd: Number(financePricingConfig?.usd_exchange_rate),
+    eur: Number(financePricingConfig?.eur_exchange_rate),
+  };
   const tax = useMemo(() => financeTaxFactors(financePricingConfig), [financePricingConfig]);
   const currency = draft.pricing_currency || 'USD';
-  const salePrice = useMemo(
+  const suggestedPrice = useMemo(
     () => calculatedSalePrice(draft.cost_price, draft.logistics_freight, draft.other_expenses, draft.profit_margin),
     [draft.cost_price, draft.logistics_freight, draft.other_expenses, draft.profit_margin],
   );
+  const salePrice = draft.price ?? '';
   const saleWithTax = useMemo(() => salePriceWithTax(salePrice, tax.sale_tax_rate), [salePrice, tax.sale_tax_rate]);
   const costTotal = useMemo(
     () => totalCostPrice(draft.cost_price, draft.logistics_freight, draft.other_expenses),
@@ -57,15 +60,24 @@ export default function CatalogProductPriceSection({draft, disabled, update, app
   const fiscalCredit = useMemo(() => fiscalCreditCost(costTotalIva), [costTotalIva]);
   const seniatDeclare = useMemo(() => seniatIvaToDeclare(fiscalDebit, fiscalCredit), [fiscalDebit, fiscalCredit]);
 
-  useEffect(() => {
-    const nextPrice = salePrice === '' ? '' : salePrice;
-    if (nextPrice !== draft.price) update('price', nextPrice);
-  }, [salePrice]); // eslint-disable-line react-hooks/exhaustive-deps -- price is derived from cost stack
 
   const changeCurrency = next => {
     if (next === currency) return;
+    const requiredRates = [currency, next].filter(code => code !== 'VES');
+    if (requiredRates.some(code => !Number.isFinite(rates[code.toLowerCase()]) || rates[code.toLowerCase()] <= 0)) {
+      notify('Falta el tipo de cambio de una de las monedas en Finanzas.');
+      return;
+    }
+    const catalog = draft.attributes?._catalog;
     applyPricingFields({
       pricing_currency: next,
+      price: convertProductMoney(draft.price, currency, next, rates),
+      ...(Array.isArray(catalog?.variants) ? {
+        attributes: {...draft.attributes, _catalog: {...catalog, variants: catalog.variants.map(variant => ({
+          ...variant,
+          price_delta: convertProductMoney(variant.price_delta ?? 0, currency, next, rates),
+        }))}},
+      } : {}),
       cost_price: convertProductMoney(draft.cost_price, currency, next, rates),
       logistics_freight: convertProductMoney(draft.logistics_freight, currency, next, rates),
       other_expenses: convertProductMoney(draft.other_expenses, currency, next, rates),
@@ -120,13 +132,14 @@ export default function CatalogProductPriceSection({draft, disabled, update, app
   );
 
   return (
-    <CatalogFormSection title="Precio" description="Precio de venta = costo total × 100 ÷ (100 − margen %). Ejemplo: 10 USD con 25 % → 13,33 USD. Si no hay precios guardados se usan valores de ejemplo; al cambiar moneda se convierten los montos. IVA y tipo de cambio: Finanzas → Configuración.">
+    <CatalogFormSection title="Precio" description="El precio base más el ajuste de cada variante determina su precio final de venta.">
       <label className="cat-full cat-price-currency-field">
         Tipo de moneda
         <select value={currency} disabled={disabled} onChange={event => changeCurrency(event.target.value)}>
           {pricingCurrencies.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
       </label>
+      {numberField('price', 'Precio base de venta', {wide: true})}
       <div className="cat-full cat-price-expense">
         {expenseField('cost_price', 'cost_price_vat_exempt', 'Precio de costo')}
       </div>
@@ -141,7 +154,7 @@ export default function CatalogProductPriceSection({draft, disabled, update, app
       </div>
       {numberField('profit_margin', 'Margen de ganancia (%) sobre venta', {step: 0.01, max: 99.99, wide: true})}
       <div className="cat-full cat-price-calculated-stack">
-        {calculatedField('Precio de venta (calculado)', salePrice)}
+        {calculatedField('Precio sugerido según costos y margen', suggestedPrice)}
         {calculatedField('Precio de venta con IVA', saleWithTax)}
         {calculatedField('Ganancia', profitNoTax)}
       </div>

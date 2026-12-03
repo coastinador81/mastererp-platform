@@ -77,6 +77,8 @@ export const customersApi = {
     api.post<{ intake: AssistedCustomerIntake }>(`/admin/customers/assisted/${encodeURIComponent(id)}/retry`, { storefrontDomain }).then(r => r.intake),
   updateOwnerAccess: (id: string, email: string) =>
     api.put<{ intake: AssistedCustomerIntake }>(`/admin/customers/assisted/${encodeURIComponent(id)}/owner-access`, { email }).then(r => r.intake),
+  verifyStorefrontDomain: (id: string) =>
+    api.post<{ intake: AssistedCustomerIntake }>(`/admin/customers/assisted/${encodeURIComponent(id)}/storefront-domain/verify`).then(r => r.intake),
 };
 
 // ── Productos MasterERP e instalaciones ────────────────────────────────────

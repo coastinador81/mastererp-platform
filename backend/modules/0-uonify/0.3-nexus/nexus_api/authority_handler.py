@@ -11,6 +11,14 @@ LOGGER.setLevel(logging.INFO)
 
 
 def _operation(command):
+    if command == 'checkout_start':
+        return 'integrations.payment.checkout.start'
+    if command == 'checkout_attach':
+        return 'integrations.payment.checkout.attach'
+    if command == 'checkout_webhook':
+        return 'integrations.payment.checkout.webhook'
+    if command == 'checkout_status':
+        return 'integrations.payment.checkout.read'
     if command in ('resolve', 'complete'):
         return 'integrations.provider_onboarding.complete'
     if command == 'connection':
@@ -34,9 +42,22 @@ def _claims(event):
 
 
 def _execute(repository, command, values):
+    if command == 'checkout_webhook':
+        return repository.checkout_webhook(values)
     if command == 'webhook':
         return repository.webhook(values['account_ref'], values['event_id'], values['event_type'],
                                   datetime.fromisoformat(values['created_at']), values)
+    if command == 'checkout_start':
+        claims = values.pop('_claims')
+        UUID(values['order_id'])
+        return repository.checkout_start(claims['iss'], claims['sub'], values['domain'],
+                                         values['order_id'], values['idempotency_key'])
+    if command == 'checkout_attach':
+        UUID(values['attempt_id'])
+        return repository.checkout_attach(values['attempt_id'], values['session_id'])
+    if command == 'checkout_status':
+        claims = values.pop('_claims'); UUID(values['order_id'])
+        return repository.checkout_status(claims['iss'], claims['sub'], values['order_id'])
     company = values['company_id']; UUID(company)
     if command == 'start':
         return repository.start(company, values['provider'], values['mode'], values['state_hash'],
@@ -66,7 +87,7 @@ def lambda_handler(payload, context):
     from tenant_security.db import db_connection
     try:
         event = payload['event']; command = payload['command']; values = payload['values']
-        webhook = command == 'webhook'
+        webhook = command in ('webhook', 'checkout_webhook')
         claims = None if webhook else _claims(event)
         tenant = None if webhook else _header(event, 'x-tenant-id')
         if not webhook: UUID(tenant or '')
@@ -76,6 +97,7 @@ def lambda_handler(payload, context):
             if not webhook:
                 auth = resolve_auth(event, connection, verified_claims=claims)
                 connection.execute("SELECT set_config('app.current_user_id',%s,true)", (str(auth.user_id),))
+                if command in ('checkout_start', 'checkout_status'): values['_claims'] = claims
             return {'ok': True, 'value': _execute(NexusRepository(connection), command, values)}
     except Exception as error:
         LOGGER.exception('nexus_authority_failed command=%s sqlstate=%s', payload.get('command'), getattr(error, 'sqlstate', None))

@@ -343,6 +343,14 @@ export async function loadNodeInventory(tenantId, companyId, nodeId, signal) {
   return response.items;
 }
 
+export async function setNodeProductStock(tenantId, companyId, nodeId, productId, stock, version, reason) {
+  return authorizedFetch(inventoryPath(companyId, `/nodes/${encodeURIComponent(nodeId)}/inventory/${encodeURIComponent(productId)}/stock`), {
+    method: 'PUT',
+    headers: { 'X-Tenant-Id': tenantId, 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify({ stock, version, reason }),
+  });
+}
+
 export function sessionErrorMessage(error) {
   if (error instanceof ApiError && error.status === 401) return 'La sesión venció. Inicia sesión nuevamente.';
   if (error instanceof ApiError && error.status === 403) return 'Tu usuario no tiene permiso de lectura de Compras para esta empresa.';
