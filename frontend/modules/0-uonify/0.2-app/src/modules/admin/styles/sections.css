@@ -5,6 +5,9 @@
 .adm-page > .adm-grid-2 > ul { padding: 20px; border: 1px solid var(--line); border-radius: 12px; }
 .adm-page textarea { max-width: 100%; }
 .adm-page .adm-timeline button { justify-self: start; }
+.adm-customer-tour { display: grid; gap: 14px; margin: 0; padding-left: 22px; }
+.adm-customer-tour li { padding-left: 4px; color: var(--ink); }
+.adm-customer-tour li span { display: block; margin-top: 3px; color: var(--muted); line-height: 1.45; }
 .adm-assisted-form { display: grid; gap: 18px; }
 .adm-assisted-section { margin: 0; padding: 18px; border: 1px solid var(--line); border-radius: 12px; }
 .adm-assisted-section legend { padding: 0 6px; color: var(--ink); font-size: 15px; font-weight: 600; }

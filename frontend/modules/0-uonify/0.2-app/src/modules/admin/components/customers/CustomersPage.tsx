@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Alert, Badge, Button, Field, Input, Select } from '@/shared/ui';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Badge, Button, Dialog, Field, Input, Select } from '@/shared/ui';
 import { useAdminMember } from '../../hooks/useAdminSession';
 import { useAssistedCustomerOwnerAccess, useAssistedCustomerRetry, useAssistedCustomers, useAssistedStorefrontVerification } from '../../hooks/useCustomers';
 import { formatDate } from '../../model/format';
@@ -24,6 +24,8 @@ const STATUS_LABELS = {
   CANCELLED: { label: 'Cancelada', tone: 'neutral' },
 } as const;
 
+const CUSTOMER_TOUR_KEY = 'uonify.admin.customers-tour.v1';
+
 export function CustomersPage() {
   const member = useAdminMember();
   const [creating, setCreating] = useState(false);
@@ -31,10 +33,20 @@ export function CustomersPage() {
   const [editing, setEditing] = useState<AssistedCustomerIntake | null>(null);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
+  const [tourOpen, setTourOpen] = useState(false);
   const customers = useAssistedCustomers();
   const retry = useAssistedCustomerRetry();
   const ownerAccess = useAssistedCustomerOwnerAccess();
   const storefrontVerification = useAssistedStorefrontVerification();
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(CUSTOMER_TOUR_KEY) !== 'completed') setTourOpen(true);
+    } catch { /* El tour sigue siendo reabrible aunque el navegador bloquee localStorage. */ }
+  }, []);
+  const closeTour = () => {
+    try { window.localStorage.setItem(CUSTOMER_TOUR_KEY, 'completed'); } catch { /* sin persistencia */ }
+    setTourOpen(false);
+  };
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return (customers.data ?? []).filter(customer =>
@@ -46,7 +58,8 @@ export function CustomersPage() {
   return (
     <div className="adm-page">
       <PageHeader title="Clientes" description="Crea y consulta tenants, empresas e instalaciones. La infraestructura y los módulos se activan únicamente después de aprobar el plan."
-        actions={can(member.role, 'customers.create') ? <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>Nuevo cliente</Button> : null} />
+        actions={<><Button variant="secondary" onClick={() => setTourOpen(true)}>Ver recorrido</Button>
+          {can(member.role, 'customers.create') ? <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>Nuevo cliente</Button> : null}</>} />
       {created ? <CreationResult intake={created} /> : null}
       <div className="adm-filters" role="search">
         <Field className="adm-search" label="Buscar">
@@ -69,6 +82,16 @@ export function CustomersPage() {
       </QueryState>
       <AssistedCustomerDialog open={creating} onClose={() => setCreating(false)} onCreated={setCreated} />
       {editing ? <EditCustomerModulesDialog key={editing.id} intake={editing} onClose={() => setEditing(null)} onSaved={setCreated} /> : null}
+      <Dialog open={tourOpen} onClose={closeTour} title="Recorrido por el alta de clientes"
+        description="Una guía breve que puedes volver a abrir desde Ver recorrido." size="md"
+        footer={<Button variant="primary" onClick={closeTour}>Entendido</Button>}>
+        <ol className="adm-customer-tour">
+          <li><strong>Crea el alta.</strong><span>Registra empresa, propietario, país, moneda, dominio y módulos contratados.</span></li>
+          <li><strong>Revisa el perfil.</strong><span>La carga estimada determina Serverless estándar o Relacional escalable.</span></li>
+          <li><strong>Completa el acceso.</strong><span>El propietario debe quedar vinculado a una identidad confirmada.</span></li>
+          <li><strong>Comprueba la tienda.</strong><span>El dominio operativo y su URL completan el progreso en 8/8.</span></li>
+        </ol>
+      </Dialog>
     </div>
   );
 }
