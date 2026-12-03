@@ -24,7 +24,7 @@ const STATUS_LABELS = {
   CANCELLED: { label: 'Cancelada', tone: 'neutral' },
 } as const;
 
-const CUSTOMER_TOUR_KEY = 'uonify.admin.customers-tour.v2';
+const CUSTOMER_TOUR_KEY = 'uonify.admin.customers-tour.v3';
 
 export function CustomersPage() {
   const member = useAdminMember();
@@ -60,6 +60,10 @@ export function CustomersPage() {
       <PageHeader title="Clientes" description="Crea y consulta tenants, empresas e instalaciones. La infraestructura y los módulos se activan únicamente después de aprobar el plan."
         actions={<><Button variant="outline" onClick={() => setTourOpen(true)}>Ver recorrido guiado</Button>
           {can(member.role, 'customers.create') ? <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>Nuevo cliente</Button> : null}</>} />
+      <Alert tone="blue" title="Recorrido guiado del alta de clientes">
+        <p>Consulta cómo registrar el cliente, revisar su instalación y comprobar el dominio público.</p>
+        <Button variant="outline" onClick={() => setTourOpen(true)}>Ver recorrido guiado</Button>
+      </Alert>
       {created ? <CreationResult intake={created} /> : null}
       <div className="adm-filters" role="search">
         <Field className="adm-search" label="Buscar">
@@ -155,7 +159,7 @@ function ProvisioningProgress({ intake }: { intake: AssistedCustomerIntake }) {
   const logicalReady = Boolean(intake.tenantId && intake.companyId && intake.installationId);
   const ecommerce = intake.modules.includes('digital_sales.ecommerce');
   const domainReady = !ecommerce || Boolean(intake.storefrontDomain);
-  const storefrontReady = !ecommerce || intake.dnsStatus === 'ACTIVE';
+  const storefrontReady = !ecommerce || intake.dnsStatus?.trim().toUpperCase() === 'ACTIVE' || Boolean(intake.storefrontUrl);
   const completed = intake.status === 'READY' ? (storefrontReady ? 8 : 7) : 1 + Number(domainReady) + (logicalReady ? 2 : 0);
   const current = !domainReady ? 'Dominio de tienda' : !logicalReady ? 'Tenant, empresa e instalación'
     : intake.status === 'READY' && !storefrontReady ? 'DNS y certificado público'
