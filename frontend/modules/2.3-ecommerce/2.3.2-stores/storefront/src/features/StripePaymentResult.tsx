@@ -17,9 +17,9 @@ export function StripePaymentResult() {
   const params = useLocalSearchParams<{ order_id?: string; cancelled?: string }>();
   const [status, setStatus] = useState<Status | null>(null), [failed, setFailed] = useState(false);
   const cancelled = params.cancelled === '1';
+  const sessionUnavailable = !sessionLoading && !authenticated;
   useEffect(() => {
-    if (!params.order_id || cancelled || sessionLoading) return;
-    if (!authenticated) { setFailed(true); return; }
+    if (!params.order_id || cancelled || sessionLoading || !authenticated) return;
     let active = true, attempts = 0, timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = async () => {
       try {
@@ -38,10 +38,11 @@ export function StripePaymentResult() {
       cartCleared.current = true; clearCheckoutKey(); clearCart();
     }
   }, [clearCart, paid]);
-  const title = cancelled ? 'Pago cancelado' : paid ? '¡Pago confirmado!' : failed ? 'No pudimos consultar el pago' : 'Confirmando tu pago…';
+  const unavailable = failed || sessionUnavailable;
+  const title = cancelled ? 'Pago cancelado' : paid ? '¡Pago confirmado!' : unavailable ? 'No pudimos consultar el pago' : 'Confirmando tu pago…';
   const copy = cancelled ? 'Tu pedido sigue pendiente y no se registró un pago.' : paid
     ? `El pedido ${status?.order_number || ''} quedó pagado y confirmado.`
-    : failed ? 'Consulta Mis compras antes de intentar nuevamente.' : 'Stripe procesó el regreso. Esperamos la confirmación firmada para actualizar el pedido.';
+    : unavailable ? 'Consulta Mis compras antes de intentar nuevamente.' : 'Stripe procesó el regreso. Esperamos la confirmación firmada para actualizar el pedido.';
   return <Screen><View style={styles.card}>
     <Ionicons name={cancelled ? 'close-circle-outline' : paid ? 'checkmark-circle' : 'time-outline'} size={70}
       color={paid ? colors.success : cancelled || failed ? colors.danger : brand.primary}/>
