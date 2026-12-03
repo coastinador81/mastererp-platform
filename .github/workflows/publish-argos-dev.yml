@@ -44,8 +44,8 @@ jobs:
     uses: eticayservicios/mastererp-infrastructure/.github/workflows/publish-argos-frontend.yml@dev
     with:
       artifact_name: argos-dev-${{ github.sha }}
-      bucket_name: ${{ vars.ARGOS_DEV_BUCKET }}
-      distribution_id: ${{ vars.ARGOS_DEV_DISTRIBUTION_ID }}
+      bucket_name: mastererp-dev-argos-web-277352717693-us-west-1
+      distribution_id: E31S035NS61YWI
     permissions:
       contents: read
       actions: read
