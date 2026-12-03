@@ -1,4 +1,5 @@
 import logging
+import re
 from typing import Any
 from uuid import UUID,uuid4
 from tenant_security.auth import resolve_auth
@@ -19,6 +20,16 @@ def _validate_location(payload):
             or isinstance(latitude,bool) or not isinstance(latitude,(int,float)) or not -90<=latitude<=90
             or isinstance(longitude,bool) or not isinstance(longitude,(int,float)) or not -180<=longitude<=180):
         raise HttpError(400,'A valid geocoded node location is required',code='invalid_location')
+
+def _validate_working_hours(payload):
+    present = [key in payload for key in ('opening_time','closing_time')]
+    if not any(present):
+        return
+    opening,closing=payload.get('opening_time'),payload.get('closing_time')
+    if (not all(present) or not isinstance(opening,str) or not isinstance(closing,str)
+            or not re.fullmatch(r'\d{2}:\d{2}',opening) or not re.fullmatch(r'\d{2}:\d{2}',closing)
+            or not '00:00'<=opening<='23:59' or not '00:00'<=closing<='23:59' or opening>=closing):
+        raise HttpError(400,'Opening and closing times must define a valid same-day operating schedule',code='invalid_working_hours')
 
 def _header(event,name): return {k.lower():v for k,v in (event.get('headers') or {}).items()}.get(name.lower())
 def _claims(event):
@@ -41,11 +52,13 @@ def _request(event,repo):
         if not required<=payload.keys() or not all(isinstance(payload[key],str) and payload[key].strip() for key in required):
             raise HttpError(400,'code, name, branch_type and country_code are required',code='invalid_request')
         _validate_location(payload)
+        _validate_working_hours(payload)
         key=_header(event,'idempotency-key')
         if not isinstance(key,str) or not 1<=len(key)<=128:raise HttpError(400,'A valid Idempotency-Key is required',code='invalid_request')
         return 201,repo.create(company,payload,key)
     if method=='PUT' and node:
         _validate_location(payload)
+        _validate_working_hours(payload)
         return 200,repo.configure(company,node,payload)
     if method=='POST' and node and http.get('path','').endswith('/transitions'):
         if not {'version','status','reason'}<=payload.keys():raise HttpError(400,'version, status and reason are required',code='invalid_request')

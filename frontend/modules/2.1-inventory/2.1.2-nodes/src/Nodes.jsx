@@ -63,6 +63,8 @@ export default function Nodes({ runtime }) {
             daily_capacity: Number(f.get("capacity")),
             minimum_order: Number(f.get("minimum")),
             delivery_fee: Number(f.get("fee")),
+            opening_time: String(f.get("opening_time") || ""),
+            closing_time: String(f.get("closing_time") || ""),
             location: {
               ...(selected.location || {}),
               address: String(f.get("address") || "").trim(),
@@ -182,6 +184,14 @@ export default function Nodes({ runtime }) {
                     defaultValue={selected.delivery_fee}
                   />
                 </label>
+                <fieldset className="node-location-fields">
+                  <legend>Horario operativo</legend>
+                  <p>Rutas solo permite planificar franjas dentro de este horario.</p>
+                  <div>
+                    <label>Apertura<input name="opening_time" required type="time" defaultValue={selected.opening_time?.slice(0,5) || ""}/></label>
+                    <label>Cierre<input name="closing_time" required type="time" defaultValue={selected.closing_time?.slice(0,5) || ""}/></label>
+                  </div>
+                </fieldset>
                 <fieldset className="node-location-fields">
                   <legend>Ubicación para entregas</legend>
                   <p>Se usa para calcular distancia y cobertura. Debe ser la ubicación real del nodo.</p>
