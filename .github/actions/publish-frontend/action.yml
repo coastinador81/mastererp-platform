@@ -20,6 +20,9 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Test publisher contract
+      shell: bash
+      run: bash "${{ github.action_path }}/test-publish.sh"
     - name: Publish and verify release
       shell: bash
       env:
