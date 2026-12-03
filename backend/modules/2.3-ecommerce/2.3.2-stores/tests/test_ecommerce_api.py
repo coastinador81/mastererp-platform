@@ -121,6 +121,27 @@ class EcommerceApiTest(unittest.TestCase):
         repository.select_store.assert_called_once_with(
             company_id, "00000000-0000-0000-0000-000000000003")
 
+    def test_store_selection_types_identifiers_as_uuid_for_postgresql_function_resolution(self):
+        connection = Mock()
+        connection.execute.return_value.fetchone.side_effect = [
+            {"value": "00000000-0000-0000-0000-000000000002"},
+            {"value": "00000000-0000-0000-0000-000000000003"},
+        ]
+        repository = EcommerceRepository(connection)
+        company_id = "00000000-0000-0000-0000-000000000001"
+        store_id = "00000000-0000-0000-0000-000000000003"
+
+        self.assertEqual(repository.selected_store(company_id),
+                         "00000000-0000-0000-0000-000000000002")
+        self.assertEqual(repository.select_store(company_id, store_id), store_id)
+
+        read_sql, read_parameters = connection.execute.call_args_list[0].args
+        write_sql, write_parameters = connection.execute.call_args_list[1].args
+        self.assertIn("tienda_preferencia_actual(%s::uuid)", read_sql)
+        self.assertEqual(read_parameters, (company_id,))
+        self.assertIn("tienda_preferencia_guardar(%s::uuid,%s::uuid)", write_sql)
+        self.assertEqual(write_parameters, (company_id, store_id))
+
     def test_company_fiscal_profile_is_exact_and_validated(self):
         valid = {"legal_name": "Empresa C.A.", "trade_name": "Empresa", "tax_identifier": "J-123",
                  "address": "Caracas", "phone": "0212-0000000", "email": "facturas@example.com",
