@@ -4,6 +4,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 try:
+    import boto3  # noqa: F401
+except ModuleNotFoundError:
+    sys.modules["boto3"] = SimpleNamespace(client=Mock())
+
+try:
     import psycopg  # noqa: F401
 except ModuleNotFoundError:
     sys.modules["psycopg"] = SimpleNamespace(connect=Mock())
