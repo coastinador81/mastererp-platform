@@ -53,10 +53,11 @@ jobs:
           aws-region: us-west-1
       - name: Publish assets and invalidate CloudFront
         env:
-          BUCKET: mastererp-dev-argos-web-277352717693-us-west-1
-          DISTRIBUTION: E31S035NS61YWI
+          BUCKET: ${{ vars.ARGOS_DEV_BUCKET }}
+          DISTRIBUTION: ${{ vars.ARGOS_DEV_DISTRIBUTION_ID }}
         run: |
           set -euo pipefail
+          test -n "$BUCKET" && test -n "$DISTRIBUTION"
           test "$(aws sts get-caller-identity --query Account --output text)" = 277352717693
           test -s dist/index.html
           aws s3 sync dist/ "s3://$BUCKET/" --exclude index.html --cache-control 'public,max-age=31536000,immutable'
