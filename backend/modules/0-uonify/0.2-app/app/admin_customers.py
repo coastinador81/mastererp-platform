@@ -172,10 +172,28 @@ def _storefront_ready(api_url, domain, tenant_id):
     url = f"{api_url}/v1/storefront/catalog?{urlencode({'domain': domain, 'limit': 1})}"
     request = UrlRequest(url, headers={'X-Tenant-Id': str(tenant_id), 'Accept': 'application/json'})
     try:
-        with urlopen(request, timeout=5) as response:
+        with urlopen(request, timeout=2) as response:
             return response.status == 200
     except (HTTPError, URLError, TimeoutError, OSError):
         return False
+
+
+def _reconcile_storefront_domains(database, api_url, rows):
+    """Promote verified domains once; transient failures never downgrade a customer."""
+    candidates = [row for row in rows if row.get('tenant_id') and row.get('storefront_domain')
+                  and row.get('dns_status') != 'ACTIVE'][:3]
+    verified = [row['id'] for row in candidates if _storefront_ready(
+        api_url, row['storefront_domain'], row['tenant_id'])]
+    if not verified:
+        return rows
+    with database.connect() as connection:
+        connection.execute('''UPDATE admin_customer_intakes SET dns_status='ACTIVE',
+            version=version+1,updated_at=now() WHERE id=ANY(%s::uuid[]) AND dns_status<>'ACTIVE' ''',
+            (verified,))
+        refreshed = connection.execute(
+            '''SELECT * FROM admin_customer_intakes WHERE status <> 'CANCELLED'
+               ORDER BY created_at DESC LIMIT 100''').fetchall()
+    return refreshed
 
 
 def routes(settings, database):
@@ -188,6 +206,7 @@ def routes(settings, database):
             rows = connection.execute(
                 '''SELECT * FROM admin_customer_intakes
                    WHERE status <> 'CANCELLED' ORDER BY created_at DESC LIMIT 100''').fetchall()
+        rows = _reconcile_storefront_domains(database, settings.storefront_api_url, rows)
         return {'intakes': [_public(row) for row in rows]}
 
     @router.post('/assisted', status_code=201)
