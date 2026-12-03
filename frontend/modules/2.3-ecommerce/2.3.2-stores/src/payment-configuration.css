@@ -44,6 +44,10 @@
 @media(prefers-reduced-motion:reduce) { .payment-accordion-chevron { transition: none; } }
 .payment-form-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding-top: 16px; border-top: 1px solid var(--finance-border,#e8edf3); }
 .ecommerce-app .payment-form-actions button { width: auto; flex: 0 0 auto; margin: 0; }
+.payment-form-spacer { flex: 1 1 auto; }
+.ecommerce-app .payment-form-actions .payment-delete-store { color: #b42318; border-color: #fda29b; }
+.payment-domain-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.payment-domain-heading .payment-fieldset-help { margin: 0; }
 .payment-config-module :is(button,input):focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
 .payment-config-module :is(button,input):disabled { cursor: not-allowed; }
 @media(max-width:900px) { .ecommerce-app .payment-config-module .operation-master-detail { grid-template-columns: minmax(0,1fr); } }

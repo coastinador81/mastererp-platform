@@ -20,7 +20,7 @@ def _database_failure(error):
     constraint = getattr(getattr(error, "diag", None), "constraint_name", None)
     status, code = ((409, "duplicate_payment_reference")
                     if sqlstate == "23505" and constraint == "referencias_pago_reportadas_pkey"
-                    else {"22023": (400, "invalid_request"), "23505": (409, "conflict"), "23514": (409, "delivery_method_unavailable"), "40001": (409, "stale_version"), "42501": (403, "forbidden"), "P0002": (404, "not_found")}.get(sqlstate, (500, "internal_error")))
+                    else {"22023": (400, "invalid_request"), "23505": (409, "conflict"), "23514": (409, "delivery_method_unavailable"), "40001": (409, "stale_version"), "42501": (403, "forbidden"), "55000": (409, "store_not_empty"), "P0002": (404, "not_found")}.get(sqlstate, (500, "internal_error")))
     detail = ("Esta referencia de pago ya fue utilizada en otro pedido."
               if code == "duplicate_payment_reference"
               else str(error).split("\n", 1)[0] if status != 500 else "E-commerce request failed")
@@ -198,6 +198,21 @@ def _request(event, repository, public=False, media=None):
                      "items": repository.payment_providers(company_id)}
     if store_id:
         UUID(store_id)
+    if path.endswith("/domains") and store_id:
+        if method == "GET":
+            return 200, {"items": repository.domains(company_id, store_id)}
+        if method == "PUT":
+            payload = parse_body(event)
+            domain, domain_type, version = (payload.get("domain"), payload.get("type"),
+                                             payload.get("version"))
+            if (not isinstance(domain, str) or not 4 <= len(domain) <= 253
+                    or domain != domain.lower() or not re.fullmatch(r"[a-z0-9.-]+", domain)
+                    or domain_type not in ("MANAGED_SUBDOMAIN", "CUSTOM")
+                    or not isinstance(version, int) or version < 1):
+                raise HttpError(400, "Invalid store domain request", code="invalid_request")
+            return 200, repository.request_domain(
+                company_id, store_id, domain, domain_type, version)
+        raise HttpError(404, "Route not found", code="not_found")
     if method == "GET" and store_id:
         return 200, repository.get(company_id, store_id)
     if method == "GET":
@@ -232,6 +247,14 @@ def _request(event, repository, public=False, media=None):
         _validate_store_branding(payload["changes"])
         _validate_company_profile(payload.get("company_profile"))
         return 200, repository.configure(company_id, store_id, payload)
+    if method == "DELETE" and store_id:
+        if (not isinstance(payload.get("version"), int) or payload["version"] < 1
+                or not isinstance(payload.get("confirmation"), str)
+                or not payload["confirmation"]):
+            raise HttpError(400, "Version and store name confirmation are required",
+                            code="invalid_request")
+        return 200, repository.delete_draft(
+            company_id, store_id, payload["version"], payload["confirmation"])
     raise HttpError(404, "Route not found", code="not_found")
 
 
