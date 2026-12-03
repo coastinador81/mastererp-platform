@@ -5,7 +5,7 @@ import { setupServer } from 'msw/node';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { appRoutes } from '@/app/appRoutes';
 import { AppProviders } from '@/app/providers/AppProviders';
-import { CONSENT_DOCUMENTS, TERMS_STEP_CONSENTS } from '@/modules/auth/model/legal';
+import { CONSENT_DOCUMENTS } from '@/modules/auth';
 import { API_BASE } from '@/shared/api/config';
 import { queryClient } from '@/shared/api/queryClient';
 import { handlers } from '@/shared/mocks/handlers';
@@ -82,7 +82,7 @@ export function seedSignedInSession(): void {
  * al entrar con ese correo en el modo demostración, el acceso va directo al espacio.
  */
 export function seedCompleteAccount(): void {
-  sessionStorage.setItem('uonify-mock:auth-consents', JSON.stringify([{ id: SMOKE_EMAIL, consents: TERMS_STEP_CONSENTS.map(id => ({ id, version: CONSENT_DOCUMENTS[id].version, acceptedAt: new Date().toISOString() })) }]));
+  sessionStorage.setItem('uonify-mock:auth-consents', JSON.stringify([{ id: SMOKE_EMAIL, consents: (['terms', 'privacy', 'ai-third-party'] as const).map(id => ({ id, version: CONSENT_DOCUMENTS[id].version, acceptedAt: new Date().toISOString() })) }]));
   sessionStorage.setItem('uonify-mock:auth-profiles', JSON.stringify([{
     id: SMOKE_EMAIL,
     savedAt: new Date().toISOString(),
