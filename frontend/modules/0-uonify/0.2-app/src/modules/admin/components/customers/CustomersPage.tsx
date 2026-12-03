@@ -60,7 +60,7 @@ export function CustomersPage() {
       <PageHeader title="Clientes" description="Crea y consulta tenants, empresas e instalaciones. La infraestructura y los módulos se activan únicamente después de aprobar el plan."
         actions={<><Button variant="outline" onClick={() => setTourOpen(true)}>Ver recorrido guiado</Button>
           {can(member.role, 'customers.create') ? <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>Nuevo cliente</Button> : null}</>} />
-      <Alert tone="blue" title="Recorrido guiado del alta de clientes">
+      <Alert tone="info" title="Recorrido guiado del alta de clientes">
         <p>Consulta cómo registrar el cliente, revisar su instalación y comprobar el dominio público.</p>
         <Button variant="outline" onClick={() => setTourOpen(true)}>Ver recorrido guiado</Button>
       </Alert>
