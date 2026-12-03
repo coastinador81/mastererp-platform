@@ -13,7 +13,8 @@ class CheckoutService:
         session = self.stripe.create_checkout_session(
             payment['provider_account_ref'], payment,
             f"https://{safe_domain}{result_path}&session_id={{CHECKOUT_SESSION_ID}}",
-            f"https://{safe_domain}{result_path}&cancelled=1", idempotency_key,
+            f"https://{safe_domain}{result_path}&cancelled=1",
+            f'{idempotency_key}:allowed-methods-v1',
         )
         self.authority.checkout_attach(event, payment['attempt_id'], session['session_id'])
         return {'schema_version': 'stripe-checkout-session-v1', 'order_id': str(order_id),

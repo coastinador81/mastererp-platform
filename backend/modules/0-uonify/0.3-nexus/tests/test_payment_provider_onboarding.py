@@ -101,8 +101,9 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         payload = parse_qs(requests[0].data.decode())
         self.assertEqual('acct_portugal', requests[0].headers['Stripe-account'])
         self.assertEqual(['1299'], payload['line_items[0][price_data][unit_amount]'])
-        self.assertEqual(['card'], payload['payment_method_types[0]'])
-        self.assertEqual(['link'], payload['payment_method_types[1]'])
+        self.assertEqual(['card'], payload['allowed_payment_method_types[0]'])
+        self.assertEqual(['link'], payload['allowed_payment_method_types[1]'])
+        self.assertFalse(any(key.startswith('payment_method_types[') for key in payload))
         self.assertEqual('cs_test_fixture', result['session_id'])
 
     def test_payment_methods_come_from_connected_account_default_configuration(self):
@@ -134,12 +135,14 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         class CheckoutStripe:
             def create_checkout_session(self, account, payment, success, cancel, key):
                 self.urls = (success, cancel)
+                self.idempotency_key = key
                 return {'session_id': 'cs_test_1', 'url': 'https://checkout.stripe.com/c/pay/test'}
         authority, stripe = Authority(), CheckoutStripe()
         value = CheckoutService(authority, stripe).start({}, 'salascorreia.pt',
             '00000000-0000-0000-0000-000000000002', 'request-123')
         self.assertEqual(('attempt-1', 'cs_test_1'), authority.attached)
         self.assertIn('{CHECKOUT_SESSION_ID}', stripe.urls[0])
+        self.assertEqual('request-123:allowed-methods-v1', stripe.idempotency_key)
         self.assertEqual('https://checkout.stripe.com/c/pay/test', value['checkout_url'])
 
     def test_resume_reuses_the_existing_account_and_rotates_state(self):

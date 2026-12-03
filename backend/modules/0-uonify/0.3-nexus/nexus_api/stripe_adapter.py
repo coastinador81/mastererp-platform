@@ -163,7 +163,7 @@ class StripeAdapter:
             'line_items[0][price_data][product_data][name]': f"Pedido {payment['order_number']}",
         }
         for index, method in enumerate(methods):
-            payload[f'payment_method_types[{index}]'] = method
+            payload[f'allowed_payment_method_types[{index}]'] = method
         value = self._form('https://api.stripe.com/v1/checkout/sessions', payload,
                            idempotency_key, account_ref=account_ref)
         session_id, url = value.get('id'), value.get('url')
