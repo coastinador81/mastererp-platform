@@ -2,6 +2,7 @@
 export const MODULES=Object.freeze([
  {id:'uonify',name:'Chat principal',color:'blue',icon:'chat',href:'https://dev.uonify.com/'},
  {id:'finance',name:'Finanzas',color:'blue',icon:'finance',href:'https://finanzas-dev.uonify.com/'},
+ {id:'argos',name:'Argos',color:'teal',icon:'services',href:'https://argos-dev.uonify.com/'},
  {id:'ecommerce',name:'Ecommerce',color:'violet',icon:'sales',href:'https://ecom-dev.uonify.com/'},
  {id:'inventory',name:'Inventario',color:'teal',icon:'inventory',href:'https://inventario-dev.uonify.com/'},
  {id:'transport',name:'Transportes',color:'rose',icon:'transport',href:'https://transporte-dev.uonify.com/'},

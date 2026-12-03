@@ -1,3 +1,5 @@
+import '../../../../shared/module-launcher/module-launcher.mjs';
+
 const views = {
   devices: {
     title: 'Dispositivos y sistemas',
@@ -74,8 +76,7 @@ function render(viewId) {
   panel.innerHTML = `<div class="panel-heading"><div><div class="panel-kicker">ARGOS <span>/</span> DEV</div><h2>${view.title}</h2><p>${view.description}</p></div>${view.action ? '<span class="contract-tag">API pendiente</span>' : ''}</div>${emptyState(view)}`;
   document.querySelectorAll('[data-view]').forEach((item) => {
     const active = item.dataset.view === viewId;
-    if (item.classList.contains('nav-item')) {
-      item.classList.toggle('is-active', active);
+    if (item.matches('a[data-view]')) {
       if (active) item.setAttribute('aria-current', 'page');
       else item.removeAttribute('aria-current');
     }
@@ -84,8 +85,35 @@ function render(viewId) {
   heading.dataset.section = view.title;
 }
 
+const navigation = document.querySelector('#argos-navigation');
+const menuToggle = document.querySelector('.menu-toggle');
+const menuScrim = document.querySelector('.finance-nav-scrim');
+
+function setMenuOpen(open, restoreFocus = false) {
+  navigation.classList.toggle('is-open', open);
+  menuToggle.setAttribute('aria-expanded', String(open));
+  menuToggle.setAttribute('aria-label', open ? 'Cerrar menú' : 'Abrir menú');
+  menuScrim.hidden = !open;
+  if (restoreFocus) menuToggle.focus();
+}
+
+menuToggle.addEventListener('click', () => {
+  setMenuOpen(!navigation.classList.contains('is-open'));
+});
+menuScrim.addEventListener('click', () => setMenuOpen(false, true));
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && navigation.classList.contains('is-open')) {
+    setMenuOpen(false, true);
+  }
+});
+matchMedia('(min-width: 801px)').addEventListener('change', () => setMenuOpen(false));
+
 document.querySelectorAll('[data-view]').forEach((item) => {
-  item.addEventListener('click', () => render(item.dataset.view));
+  item.addEventListener('click', (event) => {
+    if (item.matches('a')) event.preventDefault();
+    render(item.dataset.view);
+    setMenuOpen(false);
+  });
 });
 
 render('devices');

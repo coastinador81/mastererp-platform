@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" class="finance-app uonify-brand">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,73 +7,113 @@
     <meta name="description" content="Argos, experiencia inicial de gestión de infraestructura en MasterERP." />
     <title>Argos · MasterERP</title>
     <link rel="stylesheet" href="../../../shared/ui/design-tokens.css" />
+    <link rel="stylesheet" href="../../../app-shell/src/shell.css" />
+    <link rel="stylesheet" href="../../../shared/ui/admin-application.css" />
+    <link rel="stylesheet" href="../../../modules/2.2-finance/src/uonify-theme.css" />
+    <link rel="stylesheet" href="../../../shared/ui/application-header.css" />
     <link rel="stylesheet" href="./src/styles.css" />
     <script type="module" src="./src/app.js"></script>
   </head>
   <body>
-    <div class="app-shell">
-      <aside class="sidebar" aria-label="Navegación Argos">
-        <a class="brand" href="https://dev.uonify.com/" aria-label="Volver a Uonify">
-          <span class="brand-mark" aria-hidden="true">A</span>
-          <span><strong>argos</strong><small>MasterERP</small></span>
-        </a>
-        <div class="workspace-label">Infraestructura</div>
-        <nav class="navigation" aria-label="Secciones">
-          <button class="nav-item is-active" data-view="devices" aria-current="page"><span class="nav-icon">▤</span>Dispositivos y sistemas</button>
-          <button class="nav-item" data-view="locations"><span class="nav-icon">⌖</span>Sedes y zonas</button>
-          <button class="nav-item" data-view="discovery"><span class="nav-icon">⌕</span>Detección automática</button>
-          <button class="nav-item" data-view="connections"><span class="nav-icon">↔</span>Conexiones</button>
-          <button class="nav-item" data-view="topology"><span class="nav-icon">⌘</span>Topología</button>
-          <button class="nav-item" data-view="history"><span class="nav-icon">◷</span>Historial</button>
-        </nav>
-        <div class="sidebar-bottom">
-          <span class="environment-dot"></span>
-          <span>Entorno DEV</span>
-          <span class="version">Inicial</span>
+    <div class="integrated-app">
+      <a class="skip-link" href="#argos-content">Saltar al contenido</a>
+      <header class="integrated-header application-header">
+        <button class="menu-toggle secondary" type="button" aria-controls="argos-navigation" aria-label="Abrir menú" aria-expanded="false">☰</button>
+        <a class="brand" href="https://dev.uonify.com/">Argos<span>MasterERP</span></a>
+        <div class="context-controls">
+          <span class="tenant-context">Contexto de empresa pendiente</span>
+          <a class="back-link" href="https://dev.uonify.com/">Volver a Uonify <span aria-hidden="true">↗</span></a>
+          <mastererp-module-launcher current-app="argos"></mastererp-module-launcher>
         </div>
-      </aside>
+      </header>
 
-      <main class="main-content">
-        <header class="topbar">
-          <div class="breadcrumbs"><a href="https://dev.uonify.com/">Uonify</a><span>/</span><span>Argos</span></div>
-          <div class="topbar-right"><span class="tenant-context">Contexto de empresa pendiente</span><a class="back-link" href="https://dev.uonify.com/">Volver a Uonify <span aria-hidden="true">↗</span></a></div>
-        </header>
+    <div class="integrated-layout">
+      <div class="finance-service-rail">
+        <mastererp-related-services current-app="argos" related-apps="uonify,argos,finance,ecommerce,inventory,transport,agents"></mastererp-related-services>
+      </div>
 
-        <div class="content-wrap">
-          <section class="intro">
-            <div>
-              <div class="eyebrow"><span class="eyebrow-mark">A</span>ARGOS <span class="eyebrow-separator">/</span> OPERACIONES DE INFRAESTRUCTURA</div>
-              <h1>Tu infraestructura, <span>más clara.</span></h1>
-              <p>Dispositivos, sedes y conexiones en un mismo espacio. Consulta a Argos o administra el inventario desde sus vistas.</p>
+      <aside id="argos-navigation" class="integrated-nav" aria-label="Navegación Argos">
+        <nav class="finance-navigation argos-navigation" aria-label="Argos">
+          <p class="nav-caption">ARGOS</p>
+          <a class="argos-nav-overview" href="#devices" data-view="devices" aria-current="page" title="Resumen">
+            <svg class="finance-line-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/></svg>
+            <span class="finance-nav-label">Resumen</span>
+          </a>
+
+          <details class="administration-nav" open>
+            <summary class="administration-nav-title" title="Operaciones">
+              <svg class="finance-line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>
+              <span class="finance-nav-label">Operaciones</span>
+              <svg class="finance-disclosure-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="administration-nav-children">
+              <details class="finance-nav-group" open>
+                <summary title="Inventario">
+                  <svg class="finance-line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 9h16M8 5v14m8-14v14"/></svg>
+                  <span class="finance-nav-label">Inventario</span>
+                  <svg class="finance-disclosure-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+                <ul>
+                  <li><a class="subnav" href="#devices" data-view="devices" title="Dispositivos y sistemas"><svg class="finance-line-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="7" rx="1.5"/><rect x="4" y="14" width="16" height="7" rx="1.5"/><path d="M8 6.5h.01M8 17.5h.01M12 6.5h5m-5 11h5"/></svg><span>Dispositivos y sistemas</span></a></li>
+                  <li><a class="subnav" href="#locations" data-view="locations" title="Sedes y zonas"><svg class="finance-line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Sedes y zonas</span></a></li>
+                </ul>
+              </details>
+              <details class="finance-nav-group" open>
+                <summary title="Supervisión">
+                  <svg class="finance-line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.5-7L14 19l2.5-7H21"/></svg>
+                  <span class="finance-nav-label">Supervisión</span>
+                  <svg class="finance-disclosure-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+                <ul>
+                  <li><a class="subnav" href="#discovery" data-view="discovery" title="Detección automática"><svg class="finance-line-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5M10.5 7v7m-3.5-3.5h7"/></svg><span>Detección automática</span></a></li>
+                  <li><a class="subnav" href="#connections" data-view="connections" title="Conexiones"><svg class="finance-line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15-2 2a4 4 0 0 1-5.7-5.7l4-4A4 4 0 0 1 11 7m4 2 2-2a4 4 0 0 1 5.7 5.7l-4 4A4 4 0 0 1 13 17m-5-5 8 0"/></svg><span>Conexiones</span></a></li>
+                  <li><a class="subnav" href="#topology" data-view="topology" title="Topología"><svg class="finance-line-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="m10.8 7.2-4.6 8.6m7-8.6 4.6 8.6M7.5 18h9"/></svg><span>Topología</span></a></li>
+                  <li><a class="subnav" href="#history" data-view="history" title="Historial"><svg class="finance-line-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>Historial</span></a></li>
+                </ul>
+              </details>
             </div>
-            <span class="status-pill"><span></span>Integración pendiente</span>
-          </section>
+          </details>
 
-          <section class="summary-grid" aria-label="Áreas de Argos">
-            <button class="summary-card" data-view="devices"><span class="summary-icon blue">▤</span><span><small>INVENTARIO</small><strong>Dispositivos y sistemas</strong></span><span class="summary-arrow">↗</span></button>
-            <button class="summary-card" data-view="locations"><span class="summary-icon purple">⌖</span><span><small>UBICACIONES</small><strong>Sedes y zonas</strong></span><span class="summary-arrow">↗</span></button>
-            <button class="summary-card" data-view="discovery"><span class="summary-icon green">⌕</span><span><small>DETECCIÓN</small><strong>Equipos candidatos</strong></span><span class="summary-arrow">↗</span></button>
-            <button class="summary-card" data-view="topology"><span class="summary-icon amber">⌘</span><span><small>RELACIONES</small><strong>Topología</strong></span><span class="summary-arrow">↗</span></button>
-          </section>
+          <div class="argos-sidebar-footer"><span class="environment-dot"></span><span>Entorno DEV</span><span class="version">Inicial</span></div>
+        </nav>
+      </aside>
+      <button class="finance-nav-scrim" type="button" aria-label="Cerrar menú Argos" hidden></button>
 
-          <section class="work-area">
-            <div class="panel-card inventory-panel" id="view-panel" aria-live="polite"></div>
-            <aside class="argos-panel" aria-label="Consulta con Argos">
-              <div class="argos-heading"><span class="argos-avatar">A</span><div><strong>Consulta con Argos</strong><small>Asistente de infraestructura</small></div><span class="pending-indicator" title="Pendiente de integración"></span></div>
-              <div class="chat-placeholder">
-                <div class="chat-glyph" aria-hidden="true">✳</div>
-                <strong>Pregunta por tu infraestructura</strong>
-                <p>Argos podrá consultar equipos, conexiones e historial cuando esté disponible su contrato de servicio.</p>
-              </div>
-              <label class="chat-input-label" for="argos-question">Tu consulta</label>
-              <div class="chat-input"><input id="argos-question" type="text" placeholder="La consulta estará disponible próximamente" disabled /><button type="button" disabled aria-label="Enviar consulta">↑</button></div>
-              <p class="chat-footnote">Las consultas no se envían ni se guardan hasta que exista una integración autorizada.</p>
-            </aside>
-          </section>
+      <main id="argos-content" class="integrated-content" tabindex="-1">
+        <section class="intro">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-mark">A</span>ARGOS <span class="eyebrow-separator">/</span> OPERACIONES DE INFRAESTRUCTURA</div>
+            <h1>Tu infraestructura, <span>más clara.</span></h1>
+            <p>Dispositivos, sedes y conexiones en un mismo espacio. Consulta a Argos o administra el inventario desde sus vistas.</p>
+          </div>
+          <span class="status-pill"><span></span>Integración pendiente</span>
+        </section>
 
-          <footer class="page-footer"><span>Argos forma parte de MasterERP</span><span>Los datos aparecerán al conectar los servicios autorizados.</span></footer>
-        </div>
+        <section class="summary-grid" aria-label="Áreas de Argos">
+          <button class="summary-card" data-view="devices"><span class="summary-icon blue">▤</span><span><small>INVENTARIO</small><strong>Dispositivos y sistemas</strong></span><span class="summary-arrow">↗</span></button>
+          <button class="summary-card" data-view="locations"><span class="summary-icon purple">⌖</span><span><small>UBICACIONES</small><strong>Sedes y zonas</strong></span><span class="summary-arrow">↗</span></button>
+          <button class="summary-card" data-view="discovery"><span class="summary-icon green">⌕</span><span><small>DETECCIÓN</small><strong>Equipos candidatos</strong></span><span class="summary-arrow">↗</span></button>
+          <button class="summary-card" data-view="topology"><span class="summary-icon amber">⌘</span><span><small>RELACIONES</small><strong>Topología</strong></span><span class="summary-arrow">↗</span></button>
+        </section>
+
+        <section class="work-area">
+          <div class="panel-card inventory-panel" id="view-panel" aria-live="polite"></div>
+          <aside class="argos-panel" aria-label="Consulta con Argos">
+            <div class="argos-heading"><span class="argos-avatar">A</span><div><strong>Consulta con Argos</strong><small>Asistente de infraestructura</small></div><span class="pending-indicator" title="Pendiente de integración"></span></div>
+            <div class="chat-placeholder">
+              <div class="chat-glyph" aria-hidden="true">✳</div>
+              <strong>Pregunta por tu infraestructura</strong>
+              <p>Argos podrá consultar equipos, conexiones e historial cuando esté disponible su contrato de servicio.</p>
+            </div>
+            <label class="chat-input-label" for="argos-question">Tu consulta</label>
+            <div class="chat-input"><input id="argos-question" type="text" placeholder="La consulta estará disponible próximamente" disabled /><button type="button" disabled aria-label="Enviar consulta">↑</button></div>
+            <p class="chat-footnote">Las consultas no se envían ni se guardan hasta que exista una integración autorizada.</p>
+          </aside>
+        </section>
+
+        <footer class="page-footer"><span>Argos forma parte de MasterERP</span><span>Los datos aparecerán al conectar los servicios autorizados.</span></footer>
       </main>
+    </div>
     </div>
   </body>
 </html>
