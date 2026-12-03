@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, Badge, Button, Dialog, Field, Input, Select } from '@/shared/ui';
 import { useAdminMember } from '../../hooks/useAdminSession';
 import { useAssistedCustomerOwnerAccess, useAssistedCustomerRetry, useAssistedCustomers, useAssistedStorefrontVerification } from '../../hooks/useCustomers';
@@ -33,16 +33,16 @@ export function CustomersPage() {
   const [editing, setEditing] = useState<AssistedCustomerIntake | null>(null);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
-  const [tourOpen, setTourOpen] = useState(false);
+  // Se abre solo la primera vez: el estado inicial se lee una vez de localStorage, sin setState dentro de un efecto.
+  const [tourOpen, setTourOpen] = useState(() => {
+    try {
+      return window.localStorage.getItem(CUSTOMER_TOUR_KEY) !== 'completed';
+    } catch { return false; /* El tour sigue siendo reabrible aunque el navegador bloquee localStorage. */ }
+  });
   const customers = useAssistedCustomers();
   const retry = useAssistedCustomerRetry();
   const ownerAccess = useAssistedCustomerOwnerAccess();
   const storefrontVerification = useAssistedStorefrontVerification();
-  useEffect(() => {
-    try {
-      if (window.localStorage.getItem(CUSTOMER_TOUR_KEY) !== 'completed') setTourOpen(true);
-    } catch { /* El tour sigue siendo reabrible aunque el navegador bloquee localStorage. */ }
-  }, []);
   const closeTour = () => {
     try { window.localStorage.setItem(CUSTOMER_TOUR_KEY, 'completed'); } catch { /* sin persistencia */ }
     setTourOpen(false);
