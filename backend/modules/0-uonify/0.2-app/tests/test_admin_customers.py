@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from app.admin_customers import _storefront_ready, recommend_profile
+from app.mastererp_control import ControlPlaneUnavailable
 
 
 def assessment(**changes):
@@ -40,40 +41,26 @@ def test_capacity_signals_accumulate_relational_reasons():
 def test_storefront_verification_uses_domain_and_tenant(monkeypatch):
     seen = {}
 
-    class Response:
-        status = 200
+    def request(method, path, **context):
+        seen.update(method=method, path=path, **context)
+        return 200, {'active': True}
 
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_args):
-            return None
-
-    def open_request(request, timeout):
-        seen['url'] = request.full_url
-        seen['tenant'] = request.headers['X-tenant-id']
-        seen['timeout'] = timeout
-        return Response()
-
-    monkeypatch.setattr('app.admin_customers.urlopen', open_request)
-    assert _storefront_ready('https://storefront-api.example', 'shop.example', 'tenant-1')
-    assert seen == {'url': 'https://storefront-api.example/v1/storefront/catalog?domain=shop.example&limit=1',
-                    'tenant': 'tenant-1', 'timeout': 5}
+    monkeypatch.setattr('app.admin_customers.control_request', request)
+    assert _storefront_ready('shop.example', 'tenant-1', 'admin-1')
+    assert seen == {
+        'method': 'GET', 'path': '/v1/storefront-domains/shop.example/verify',
+        'admin_id': 'admin-1', 'tenant_id': 'tenant-1',
+    }
 
 
-def test_storefront_verification_fails_closed_without_api():
-    assert not _storefront_ready('', 'shop.example', 'tenant-1')
+def test_storefront_verification_fails_closed_when_control_plane_is_unavailable(monkeypatch):
+    def unavailable(*_args, **_kwargs):
+        raise ControlPlaneUnavailable('control_plane_unavailable')
+    monkeypatch.setattr('app.admin_customers.control_request', unavailable)
+    assert not _storefront_ready('shop.example', 'tenant-1', 'admin-1')
 
 
 def test_storefront_verification_does_not_activate_on_non_success(monkeypatch):
-    class Response:
-        status = 503
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_args):
-            return None
-
-    monkeypatch.setattr('app.admin_customers.urlopen', lambda *_args, **_kwargs: Response())
-    assert not _storefront_ready('https://storefront-api.example', 'shop.example', 'tenant-1')
+    monkeypatch.setattr('app.admin_customers.control_request',
+                        lambda *_args, **_kwargs: (200, {'active': False}))
+    assert not _storefront_ready('shop.example', 'tenant-1', 'admin-1')

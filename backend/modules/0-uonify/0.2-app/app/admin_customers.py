@@ -1,9 +1,6 @@
 """Alta asistida de clientes sin crear identidades ficticias ni infraestructura."""
 import json
 import re
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
-from urllib.request import Request as UrlRequest, urlopen
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request
@@ -166,24 +163,22 @@ def _record_provisioning(database, identifier, admin, modules, status, remote):
     return row
 
 
-def _storefront_ready(api_url, domain, tenant_id):
-    if not api_url:
-        return False
-    url = f"{api_url}/v1/storefront/catalog?{urlencode({'domain': domain, 'limit': 1})}"
-    request = UrlRequest(url, headers={'X-Tenant-Id': str(tenant_id), 'Accept': 'application/json'})
+def _storefront_ready(domain, tenant_id, admin_id):
     try:
-        with urlopen(request, timeout=2) as response:
-            return response.status == 200
-    except (HTTPError, URLError, TimeoutError, OSError):
+        status, response = control_request(
+            'GET', f'/v1/storefront-domains/{domain}/verify', admin_id=str(admin_id),
+            tenant_id=str(tenant_id))
+        return status == 200 and response.get('active') is True
+    except (ControlPlaneUnavailable, ValueError, AttributeError):
         return False
 
 
-def _reconcile_storefront_domains(database, api_url, rows):
+def _reconcile_storefront_domains(database, rows, admin_id):
     """Promote verified domains once; bound probes and never downgrade on transient failures."""
     candidates = [row for row in rows if row.get('tenant_id') and row.get('storefront_domain')
                   and row.get('dns_status') != 'ACTIVE'][:3]
     verified = [row['id'] for row in candidates if _storefront_ready(
-        api_url, row['storefront_domain'], row['tenant_id'])]
+        row['storefront_domain'], row['tenant_id'], admin_id)]
     if not verified:
         return rows
     with database.connect() as connection:
@@ -202,11 +197,11 @@ def routes(settings, database):
     @router.get('/assisted')
     def list_assisted(request: Request):
         with database.connect() as connection:
-            require_admin(connection, request)
+            admin = require_admin(connection, request)
             rows = connection.execute(
                 '''SELECT * FROM admin_customer_intakes
                    WHERE status <> 'CANCELLED' ORDER BY created_at DESC LIMIT 100''').fetchall()
-        rows = _reconcile_storefront_domains(database, settings.storefront_api_url, rows)
+        rows = _reconcile_storefront_domains(database, rows, admin['id'])
         return {'intakes': [_public(row) for row in rows]}
 
     @router.post('/assisted', status_code=201)
@@ -322,8 +317,7 @@ def routes(settings, database):
         if not current or not current['tenant_id'] or not current['storefront_domain']:
             raise HTTPException(409, detail={'error': 'storefront_not_ready',
                                              'message': 'La tienda todavía no tiene tenant y dominio.'})
-        active = _storefront_ready(settings.storefront_api_url, current['storefront_domain'],
-                                   current['tenant_id'])
+        active = _storefront_ready(current['storefront_domain'], current['tenant_id'], admin['id'])
         with database.connect() as connection:
             row = connection.execute('''UPDATE admin_customer_intakes SET dns_status=%s,
                 version=version+1,updated_at=now() WHERE id=%s RETURNING *''',
