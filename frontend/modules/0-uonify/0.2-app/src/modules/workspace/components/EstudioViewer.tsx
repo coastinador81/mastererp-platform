@@ -14,8 +14,9 @@ function clock(totalSec: number | undefined): string {
 }
 
 /** Visor del Estudio: vista ampliada de una pieza en una ventana modal. Cambiar
- *  de versión o de escena se pide por la conversación; no se simula reproducción. */
-export function EstudioViewer({ card, onClose }: { card: EstudioCard; onClose: () => void }) {
+ *  de versión o de escena se pide por la conversación; no se simula reproducción. `publish: false` quita «Publicar»,
+ *  como en la tarjeta que lo abre (el vídeo del chat, decisión del dueño del 02-12-2026: hoy no haría nada). */
+export function EstudioViewer({ card, onClose, publish = true }: { card: EstudioCard; onClose: () => void; publish?: boolean }) {
   const panel = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState(0);
   const items = card.items ?? [];
@@ -84,7 +85,7 @@ export function EstudioViewer({ card, onClose }: { card: EstudioCard; onClose: (
         <div className="estudio-actions estudio-viewer-actions">
           <button type="button" className="estudio-secondary" onClick={focusComposer}><Icon name="refresh-cw" size={14} /> Cambiar una escena</button>
           <button type="button" className="estudio-secondary" disabled={!downloadHref} onClick={() => { if (downloadHref) window.open(downloadHref, '_blank', 'noopener'); }}><Icon name="download" size={14} /> Descargar</button>
-          <button type="button" className="estudio-primary" onClick={() => sendPrompt('Sí, publícalo.')}>Publicar</button>
+          {publish ? <button type="button" className="estudio-primary" onClick={() => sendPrompt('Sí, publícalo.')}>Publicar</button> : null}
         </div>
       </div>
     </div>,

@@ -43,9 +43,9 @@ Estas condiciones forman parte de las Condiciones de uso de Uonify y completan s
 3.1. **Antes de crear,** Uony te muestra una tarjeta con lo que se va a crear, su precio máximo aproximado y quién lo paga («lo paga tu proyecto de Google»). Nada se crea sin tu aprobación.
 
 3.2. **Cómo apruebas.**
-- **Con la tarjeta a la vista,** puedes aprobar el gasto que muestra pulsando su botón o escribiendo «sí».
-- **Solo cuenta un «sí» claro dirigido a esa tarjeta.** Si tu respuesta no es clara, o no se sabe a qué tarjeta se refiere, Uony te preguntará antes de crear nada.
-- **Tu «sí» vale exactamente** como tu aprobación del gasto que muestra la tarjeta.
+- **Solo tu clic en el botón «Crear» de la tarjeta** aprueba el gasto y crea la pieza. Escribir «sí» no crea nada ni gasta: Uony te recuerda que pulses «Crear».
+- **El botón «Crear» se queda en la tarjeta mientras el precio mostrado siga vigente,** aunque sigas escribiendo.
+- **Si el precio caduca,** la tarjeta te lo indica y tienes que pedir a Uony un precio nuevo antes de crear.
 
 3.3. **Qué cubre tu aprobación.** Cada aprobación cubre exactamente lo que se te mostró: una pieza, o un lote de varias piezas con el máximo de cada una y el total. Cualquier otra pieza, versión o repetición («rehazlo») necesita una aprobación nueva.
 

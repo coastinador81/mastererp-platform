@@ -28,10 +28,12 @@ import { startMaterialReview, useConversationRecovery } from '../hooks/liveConve
 import { instructionMaterialAnalysisOf, materialAnalysisOf, productMaterialAnalysisOf, showInstructionDriveJob } from '../model/materialAnalysis';
 import { productIntakeOf } from '../model/productIntake';
 import { productProposalForThread } from '../model/productProposal';
-import { estudioCardOf } from '../model/estudioCard';
+import { estudioCardOf, type EstudioCard } from '../model/estudioCard';
+import type { ChatMessage } from '../model/workspaceState';
+import { chatClipQuoteId } from '../model/chatClip';
+import { estudioClipThreadId } from '../api/estudioClip';
 import { ConversationEstudioCard } from './ConversationEstudioCard';
-import { estudioClipWiringEnabled } from '../model/estudioFlags';
-import { EstudioClipEntry } from './EstudioClipEntry';
+import { ConversationClipCard } from './ConversationClipCard';
 import { ConversationRecovery } from './ConversationRecovery';
 import { ConversationFollowUpCards } from './ConversationFollowUpCards';
 import { ConversationProductProposal } from './ConversationProductProposal';
@@ -111,13 +113,23 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
   const actionsByMessage = !USE_MOCKS && account ? thread?.messages.map(entry => connectionActionsOf(entry.connectionActions, entry.role)) ?? [] : [];
   const lastConnectionIndex = new Map<ConnectionProvider, number>();
   actionsByMessage.forEach((actions, index) => actions?.forEach(action => lastConnectionIndex.set(action.provider, index)));
+  // Tarjeta del Estudio de un turno y, si es la «Para crear» del vídeo desde texto, de este hilo y con cotización, su
+  // quoteId: su «Crear» es el del motor 090.
+  const estudioOf = (entry: ChatMessage) => !USE_MOCKS && account ? estudioCardOf(entry.estudioCard, entry.role) : undefined;
+  const clipThread = thread ? estudioClipThreadId(thread.id) : null;
+  const clipQuoteOf = (estudio?: EstudioCard) => estudio && clipThread ? chatClipQuoteId(estudio, clipThread) : null;
   const lastIntakeIndex = new Map<string, number>();
   const lastInstructionJobIndex = new Map<string, number>();
+  // La tarjeta de vídeo más reciente es la última «Para crear» de este hilo, tenga precio o no: si la última llega sin
+  // precio, ninguna anterior conserva «Crear» (dueño, 02-12-2026: las anteriores, con su precio y sin «Crear»).
+  let lastClipIndex = -1;
   thread?.messages.forEach((entry, index) => {
     const intake = productIntakeOf(entry.productIntake, entry.role);
     if (intake) lastIntakeIndex.set(intake.id, index);
     const instruction = instructionMaterialAnalysisOf(materialAnalysisOf(entry.materialAnalysis, entry.role));
     if (instruction) lastInstructionJobIndex.set(instruction.jobId, index);
+    const estudio = estudioOf(entry);
+    if (estudio?.kind === 'plan' && estudio.threadId === clipThread) lastClipIndex = index;
   });
   const previous = useRef<{ id?: string; count: number; pending: boolean; preview?: string; writing?: string } | null>(null);
   const followLatest = useRef(true);
@@ -200,7 +212,8 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
         const showJob = showInstructionDriveJob(instructionAnalysis);
         const proposal = !USE_MOCKS && account && historyAccount === account
           ? productProposalForThread(entry.productProposal, entry.role, thread.id) : undefined;
-        const estudio = !USE_MOCKS && account ? estudioCardOf(entry.estudioCard, entry.role) : undefined;
+        const estudio = estudioOf(entry);
+        const clipQuote = clipQuoteOf(estudio);
         const connections = account ? actionsByMessage[index]?.map(({ provider }) => {
             const accountAction = provider === 'account';
             const name = accountAction ? 'tu cuenta' : NEXUS_APPS.find(app => app.id === provider)?.name ?? provider;
@@ -264,7 +277,13 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
             isCurrent={() => useWorkspaceStore.getState().activeThreadId === thread.id
               && useWorkspaceStore.getState().historyAccount === account}
             onReview={(sku, analysisId) => useWorkspaceStore.getState().activeThreadId === thread.id && startMaterialReview(sku, analysisId)} />}
-          {estudio && <ConversationEstudioCard card={estudio} active={index === thread.messages.length - 1} />}
+          {/* La tarjeta de vídeo más reciente del hilo conserva «Crear» aunque el cliente escriba después (dueño,
+              02-12-2026, opción (a) de H1); sus demás acciones y las del resto de tarjetas del Estudio, solo en el
+              último mensaje. */}
+          {estudio && (clipQuote
+            ? <ConversationClipCard key={clipQuote} card={estudio} quoteId={clipQuote} active={index === lastClipIndex}
+              last={index === thread.messages.length - 1} />
+            : <ConversationEstudioCard card={estudio} active={index === thread.messages.length - 1} />)}
         </div>
         {entry.role === 'user' && assistantPreviewFor(entry.turnId)}
         </Fragment>
@@ -284,10 +303,6 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
         account={account} threadId={thread.id}
         shouldFollowScroll={shouldFollowScroll}
         suspended={!!thinking && !(thinking.requestId && isReturnRetryRequest(account, thread.id, thinking.requestId))} />}
-      {/* ANDAMIO clip simple (Opción A, interfaz 28-10): entrada del Estudio con su propia subida, tras el flag
-          `estudioClipWiringEnabled` (apagado por defecto; `?estudio=clip` para el test). Backend inerte → «sin precio»,
-          «Crear» deshabilitado, 0 gasto. La costura conversacional de producción la monta interfaz después. */}
-      {estudioClipWiringEnabled() && !USE_MOCKS && account && thread && <EstudioClipEntry threadId={thread.id} />}
       {USE_MOCKS && thread && <GuideCard threadId={thread.id} send={text => { sendPrompt(text); }} openProduct={sku => openGuidedProduct(thread.id, sku)} requestChanges={focusComposer} pause={() => pauseGuidedWork(thread.id)} />}
       {requirementsPending && !answeringForm && questionTarget ? createPortal(
         <section className="uony-reasoning-panel" aria-label="Preparación de los datos de Amazon">

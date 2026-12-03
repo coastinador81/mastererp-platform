@@ -28,8 +28,9 @@ export type ClipPhase = 'quoting' | 'plan' | 'authorizing' | 'creating' | 'deliv
 export interface ClipParams { aspectRatio: ClipAspectRatio; durationSeconds: number; resolution: string }
 export const DEFAULT_CLIP_PARAMS: ClipParams = { aspectRatio: '16:9', durationSeconds: 8, resolution: '720p' };
 
-const POLL_MS = 2500;
-const MAX_POLLS = 240; // ~10 min; corta por si el estado nunca llega a terminal.
+// Ritmo del sondeo, compartido con la tarjeta «Para crear» del chat (hooks/chatClip.ts).
+export const POLL_MS = 2500;
+export const MAX_POLLS = 240; // ~10 min; corta por si el estado nunca llega a terminal.
 const TITLE = 'Vídeo para la ficha';
 
 /** Estado del backend (inglés) → estado de la UI de la tarjeta. */

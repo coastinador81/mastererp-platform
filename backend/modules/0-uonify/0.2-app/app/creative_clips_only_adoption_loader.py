@@ -1,4 +1,4 @@
-"""`GoogleAdoptionContextLoader` concreto para CLIPS-ONLY (paso storage_adopt). STAGED + INERTE.
+"""`GoogleAdoptionContextLoader` concreto para CLIPS-ONLY (paso storage_adopt). CABLEADO (ver el final).
 
 Simétrico al reader/context_loader de google_generation, pero para el paso INTERNO storage_adopt (poll+GCS-adopt,
 sin POST). Implementa `GoogleAdoptionContextLoader.load(c, claim) -> (authority, fence, AdoptionContext)` que
@@ -9,7 +9,8 @@ consume `run_google_adoption_once`. Reconstruye del mundo 090 (grafo + ledger), 
     (rehydration:179-182). `load_google_claim_context` NO sirve aquí (está gateado a google_generation).
   * Paso PADRE google_generation (step_id == sourceStepId): su operation da model/endpoint.
   * Intento SUCCEEDED del padre: result_receipt['providerOperation'] = operation_name (handle LRO Veo) +
-    output_prefix (§6, reservado en la generación, 134/137) = expected_output_prefix.
+    output_prefix (§6, columna de la migración 137, reservado en la generación) = expected_output_prefix, que
+    _assert_dispatched_prefix exige igual al storageUri que despachó ese intento.
 
 asset_id / revision (fix de entrega 31-10, dueño+CEO «B»; el Consultor lo BENDICE al revisar): **asset_id =
 uuid5(NAMESPACE_URL, 'uonify:clips-only-asset:{job_id}:{operation_id}')** — keyado por la INSTANCIA DE
@@ -30,8 +31,9 @@ que este loader lo ACUÑA en load() con un `token_provider_factory` inyectado (u
 claim; el inner DEBE ser clips_only_token_provider, anti-CRLF por raise). PATH A (user-OAuth del cliente).
 
 Fail-closed: cualquier incoherencia ⇒ ClipsOnlyAdoptionLoaderError(ValueError) (clasificación terminal, alinea
-con run_google_adoption_once). STAGED + INERTE: sin red propia; el token_provider_factory y el registro del
-handler los cabla interfaz; VUELVE al Consultor + REA (es spend/dispatch-adjacent: poll+import+adopt con token real).
+con run_google_adoption_once). CABLEADO, ya no STAGED + INERTE: lo registran, con su token_provider_factory,
+creative_clips_only_bootstrap.py:130-138 (handler storage_adopt del worker) y recover_clip_from_staging_cli.py:117-120
+(recuperación por staging). Sin red propia: poll+import+adopt con token real son del runner.
 """
 from __future__ import annotations
 
@@ -43,6 +45,7 @@ from .creative_clips_only_live_provider import ClipsOnlyIdentity
 from .creative_google_adoption_runner import AdoptionContext
 from .creative_google_generation_authority import (GoogleGenerationAuthority,
                                                    GoogleGenerationFence)
+from .creative_google_provider_namespace import google_provider_output_uri
 
 _VEO_LOCATION = 'us-central1'
 _ENDPOINT_LOCATION = re.compile(r'/locations/([^/]+)/')
@@ -58,6 +61,24 @@ def _location_from_endpoint(endpoint: object) -> str:
     if location != _VEO_LOCATION:
         raise ClipsOnlyAdoptionLoaderError('La región del endpoint de la operación no es us-central1.')
     return location
+
+
+def _assert_dispatched_prefix(output_prefix: str, *, owner_user_id: str, attempt_id: str,
+                              operation_id: str) -> None:
+    """Condición del Consultor (01-12): el prefijo que se hidrata es EXACTAMENTE el storageUri que despachó el
+    intento padre. claim_creative_step lo compuso con google_provider_output_uri(bucket, dueño, id del intento,
+    operación del paso) y dispatch_once exige storageUri == prefijo antes del POST; aquí se recompone con el MISMO
+    constructor y las mismas tres identidades. El bucket sale del propio prefijo persistido (inmutable, 137/090), no
+    del allowlist, para que un cambio de config no deje sin adoptar un clip pagado. Distinto ⇒ fail-closed antes de
+    consultar a Google. Recompone con el constructor ACTUAL: si un día cambia la forma del prefijo, hay que cambiar a
+    la vez el CHECK de la 137 y esta afirmación, y desplegar sin clips en curso."""
+    bucket = output_prefix[len('gs://'):].split('/', 1)[0] if output_prefix.startswith('gs://') else ''
+    try:
+        dispatched = google_provider_output_uri(bucket, owner_user_id, attempt_id, operation_id)
+    except ValueError as error:
+        raise ClipsOnlyAdoptionLoaderError('El prefijo del intento padre no es verificable.') from error
+    if output_prefix != dispatched:
+        raise ClipsOnlyAdoptionLoaderError('El prefijo del intento padre no es el storageUri de su despacho.')
 
 
 class ClipsOnlyAdoptionLoader:
@@ -107,7 +128,7 @@ class ClipsOnlyAdoptionLoader:
         # EXACTAMENTE uno. 0 (padre no completado) o >1 (doble-despacho upstream) ⇒ fail-closed, nunca adoptar
         # un clip al azar.
         parent_attempts = c.execute(
-            '''SELECT output_prefix,result_receipt,provider_started_at
+            '''SELECT id,output_prefix,result_receipt,provider_started_at
                FROM creative_execution_attempts
                WHERE user_id=%s AND job_id=%s AND step_id=%s AND status='succeeded' FOR SHARE''',
             (claim.user_id, claim.job_id, source_step_id)).fetchall()
@@ -121,6 +142,11 @@ class ClipsOnlyAdoptionLoader:
         if (not isinstance(operation_name, str) or not operation_name
                 or not isinstance(output_prefix, str) or not output_prefix):
             raise ClipsOnlyAdoptionLoaderError('El intento padre no dejó operación/prefijo verificables.')
+        # Mismas tres identidades que usó claim_creative_step: la operación es la del paso padre que hizo el POST.
+        if parents[0].request_operation_id != operation_id:
+            raise ClipsOnlyAdoptionLoaderError('El paso padre no liga la misma operación.')
+        _assert_dispatched_prefix(output_prefix, owner_user_id=claim.user_id,
+                                  attempt_id=str(parent_attempt.get('id')), operation_id=operation_id)
         # Cotización del job: proyecto pagador + shas de la autoridad.
         quote = c.execute(
             '''SELECT google_project_id,uonify_project_id,quote_sha256,binding_sha256,

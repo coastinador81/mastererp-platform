@@ -89,6 +89,7 @@ Normas del dueño para su frontend, que se suman a las Reglas comunes.
 - 500 líneas: `npm run check:lines` comprueba los `.ts`, `.tsx` y `.css` de `src/`, y ESLint `max-lines`, el TypeScript. `scripts/`, `edge/` y `public/` se comprueban con la orden de la sección 10 de las Reglas comunes.
 - Contrato de voz: `npm run check:contract` exige que cada acción de `Action` en el backend (`app/uony_semantic_decision.py`) esté en `LIVE_WORK_INTENTS` (`src/modules/workspace/api/liveTransport.ts`); si falta una, el navegador toma el aviso por un error de protocolo y corta la voz. Un cambio en cualquiera de los dos lados pasa este check en el mismo PR.
 - Aceptación: el recorrido completo se demuestra desde el chat de Uony, sin exigir ir al módulo; el modo manual comparte datos y permisos, volver o recargar conserva el trabajo, y los errores o reintentos no duplican operaciones.
+- Tarjeta del vídeo desde texto (decisión del dueño del 02-12-2026, «Sí, solo el clic»): solo el clic del cliente en «Crear» crea el vídeo y gasta; si escribe «sí», no se crea nada y Uony le recuerda que pulse «Crear». «Crear» se queda en la tarjeta de vídeo más reciente del hilo (la última «Para crear», tenga precio o no) mientras su precio siga valiendo, aunque el cliente escriba después, y con él su «Reintentar» si el clic falla sin coste; las anteriores conservan su precio, sin «Crear». Si el precio caduca, la tarjeta pide uno nuevo en vez de dejar un «Crear» que no hace nada. La tarjeta del vídeo terminado no ofrece «Publicar» (hoy no haría nada), tampoco en su vista ampliada, y avisa de que Drive puede tardar unos minutos en dejar el vídeo listo para verse. Las demás acciones de la tarjeta de vídeo y las del resto de tarjetas del Estudio solo van en el último mensaje.
 
 ## Identidad visual: excepción del dueño
 
@@ -105,24 +106,24 @@ Normas del dueño para su frontend, que se suman a las Reglas comunes.
 | `VITE_SITE_URL` | URL canónica del prerender, `robots.txt` y `sitemap.xml` | `https://dev.uonify.com` |
 | `VITE_INDEXING` | `true` abre la indexación | Quitada del entorno |
 | `VITE_USE_MOCKS` | `true` activa MSW en el navegador | Quitada del entorno |
-| `VITE_ESTUDIO_CLIP_WIRING` | `true` enciende en el chat el cableado del clip simple del Estudio | Quitada del entorno |
 | `VITE_API_BASE` | Base de la API; por defecto, `/api` | No la fija |
 | `VITE_REVIEW_MODE` | `true` solo en la versión de revisión de OpenAI: etiqueta «Simulado» | No la fija |
 
-El dist aprobado se compiló con `VITE_SITE_URL=https://dev.uonify.com npm run build` y esas tres variables quitadas del entorno (40 páginas prerenderizadas, noindex). Vite lee además los `.env*` de la carpeta, que no están en git y pueden fijar cualquiera de ellas; un clon de `dev` no tiene ninguno, y la orden del paso 2 de «Publicación» las fija de forma explícita.
+El dist aprobado se compiló con `VITE_SITE_URL=https://dev.uonify.com npm run build` y sin `VITE_INDEXING`, `VITE_USE_MOCKS` ni `VITE_ESTUDIO_CLIP_WIRING` en el entorno (40 páginas prerenderizadas, noindex). Desde el 01-12-2026 la web ya no lee `VITE_ESTUDIO_CLIP_WIRING` ni `?estudio=clip`: la tarjeta «Para crear» del vídeo llega con el turno escrito de Uony y no queda ninguna entrada escondida. Vite lee además los `.env*` de la carpeta, que no están en git y pueden fijar cualquiera de ellas; un clon de `dev` no tiene ninguno, y la orden del paso 2 de «Publicación» las fija de forma explícita.
 
 ## Publicación en dev.uonify.com
 
 Decisión del dueño (08-11-2026, `b555b94`): se publica a mano, con su usuario de AWS, desde un clon de este repo en `dev`, nunca desde un árbol local suelto, y solo tras su OK visual. GitHub no publica: no hay workflow ni rol de CI, y crearlos lo decide el dueño. Desde esta carpeta:
 
 1. Media: restaurar los ficheros de `media-fuera-de-git.sha256` desde el bucket `uonify-dev-web-277352717693` (clave = ruta sin `public/`) y comprobarlos con `shasum -a 256 -c media-fuera-de-git.sha256`.
-2. `npm ci` y, sin `VITE_USE_MOCKS`, `VITE_INDEXING` ni `VITE_ESTUDIO_CLIP_WIRING` en el entorno, `VITE_SITE_URL=https://dev.uonify.com npm run build`.
+2. `npm ci` y, sin `VITE_USE_MOCKS` ni `VITE_INDEXING` en el entorno, `VITE_SITE_URL=https://dev.uonify.com npm run build`.
 3. Puerta: `node edge/build_gate.mjs --dist dist --root-gated --write`; si cambian `edge/gate-default.js` o `edge/public-pages/`, van por PR. Después, `node edge/test_gate.mjs`, con `GATE_DIST`, `GATE_FRONT_SRC`, `GATE_BACKEND_SRC` y `GATE_ACORN` apuntando a `dist`, `src`, `backend/modules/0-uonify/0.2-app/app` y `node_modules/acorn`: tiene que dar 82/82.
 4. Ensayo, sin `--apply`: `node edge/upload_dist.mjs --dist dist`, lo mismo con `--root`, y `node edge/deploy_edge.mjs legal`.
 5. Publicar: `node edge/upload_dist.mjs --dist dist --apply`; si cambió la puerta, `node edge/deploy_edge.mjs functions --apply` y `publish --apply`; después, `upload_dist.mjs --dist dist --root --apply` y `deploy_edge.mjs legal --apply`.
 6. Verificar: `node edge/deploy_edge.mjs verify` y prueba por la UI real, con evidencia (Reglas comunes, sección 9).
 
 - Solo en `https://dev.uonify.com`, detrás de la puerta de acceso de DEV: el JavaScript de la app nunca queda público. Nunca con el workflow ni el hosting del equipo.
+- Orden con el backend del vídeo desde texto (pieza 5, rama `uonify/paso-video-uony`): esta web se publica antes que ese backend, o en la misma ventana. La web publicada hoy copia del historial el mensaje entero y, al recargar, pintaría la tarjeta de ese backend con la suya antigua: un «Crear» que manda «Sí, crea la pieza.» al chat y el «o contesta «sí»».
 - Excepción del dueño del 10-11-2026, ya cerrada:
   - Para un demo abrió DEV a cualquiera: la puerta de la web en vivo dejaba pasar todas las páginas (un cambio a mano del equipo) y `API_OPEN = true`.
   - El 11-11-2026 ordenó volver a cerrarlo: «devuelve el candado que tenía». Se desplegaron las dos funciones de este repo (`deploy_edge.mjs functions` y `publish`), con `API_OPEN = false` y la puerta de la web de git.
@@ -155,3 +156,4 @@ La librería no se edita: para cambiar de versión no entra otro fichero de más
 - Los 5 `README.md` internos de `src/` y los 5 `.md` de `public/` del árbol aprobado no se subieron: decide el dueño si entran.
 - Acceso: hoy se entra con Google directo y sesión en cookie del backend; el contrato del equipo pide Cognito (`docs/FRONTEND_ARCHITECTURE.md:17` y `:23`). Sigue como excepción D6 (Reglas comunes, sección 3).
 - El lanzador del equipo enlaza su «Chat principal» a `https://dev.uonify.com/` (`frontend/shared/module-launcher/module-launcher.mjs:3` y `2.2-finance/src/UonifyChatLink.jsx:5`): qué ve ese usuario al llegar a la puerta de DEV lo decide el dueño con el arquitecto.
+- La fecha de vigor de los textos legales (`FECHA_VIGOR`, `src/modules/public-site/components/legal/legalData.ts:50`) sigue en el 9-11-2026, aunque /terminos cambia el apartado 3.2 del Estudio y el 8.3 de las Condiciones. El cambio recoge la decisión del dueño del 02-12-2026: solo su clic en «Crear» crea y gasta (ver «Reglas de la web»). La Ayuda y la tarjeta de ejemplo de la web pública ya lo dicen así. La fecha es global y cambia la de todos los textos legales, así que la fija el dueño con Legal antes de publicar. Publicar y borrar siguen con la regla del 22-10-2026 (el botón, o un «sí» claro mientras la tarjeta está a la vista, según el apartado 8.3). Por eso la tarjeta «Para publicar» (`src/modules/workspace/components/ConversationEstudioCard.tsx:203`) conserva su «o contesta «sí»».

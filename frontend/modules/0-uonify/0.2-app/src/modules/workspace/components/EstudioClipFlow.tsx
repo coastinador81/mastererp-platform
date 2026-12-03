@@ -4,6 +4,7 @@ import type { ClipLatest, EstudioClipClient } from '../api/estudioClip';
 import { sendPrompt } from '../hooks/conversation';
 import { useEstudioClip, type ClipParams } from '../hooks/estudioClip';
 import { ConversationEstudioCard } from './ConversationEstudioCard';
+import { EstudioDeliveryCard } from './EstudioDeliveryCard';
 import '../styles/conversation-estudio-cards.css';
 
 // Icono de nube para la tarjeta de reconexión (no está en el set de serie; se registra una vez al cargar).
@@ -15,9 +16,11 @@ registerIcon('cloud', '<path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A6 6 0 1 0 6 18.7
  * deshabilitado; el botón «Crear» encadena authorize→confirmations y arranca el polling; «Creando…» por escena con
  * los estados defensivos de la maqueta; al terminar, el resultado con preview nativo en el Drive del cliente.
  *
- * Presentacional + orquestación; el cliente HTTP es INYECTABLE (la app usa el real detrás del flag
- * `estudioClipWiringEnabled`; la maqueta/pruebas inyectan un stub del contrato). No se monta aún en la conversación
- * viva (eso es el cableado real con OK del dueño + deploy). Fiel a `platform/artifacts/maqueta-video-validada-20261028/`.
+ * Presentacional + orquestación; el cliente HTTP es INYECTABLE (por defecto el real; las pruebas inyectan un stub
+ * del contrato). Sin entrada en la app desde el 01-12-2026 (se quitaron la variable de compilación y el parámetro de
+ * URL que la encendían); la tarjeta «Para crear» del chat (vídeo desde texto, sin foto) es ConversationClipCard. Queda
+ * para la foto opcional.
+ * Fiel a `platform/artifacts/maqueta-video-validada-20261028/`.
  */
 export interface EstudioClipFlowProps {
   threadId: string;
@@ -76,30 +79,13 @@ export function EstudioClipFlow({ threadId, asset, resume, params, client, onCha
   //  - `deliveryFailed`: la entrega falló y se está recuperando → «Guardado pendiente».
   // «Comprobar de nuevo» re-intenta sin crear ni cobrar. NUNCA «sin coste». Literales aprobados por el dueño (29-10-2026).
   if (phase === 'delivering') {
-    return <DeliveryPendingCard eyebrow="Guardándose en tu Drive" onRecheck={recheck} onChangePhoto={onChangePhoto} />;
+    return <EstudioDeliveryCard eyebrow="Guardándose en tu Drive" onRecheck={recheck} onChangePhoto={onChangePhoto} />;
   }
   if (phase === 'deliveryFailed') {
-    return <DeliveryPendingCard eyebrow="Guardado pendiente" onRecheck={recheck} onChangePhoto={onChangePhoto} />;
+    return <EstudioDeliveryCard eyebrow="Guardado pendiente" onRecheck={recheck} onChangePhoto={onChangePhoto} />;
   }
 
   if (!card) return null;
 
   return <ConversationEstudioCard card={card} active handlers={{ onCreate: create, onChange: onChangePhoto }} />;
-}
-
-/** Tarjeta HONESTA de entrega al Drive de un vídeo YA creado y COBRADO. `eyebrow` distingue la fase: «Guardándose en
- *  tu Drive» (entrega perezosa en curso) o «Guardado pendiente» (entrega fallida, reintentable). Título/cuerpo/botones
- *  son los literales aprobados por el dueño (29-10-2026). NUNCA dice «sin coste». «Comprobar de nuevo» no crea ni cobra. */
-function DeliveryPendingCard({ eyebrow, onRecheck, onChangePhoto }: { eyebrow: string; onRecheck: () => void; onChangePhoto?: () => void }) {
-  return (
-    <section className="estudio-card" aria-label="Tu vídeo se creó; se está guardando en tu Drive" role="status">
-      <p className="estudio-eyebrow">{eyebrow}</p>
-      <h3 className="estudio-title">Tu vídeo se creó</h3>
-      <p className="estudio-meta">Tu vídeo está hecho. Estamos terminando de guardarlo en tu Drive; no tienes que hacer nada. Vuelve a comprobarlo en un momento.</p>
-      <div className="estudio-actions">
-        <button type="button" className="estudio-primary" onClick={onRecheck}><Icon name="refresh-cw" size={14} /> Comprobar de nuevo</button>
-        {onChangePhoto ? <button type="button" className="estudio-secondary" onClick={onChangePhoto}><Icon name="image" size={14} /> Empezar otro</button> : null}
-      </div>
-    </section>
-  );
 }
