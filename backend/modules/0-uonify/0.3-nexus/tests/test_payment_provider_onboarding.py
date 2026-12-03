@@ -16,7 +16,7 @@ from nexus_api.onboarding import OnboardingService
 from nexus_api.authority_handler import _operation
 from nexus_api.completion import CompletionService
 from nexus_api.checkout import CheckoutService
-from nexus_api.handler import HttpError, _disconnect, _validated_secret
+from nexus_api.handler import HttpError, _disconnect, _validated_secret, _webhook_secrets
 from nexus_api.stripe_adapter import StripeAdapter, StripeError, StripeSettings
 from nexus_api.webhook import verified_stripe_event
 
@@ -164,6 +164,15 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         with self.assertRaises(HttpError):
             _validated_secret({'secret_key': 'sk_test_fixture'}, 'WEBHOOK')
 
+    def test_checkout_webhook_secret_is_optional_and_keeps_accounts_secret(self):
+        self.assertEqual(('whsec_accounts',), _webhook_secrets({'webhook_secret': 'whsec_accounts'}))
+        self.assertEqual(('whsec_accounts', 'whsec_checkout'), _webhook_secrets({
+            'webhook_secret': 'whsec_accounts', 'checkout_webhook_secret': 'whsec_checkout'}))
+
+    def test_invalid_optional_checkout_webhook_secret_fails_closed(self):
+        with self.assertRaises(HttpError):
+            _webhook_secrets({'webhook_secret': 'whsec_accounts', 'checkout_webhook_secret': ''})
+
     def test_state_is_deterministic_and_only_its_hash_reaches_repository(self):
         repository, stripe = Repository(), Stripe()
         service = OnboardingService(repository, stripe, b'x' * 32)
@@ -303,6 +312,16 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         event = verified_stripe_event(body, f't=2000,v1={signature}', 'whsec_fixture', now=2000)
         self.assertEqual('cs_test_fixture', event['session_id'])
         self.assertEqual(1299, event['amount_total'])
+
+    def test_checkout_event_accepts_the_dedicated_signing_secret(self):
+        body = json.dumps({'id': 'evt_checkout_dedicated', 'type': 'checkout.session.completed',
+                           'created': 2000, 'livemode': False, 'account': 'acct_portugal',
+                           'data': {'object': {'id': 'cs_test_dedicated', 'payment_status': 'paid',
+                                              'amount_total': 293, 'currency': 'eur'}}})
+        signature = hmac.new(b'whsec_checkout', f'2000.{body}'.encode(), hashlib.sha256).hexdigest()
+        event = verified_stripe_event(body, f't=2000,v1={signature}',
+                                      ('whsec_accounts', 'whsec_checkout'), now=2000)
+        self.assertEqual('cs_test_dedicated', event['session_id'])
 
     def test_accounts_v2_thin_event_rejects_wrong_related_object_type(self):
         body = json.dumps({'id': 'evt_v2_fixture_456', 'object': 'v2.core.event',

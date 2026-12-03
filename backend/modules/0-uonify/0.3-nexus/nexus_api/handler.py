@@ -65,6 +65,17 @@ def _secret(mode):
     return _validated_secret(data, mode)
 
 
+def _webhook_secrets(secret):
+    values = [secret['webhook_secret']]
+    checkout = secret.get('checkout_webhook_secret')
+    if checkout is not None:
+        if not isinstance(checkout, str) or not checkout:
+            raise HttpError(503, 'Stripe todavía no está configurado en NEXUS. Configura Stripe Connect en DEV y vuelve a intentarlo.',
+                            code='provider_configuration_required')
+        values.append(checkout)
+    return tuple(dict.fromkeys(values))
+
+
 def _request(event, authority):
     http = event.get('requestContext', {}).get('http', {})
     if http.get('method', '').upper() != 'POST' or not http.get('path', '').endswith('/onboarding'):
@@ -187,7 +198,7 @@ def _webhook(event, authority):
         except (ValueError, UnicodeDecodeError) as error:
             raise HttpError(400, 'Invalid webhook body', 'invalid_request') from error
     secret = _secret('WEBHOOK')
-    stripe_event = verified_stripe_event(raw, _header(event, 'stripe-signature'), secret['webhook_secret'])
+    stripe_event = verified_stripe_event(raw, _header(event, 'stripe-signature'), _webhook_secrets(secret))
     if stripe_event['livemode'] or not secret['secret_key'].startswith('sk_test_'):
         raise HttpError(400, 'Stripe mode mismatch', 'invalid_request')
     if stripe_event['event_type'] == 'checkout.session.completed':

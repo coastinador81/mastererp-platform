@@ -48,7 +48,9 @@ def _account_reference(event):
 def verified_stripe_event(raw_body, signature, secret, now=None):
     if not isinstance(raw_body, str) or len(raw_body.encode()) > 131072:
         raise StripeError('invalid_webhook_body')
-    if not all(isinstance(value, str) and value for value in (signature, secret)):
+    secrets = (secret,) if isinstance(secret, str) else secret
+    if not isinstance(signature, str) or not signature or not isinstance(secrets, (tuple, list)) \
+            or not secrets or not all(isinstance(value, str) and value for value in secrets):
         raise StripeError('invalid_webhook_signature')
     values = {}
     for item in signature.split(','):
@@ -61,8 +63,10 @@ def verified_stripe_event(raw_body, signature, secret, now=None):
     current = int(time.time() if now is None else now)
     if abs(current - timestamp) > 300:
         raise StripeError('expired_webhook_signature')
-    expected = hmac.new(secret.encode(), f'{timestamp}.{raw_body}'.encode(), hashlib.sha256).hexdigest()
-    if not any(hmac.compare_digest(expected, candidate) for candidate in values.get('v1', ())):
+    signed_payload = f'{timestamp}.{raw_body}'.encode()
+    expected = [hmac.new(value.encode(), signed_payload, hashlib.sha256).hexdigest() for value in secrets]
+    if not any(hmac.compare_digest(digest, candidate) for digest in expected
+               for candidate in values.get('v1', ())):
         raise StripeError('invalid_webhook_signature')
     try:
         event = json.loads(raw_body)

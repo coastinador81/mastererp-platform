@@ -27,8 +27,10 @@ revisar antes de implementar cada adaptador y no se deriva únicamente del catá
 La finalización vuelve a la SPA de NEXUS y usa la sesión Uonify para resolver el `state`,
 canjear OAuth cuando corresponda y consultar directamente el estado de la cuenta. El
 webhook público solo acepta firmas Stripe vigentes, deduplica eventos en PostgreSQL y
-no confía en tenant o empresa enviados por el proveedor. Para Checkout debe configurarse
-en Stripe como endpoint de eventos de **cuentas conectadas** e incluir
+no confía en tenant o empresa enviados por el proveedor. El secreto administrado
+conserva `webhook_secret` para el destino de cuentas v2 y admite
+`checkout_webhook_secret` para un destino independiente de Checkout. Este segundo
+destino debe recibir eventos de **cuentas conectadas** e incluir
 `checkout.session.completed`; una respuesta del navegador nunca confirma el pago.
 
 El contrato `stripe-checkout-session-v1` crea una Checkout Session como cargo directo en
