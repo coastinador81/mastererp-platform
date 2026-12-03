@@ -2,7 +2,7 @@
 export const MODULES=Object.freeze([
  {id:'uonify',name:'Chat principal',color:'blue',icon:'chat',href:'https://dev.uonify.com/'},
  {id:'finance',name:'Finanzas',color:'blue',icon:'finance',href:'https://finanzas-dev.uonify.com/'},
- {id:'argos',name:'Argos',color:'teal',icon:'services',href:'https://argos-dev.uonify.com/'},
+ {id:'argos',name:'Argos',color:'teal',icon:'argos',href:'https://argos-dev.uonify.com/'},
  {id:'ecommerce',name:'Ecommerce',color:'violet',icon:'sales',href:'https://ecom-dev.uonify.com/'},
  {id:'inventory',name:'Inventario',color:'teal',icon:'inventory',href:'https://inventario-dev.uonify.com/'},
  {id:'transport',name:'Transportes',color:'rose',icon:'transport',href:'https://transporte-dev.uonify.com/'},
@@ -25,6 +25,7 @@ const paths={
  people:'<circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m1-17a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 4v3"/>',
  marketing:'<path d="m4 10 13-5v14L4 14v-4Zm13 0h4v4h-4M7 15l2 6h4l-2-5"/>',
  services:'<path d="m14 5 5 5M9 10l-6 6a3 3 0 0 0 5 5l6-6M14 3a6 6 0 0 0-6 8l5 5a6 6 0 0 0 8-6l-4 3-4-4 3-4-2-2Z"/>',
+ argos:'<path d="M8.5 6.5c.9-1.3 2.2-2 3.5-2s2.6.7 3.5 2c-.9 1.3-2.2 2-3.5 2s-2.6-.7-3.5-2Zm-6 9.5c1-1.4 2.5-2.2 4-2.2s3 .8 4 2.2c-1 1.4-2.5 2.2-4 2.2s-3-.8-4-2.2Zm11 0c1-1.4 2.5-2.2 4-2.2s3 .8 4 2.2c-1 1.4-2.5 2.2-4 2.2s-3-.8-4-2.2Z"/><circle cx="12" cy="6.5" r="1"/><circle cx="6.5" cy="16" r="1"/><circle cx="17.5" cy="16" r="1"/>',
  agents:'<rect x="4" y="7" width="16" height="14" rx="4"/><path d="M12 7V3M2 12v5m20-5v5M9 16h6"/><circle cx="9" cy="12" r=".5"/><circle cx="15" cy="12" r=".5"/>',
  nexus:'<circle cx="6" cy="12" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="M8 11.2 16 7.2m0 9.6L8 12.8"/>',
  studio:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 9 5 3-5 3V9ZM3 8h18"/>',

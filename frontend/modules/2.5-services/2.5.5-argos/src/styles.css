@@ -6,6 +6,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .environment-dot,.status-pill span,.pending-indicator { width: 7px; height: 7px; border-radius: 50%; background: #e8a546; }
 .version { margin-left: auto; padding: 3px 7px; border-radius: 99px; background: #f2f4f7; color: #667085; font-size: 10px; }
 .finance-app .context-controls { align-items: center; }
+.finance-app .argos-brand-icon { width: 30px; height: 30px; flex: none; margin-right: 9px; fill: none; stroke: var(--finance-ai-text); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.finance-app .argos-eyebrow-icon { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--finance-ai-text); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .finance-app .tenant-context { padding: 7px 10px; border: 1px solid var(--finance-border); border-radius: 7px; color: var(--finance-muted); font-size: 11px; }
 .finance-app .back-link { color: var(--finance-text); font-size: 12px; text-decoration: none; }
 .finance-app .back-link:hover { color: var(--finance-primary-hover); }
@@ -70,7 +72,7 @@ th { padding: 11px 14px; background: #f4f7fb; color: #667085; font-size: 11px; f
 .security-note span { color: #096bdc; }
 .argos-panel { display: flex; min-height: 510px; flex-direction: column; padding: 18px; }
 .argos-heading { display: flex; align-items: center; gap: 10px; padding-bottom: 15px; border-bottom: 1px solid #edf0f4; }
-.argos-avatar { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 10px; background: linear-gradient(145deg,#0879ed,#36b9c2); color: #fff; font-size: 17px; font-weight: 500; }
+.argos-avatar { display: block; width: 34px; height: 34px; flex: none; padding: 5px; border-radius: 10px; background: linear-gradient(145deg,#0879ed,#36b9c2); fill: none; stroke: #fff; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .argos-heading strong { display: block; color: #374151; font-size: 12px; font-weight: 500; }
 .argos-heading small { display: block; margin-top: 3px; color: #98a2b3; font-size: 10px; }
 .pending-indicator { width: 8px; height: 8px; margin-left: auto; }
