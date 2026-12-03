@@ -8,6 +8,7 @@ const shared = resolve(root, '../../../shared');
 const shell = resolve(root, '../../../app-shell');
 const fonts = resolve(root, '../../../modules/2.3-ecommerce/2.3.2-stores/storefront/public');
 const finance = resolve(root, '../../../modules/2.2-finance/src');
+const buildVersion = process.env.GITHUB_SHA || 'dev';
 
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
@@ -16,12 +17,13 @@ const html = (await readFile(resolve(root, 'index.html'), 'utf8'))
   .replace('../../../shared/ui/admin-application.css', './shared/ui/admin-application.css')
   .replace('../../../shared/ui/application-header.css', './shared/ui/application-header.css')
   .replace('../../../modules/2.2-finance/src/uonify-theme.css', './shared/ui/uonify-theme.css')
-  .replace('../../../app-shell/src/shell.css', './shared/ui/shell.css');
+  .replace('../../../app-shell/src/shell.css', './shared/ui/shell.css')
+  .replace(/(\.css|\.js)(?=["'])/g, `$1?v=${buildVersion}`);
 await writeFile(resolve(output, 'index.html'), html);
 await cp(resolve(root, 'src'), resolve(output, 'src'), { recursive: true });
 const builtApp = resolve(output, 'src/app.js');
 const appSource = (await readFile(builtApp, 'utf8'))
-  .replace('../../../../shared/module-launcher/module-launcher.mjs', '../shared/module-launcher/module-launcher.mjs');
+  .replace('../../../../shared/module-launcher/module-launcher.mjs', `../shared/module-launcher/module-launcher.mjs?v=${buildVersion}`);
 await writeFile(builtApp, appSource);
 await mkdir(resolve(output, 'shared/ui'), { recursive: true });
 await cp(resolve(shared, 'ui/design-tokens.css'), resolve(output, 'shared/ui/design-tokens.css'));
