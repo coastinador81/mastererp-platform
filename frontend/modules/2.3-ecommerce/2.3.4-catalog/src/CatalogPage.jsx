@@ -6,7 +6,6 @@ import Toast from '../../../../shared/toast/Toast.jsx';
 import ActionDialog from '../../../../shared/dialog/ActionDialog.jsx';
 import {catalogHref, catalogRequest, legacyCatalogRoutes, definitions, exportCsv, payloadFor} from './catalogModel.mjs';
 import {financeTaxConfigEvent, loadFinanceConfig, readFinanceConfig} from '../../../../shared/finance-tax-config.mjs';
-import {catalogFinancePricingConfig} from './productPricingFinance.mjs';
 import './catalog.css';
 
 function locationFor(route) {
@@ -243,7 +242,7 @@ function CatalogSession({runtime, route}) {
       : location.mode === 'invalid' || (location.mode === 'view' && !record) ? <a href={catalogHref(route)}>Volver a {definition.title.toLowerCase()}</a>
       : <CatalogEditorPage
           key={`${location.mode}:${record?.[definition.key] || 'new'}:${record?.version || ''}`}
-          {...{definition, route, record, writable, busy, save, categoryOptions, brandOptions, supplierOptions, attributeOptions, uploadProductImage, createVariantAttribute, canCreateAttributes, financePricingConfig: route === 'products' ? catalogFinancePricingConfig(financePricingConfig) : undefined}}
+          {...{definition, route, record, writable, busy, save, categoryOptions, brandOptions, supplierOptions, attributeOptions, uploadProductImage, createVariantAttribute, canCreateAttributes, financePricingConfig: route === 'products' ? financePricingConfig : undefined}}
           notify={setNotice}
           companyCurrency={runtime.companyProfile?.base_currency_code || 'USD'}
         />}

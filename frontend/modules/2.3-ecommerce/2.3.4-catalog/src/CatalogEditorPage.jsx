@@ -6,7 +6,6 @@ import CatalogSupplierPicker from './CatalogSupplierPicker.jsx';
 import {CatalogStatusBadge} from './CatalogListPage.jsx';
 import CatalogProductPriceSection from './CatalogProductPriceSection.jsx';
 import {catalogHref, packagingRequiresConversionFactor, productIdentificationFromRecord, productMeasureFromRecord, productPackagingUnits, productPricingFromRecord, productSaleUnits, productStorageTypes, statusLabels} from './catalogModel.mjs';
-import {mergeProductPricingDemo} from './productPricingFinance.mjs';
 
 export function CatalogFormSection({title, description, children}) {
   return <section className="cat-form-section"><h2>{title}</h2>{description && <p>{description}</p>}<div className="cat-fields">{children}</div></section>;
@@ -31,7 +30,7 @@ export default function CatalogEditorPage({definition, route, record, writable, 
     ...record,
     ...productIdentificationFromRecord(record),
     ...productMeasureFromRecord(record),
-    ...(route === 'products' ? mergeProductPricingDemo(productPricingFromRecord(record, companyCurrency)) : productPricingFromRecord(record, companyCurrency)),
+    ...productPricingFromRecord(record, companyCurrency),
   }));
   const [tab, setTab] = useState('general'), [dirty, setDirty] = useState(false);
   const [variantUploading, setVariantUploading] = useState(false);
@@ -251,7 +250,7 @@ export default function CatalogEditorPage({definition, route, record, writable, 
             onChange={changeVariant} onRemove={removeVariant} upload={record?.id && uploadProductImage ? uploadVariantImage : undefined}/>
           <aside className="cat-full cat-info-block"><span aria-hidden="true">i</span><p>Para editar o agregar variantes, utiliza esta pestaña antes de guardar el producto.</p></aside>
         </CatalogFormSection>}
-        {key === 'price' && <CatalogProductPriceSection draft={draft} disabled={disabled} update={update} applyPricingFields={applyPricingFields} financePricingConfig={financePricingConfig}/>}
+        {key === 'price' && <CatalogProductPriceSection draft={draft} disabled={disabled} update={update} applyPricingFields={applyPricingFields} notify={notify} financePricingConfig={financePricingConfig}/>}
         {key === 'images' && <CatalogFormSection title="Imágenes">
           {galleryVariants.length > 0 && <label>
             Presentación
