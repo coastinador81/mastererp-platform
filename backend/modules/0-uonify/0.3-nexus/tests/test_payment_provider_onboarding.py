@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 from nexus_api.onboarding import OnboardingService
 from nexus_api.authority_handler import _operation
 from nexus_api.completion import CompletionService
+from nexus_api.checkout import CheckoutService
 from nexus_api.handler import HttpError, _disconnect, _validated_secret
 from nexus_api.stripe_adapter import StripeAdapter, StripeError, StripeSettings
 from nexus_api.webhook import verified_stripe_event
@@ -78,6 +79,47 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         self.assertEqual('integrations.provider_connection.resume', _operation('resume'))
         self.assertEqual('integrations.provider_connection.disconnect', _operation('disconnect_context'))
         self.assertEqual('integrations.provider_connection.disconnect', _operation('disconnect'))
+        self.assertEqual('integrations.payment.checkout.start', _operation('checkout_start'))
+        self.assertEqual('integrations.payment.checkout.attach', _operation('checkout_attach'))
+        self.assertEqual('integrations.payment.checkout.webhook', _operation('checkout_webhook'))
+
+    def test_checkout_secret_only_requires_server_key(self):
+        self.assertEqual('sk_test_fixture', _validated_secret({'secret_key': 'sk_test_fixture'}, 'CHECKOUT')['secret_key'])
+
+    def test_checkout_session_is_a_direct_connected_account_charge(self):
+        requests = []
+        def opener(request, timeout):
+            requests.append(request)
+            return Response({'id': 'cs_test_fixture', 'url': 'https://checkout.stripe.com/c/pay/test'})
+        adapter = StripeAdapter(StripeSettings('sk_test_fixture', '', 'https://nexus.test/callback',
+                                               '2026-11-18.endive'), opener)
+        result = adapter.create_checkout_session('acct_portugal', {
+            'attempt_id': '00000000-0000-0000-0000-000000000001',
+            'order_id': '00000000-0000-0000-0000-000000000002', 'order_number': 'ORD-TEST',
+            'amount_minor': 1299, 'currency': 'eur',
+        }, 'https://shop.test/success', 'https://shop.test/cancel', 'request-123')
+        payload = parse_qs(requests[0].data.decode())
+        self.assertEqual('acct_portugal', requests[0].headers['Stripe-account'])
+        self.assertEqual(['1299'], payload['line_items[0][price_data][unit_amount]'])
+        self.assertEqual('cs_test_fixture', result['session_id'])
+
+    def test_checkout_service_attaches_session_before_returning_redirect(self):
+        class Authority:
+            def checkout_start(self, event, domain, order, key):
+                return {'attempt_id': 'attempt-1', 'order_id': str(order), 'order_number': 'ORD-1',
+                        'amount_minor': 1000, 'currency': 'eur', 'provider_account_ref': 'acct_pt',
+                        'domain': 'salascorreia.pt'}
+            def checkout_attach(self, event, attempt, session): self.attached = (attempt, session)
+        class CheckoutStripe:
+            def create_checkout_session(self, account, payment, success, cancel, key):
+                self.urls = (success, cancel)
+                return {'session_id': 'cs_test_1', 'url': 'https://checkout.stripe.com/c/pay/test'}
+        authority, stripe = Authority(), CheckoutStripe()
+        value = CheckoutService(authority, stripe).start({}, 'salascorreia.pt',
+            '00000000-0000-0000-0000-000000000002', 'request-123')
+        self.assertEqual(('attempt-1', 'cs_test_1'), authority.attached)
+        self.assertIn('{CHECKOUT_SESSION_ID}', stripe.urls[0])
+        self.assertEqual('https://checkout.stripe.com/c/pay/test', value['checkout_url'])
 
     def test_resume_reuses_the_existing_account_and_rotates_state(self):
         class ResumeRepository(Repository):
@@ -251,6 +293,16 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         event = verified_stripe_event(body, f't=2000,v1={signature}', 'whsec_fixture', now=2000)
         self.assertEqual('acct_portugal', event['account_ref'])
         self.assertEqual('2026-11-26T23:59:00+00:00', event['created_at'])
+
+    def test_signed_checkout_event_requires_paid_amount_and_currency(self):
+        body = json.dumps({'id': 'evt_checkout_fixture', 'type': 'checkout.session.completed',
+                           'created': 2000, 'livemode': False, 'account': 'acct_portugal',
+                           'data': {'object': {'id': 'cs_test_fixture', 'payment_status': 'paid',
+                                              'amount_total': 1299, 'currency': 'eur'}}})
+        signature = hmac.new(b'whsec_fixture', f'2000.{body}'.encode(), hashlib.sha256).hexdigest()
+        event = verified_stripe_event(body, f't=2000,v1={signature}', 'whsec_fixture', now=2000)
+        self.assertEqual('cs_test_fixture', event['session_id'])
+        self.assertEqual(1299, event['amount_total'])
 
     def test_accounts_v2_thin_event_rejects_wrong_related_object_type(self):
         body = json.dumps({'id': 'evt_v2_fixture_456', 'object': 'v2.core.event',

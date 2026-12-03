@@ -1,3 +1,6 @@
+from datetime import datetime
+
+
 class NexusRepository:
     def __init__(self, connection):
         self.connection = connection
@@ -55,3 +58,25 @@ class NexusRepository:
             (account_ref, event_id, event_type, created_at, status['charges_enabled'],
              status['payouts_enabled'], status['details_submitted'],
              status['requirements_due_count'])).fetchone()['value']
+
+    def checkout_start(self, issuer, subject, domain, order_id, key):
+        return self.connection.execute(
+            "SELECT integraciones.stripe_checkout_iniciar(%s,%s,%s,%s,%s) value",
+            (issuer, subject, domain, order_id, key)).fetchone()['value']
+
+    def checkout_attach(self, attempt_id, session_id):
+        return self.connection.execute(
+            "SELECT integraciones.stripe_checkout_sesion_adjuntar(%s,%s) value",
+            (attempt_id, session_id)).fetchone()['value']
+
+    def checkout_webhook(self, values):
+        return self.connection.execute(
+            "SELECT integraciones.stripe_checkout_evento(%s,%s,%s,%s,%s,%s,%s,%s) value",
+            (values['account_ref'], values['session_id'], values['event_id'], values['event_type'],
+             datetime.fromisoformat(values['created_at']), values['payment_status'],
+             values['amount_total'], values['currency'])).fetchone()['value']
+
+    def checkout_status(self, issuer, subject, order_id):
+        return self.connection.execute(
+            "SELECT integraciones.stripe_checkout_estado(%s,%s,%s) value",
+            (issuer, subject, order_id)).fetchone()['value']

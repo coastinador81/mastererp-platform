@@ -100,10 +100,35 @@ class StripeAdapter:
                 'details_submitted': value.get('details_submitted') is True,
                 'requirements_due_count': len(due)}
 
-    def _headers(self, key, content_type):
+    def create_checkout_session(self, account_ref, payment, success_url, cancel_url, idempotency_key):
+        if not isinstance(account_ref, str) or not account_ref.startswith('acct_'):
+            raise StripeError('invalid_account_reference')
+        if not isinstance(payment, dict) or not isinstance(payment.get('amount_minor'), int) \
+                or payment['amount_minor'] <= 0 or payment.get('currency') != 'eur':
+            raise StripeError('invalid_checkout_payment')
+        payload = {
+            'mode': 'payment', 'success_url': success_url, 'cancel_url': cancel_url,
+            'client_reference_id': str(payment['attempt_id']),
+            'metadata[attempt_id]': str(payment['attempt_id']),
+            'metadata[order_id]': str(payment['order_id']),
+            'line_items[0][quantity]': '1',
+            'line_items[0][price_data][currency]': payment['currency'],
+            'line_items[0][price_data][unit_amount]': str(payment['amount_minor']),
+            'line_items[0][price_data][product_data][name]': f"Pedido {payment['order_number']}",
+        }
+        value = self._form('https://api.stripe.com/v1/checkout/sessions', payload,
+                           idempotency_key, account_ref=account_ref)
+        session_id, url = value.get('id'), value.get('url')
+        if not isinstance(session_id, str) or not session_id.startswith('cs_') \
+                or not isinstance(url, str) or not url.startswith('https://checkout.stripe.com/'):
+            raise StripeError('invalid_checkout_session_response')
+        return {'session_id': session_id, 'url': url}
+
+    def _headers(self, key, content_type, account_ref=None):
         headers = {'Authorization': f'Bearer {self.settings.secret_key}',
                    'Stripe-Version': self.settings.api_version, 'Content-Type': content_type}
         if key: headers['Idempotency-Key'] = key
+        if account_ref: headers['Stripe-Account'] = account_ref
         return headers
 
     def _send(self, request):
@@ -148,6 +173,6 @@ class StripeAdapter:
         return self._send(Request(url, data=json.dumps(payload).encode(), method='POST',
                                   headers=self._headers(key, 'application/json')))
 
-    def _form(self, url, payload, key):
+    def _form(self, url, payload, key, account_ref=None):
         return self._send(Request(url, data=urlencode(payload).encode(), method='POST',
-                                  headers=self._headers(key, 'application/x-www-form-urlencoded')))
+                                  headers=self._headers(key, 'application/x-www-form-urlencoded', account_ref)))

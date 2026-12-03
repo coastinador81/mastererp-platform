@@ -16,7 +16,8 @@ V2_EVENT_TYPES = {
     'v2.core.account[configuration.merchant].updated',
     'v2.core.account[requirements].updated',
 }
-ALLOWED_EVENT_TYPES = V1_EVENT_TYPES | V2_EVENT_TYPES
+CHECKOUT_EVENT_TYPES = {'checkout.session.completed'}
+ALLOWED_EVENT_TYPES = V1_EVENT_TYPES | V2_EVENT_TYPES | CHECKOUT_EVENT_TYPES
 
 
 def _created_at(value):
@@ -74,5 +75,15 @@ def verified_stripe_event(raw_body, signature, secret, now=None):
     if not isinstance(event_id, str) or not 8 <= len(event_id) <= 200 \
             or not isinstance(account_ref, str) or not account_ref.startswith('acct_'):
         raise StripeError('invalid_webhook_event')
-    return {'event_id': event_id, 'event_type': event['type'], 'created_at': _created_at(created),
-            'account_ref': account_ref, 'livemode': event.get('livemode') is True}
+    result = {'event_id': event_id, 'event_type': event['type'], 'created_at': _created_at(created),
+              'account_ref': account_ref, 'livemode': event.get('livemode') is True}
+    if event['type'] in CHECKOUT_EVENT_TYPES:
+        resource = (event.get('data') or {}).get('object')
+        if not isinstance(resource, dict) or not isinstance(resource.get('id'), str) \
+                or not resource['id'].startswith('cs_') or resource.get('payment_status') != 'paid' \
+                or not isinstance(resource.get('amount_total'), int) or resource['amount_total'] <= 0 \
+                or not isinstance(resource.get('currency'), str) or resource['currency'] not in {'eur'}:
+            raise StripeError('invalid_webhook_event')
+        result.update({'session_id': resource['id'], 'payment_status': resource['payment_status'],
+                       'amount_total': resource['amount_total'], 'currency': resource['currency']})
+    return result

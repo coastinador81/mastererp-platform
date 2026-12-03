@@ -28,7 +28,7 @@ export type StorefrontCatalog = {
   products: Product[];
 };
 
-export type PaymentMethod = 'cash' | 'pos' | 'mobile' | 'transfer' | `custom:${string}`;
+export type PaymentMethod = 'cash' | 'pos' | 'mobile' | 'transfer' | 'stripe' | `custom:${string}`;
 export type CustomPaymentMethod = { id: string; name: string; instructions: string; enabled: boolean };
 export type PaymentRecipient = {
   document: string;
@@ -39,10 +39,12 @@ export type PaymentRecipient = {
   accountHolder?: string;
 };
 export type StoreConfiguration = {
+  currency?: string;
   headline?: string;
   deliveryFee?: string | number;
   exchangeRate?: { base?: string; quote?: string; rate?: number; source?: string; effectiveDate?: string; updatedAt?: string };
   payments?: Record<string, boolean>;
+  paymentProviders?: Record<string, { enabled?: boolean }>;
   paymentDetails?: {
     mobilePayment?: PaymentRecipient | null;
     bankTransfer?: PaymentRecipient | null;

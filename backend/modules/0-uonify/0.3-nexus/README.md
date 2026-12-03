@@ -27,8 +27,16 @@ revisar antes de implementar cada adaptador y no se deriva únicamente del catá
 La finalización vuelve a la SPA de NEXUS y usa la sesión Uonify para resolver el `state`,
 canjear OAuth cuando corresponda y consultar directamente el estado de la cuenta. El
 webhook público solo acepta firmas Stripe vigentes, deduplica eventos en PostgreSQL y
-no confía en tenant o empresa enviados por el proveedor. Finance y Ecommerce aún no
-habilitan cobros hasta completar el smoke Stripe sandbox y su contrato de capacidades.
+no confía en tenant o empresa enviados por el proveedor. Para Checkout debe configurarse
+en Stripe como endpoint de eventos de **cuentas conectadas** e incluir
+`checkout.session.completed`; una respuesta del navegador nunca confirma el pago.
+
+El contrato `stripe-checkout-session-v1` crea una Checkout Session como cargo directo en
+la cuenta conectada. La autoridad verifica identidad, tenant, tienda, pedido pendiente,
+importe, moneda y publicación de Stripe antes de devolver al conector una referencia
+opaca. El webhook firmado cambia el intento a `PAID` y el pedido a `CONFIRMED` dentro de
+la misma transacción idempotente. El Storefront consulta únicamente la proyección de su
+propio pedido. El primer corte transaccional está restringido a EUR y al modo de prueba.
 
 `GET /v1/companies/{company_id}/nexus/payment-providers/stripe/connection`
 devuelve una proyección sin secretos del último estado persistido. La autoridad

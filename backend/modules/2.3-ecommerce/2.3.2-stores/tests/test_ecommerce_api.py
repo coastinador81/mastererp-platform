@@ -340,6 +340,9 @@ class EcommerceApiTest(unittest.TestCase):
                 '"delivery_method_id":"00000000-0000-0000-0000-000000000020",')
         pos = {"headers": {"Idempotency-Key": "checkout-pos"}, "body": base + '"payment_method":"pos"}'}
         self.assertEqual(_checkout(pos, repository, claims)[0], 201)
+        stripe = {"headers": {"Idempotency-Key": "checkout-stripe"}, "body": base + '"payment_method":"stripe"}'}
+        self.assertEqual(_checkout(stripe, repository, claims)[0], 201)
+        self.assertEqual(repository.checkout.call_args.args[1]["payment_method"], "stripe")
         custom = {"headers": {"Idempotency-Key": "checkout-custom"}, "body": base + (
             '"payment_method":"custom","payment_method_id":"zelle","payment_reference":"778899",'
             '"payer":{"bankCode":"0102","document":"V12345678"}}')}

@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from .authority import AuthorityClient, AuthorityError
 from .onboarding import OnboardingService
 from .completion import CompletionService
+from .checkout import CheckoutService
 from .stripe_adapter import StripeAdapter, StripeError, StripeSettings
 from .webhook import verified_stripe_event
 from .provider_eligibility import provider_eligibility
@@ -47,7 +48,8 @@ def _claims(event):
 
 
 def _validated_secret(data, mode):
-    required = ('secret_key', 'state_hmac_secret') if mode != 'WEBHOOK' else ('secret_key', 'webhook_secret')
+    required = ('secret_key',) if mode == 'CHECKOUT' else \
+        ('secret_key', 'state_hmac_secret') if mode != 'WEBHOOK' else ('secret_key', 'webhook_secret')
     if mode == 'CONNECT_EXISTING':
         required += ('connect_client_id',)
     if not isinstance(data, dict) or not all(isinstance(data.get(key), str) and data[key] for key in required):
@@ -154,6 +156,30 @@ def _completion(event, authority):
     return CompletionService(authority, stripe).complete(event, company_id, state, code, key)
 
 
+def _checkout(event, authority):
+    payload = parse_body(event); key = _header(event, 'idempotency-key')
+    if set(payload) != {'schema_version', 'order_id', 'domain'} \
+            or payload.get('schema_version') != 'stripe-checkout-session-v1' \
+            or not isinstance(key, str) or not 8 <= len(key) <= 128:
+        raise HttpError(400, 'Invalid Stripe Checkout request', 'invalid_request')
+    order_id = UUID(payload.get('order_id') or '')
+    domain = payload.get('domain')
+    if not isinstance(domain, str) or not 3 <= len(domain) <= 253 \
+            or any(character not in 'abcdefghijklmnopqrstuvwxyz0123456789.-' for character in domain):
+        raise HttpError(400, 'Invalid storefront domain', 'invalid_request')
+    secret = _secret('CHECKOUT')
+    stripe = StripeAdapter(StripeSettings(secret['secret_key'], '',
+                                          os.environ['NEXUS_STRIPE_REDIRECT_URL'],
+                                          os.environ['NEXUS_STRIPE_API_VERSION']))
+    return CheckoutService(authority, stripe).start(event, domain, order_id, key)
+
+
+def _checkout_status(event, authority):
+    order_id = UUID((event.get('pathParameters') or {}).get('order_id') or '')
+    return {'schema_version': 'stripe-checkout-status-v1',
+            **authority.checkout_status(event, order_id)}
+
+
 def _webhook(event, authority):
     raw = event.get('body') or ''
     if event.get('isBase64Encoded'):
@@ -164,6 +190,8 @@ def _webhook(event, authority):
     stripe_event = verified_stripe_event(raw, _header(event, 'stripe-signature'), secret['webhook_secret'])
     if stripe_event['livemode'] or not secret['secret_key'].startswith('sk_test_'):
         raise HttpError(400, 'Stripe mode mismatch', 'invalid_request')
+    if stripe_event['event_type'] == 'checkout.session.completed':
+        return authority.checkout_webhook(stripe_event)
     stripe = StripeAdapter(StripeSettings(secret['secret_key'], secret.get('connect_client_id', ''),
                                           os.environ['NEXUS_STRIPE_REDIRECT_URL'],
                                           os.environ['NEXUS_STRIPE_API_VERSION']))
@@ -186,7 +214,11 @@ def lambda_handler(event, context):
         _claims(event)
         tenant = _header(event, 'x-tenant-id')
         UUID(tenant or '')
-        if method == 'GET' and path.endswith('/nexus/payment-providers/stripe/connection'):
+        if method == 'POST' and path.endswith('/storefront/payments/stripe/sessions'):
+            body = _checkout(event, authority)
+        elif method == 'GET' and '/storefront/payments/stripe/orders/' in path:
+            body = _checkout_status(event, authority)
+        elif method == 'GET' and path.endswith('/nexus/payment-providers/stripe/connection'):
             body = _connection(event, authority)
         elif method == 'DELETE' and path.endswith('/nexus/payment-providers/stripe/connection'):
             body = _disconnect(event, authority)

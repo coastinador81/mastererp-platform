@@ -258,7 +258,7 @@ def _checkout(event, repository, claims):
             raise HttpError(400, "A geocoded delivery address is required", code="invalid_delivery_address")
     method = payload.get("payment_method")
     reference = payload.get("payment_reference")
-    if method not in ("cash", "pos", "mobile", "transfer", "custom") or (method not in ("cash", "pos") and (
+    if method not in ("cash", "pos", "mobile", "transfer", "custom", "stripe") or (method not in ("cash", "pos", "stripe") and (
             not isinstance(reference, str) or not reference.isdigit() or not 4 <= len(reference) <= 40)):
         raise HttpError(400, "Valid payment method and reference are required", code="invalid_request")
     if method == "custom" and not re.fullmatch(r"[a-z0-9-]{1,40}", str(payload.get("payment_method_id", ""))):

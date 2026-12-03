@@ -7,13 +7,14 @@ import { colors, radii } from '../theme';
 import { cartLinePrice, variantImageUrl, type Product, type ProductVariant } from '../types';
 import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
+import { formatStoreMoney, storeCurrency } from '../money';
 
-const money = (value: number) => new Intl.NumberFormat('es-VE', { style: 'currency', currency: 'USD' }).format(value);
 const variantLabel = (variant: ProductVariant) => variant.label || Object.values(variant.values || {}).join(' / ') || variant.sku || 'Combinación';
 
 export function ProductCard({ product, width, featured = false }: { product: Product; width: number | string; featured?: boolean }) {
   const router = useRouter();
-  const { add } = useStore();
+  const { add, catalog } = useStore();
+  const money = (value: number) => formatStoreMoney(value, storeCurrency(catalog));
   const brand = useBrand();
   const [variantsOpen, setVariantsOpen] = useState(false);
   const [selectedKey, setSelectedKey] = useState('');
