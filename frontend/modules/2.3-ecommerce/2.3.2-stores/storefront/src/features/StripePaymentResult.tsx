@@ -12,13 +12,14 @@ type Status = { order_number: string; order_status: string; payment_status: stri
 
 export function StripePaymentResult() {
   const brand = useBrand(), router = useRouter();
-  const { clearCart } = useStore();
+  const { authenticated, clearCart, sessionLoading } = useStore();
   const cartCleared = useRef(false);
   const params = useLocalSearchParams<{ order_id?: string; cancelled?: string }>();
   const [status, setStatus] = useState<Status | null>(null), [failed, setFailed] = useState(false);
   const cancelled = params.cancelled === '1';
   useEffect(() => {
-    if (!params.order_id || cancelled) return;
+    if (!params.order_id || cancelled || sessionLoading) return;
+    if (!authenticated) { setFailed(true); return; }
     let active = true, attempts = 0, timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = async () => {
       try {
@@ -30,7 +31,7 @@ export function StripePaymentResult() {
     };
     void refresh();
     return () => { active = false; if (timer) clearTimeout(timer); };
-  }, [cancelled, params.order_id]);
+  }, [authenticated, cancelled, params.order_id, sessionLoading]);
   const paid = status?.payment_status === 'PAID';
   useEffect(() => {
     if (paid && !cartCleared.current) {
