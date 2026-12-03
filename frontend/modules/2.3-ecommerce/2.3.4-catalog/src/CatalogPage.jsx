@@ -222,6 +222,7 @@ function CatalogSession({runtime, route}) {
           key={`${location.mode}:${record?.[definition.key] || 'new'}:${record?.version || ''}`}
           {...{definition, route, record, writable, busy, save, categoryOptions, brandOptions, supplierOptions, attributeOptions, uploadProductImage, createVariantAttribute, canCreateAttributes, financePricingConfig: route === 'products' ? catalogFinancePricingConfig(financePricingConfig) : undefined}}
           notify={setNotice}
+          companyCurrency={runtime.companyProfile?.base_currency_code || 'USD'}
         />}
     <ActionDialog open={confirmation?.kind === 'publish'} title="Publicar selección" description={`Se activarán ${confirmation?.selected?.length || 0} registros en el catálogo.`} confirmLabel="Publicar" busy={busy} onCancel={() => setConfirmation(null)} onConfirm={() => confirmPublish(confirmation?.selected)}/>
     <ActionDialog open={confirmation?.kind === 'delete'} title="Eliminar producto" description={`${confirmation?.item?.name || 'Este producto'} no se puede eliminar de forma permanente: el catálogo DEV no expone DELETE. Puedes inactivarlo o descontinuarlo desde Editar.`} confirmLabel="Ir a editar" busy={busy} onCancel={() => setConfirmation(null)} onConfirm={() => {const item = confirmation?.item; setConfirmation(null); if (item) window.location.hash = catalogHref(route, item[definition.key]);}}/>
