@@ -38,9 +38,12 @@ function productSearchResults(products, terms) {
     const matchingVariants = (product.attributes?._catalog?.variants || []).filter(variant =>
       variant.active !== false && matches([identity, variant.label, variant.sku, variant.barcode, ...Object.values(variant.values || {})].join(' ')));
     const productMatch = matches(identity);
-    const variantMatches = matchingVariants.length === 1 ? matchingVariants : [];
-    if (productMatch) return [{...product, matchingVariants: variantMatches}];
-    return matchingVariants.length ? [{...product, matchingVariants: variantMatches}] : [];
+    if (!productMatch && !matchingVariants.length) return [];
+    return [{
+      ...product,
+      matchingVariants: matchingVariants.length === 1 ? matchingVariants : [],
+      ambiguousVariantPrice: !productMatch && matchingVariants.length > 1,
+    }];
   }).sort((left, right) => Number(right.status === 'ACTIVE') - Number(left.status === 'ACTIVE'));
 }
 
