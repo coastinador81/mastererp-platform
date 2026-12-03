@@ -106,6 +106,10 @@ class StripeAdapter:
         if not isinstance(payment, dict) or not isinstance(payment.get('amount_minor'), int) \
                 or payment['amount_minor'] <= 0 or payment.get('currency') != 'eur':
             raise StripeError('invalid_checkout_payment')
+        methods = payment.get('payment_methods')
+        if not isinstance(methods, list) or not methods or len(methods) > 10 \
+                or any(method not in {'card', 'link', 'mb_way'} for method in methods):
+            raise StripeError('invalid_checkout_payment_methods')
         payload = {
             'mode': 'payment', 'success_url': success_url, 'cancel_url': cancel_url,
             'client_reference_id': str(payment['attempt_id']),
@@ -116,6 +120,8 @@ class StripeAdapter:
             'line_items[0][price_data][unit_amount]': str(payment['amount_minor']),
             'line_items[0][price_data][product_data][name]': f"Pedido {payment['order_number']}",
         }
+        for index, method in enumerate(methods):
+            payload[f'payment_method_types[{index}]'] = method
         value = self._form('https://api.stripe.com/v1/checkout/sessions', payload,
                            idempotency_key, account_ref=account_ref)
         session_id, url = value.get('id'), value.get('url')

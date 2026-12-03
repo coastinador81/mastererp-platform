@@ -41,10 +41,15 @@ def _validate_payment_configuration(changes):
         if key in payments and not isinstance(payments[key], bool):
             raise HttpError(400, "Payment flags must be boolean", code="invalid_request")
     providers = configuration.get("paymentProviders", {})
-    if (not isinstance(providers, dict) or set(providers) - {"stripe"}
-            or any(not isinstance(item, dict) or set(item) != {"enabled"}
-                   or not isinstance(item["enabled"], bool) for item in providers.values())):
+    if not isinstance(providers, dict) or set(providers) - {"stripe"}:
         raise HttpError(400, "Invalid payment provider configuration", code="invalid_request")
+    for code, item in providers.items():
+        methods = item.get("methods") if isinstance(item, dict) else None
+        if (set(item) != {"enabled", "methods"} or not isinstance(item["enabled"], bool)
+                or not isinstance(methods, dict) or set(methods) - {"card", "link", "mb_way"}
+                or not methods or any(not isinstance(enabled, bool) for enabled in methods.values())
+                or item["enabled"] and not any(methods.values())):
+            raise HttpError(400, "Invalid payment provider methods", code="invalid_request")
     _validate_custom_methods(details.get("customMethods", []))
     mobile = details.get("mobilePayment")
     transfer = details.get("bankTransfer")

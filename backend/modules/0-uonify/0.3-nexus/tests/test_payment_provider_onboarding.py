@@ -96,11 +96,13 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         result = adapter.create_checkout_session('acct_portugal', {
             'attempt_id': '00000000-0000-0000-0000-000000000001',
             'order_id': '00000000-0000-0000-0000-000000000002', 'order_number': 'ORD-TEST',
-            'amount_minor': 1299, 'currency': 'eur',
+            'amount_minor': 1299, 'currency': 'eur', 'payment_methods': ['card', 'link'],
         }, 'https://shop.test/success', 'https://shop.test/cancel', 'request-123')
         payload = parse_qs(requests[0].data.decode())
         self.assertEqual('acct_portugal', requests[0].headers['Stripe-account'])
         self.assertEqual(['1299'], payload['line_items[0][price_data][unit_amount]'])
+        self.assertEqual(['card'], payload['payment_method_types[0]'])
+        self.assertEqual(['link'], payload['payment_method_types[1]'])
         self.assertEqual('cs_test_fixture', result['session_id'])
 
     def test_checkout_service_attaches_session_before_returning_redirect(self):
@@ -108,7 +110,7 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
             def checkout_start(self, event, domain, order, key):
                 return {'attempt_id': 'attempt-1', 'order_id': str(order), 'order_number': 'ORD-1',
                         'amount_minor': 1000, 'currency': 'eur', 'provider_account_ref': 'acct_pt',
-                        'domain': 'salascorreia.pt'}
+                        'domain': 'salascorreia.pt', 'payment_methods': ['card']}
             def checkout_attach(self, event, attempt, session): self.attached = (attempt, session)
         class CheckoutStripe:
             def create_checkout_session(self, account, payment, success, cancel, key):
@@ -322,6 +324,20 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         event = verified_stripe_event(body, f't=2000,v1={signature}',
                                       ('whsec_accounts', 'whsec_checkout'), now=2000)
         self.assertEqual('cs_test_dedicated', event['session_id'])
+
+    def test_async_checkout_events_preserve_the_final_payment_state(self):
+        for event_type, payment_status in (
+                ('checkout.session.async_payment_succeeded', 'paid'),
+                ('checkout.session.async_payment_failed', 'unpaid')):
+            body = json.dumps({'id': f'evt_{payment_status}_fixture', 'type': event_type,
+                               'created': 2000, 'livemode': False, 'account': 'acct_portugal',
+                               'data': {'object': {'id': f'cs_{payment_status}_fixture',
+                                                  'payment_status': payment_status,
+                                                  'amount_total': 293, 'currency': 'eur'}}})
+            signature = hmac.new(b'whsec_checkout', f'2000.{body}'.encode(), hashlib.sha256).hexdigest()
+            event = verified_stripe_event(body, f't=2000,v1={signature}', 'whsec_checkout', now=2000)
+            self.assertEqual(event_type, event['event_type'])
+            self.assertEqual(payment_status, event['payment_status'])
 
     def test_accounts_v2_thin_event_rejects_wrong_related_object_type(self):
         body = json.dumps({'id': 'evt_v2_fixture_456', 'object': 'v2.core.event',

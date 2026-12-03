@@ -60,9 +60,12 @@ class NexusRepository:
              status['requirements_due_count'])).fetchone()['value']
 
     def checkout_start(self, issuer, subject, domain, order_id, key):
-        return self.connection.execute(
+        payment = self.connection.execute(
             "SELECT integraciones.stripe_checkout_iniciar(%s,%s,%s,%s,%s) value",
             (issuer, subject, domain, order_id, key)).fetchone()['value']
+        payment['payment_methods'] = self.connection.execute(
+            "SELECT integraciones.stripe_metodos_tienda(%s) value", (domain,)).fetchone()['value']
+        return payment
 
     def checkout_attach(self, attempt_id, session_id):
         return self.connection.execute(

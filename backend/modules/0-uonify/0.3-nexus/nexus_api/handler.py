@@ -9,7 +9,7 @@ from .onboarding import OnboardingService
 from .completion import CompletionService
 from .checkout import CheckoutService
 from .stripe_adapter import StripeAdapter, StripeError, StripeSettings
-from .webhook import verified_stripe_event
+from .webhook import CHECKOUT_EVENT_TYPES, verified_stripe_event
 from .provider_eligibility import provider_eligibility
 
 LOGGER = logging.getLogger(__name__)
@@ -201,7 +201,7 @@ def _webhook(event, authority):
     stripe_event = verified_stripe_event(raw, _header(event, 'stripe-signature'), _webhook_secrets(secret))
     if stripe_event['livemode'] or not secret['secret_key'].startswith('sk_test_'):
         raise HttpError(400, 'Stripe mode mismatch', 'invalid_request')
-    if stripe_event['event_type'] == 'checkout.session.completed':
+    if stripe_event['event_type'] in CHECKOUT_EVENT_TYPES:
         return authority.checkout_webhook(stripe_event)
     stripe = StripeAdapter(StripeSettings(secret['secret_key'], secret.get('connect_client_id', ''),
                                           os.environ['NEXUS_STRIPE_REDIRECT_URL'],
