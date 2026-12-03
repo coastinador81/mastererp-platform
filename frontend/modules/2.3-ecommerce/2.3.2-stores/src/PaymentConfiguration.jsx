@@ -24,7 +24,7 @@ export default function PaymentConfiguration({runtime}) {
 }
 const storeStatus = status => ({ACTIVE:'Activa',DRAFT:'Borrador',PAUSED:'Pausada'}[status] || status);
 function PaymentSession({runtime}) {
-  const [stores,setStores]=useState([]),[providers,setProviders]=useState([]),[selected,setSelected]=useState(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[saving,setSaving]=useState(false),[loading,setLoading]=useState(true),[loaded,setLoaded]=useState(false),[dirty,setDirty]=useState(false);
+  const [stores,setStores]=useState([]),[nodes,setNodes]=useState([]),[providers,setProviders]=useState([]),[selected,setSelected]=useState(null),[creating,setCreating]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[saving,setSaving]=useState(false),[loading,setLoading]=useState(true),[loaded,setLoaded]=useState(false),[dirty,setDirty]=useState(false);
   const runtimeRef=useRef(runtime),alive=useRef(false),lock=useRef(false),request=useRef(0);
   runtimeRef.current=runtime;
   const writable=runtime.permissions.includes('digital_sales.ecommerce.write');
@@ -33,17 +33,33 @@ function PaymentSession({runtime}) {
     setLoading(true);setError('');
     try{
       if(!r.company)throw new Error('Missing company');
-      const [storeResult,providerResult]=await Promise.all([call(r,`/v1/companies/${r.company}/stores`),call(r,`/v1/companies/${r.company}/stores/payment-providers`)]);
+      const [storeResult,nodeResult,providerResult]=await Promise.all([call(r,`/v1/companies/${r.company}/stores`),call(r,`/v1/companies/${r.company}/nodes`),call(r,`/v1/companies/${r.company}/stores/payment-providers`)]);
       const rows=storeResult.items;
       if(!Array.isArray(rows))throw new Error('Invalid stores response');
+      if(!Array.isArray(nodeResult.items))throw new Error('Invalid nodes response');
       if(!Array.isArray(providerResult.items))throw new Error('Invalid providers response');
-      if(alive.current&&id===request.current){setStores(rows);setProviders(providerResult.items);setSelected(current=>rows.find(store=>store.id===current?.id)||rows[0]||null);setLoaded(true);setDirty(false);}
+      if(alive.current&&id===request.current){setStores(rows);setNodes(nodeResult.items.filter(node=>node.status!=='ARCHIVED'));setProviders(providerResult.items);setSelected(current=>rows.find(store=>store.id===current?.id)||rows.find(store=>store.id===r.store)||rows[0]||null);setLoaded(true);setDirty(false);}
     }catch{if(alive.current&&id===request.current){setLoaded(false);setError('No pudimos consultar las tiendas de esta empresa. Pulsa Actualizar para reintentar.');}}
     finally{if(alive.current&&id===request.current)setLoading(false);}
   },[]);
   useEffect(()=>{alive.current=true;void load();return()=>{alive.current=false;request.current++;};},[load]);
+  useEffect(()=>{if(!dirty&&runtime.store)setSelected(current=>stores.find(item=>item.id===runtime.store)||current);},[runtime.store,stores,dirty]);
   useEffect(()=>{const warn=event=>{if(dirty){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
   const discard=()=>!dirty||window.confirm('¿Descartar los cambios sin guardar?');
+  async function createStore(event){
+    event.preventDefault();if(!writable||lock.current)return;
+    const form=new FormData(event.currentTarget),name=value(form,'name'),domain=value(form,'domain').toLowerCase(),nodeId=value(form,'nodeId');
+    if(name.length<2||name.length>160)return setError('El nombre debe tener entre 2 y 160 caracteres.');
+    if(!/^[a-z0-9.-]+$/.test(domain)||!domain.includes('.'))return setError('Indica un dominio válido, en minúsculas y sin protocolo.');
+    if(!nodes.some(node=>node.id===nodeId))return setError('Selecciona un nodo activo de esta empresa.');
+    lock.current=true;setSaving(true);setError('');setMessage('');
+    try{
+      const created=await call(runtime,`/v1/companies/${runtime.company}/stores`,{method:'POST',body:JSON.stringify({node_id:nodeId,domain,name,changes:{status:'DRAFT'}})});
+      if(!created?.id||created.status!=='DRAFT')throw new Error('Invalid store response');
+      if(alive.current){setStores(rows=>[...rows,created].sort((a,b)=>a.name.localeCompare(b.name)));runtime.setStores?.(rows=>[...rows,created].sort((a,b)=>a.name.localeCompare(b.name)));await runtime.selectStore?.(created.id);setSelected(created);setCreating(false);setDirty(false);setMessage('Tienda creada en borrador. Configura pagos y entrega antes de activarla.');}
+    }catch(reason){if(alive.current)setError(reason?.status===409?'Ya existe una tienda con ese dominio.':'No se pudo crear la tienda. Revisa el dominio, el nodo y tus permisos.');}
+    finally{lock.current=false;if(alive.current)setSaving(false);}
+  }
   async function save(event){
     event.preventDefault();if(!selected||!writable||lock.current)return;
     const form=new FormData(event.currentTarget),cash=form.has('cash'),mobile=form.has('mobile'),transfer=form.has('transfer'),posDelivery=form.has('posDelivery'),posPickup=form.has('posPickup'),stripe=form.has('provider-stripe');
@@ -75,12 +91,20 @@ function PaymentSession({runtime}) {
     catch(reason){if(alive.current)setError(reason?.message==='INVALID_LOGO'?'El logo debe ser JPG, PNG o WEBP y pesar como máximo 2 MB.':'No se pudo guardar. Revisa los datos y tus permisos. Si la tienda cambió, actualiza antes de reintentar.');}
     finally{lock.current=false;if(alive.current)setSaving(false);}
   }
-  return <section className="canonical-module payment-config-module"><div className="page-heading"><div><nav className="supplier-breadcrumb"><span>E-commerce</span><span>/</span><span className="current">Operaciones</span></nav><h1>Configuración de tienda</h1><p className="supplier-subtitle">Administra la identidad visible y los métodos de pago de cada tienda.</p></div><button className="ops-button secondary" disabled={loading||saving} onClick={()=>{if(discard())void load();}}>{loading?'Actualizando…':'Actualizar'}</button></div>
+  return <section className="canonical-module payment-config-module"><div className="page-heading"><div><nav className="supplier-breadcrumb"><span>E-commerce</span><span>/</span><span className="current">Operaciones</span></nav><h1>Configuración de tienda</h1><p className="supplier-subtitle">Administra la identidad visible y los métodos de pago de cada tienda.</p></div><div className="payment-page-actions"><button className="ops-button primary" disabled={!writable||loading||saving} onClick={()=>{if(discard()){setCreating(true);setSelected(null);setDirty(false);setError('');setMessage('');}}}>+ Nueva tienda</button><button className="ops-button secondary" disabled={loading||saving} onClick={()=>{if(discard())void load();}}>{loading?'Actualizando…':'Actualizar'}</button></div></div>
     {error?<p className="notice error" role="alert">{error}</p>:null}{message?<p className="notice" role="status">{message}</p>:null}
     <div className="operation-master-detail"><aside className="panel operation-list"><header><div><h2>Tiendas</h2><p>{loaded&&!loading?`${stores.length} ${stores.length===1?'tienda disponible':'tiendas disponibles'}`:'Opciones de cobro por tienda'}</p></div></header>
-      {loading?<LoadingState label="Cargando tiendas…"/>:loaded?stores.length?stores.map(store=><button type="button" key={store.id} disabled={saving} aria-pressed={selected?.id===store.id} className={`operation-list-item ${selected?.id===store.id?'selected':''}`} onClick={()=>{if(selected?.id===store.id||!discard())return;setSelected(store);setDirty(false);setError('');setMessage('');}}><span className="ops-row-icon"><FinanceIcon name="location"/></span><span className="payment-store-name"><strong>{store.name}</strong><small>{store.domain}</small></span><span className="row-action"><StatusBadge status={store.status}>{storeStatus(store.status)}</StatusBadge><span aria-hidden="true">›</span></span></button>):<div className="operation-empty"><h3>Aún no hay tiendas en esta empresa</h3><p>Cuando exista una tienda, podrás configurar aquí sus métodos de pago.</p></div>:<div className="operation-empty"><p>La lista de tiendas no está disponible.</p></div>}
-      </aside><div className="panel operation-detail payment-config-detail">{loaded&&!loading&&selected?<PaymentForm key={`${selected.id}:${selected.version}`} store={selected} providers={providers} writable={writable} saving={saving} onSubmit={save} onChange={()=>setDirty(true)} onReset={event=>{if(!discard())event.preventDefault();else setDirty(false);}}/>:<div className="operation-empty"><span className="ops-row-icon"><FinanceIcon name="invoice"/></span><h2>{loading?'Consultando tiendas':loaded&&!stores.length?'Configura los cobros de tu tienda':'Métodos de pago por tienda'}</h2><p>{loading?'En cuanto termine la carga verás aquí su configuración.':loaded?'Elige una tienda de la lista para revisar las opciones que verá el comprador.':'Actualiza la lista para consultar la configuración.'}</p></div>}</div></div>
+      {loading?<LoadingState label="Cargando tiendas…"/>:loaded?stores.length?stores.map(store=><button type="button" key={store.id} disabled={saving} aria-pressed={selected?.id===store.id} className={`operation-list-item ${selected?.id===store.id?'selected':''}`} onClick={()=>{if(selected?.id===store.id||!discard())return;void runtime.selectStore?.(store.id);setSelected(store);setDirty(false);setError('');setMessage('');}}><span className="ops-row-icon"><FinanceIcon name="location"/></span><span className="payment-store-name"><strong>{store.name}</strong><small>{store.domain}</small></span><span className="row-action"><StatusBadge status={store.status}>{storeStatus(store.status)}</StatusBadge><span aria-hidden="true">›</span></span></button>):<div className="operation-empty"><h3>Aún no hay tiendas en esta empresa</h3><p>Cuando exista una tienda, podrás configurar aquí sus métodos de pago.</p></div>:<div className="operation-empty"><p>La lista de tiendas no está disponible.</p></div>}
+      </aside><div className="panel operation-detail payment-config-detail">{loaded&&!loading&&creating?<CreateStoreForm nodes={nodes} saving={saving} onSubmit={createStore} onCancel={()=>{setCreating(false);setSelected(stores[0]||null);setError('');}}/>:loaded&&!loading&&selected?<PaymentForm key={`${selected.id}:${selected.version}`} store={selected} providers={providers} writable={writable} saving={saving} onSubmit={save} onChange={()=>setDirty(true)} onReset={event=>{if(!discard())event.preventDefault();else setDirty(false);}}/>:<div className="operation-empty"><span className="ops-row-icon"><FinanceIcon name="invoice"/></span><h2>{loading?'Consultando tiendas':loaded&&!stores.length?'Configura los cobros de tu tienda':'Métodos de pago por tienda'}</h2><p>{loading?'En cuanto termine la carga verás aquí su configuración.':loaded?'Elige una tienda de la lista para revisar las opciones que verá el comprador.':'Actualiza la lista para consultar la configuración.'}</p></div>}</div></div>
   </section>;
+}
+
+function CreateStoreForm({nodes,saving,onSubmit,onCancel}){
+  return <form onSubmit={onSubmit}><header className="node-form-heading"><div><small>NUEVA TIENDA</small><h2>Crear tienda en borrador</h2><p>El nodo inicial aporta inventario y retiro. Podrás publicar otros nodos desde Entrega por tienda.</p></div><StatusBadge status="DRAFT">Borrador</StatusBadge></header>
+    <fieldset disabled={saving}><legend>Identidad y operación inicial</legend><div className="payment-fields"><Field name="name" label="Nombre de la tienda *" placeholder="Salas Correia QA" minLength={2} maxLength={160} required/><Field name="domain" label="Dominio de prueba *" placeholder="qa.salascorreia.pt" pattern="[a-z0-9.-]+" required/><label className="payment-field-wide">Nodo inicial *<select name="nodeId" required defaultValue=""><option value="" disabled>Selecciona un nodo</option>{nodes.map(node=><option key={node.id} value={node.id}>{node.name} · {node.code}</option>)}</select><small>La tienda puede publicar combinaciones adicionales de método y nodo después de crearla.</small></label></div></fieldset>
+    {!nodes.length?<p className="notice error">No hay nodos disponibles. Crea o restaura un nodo antes de registrar la tienda.</p>:null}
+    <div className="payment-form-actions"><button type="button" className="ops-button secondary" disabled={saving} onClick={onCancel}>Cancelar</button><button className="ops-button primary" disabled={saving||!nodes.length}>{saving?'Creando…':'Crear en borrador'}</button></div>
+  </form>;
 }
 
 const initialFlags=config=>({cash:config.payments?.efectivo!==false&&config.payments?.['al-recibir']!==false,mobile:config.payments?.['pago-movil']===true,transfer:config.payments?.transferencia===true,posDelivery:config.payments?.['punto-venta-entrega']===true,posPickup:config.payments?.['punto-venta-retiro']===true,stripe:config.paymentProviders?.stripe?.enabled===true,stripeMethods:{...(config.paymentProviders?.stripe?.methods||{})}});

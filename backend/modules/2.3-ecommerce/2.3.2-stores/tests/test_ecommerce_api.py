@@ -103,6 +103,24 @@ class EcommerceApiTest(unittest.TestCase):
         self.assertEqual(body["schema_version"], "commerce-provider-publication-v1")
         repository.payment_providers.assert_called_once_with(company_id)
 
+    def test_store_selection_is_read_and_persisted_without_parsing_reserved_path_as_uuid(self):
+        repository = Mock()
+        repository.selected_store.return_value = "00000000-0000-0000-0000-000000000002"
+        company_id = "00000000-0000-0000-0000-000000000001"
+        path = f"/v1/companies/{company_id}/stores/selection"
+        event = {"requestContext": {"http": {"method": "GET", "path": path}},
+                 "pathParameters": {"company_id": company_id, "store_id": "selection"}}
+        self.assertEqual(_request(event, repository), (200, {
+            "store_id": "00000000-0000-0000-0000-000000000002"}))
+        repository.selected_store.assert_called_once_with(company_id)
+
+        event["requestContext"]["http"]["method"] = "PUT"
+        event["body"] = '{"store_id":"00000000-0000-0000-0000-000000000003"}'
+        repository.select_store.return_value = "00000000-0000-0000-0000-000000000003"
+        self.assertEqual(_request(event, repository)[0], 200)
+        repository.select_store.assert_called_once_with(
+            company_id, "00000000-0000-0000-0000-000000000003")
+
     def test_company_fiscal_profile_is_exact_and_validated(self):
         valid = {"legal_name": "Empresa C.A.", "trade_name": "Empresa", "tax_identifier": "J-123",
                  "address": "Caracas", "phone": "0212-0000000", "email": "facturas@example.com",

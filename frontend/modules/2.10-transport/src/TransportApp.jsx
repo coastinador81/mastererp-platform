@@ -46,6 +46,7 @@ export default function TransportApp() {
 
   if (!workspace.signedIn) content = <section className="transport-welcome"><p className="eyebrow">TRANSPORTES</p><h1>Gestiona entregas, rutas y repartidores.</h1><p>Accede con tu cuenta Uonify para continuar.</p><button className="primary" disabled={workspace.authenticating} onClick={workspace.startLogin}>Acceder</button></section>;
   else if (workspace.loading) content = <p role="status">Preparando tu espacio de trabajo…</p>;
+  else if (!workspace.spaces.length) content = <div className="notice">Tu usuario no tiene acceso asignado a ninguna empresa.</div>;
   else if (!workspace.tenant || !workspace.company) content = <div className="notice">Selecciona un espacio y una empresa para continuar.</div>;
   else if (!workspace.context?.modules.includes('erp.transport')) content = <div className="notice error">Transportes no está habilitado para este espacio.</div>;
   else if (activeRoute === 'my-route' && permissions.includes('transport.deliveries.execute')) content = <DriverRoute runtime={runtime} />;

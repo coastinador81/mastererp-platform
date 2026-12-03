@@ -13,6 +13,19 @@ class EcommerceRepository:
         store = self.connection.execute("SELECT ventas_digitales.tiendas_leer(%s,%s,1) value", (company_id, store_id)).fetchone()["value"]
         return {**store, "company_profile": self.company_profile(company_id)}
 
+    def selected_store(self, company_id):
+        row = self.connection.execute(
+            "SELECT ventas_digitales.tienda_preferencia_actual(%s) value", (company_id,)
+        ).fetchone()
+        return row["value"]
+
+    def select_store(self, company_id, store_id):
+        row = self.connection.execute(
+            "SELECT ventas_digitales.tienda_preferencia_guardar(%s,%s) value",
+            (company_id, store_id),
+        ).fetchone()
+        return row["value"]
+
     def company_profile(self, company_id):
         return self.connection.execute(
             "SELECT organizacion.company_fiscal_profile_read(%s) value", (company_id,)

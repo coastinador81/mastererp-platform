@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {config, useWorkspace} from '../../../app-shell/src/session.jsx';
 import Orders from '../2.3.1-orders/src/Orders.jsx';
 import Preparation from '../../2.1-inventory/2.1.3-preparation/src/Preparation.jsx';
@@ -55,6 +55,23 @@ export default function EcommerceApp() {
 
   const permissions = workspace.context?.permissions || [];
   const enabled = workspace.context?.modules.some(module => [operationsModule, 'erp.catalog', 'erp.transport'].includes(module));
+  const [stores,setStores]=useState([]),[store,setStore]=useState(''),[storeError,setStoreError]=useState('');
+  useEffect(()=>{
+    if(!workspace.signedIn||!workspace.tenant||!workspace.company){setStores([]);setStore('');return;}
+    let live=true;
+    const headers={'X-Tenant-Id':workspace.tenant,'Content-Type':'application/json'};
+    Promise.all([
+      workspace.request(`${config.adminApiUrl}/v1/companies/${workspace.company}/stores`,{headers}),
+      workspace.request(`${config.adminApiUrl}/v1/companies/${workspace.company}/stores/selection`,{headers}),
+    ]).then(([list,selection])=>{if(!live)return;const rows=Array.isArray(list.items)?list.items:[];setStores(rows);setStore(rows.some(item=>item.id===selection.store_id)?selection.store_id:rows[0]?.id||'');setStoreError('');})
+      .catch(()=>{if(live){setStores([]);setStore('');setStoreError('No se pudo cargar la tienda seleccionada.');}});
+    return()=>{live=false;};
+  },[workspace.signedIn,workspace.tenant,workspace.company,workspace.request]);
+  const selectStore=useCallback(async value=>{
+    if(!value)return;
+    await workspace.request(`${config.adminApiUrl}/v1/companies/${workspace.company}/stores/selection`,{method:'PUT',headers:{'X-Tenant-Id':workspace.tenant,'Content-Type':'application/json'},body:JSON.stringify({store_id:value})});
+    setStore(value);setStoreError('');
+  },[workspace.request,workspace.company,workspace.tenant]);
   const runtime = useMemo(() => ({
     api: config.adminApiUrl,
     tenant: workspace.tenant,
@@ -63,7 +80,8 @@ export default function EcommerceApp() {
     permissions,
     request: workspace.request,
     refresh: workspace.refresh,
-  }), [workspace.tenant, workspace.company, workspace.context?.companies, permissions, workspace.request]);
+    stores,store,selectStore,setStores,
+  }), [workspace.tenant, workspace.company, workspace.context?.companies, permissions, workspace.request,stores,store,selectStore]);
   const showBcvRate = workspace.signedIn && isVenezuelanCompany(runtime.companyProfile);
 
   const navigate = value => { window.location.hash = `/${value}`; };
@@ -98,13 +116,18 @@ export default function EcommerceApp() {
       brand="E-commerce"
       brandHref="#/summary"
       contextLabel={routeLabels[route]}
-      contextKey={[workspace.signedIn, workspace.tenant, workspace.company].join(':')}
+      contextKey={[workspace.signedIn, workspace.tenant, workspace.company,store].join(':')}
       navigation={<OperationsNavigation context={workspace.context} route={route} navigate={navigate} />}
-      headerActions={<BcvRateBadge runtime={runtime} enabled={showBcvRate} />}
+      headerActions={<><StoreSelector stores={stores} value={store} onChange={selectStore}/><BcvRateBadge runtime={runtime} enabled={showBcvRate} /></>}
       environmentLabel="Uonify Commerce · Entorno de desarrollo"
-      error={workspace.error}
+      error={workspace.error||storeError}
     >
       {content}
     </ApplicationShell>
   );
+}
+
+function StoreSelector({stores,value,onChange}){
+  if(!stores.length)return null;
+  return <label className="application-store-selector"><span>Tienda</span><select value={value} onChange={event=>void onChange(event.target.value)}>{stores.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>;
 }

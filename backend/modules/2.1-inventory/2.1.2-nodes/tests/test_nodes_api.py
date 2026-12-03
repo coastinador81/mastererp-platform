@@ -38,6 +38,16 @@ class NodesApiTests(unittest.TestCase):
         with self.assertRaises(HttpError) as raised:
             _request(event('PUT',NODE,{'location':{'address':'Cartanal','latitude':10.18}}),Mock())
         self.assertEqual(raised.exception.code,'invalid_location')
+    def test_configure_working_hours(self):
+        repo=Mock();repo.configure.return_value={'id':NODE}
+        payload={'opening_time':'08:00','closing_time':'18:00'}
+        self.assertEqual(_request(event('PUT',NODE,payload),repo)[0],200)
+        repo.configure.assert_called_once_with(COMPANY,NODE,payload)
+    def test_rejects_invalid_working_hours(self):
+        for payload in ({'opening_time':'18:00','closing_time':'08:00'},{'opening_time':'08:00'},{'opening_time':'8:00','closing_time':'18:00'}):
+            with self.subTest(payload=payload),self.assertRaises(HttpError) as raised:
+                _request(event('PUT',NODE,payload),Mock())
+            self.assertEqual(raised.exception.code,'invalid_working_hours')
     def test_transition_contract(self):
         with self.assertRaises(HttpError):_request(event('POST',NODE,{'status':'ACTIVE'},f'/v1/companies/{COMPANY}/nodes/{NODE}/transitions'),Mock())
 if __name__=='__main__':unittest.main()
