@@ -91,6 +91,15 @@ ubicación, pagos ni comportamiento simulado. La primera etapa conserva el nodo,
 la identidad de tienda, las categorías, los productos, el carrito y las acciones
 de inicio de sesión y registro provenientes de la implementación canónica.
 
+La home prioriza la referencia Tumandaito Codex Kit (`reference/index.html`):
+promoción compacta, búsqueda, categorías horizontales, campañas, productos,
+sección nocturna y estantes rápidos. Sus nombres de productos, precios, nodo y
+ofertas de demostración no se usan como catálogo real. Las categorías, ofertas,
+disponibilidad, imágenes, precios y cantidades provienen del catálogo y carrito
+canónicos; las campañas y estantes conducen a búsquedas del catálogo existente.
+La navegación inferior incluye Favoritos como opción deshabilitada hasta que se
+defina su contrato funcional, tal como registra `MIGRATION_INVENTORY.md`.
+
 Validación local de esta etapa: viewport web de 390 × 844 px, `typecheck`,
 `lint`, pruebas unitarias y exportación web local.
 
