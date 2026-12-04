@@ -12,10 +12,11 @@ import { EXTERNAL_APPS, serviceCatalogForModules, WORKSPACE_PATH, type ServiceCa
 /**
  * Menú de servicios de Uonify (lanzador del espacio). La lista, el orden y los
  * estados salen de SERVICE_CATALOG, la fuente única que comparte con el panel de la
- * Home. Orden: los servicios activos, las aplicaciones del equipo que se abren en su
- * dominio (Sistemas y Ecommerce) y, al final, los que están en «Próximamente»,
- * deshabilitados y con su etiqueta, como en la Home. El Estudio es un acceso directo
- * al chat (vive en la conversación), no una vista de módulo.
+ * Home. A la vista, los servicios activos y las aplicaciones del equipo que se abren
+ * en su dominio (Sistemas y Ecommerce). Los que están en «Próximamente» van bajo el
+ * desplegable «Más servicios próximamente», deshabilitados y con su etiqueta, como
+ * antes del 10-11 (orden del dueño, 04-12-2026). El Estudio es un acceso directo al
+ * chat (vive en la conversación), no una vista de módulo.
  */
 
 export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObject<HTMLButtonElement | null>; preparing?: boolean }) {
@@ -23,10 +24,12 @@ export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObjec
   const { service: active } = useWorkspaceRoute();
   const menu = useRef<HTMLElement>(null);
   const [right, setRight] = useState<number | undefined>(undefined);
+  const [more, setMore] = useState(false);
   const connectionStatus = useMastererp(state => state.status);
   const moduleCatalog = useMastererp(state => state.moduleCatalog);
   const checkModules = useMastererp(state => state.check);
   const catalog = serviceCatalogForModules(moduleCatalog);
+  const soon = catalog.filter(entry => entry.status === 'soon');
 
   useEffect(() => {
     if (open && connectionStatus === 'idle') void checkModules();
@@ -40,7 +43,7 @@ export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObjec
     if (!open || !element || !trigger.current) return;
     const bar = element.offsetParent?.getBoundingClientRect() ?? { right: window.innerWidth };
     setRight(servicesMenuRight(bar.right, trigger.current.getBoundingClientRect().right, element.offsetWidth));
-  }, [open, trigger]);
+  }, [open, trigger, more]);
 
   const goService = (service: ServiceId) => {
     if (preparing) { closeServices(); document.querySelector<HTMLElement>('#activation-progress')?.focus(); }
@@ -93,7 +96,7 @@ export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObjec
       </div>
       {preparing && <p className="services-preparation-note">Termina de preparar tu cuenta para utilizar estas herramientas.</p>}
       <div className="services-grid">
-        {catalog.filter(entry => entry.status === 'active').map(renderEntry)}
+        {catalog.filter(entry => entry.status !== 'soon').map(renderEntry)}
         {!preparing && EXTERNAL_APPS.map(app => (
           <a key={app.id} className="argos-launch" data-app={app.id} href={app.href} aria-label={app.label}>
             <img src={app.iconSrc} alt="" />
@@ -101,8 +104,13 @@ export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObjec
             <small>Abrir aplicación</small>
           </a>
         ))}
-        {catalog.filter(entry => entry.status !== 'active').map(renderEntry)}
+        {more && soon.map(renderEntry)}
       </div>
+      {soon.length > 0 && (
+        <button type="button" className="services-more-toggle" aria-expanded={more} aria-controls="services-menu" onClick={() => setMore(value => !value)}>
+          {more ? 'Ocultar próximos' : 'Más servicios próximamente'} <span aria-hidden="true">{more ? '▴' : '▾'}</span>
+        </button>
+      )}
       {!USE_MOCKS && !preparing && <button className="services-account-link" type="button" onClick={() => openWorkspacePage('/espacio/configuracion/cuenta')}>Mi cuenta →</button>}
     </section>
   );
