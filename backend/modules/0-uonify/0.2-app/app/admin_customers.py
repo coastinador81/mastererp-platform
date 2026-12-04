@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from .admin_security import audit, require_admin, require_capability
+from .installation_profile import evaluate_installation
 from .mastererp_control import ControlPlaneUnavailable, request as control_request
 from .security import require_origin
 
@@ -37,6 +38,9 @@ class AssessmentBody(StrictBody):
     annualGrowthPercent: int = Field(ge=0, le=10_000)
     requiresDedicatedIsolation: bool = False
     requiresAdvancedReporting: bool = False
+    policyVersion: str | None = None
+    recommendedIsolation: str | None = None
+    reviewRequired: bool = False
 
 
 class AssistedCustomerBody(StrictBody):
@@ -49,6 +53,11 @@ class AssistedCustomerBody(StrictBody):
     baseCurrencyCode: str = Field(min_length=3, max_length=3)
     timezone: str = Field(min_length=1, max_length=60)
     locale: str = Field(pattern=r'^[a-z]{2}-[A-Z]{2}$')
+    modules: list[str] = Field(min_length=1, max_length=20)
+    assessment: AssessmentBody
+
+
+class AssessmentEvaluationBody(StrictBody):
     modules: list[str] = Field(min_length=1, max_length=20)
     assessment: AssessmentBody
 
@@ -66,29 +75,8 @@ class UpdateOwnerAccessBody(StrictBody):
 
 
 def recommend_profile(modules, assessment):
-    reasons = []
-    relational_module = next((code for code in modules if code == 'erp.finance'), None)
-    if relational_module:
-        reasons.append('Finanzas completa requiere actualmente el perfil relacional.')
-    if assessment.requiresDedicatedIsolation:
-        reasons.append('El aislamiento dedicado requiere recursos relacionales controlados.')
-    if assessment.requiresAdvancedReporting:
-        reasons.append('El reporting avanzado requiere consultas relacionales y conciliación.')
-    if assessment.monthlyOrders >= 30_000:
-        reasons.append('El volumen previsto supera 30.000 pedidos mensuales.')
-    if assessment.skuCount >= 100_000:
-        reasons.append('El catálogo previsto alcanza 100.000 SKU o más.')
-    if assessment.concurrentUsers >= 100:
-        reasons.append('La concurrencia prevista alcanza 100 usuarios o más.')
-    if assessment.integrationCount >= 5:
-        reasons.append('La operación requiere cinco o más integraciones.')
-    if assessment.annualGrowthPercent >= 100:
-        reasons.append('El crecimiento anual previsto es igual o superior al 100 %.')
-    if reasons:
-        return PROFILES[1], reasons
-    return PROFILES[0], [
-        'La carga prevista cabe en el perfil serverless y ningún módulo contratado exige relacional.'
-    ]
+    evaluation = evaluate_installation(modules, assessment)
+    return evaluation.profile, list(evaluation.reasons + evaluation.blockers)
 
 
 def _public(row):
@@ -204,6 +192,19 @@ def routes(settings, database):
         rows = _reconcile_storefront_domains(database, rows, admin['id'])
         return {'intakes': [_public(row) for row in rows]}
 
+    @router.post('/assisted/evaluation')
+    def evaluate_assisted(body: AssessmentEvaluationBody, request: Request):
+        require_origin(request, settings.origin)
+        modules = list(dict.fromkeys(body.modules))
+        invalid = set(modules) - MODULES
+        if not modules or invalid:
+            raise HTTPException(400, detail={'error': 'invalid_modules',
+                                             'message': 'Selecciona módulos válidos.'})
+        with database.connect() as connection:
+            admin = require_admin(connection, request)
+            require_capability(admin, 'customers.create')
+        return {'evaluation': evaluate_installation(modules, body.assessment).public()}
+
     @router.post('/assisted', status_code=201)
     def create_assisted(body: AssistedCustomerBody, request: Request):
         require_origin(request, settings.origin)
@@ -228,10 +229,16 @@ def routes(settings, database):
         if invalid:
             raise HTTPException(400, detail={'error': 'invalid_modules',
                                              'message': 'Hay módulos fuera del catálogo comercial.'})
-        profile, reasons = recommend_profile(modules, body.assessment)
+        evaluation = evaluate_installation(modules, body.assessment)
+        profile, reasons = evaluation.profile, list(evaluation.reasons + evaluation.blockers)
         identifier = uuid4()
         customer_ref = 'acc_' + identifier.hex[:20]
         assessment = body.assessment.model_dump()
+        assessment.update({
+            'policyVersion': evaluation.policy_version,
+            'recommendedIsolation': evaluation.isolation,
+            'reviewRequired': evaluation.review_required,
+        })
         with database.connect() as connection:
             admin = require_admin(connection, request)
             require_capability(admin, 'customers.create')
@@ -255,6 +262,13 @@ def routes(settings, database):
             audit(connection, admin, 'customer.assisted_create', target_type='cliente',
                   target_id=customer_ref, target_label=body.companyName.strip(),
                   detail=f'{profile}; {len(modules)} módulos')
+        if evaluation.review_required:
+            with database.connect() as connection:
+                row = connection.execute("""UPDATE admin_customer_intakes
+                    SET status='ACTION_REQUIRED',provisioning_error='profile_review_required',
+                    version=version+1,updated_at=now() WHERE id=%s RETURNING *""",
+                    (identifier,)).fetchone()
+            return {'intake': _public(row)}
         status, remote = _provision(row, admin['id'])
         row = _record_provisioning(database, identifier, admin, modules, status, remote)
         return {'intake': _public(row)}
@@ -345,13 +359,21 @@ def routes(settings, database):
             if domain and not DOMAIN.fullmatch(domain):
                 raise HTTPException(400, detail={'error': 'invalid_storefront_domain',
                                                  'message': 'Escribe solo el dominio, por ejemplo salascorreia.pt.'})
+            current = connection.execute(
+                'SELECT * FROM admin_customer_intakes WHERE id=%s AND status=\'ACTION_REQUIRED\'',
+                (intake_id,)).fetchone()
+            if not current:
+                raise HTTPException(409, detail={'error': 'customer_retry_unavailable',
+                                                 'message': 'Esta alta no admite reintento.'})
+            assessment = AssessmentBody.model_validate(current['assessment'])
+            evaluation = evaluate_installation(current['modules'], assessment)
+            if evaluation.review_required:
+                raise HTTPException(409, detail={'error': 'profile_review_required',
+                    'message': 'La arquitectura requiere aprobación antes de aprovisionar.'})
             row = connection.execute('''UPDATE admin_customer_intakes SET status='PROVISIONING',
                 storefront_domain=COALESCE(%s,storefront_domain),provisioning_error=NULL,
                 version=version+1,updated_at=now()
                 WHERE id=%s AND status='ACTION_REQUIRED' RETURNING *''', (domain, intake_id)).fetchone()
-            if not row:
-                raise HTTPException(409, detail={'error': 'customer_retry_unavailable',
-                                                 'message': 'Esta alta no admite reintento.'})
             if 'digital_sales.ecommerce' in row['modules'] and not row['storefront_domain']:
                 raise HTTPException(400, detail={'error': 'storefront_domain_required',
                                                  'message': 'Indica el dominio antes de reintentar.'})
@@ -381,12 +403,21 @@ def routes(settings, database):
                 raise HTTPException(409, detail={'error': 'customer_edit_unavailable',
                                                  'message': 'Solo se puede editar un alta pendiente sin tenant.'})
             assessment = AssessmentBody.model_validate(current['assessment'])
-            profile, reasons = recommend_profile(modules, assessment)
+            evaluation = evaluate_installation(modules, assessment)
+            profile = evaluation.profile
+            reasons = list(evaluation.reasons + evaluation.blockers)
+            assessment_value = assessment.model_dump()
+            assessment_value.update({'policyVersion': evaluation.policy_version,
+                'recommendedIsolation': evaluation.isolation,
+                'reviewRequired': evaluation.review_required})
             row = connection.execute(
                 '''UPDATE admin_customer_intakes SET modules=%s::jsonb,recommended_profile=%s,
-                   recommendation_reasons=%s::jsonb,version=version+1,updated_at=now()
+                   recommendation_reasons=%s::jsonb,assessment=%s::jsonb,
+                   provisioning_error=%s,version=version+1,updated_at=now()
                    WHERE id=%s RETURNING *''',
-                (json.dumps(modules), profile, json.dumps(reasons), intake_id)).fetchone()
+                (json.dumps(modules), profile, json.dumps(reasons), json.dumps(assessment_value),
+                 'profile_review_required' if evaluation.review_required else None,
+                 intake_id)).fetchone()
             audit(connection, admin, 'customer.assisted_modules_update', target_type='cliente',
                   target_id=row['customer_ref'], target_label=row['company_name'],
                   detail=f'{profile}; {len(modules)} módulos')

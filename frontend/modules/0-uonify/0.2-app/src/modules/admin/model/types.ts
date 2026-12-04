@@ -142,6 +142,16 @@ export interface AdjustmentResult {
 }
 
 export type InstallationProfile = 'STANDARD_SERVERLESS' | 'SCALE_RELATIONAL';
+export type InstallationIsolation = 'POOLED' | 'DEDICATED';
+
+export interface InstallationEvaluation {
+  policyVersion: string;
+  profile: InstallationProfile;
+  isolation: InstallationIsolation;
+  reviewRequired: boolean;
+  reasons: string[];
+  blockers: string[];
+}
 
 export interface CustomerAssessmentInput {
   monthlyOrders: number;
@@ -153,6 +163,9 @@ export interface CustomerAssessmentInput {
   annualGrowthPercent: number;
   requiresDedicatedIsolation: boolean;
   requiresAdvancedReporting: boolean;
+  policyVersion?: string | null;
+  recommendedIsolation?: InstallationIsolation | null;
+  reviewRequired?: boolean;
 }
 
 export interface AssistedCustomerInput {

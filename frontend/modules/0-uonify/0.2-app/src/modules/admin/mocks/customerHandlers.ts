@@ -64,6 +64,35 @@ export const customerHandlers = [
     return HttpResponse.json({ customers });
   }),
 
+  http.post(mock('/admin/customers/assisted/evaluation'), async ({ request }) => {
+    if (!currentMember()) return unauthenticated();
+    const body = await readJson(request);
+    const modules = Array.isArray(body.modules) ? body.modules.filter((item): item is string => typeof item === 'string') : [];
+    const assessment = body.assessment && typeof body.assessment === 'object'
+      ? body.assessment as Record<string, unknown> : {};
+    const relational = modules.includes('erp.finance')
+      || Number(assessment.monthlyOrders ?? 0) >= 30_000
+      || Number(assessment.skuCount ?? 0) >= 100_000
+      || Number(assessment.concurrentUsers ?? 0) >= 100;
+    const dedicated = assessment.requiresDedicatedIsolation === true;
+    const growthReview = Number(assessment.annualGrowthPercent ?? 0) >= 100;
+    return HttpResponse.json({ evaluation: {
+      policyVersion: 'installation-profile-v1',
+      profile: relational ? 'SCALE_RELATIONAL' : 'STANDARD_SERVERLESS',
+      isolation: dedicated ? 'DEDICATED' : 'POOLED',
+      reviewRequired: dedicated || growthReview,
+      reasons: [relational
+        ? 'La carga o los módulos requieren el perfil relacional.'
+        : 'Los módulos y la carga declarada caben en el perfil serverless inicial.',
+      dedicated ? 'El resource set será exclusivo.'
+        : 'El resource set podrá compartirse solo entre empresas de esta instalación.'],
+      blockers: [
+        ...(dedicated ? ['La exclusividad contractual o regulatoria debe aprobarse antes de aprovisionar.'] : []),
+        ...(growthReview ? ['El crecimiento anual previsto requiere validar la capacidad pico y el presupuesto.'] : []),
+      ],
+    } });
+  }),
+
   http.get(mock('/admin/customers/:id'), async ({ params }) => {
     await latency(250);
     const found = guard(params.id);
