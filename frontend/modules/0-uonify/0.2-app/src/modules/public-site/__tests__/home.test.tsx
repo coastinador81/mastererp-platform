@@ -156,12 +156,13 @@ describe('portada', () => {
     await user.click(trigger);
     const panel = document.getElementById('tools-panel')!;
     // Enfoca la primera herramienta (Producto); la fuente única pone nombre, orden y estado. Sin
-    // sesión, los 10 servicios son botones que abren «Iniciar sesión» (orden del dueño, 10-11-2026).
+    // sesión, los 5 servicios activos abren «Iniciar sesión» y los 5 en «Próximamente» están
+    // deshabilitados (orden del dueño, 04-12-2026).
     expect(within(panel).getByRole('button', { name: 'Producto' })).toHaveFocus();
     expect(within(panel).getAllByRole('button')).toHaveLength(10);
+    expect(within(panel).getAllByRole('button').filter(button => !(button as HTMLButtonElement).disabled)).toHaveLength(5);
     expect(within(panel).getByRole('link', { name: /Conocer Uonify/ })).toHaveAttribute('href', '/productos');
-    // Desde el demo del 10-11 todos los servicios están activos: ninguno dice «Próximamente».
-    expect(screen.queryByText('Próximamente')).toBeNull();
+    expect(within(panel).getAllByText('Próximamente')).toHaveLength(5);
     await user.keyboard('{Escape}');
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
@@ -171,8 +172,8 @@ describe('portada', () => {
     renderPage(<HomePage />);
     const trigger = screen.getByRole('button', { name: 'Herramientas de Uonify' });
     await user.click(trigger);
-    await user.click(within(document.getElementById('tools-panel')!).getByRole('button', { name: 'Academy' }));
-    expect(openSignIn).toHaveBeenCalledWith({ service: 'academy' });
+    await user.click(within(document.getElementById('tools-panel')!).getByRole('button', { name: 'Agentes' }));
+    expect(openSignIn).toHaveBeenCalledWith({ service: 'agentes' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(trigger).toHaveFocus();
   });
@@ -185,9 +186,11 @@ describe('portada', () => {
     const panel = document.getElementById('tools-panel')!;
     expect(within(panel).getByRole('link', { name: 'Producto' })).toHaveAttribute('href', '/espacio?service=producto');
     expect(within(panel).getByRole('link', { name: 'Estudio' })).toHaveAttribute('href', '/espacio');
-    expect(within(panel).getByRole('link', { name: 'Academy' })).toHaveAttribute('href', '/espacio?service=academy');
-    expect(within(panel).getAllByRole('link')).toHaveLength(11);
-    expect(within(panel).queryByRole('button')).toBeNull();
+    expect(within(panel).getByRole('link', { name: 'Agentes' })).toHaveAttribute('href', '/espacio?service=agentes');
+    // 5 servicios activos y «Conocer Uonify»; los 5 en «Próximamente» no enlazan.
+    expect(within(panel).getAllByRole('link')).toHaveLength(6);
+    for (const button of within(panel).getAllByRole('button')) expect(button).toBeDisabled();
+    expect(within(panel).getAllByRole('button')).toHaveLength(5);
   });
 
   test('lleva el pie global: Partners y Clientes; Términos y condiciones, Idioma y Ayuda', async () => {
