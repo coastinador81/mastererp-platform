@@ -47,7 +47,7 @@ const VALUES: Record<string, string> = {
   DOMINIO: 'uonify.com',
   // ÚNICO sitio de la fecha de vigor. Provisional: el dueño/CEO fija la fecha real
   // justo antes de publicar (se cambia solo aquí).
-  FECHA_VIGOR: '3 de diciembre de 2026',
+  FECHA_VIGOR: '4 de diciembre de 2026',
 };
 
 /** Sustituye las marcas {{CLAVE}} de un texto legal por su valor final.

@@ -7,7 +7,7 @@ from .security import SESSION_COOKIE, digest, require_origin
 
 # Las mismas que CONSENT_DOCUMENTS de la web (src/modules/auth/model/legal.ts): el paso «Condiciones» envía las tres
 # y aquí se exige el trío exacto. Lo comprueba la web en src/modules/auth/__tests__/consentVersionsContract.test.ts.
-DOCUMENTS = {'terms': '2026-12-03', 'privacy': '2026-11-09', 'ai-third-party': '2026-09-26'}
+DOCUMENTS = {'terms': '2026-12-04', 'privacy': '2026-11-09', 'ai-third-party': '2026-09-26'}
 
 
 class StrictBody(BaseModel):
