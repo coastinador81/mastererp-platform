@@ -83,6 +83,10 @@ def clips_only_record_owned_input(c, *, owner_id: str, asset_id: str, receipt: S
                    ON CONFLICT (user_id,sha256) DO NOTHING RETURNING id""",
                 (owner_id, asset_id, uonify_project_id, receipt.sha256, kind, receipt.mime_type,
                  receipt.byte_size, origin, receipt.bucket, receipt.name, receipt.generation)).fetchone()
+    except psycopg.errors.CheckViolation:
+        # Condición C2 del Consultor (04-12): si la base fuera más estricta que esta validación (p. ej. un
+        # CHECK de kind/origin), se falla cerrado con un error controlado, nunca un 500 crudo.
+        raise ClipsOnlyOwnedInputError("La base no admite este input propio (fail-closed).") from None
     except psycopg.errors.UniqueViolation:
         # Choque en UNIQUE(storage_bucket,storage_name,storage_generation): el objeto ya está registrado.
         # NIT Consultor (defensa en profundidad): owner-scope UNIFORME en AMBOS lookups. Estructuralmente

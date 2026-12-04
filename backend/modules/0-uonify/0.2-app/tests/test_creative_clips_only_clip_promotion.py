@@ -296,3 +296,15 @@ def test_adaptador_real_no_cruza_de_dueno(base):
     with pytest.raises(ClipsOnlyClipPromotionError):
         promover(base, _adaptador(session, owner=OTHER))
     assert 'POST' not in [metodo for metodo, _ in session.calls] and not base.owned
+
+
+def test_check_de_la_base_falla_cerrado(base, monkeypatch):
+    """Condición C2 del Consultor: un CHECK de la base más estricto que Python acaba en error controlado."""
+    def rechazo(params):
+        raise psycopg.errors.CheckViolation('kind no admitido')
+    monkeypatch.setattr(base, '_insert', rechazo)
+    receipt = StorageReceipt(BUCKET, f'creative/users/{OWNER}/assets/{ASSET}/{SHA}.mp4', 7, 'video/mp4', SIZE, SHA)
+    with pytest.raises(ClipsOnlyOwnedInputError, match='fail-closed'):
+        clips_only_record_owned_input(base, owner_id=OWNER, asset_id=ASSET, receipt=receipt,
+                                      origin='generated', kind='video')
+    assert not base.owned
