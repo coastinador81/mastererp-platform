@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { customersApi } from '../api/adminApi';
-import type { AdjustmentCategory, AssistedCustomerInput, CustomerDetail, SuspendReason } from '../model/types';
+import type { AdjustmentCategory, AssistedCustomerInput, CustomerAssessmentInput, CustomerDetail, SuspendReason } from '../model/types';
 import { ADMIN_KEY, ADMIN_META } from './useAdminSession';
 
 const customersKey = [ADMIN_KEY, 'customers'] as const;
@@ -73,6 +73,15 @@ export function useAssistedCustomerCreate() {
     meta: ADMIN_META,
     mutationFn: (input: AssistedCustomerInput) => customersApi.createAssisted(input),
     onSuccess: () => void client.invalidateQueries({ queryKey: [...customersKey, 'assisted'] }),
+  });
+}
+
+export function useAssistedCustomerEvaluation(modules: string[], assessment: CustomerAssessmentInput) {
+  return useQuery({
+    queryKey: [...customersKey, 'assisted-evaluation', modules, assessment],
+    queryFn: () => customersApi.evaluateAssisted(modules, assessment),
+    enabled: modules.length > 0,
+    staleTime: 30_000,
   });
 }
 

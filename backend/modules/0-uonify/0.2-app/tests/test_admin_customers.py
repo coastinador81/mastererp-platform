@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from app.admin_customers import _storefront_ready, recommend_profile
+from app.installation_profile import POLICY_VERSION, evaluate_installation
 from app.mastererp_control import ControlPlaneUnavailable
 
 
@@ -35,7 +36,27 @@ def test_capacity_signals_accumulate_relational_reasons():
                    requiresDedicatedIsolation=True, requiresAdvancedReporting=True),
     )
     assert profile == 'SCALE_RELATIONAL'
-    assert len(reasons) == 7
+    assert len(reasons) == 6
+
+
+def test_integrations_and_legacy_reporting_do_not_choose_storage_profile():
+    result = evaluate_installation(
+        ['digital_sales.ecommerce'],
+        assessment(integrationCount=50, requiresAdvancedReporting=True),
+    )
+    assert result.profile == 'STANDARD_SERVERLESS'
+    assert result.isolation == 'POOLED'
+    assert not result.review_required
+    assert result.policy_version == POLICY_VERSION
+
+
+def test_dedicated_isolation_requires_review_without_forcing_relational():
+    result = evaluate_installation(
+        ['digital_sales.ecommerce'], assessment(requiresDedicatedIsolation=True))
+    assert result.profile == 'STANDARD_SERVERLESS'
+    assert result.isolation == 'DEDICATED'
+    assert result.review_required
+    assert result.blockers
 
 
 def test_storefront_verification_uses_domain_and_tenant(monkeypatch):

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { errorMessage } from '@/shared/api/client';
 import { Alert, Button, Checkbox, Dialog, Field, Input, Select } from '@/shared/ui';
-import { useAssistedCustomerCreate } from '../../hooks/useCustomers';
+import { useAssistedCustomerCreate, useAssistedCustomerEvaluation } from '../../hooks/useCustomers';
 import type { AssistedCustomerInput, AssistedCustomerIntake, CustomerAssessmentInput } from '../../model/types';
 
 const MODULES = [
@@ -48,6 +48,7 @@ export function AssistedCustomerDialog({ open, onClose, onCreated }: Props) {
   const [draft, setDraft] = useState<AssistedCustomerInput>(EMPTY);
   const [problem, setProblem] = useState('');
   const create = useAssistedCustomerCreate();
+  const evaluation = useAssistedCustomerEvaluation(draft.modules, draft.assessment);
   const field = (key: keyof CustomerAssessmentInput, value: number | boolean) =>
     setDraft(current => ({ ...current, assessment: { ...current.assessment, [key]: value } }));
   const number = (key: keyof CustomerAssessmentInput, value: string) =>
@@ -91,7 +92,7 @@ export function AssistedCustomerDialog({ open, onClose, onCreated }: Props) {
   return (
     <Dialog open={open} onClose={close} title="Alta asistida de cliente" size="xl"
       description="Crea el tenant, la empresa y la instalación lógica. La infraestructura AWS y la activación de módulos se ejecutan después de aprobar el plan."
-      footer={<><Button onClick={close} disabled={create.isPending}>Cancelar</Button><Button form="assisted-customer" type="submit" variant="primary" loading={create.isPending}>Crear alta</Button></>}>
+      footer={<><Button onClick={close} disabled={create.isPending}>Cancelar</Button><Button form="assisted-customer" type="submit" variant="primary" loading={create.isPending} disabled={evaluation.isPending || evaluation.isError}>Crear alta</Button></>}>
       <form id="assisted-customer" className="adm-assisted-form" onSubmit={submit}>
         {problem ? <Alert tone="red" role="alert" title="No se pudo crear el alta">{problem}</Alert> : null}
         <fieldset className="adm-assisted-section">
@@ -122,18 +123,31 @@ export function AssistedCustomerDialog({ open, onClose, onCreated }: Props) {
             <NumberField label="Cantidad de SKU" value={draft.assessment.skuCount} onChange={value => number('skuCount', value)} />
             <NumberField label="Tiendas" min={1} value={draft.assessment.storeCount} onChange={value => number('storeCount', value)} />
             <NumberField label="Nodos" min={1} value={draft.assessment.nodeCount} onChange={value => number('nodeCount', value)} />
-            <NumberField label="Integraciones externas" hint="Cantidad de sistemas externos que habrá que conectar: Stripe, PayPal, transportistas, bancos, marketplaces, ERP o CRM." value={draft.assessment.integrationCount} onChange={value => number('integrationCount', value)} />
             <NumberField label="Usuarios concurrentes" min={1} value={draft.assessment.concurrentUsers} onChange={value => number('concurrentUsers', value)} />
             <NumberField label="Crecimiento anual previsto (%)" value={draft.assessment.annualGrowthPercent} onChange={value => number('annualGrowthPercent', value)} />
           </div>
           <div className="adm-check-stack">
-            <div><Checkbox label="Infraestructura exclusiva para este cliente" checked={draft.assessment.requiresDedicatedIsolation} onCheckedChange={value => field('requiresDedicatedIsolation', value)} /><p className="adm-check-help">Márcalo si necesita recursos o base de datos separados por seguridad, regulación o gran escala. Una tienda pequeña como Salas Correia normalmente no lo necesita; una operación grande como Tu Mandaito puede requerir evaluación.</p></div>
-            <div><Checkbox label="Informes y conciliación avanzada" checked={draft.assessment.requiresAdvancedReporting} onCheckedChange={value => field('requiresAdvancedReporting', value)} /><p className="adm-check-help">Márcalo si necesita cruzar ventas, pagos y bancos, informes complejos o consultas personalizadas de gran volumen. No es necesario para probar el flujo básico de tienda y pagos.</p></div>
+            <div><Checkbox label="El contrato o la regulación exige recursos exclusivos" checked={draft.assessment.requiresDedicatedIsolation} onCheckedChange={value => field('requiresDedicatedIsolation', value)} /><p className="adm-check-help">Actívalo solo con evidencia contractual, regulatoria, de residencia o recuperación. El alta quedará pendiente de revisión y no aprovisionará recursos automáticamente.</p></div>
           </div>
         </fieldset>
+        <InstallationDecision evaluation={evaluation.data} pending={evaluation.isPending} failed={evaluation.isError} />
       </form>
     </Dialog>
   );
+}
+
+function InstallationDecision({ evaluation, pending, failed }: {
+  evaluation?: import('../../model/types').InstallationEvaluation; pending: boolean; failed: boolean;
+}) {
+  if (pending) return <Alert tone="info" title="Calculando arquitectura">Validamos módulos, capacidad y aislamiento.</Alert>;
+  if (failed || !evaluation) return <Alert tone="red" title="No se pudo evaluar la arquitectura">No se creará el alta hasta obtener una decisión válida.</Alert>;
+  const profile = evaluation.profile === 'STANDARD_SERVERLESS' ? 'Serverless estándar' : 'Relacional escalable';
+  const isolation = evaluation.isolation === 'POOLED' ? 'Compartido dentro de esta instalación' : 'Recursos exclusivos';
+  return <Alert tone={evaluation.reviewRequired ? 'amber' : 'green'} title="Decisión automática de arquitectura">
+    <p><strong>{profile}</strong> · {isolation}</p>
+    <ul>{evaluation.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
+    {evaluation.blockers.length ? <><p><strong>Revisión necesaria antes de aprovisionar:</strong></p><ul>{evaluation.blockers.map(blocker => <li key={blocker}>{blocker}</li>)}</ul></> : <p>Lista para continuar automáticamente después de verificar AWS y GitHub.</p>}
+  </Alert>;
 }
 
 function NumberField({ label, hint, value, min = 0, onChange }: { label: string; hint?: string; value: number; min?: number; onChange: (value: string) => void }) {

@@ -4,6 +4,7 @@ import type {
   AdjustmentResult,
   AssistedCustomerInput,
   AssistedCustomerIntake,
+  CustomerAssessmentInput,
   AdminInvoice,
   AdminMetrics,
   AdminSession,
@@ -15,6 +16,7 @@ import type {
   CustomerSummary,
   EmailChallenge,
   InternalNote,
+  InstallationEvaluation,
   MetricsRange,
   MfaChallenge,
   MfaMethod,
@@ -69,6 +71,8 @@ export const customersApi = {
     api.post<{ note: InternalNote }>(`/admin/customers/${encodeURIComponent(id)}/notes`, { text }).then(r => r.note),
   createAssisted: (input: AssistedCustomerInput) =>
     api.post<{ intake: AssistedCustomerIntake }>('/admin/customers/assisted', input).then(r => r.intake),
+  evaluateAssisted: (modules: string[], assessment: CustomerAssessmentInput) =>
+    api.post<{ evaluation: InstallationEvaluation }>('/admin/customers/assisted/evaluation', { modules, assessment }).then(r => r.evaluation),
   assisted: () =>
     api.get<{ intakes: AssistedCustomerIntake[] }>('/admin/customers/assisted').then(r => r.intakes),
   updateAssistedModules: (id: string, modules: string[]) =>
