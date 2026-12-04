@@ -10,6 +10,7 @@ import { StoreWordmark } from '@/components/StoreWordmark';
 import { useStore } from '@/store/StoreProvider';
 import { spacing } from '@/theme';
 import { uniqueProductPresentations } from '@/presentation-groups';
+import { useBrand } from '@/brand';
 
 const green = '#12362b';
 const brightGreen = '#176b4a';
@@ -54,6 +55,7 @@ const categoryVisual = (name: string, slug: string) => {
 
 export default function HomePage() {
   const router = useRouter();
+  const brand = useBrand();
   const { catalog, loading, error, refreshCatalog } = useStore();
   const [query, setQuery] = useState('');
   const offers = catalog?.products.filter(product => product.available > 0 && product.offer_price != null && product.offer_price < product.price) ?? [];
@@ -73,16 +75,16 @@ export default function HomePage() {
   if (!catalog) return <Screen><View style={styles.loadError}><Ionicons name="cloud-offline-outline" size={34} color="#b42318" /><Text style={styles.error}>{error || 'No se pudo abrir la tienda.'}</Text><Pressable style={styles.retry} onPress={() => void refreshCatalog()}><Text style={styles.retryText}>Reintentar</Text></Pressable></View></Screen>;
 
   return <Screen>
-    <View style={styles.hero}>
+    <View style={[styles.hero, { backgroundColor: brand.primarySoft }]}>
       <View style={styles.heroCopy}>
-        <View style={styles.eyebrow}><View style={styles.dot} /><Text style={styles.eyebrowText}>{groceryHome ? 'Ofertas en tu nodo' : `Disponible en ${nodeName}`}</Text></View>
-        <Text style={styles.heroTitle}>{catalog.store.configuration?.headline || (groceryHome ? 'Compra lo que hace falta.' : `Compra en ${catalog.store.name}.`)}</Text>
-        <Text style={styles.heroDescription}>{groceryHome ? 'Productos frescos, esenciales y ofertas para resolver tu día.' : 'Consulta productos, precios y disponibilidad reales de esta tienda.'}</Text>
-        <Pressable style={styles.heroButton} onPress={() => router.push('/catalog')}><Text style={styles.heroButtonText}>Ver productos</Text></Pressable>
+        <View style={[styles.eyebrow, { backgroundColor: '#ffffffcc' }]}><View style={[styles.dot, { backgroundColor: brand.secondary }]} /><Text style={[styles.eyebrowText, { color: brand.primaryDark }]}>{groceryHome ? 'Ofertas en tu nodo' : `Disponible en ${nodeName}`}</Text></View>
+        <Text style={[styles.heroTitle, { color: brand.primaryInk }]}>{catalog.store.configuration?.headline || (groceryHome ? 'Compra lo que hace falta.' : `Compra en ${catalog.store.name}.`)}</Text>
+        <Text style={[styles.heroDescription, { color: brand.primaryDark }]}>{groceryHome ? 'Productos frescos, esenciales y ofertas para resolver tu día.' : 'Consulta productos, precios y disponibilidad reales de esta tienda.'}</Text>
+        <Pressable style={[styles.heroButton, { backgroundColor: brand.primary }]} onPress={() => router.push('/catalog')}><Text style={styles.heroButtonText}>Ver productos</Text></Pressable>
       </View>
       {heroImage ? <View style={styles.heroArt}>
         <Image source={{ uri: heroImage }} style={styles.heroImage} />
-        <View style={styles.heroFade} />
+        <View style={[styles.heroFade, { backgroundColor: `${brand.primary}18` }]} />
       </View> : null}
     </View>
 
@@ -93,7 +95,7 @@ export default function HomePage() {
       {categories.map(category => {
         const visual = categoryVisual(category.name, category.slug);
         return <Pressable key={category.slug} style={styles.category} onPress={() => categorySearch(category.slug)}>
-          <View style={[styles.categoryIcon, { backgroundColor: visual.color }]}>{category.image_url ? <Image source={{ uri: category.image_url }} style={styles.categoryImage} /> : <Ionicons name={visual.icon} size={24} color={green} />}</View><Text style={styles.categoryLabel} numberOfLines={2}>{category.name}</Text>
+          <View style={[styles.categoryIcon, { backgroundColor: category.image_url ? visual.color : brand.primarySoft }]}>{category.image_url ? <Image source={{ uri: category.image_url }} style={styles.categoryImage} /> : <Ionicons name={visual.icon} size={24} color={brand.primaryDark} />}</View><Text style={[styles.categoryLabel, { color: brand.primaryInk }]} numberOfLines={2}>{category.name}</Text>
         </Pressable>;
       })}
     </ScrollView>
@@ -132,7 +134,8 @@ export default function HomePage() {
 }
 
 function SectionHeading({ title, subtitle, action, onAction }: { title: string; subtitle?: string; action?: string; onAction?: () => void }) {
-  return <View style={styles.sectionHeading}><View style={{ flex: 1 }}><Text style={styles.sectionTitle}>{title}</Text>{subtitle ? <Text style={styles.sectionSubtitle}>{subtitle}</Text> : null}</View>{action && onAction ? <Pressable onPress={onAction} hitSlop={8}><Text style={styles.sectionAction}>{action}</Text></Pressable> : null}</View>;
+  const brand = useBrand();
+  return <View style={styles.sectionHeading}><View style={{ flex: 1 }}><Text style={[styles.sectionTitle, { color: brand.primaryInk }]}>{title}</Text>{subtitle ? <Text style={styles.sectionSubtitle}>{subtitle}</Text> : null}</View>{action && onAction ? <Pressable onPress={onAction} hitSlop={8}><Text style={[styles.sectionAction, { color: brand.primary }]}>{action}</Text></Pressable> : null}</View>;
 }
 
 function Campaign({ eyebrow, title, description, image, tone, button, onPress }: { eyebrow: string; title: string; description: string; image: string; tone: 'fresh' | 'essentials'; button: string; onPress: () => void }) {

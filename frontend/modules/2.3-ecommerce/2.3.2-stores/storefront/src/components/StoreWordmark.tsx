@@ -1,9 +1,11 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { useBrand } from '../brand';
 
 export const isTumandaitoStore = (name: string) => name.toLocaleLowerCase('es').replace(/[^a-z]/g, '').includes('tumandaito');
 
 export function StoreWordmark({ name, footer = false }: { name: string; footer?: boolean }) {
-  if (!isTumandaitoStore(name)) return <Text style={[styles.generic, footer && styles.genericFooter]} numberOfLines={1}>{name}</Text>;
+  const brand = useBrand();
+  if (!isTumandaitoStore(name)) return <Text style={[styles.generic, footer && styles.genericFooter, { color: brand.primaryDark }]} numberOfLines={1}>{name}</Text>;
   return <Text style={[styles.wordmark, footer && styles.wordmarkFooter]} accessibilityLabel="Tumandaito">tuman<Text style={styles.accent}>da</Text>ito</Text>;
 }
 

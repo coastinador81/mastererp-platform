@@ -33,7 +33,7 @@ export function StoreHeader() {
     <View style={styles.shell}>
       <View style={styles.nodeWrap}>
         <Pressable
-          style={styles.deliveryStrip}
+          style={[styles.deliveryStrip, { backgroundColor: brand.primaryDark }]}
           disabled={loading || (catalog?.store.nodes?.length || 0) < 2}
           onPress={() => setNodesOpen(value => !value)}
           accessibilityLabel={`Comprar en ${selectedNodeName}`}
@@ -41,7 +41,7 @@ export function StoreHeader() {
           accessibilityState={{ expanded: nodesOpen, disabled: loading || (catalog?.store.nodes?.length || 0) < 2 }}
         >
           <Text style={styles.deliveryLabel}>{grocery ? 'Entrega desde tu' : 'Comprando en'}</Text>
-          <Text style={styles.deliveryNode} numberOfLines={1}>{selectedNodeName}</Text>
+          <Text style={[styles.deliveryNode, { color: brand.secondary }]} numberOfLines={1}>{selectedNodeName}</Text>
           <Text style={styles.deliveryTail}>· {grocery ? 'Compra hoy y recibe cuando te conviene' : 'Precios y disponibilidad de este nodo'}</Text>
         </Pressable>
         {nodesOpen ? <View style={styles.nodeMenu}><View style={styles.nodeMenuHeading}><Text style={styles.nodeMenuLabel}>Selecciona dónde comprar</Text><Text style={styles.nodeMenuCurrent}>{selectedNodeName}</Text></View>{catalog?.store.nodes.map(item => <Pressable key={item.id} style={[styles.nodeOption,item.id===selectedNode&&{backgroundColor:brand.primarySoft}]} onPress={() => switchNode(item.id)}><Text style={[styles.nodeOptionText,item.id===selectedNode&&{color:brand.primaryDark}]}>{item.name}</Text>{item.id === selectedNode ? <Ionicons name="checkmark" size={16} color={brand.primaryDark} /> : null}</Pressable>)}</View> : null}
