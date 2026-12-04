@@ -28,16 +28,18 @@ export function estudioPhaseLabel(phase: ChatClipPhase): string | null {
  * al montar solo lee; aquí nunca se llama a `create`, así que no se crea ni se cobra nada. Si la tarjeta no llegó a
  * crear un vídeo (sin pulsar «Crear», caducada o fallida), no se pinta.
  */
-export function EstudioLibraryItem({ entry, client, selected, onSelect, onState }: {
+export function EstudioLibraryItem({ entry, client, selected, hidden = false, onSelect, onState }: {
   entry: EstudioLibraryEntry;
   client?: EstudioClipClient;
   selected: boolean;
+  /** Fuera de la búsqueda: sigue comprobando su estado, pero no se pinta. */
+  hidden?: boolean;
   onSelect: (key: string) => void;
   onState: (key: string, view: EstudioClipView) => void;
 }) {
   const { phase, card, message, recheck } = useChatClip({ plan: entry.plan, quoteId: entry.quoteId, client });
   useEffect(() => { onState(entry.key, { phase, card, message, recheck }); }, [entry.key, phase, card, message, recheck, onState]);
-  if (!inEstudioLibrary(phase)) return null;
+  if (hidden || !inEstudioLibrary(phase)) return null;
   const label = estudioPhaseLabel(phase);
   const detail = [estudioVideoDetail(entry.plan), label].filter(Boolean).join(' · ');
   return (

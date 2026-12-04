@@ -52,3 +52,10 @@ export function estudioVideoDetail(card: EstudioCard, withResolution = false): s
   return [meta?.durationSec ? `${meta.durationSec} s` : null, meta?.aspect, withResolution ? meta?.resolution : null]
     .filter(Boolean).join(' · ');
 }
+
+/** Búsqueda de la Biblioteca por nombre, sin distinguir mayúsculas ni tildes. */
+export function estudioMatches(card: EstudioCard, query: string): boolean {
+  const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+  const wanted = fold(query);
+  return !wanted || fold(card.title).includes(wanted);
+}
