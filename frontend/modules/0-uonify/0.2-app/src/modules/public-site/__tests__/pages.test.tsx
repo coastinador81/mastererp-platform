@@ -116,11 +116,14 @@ describe('Productos', () => {
     const trigger = screen.getByRole('button', { name: 'Herramientas de Uonify' });
     await user.click(trigger);
     const panel = document.getElementById('tools-panel')!;
-    expect(within(panel).queryByRole('button')).toBeNull();
+    // Orden del dueño (04-12-2026): los 5 en «Próximamente» son botones deshabilitados, sin enlace.
+    for (const button of within(panel).getAllByRole('button')) expect(button).toBeDisabled();
+    expect(within(panel).getAllByRole('button')).toHaveLength(5);
     expect(within(panel).getByRole('link', { name: 'ERP' })).toHaveAttribute('href', '/espacio?service=erp');
     expect(within(panel).getByRole('link', { name: 'Producto' })).toHaveAttribute('href', '/espacio?service=producto');
     expect(within(panel).getByRole('link', { name: 'Estudio' })).toHaveAttribute('href', '/espacio');
-    expect(within(panel).getAllByRole('link')).toHaveLength(11);
+    // 5 servicios activos y «Conocer Uonify».
+    expect(within(panel).getAllByRole('link')).toHaveLength(6);
     await user.click(within(panel).getByRole('link', { name: 'ERP' }));
     expect(openSignIn).not.toHaveBeenCalled();
     expect(`${router.state.location.pathname}${router.state.location.search}`).toBe('/espacio?service=erp');
