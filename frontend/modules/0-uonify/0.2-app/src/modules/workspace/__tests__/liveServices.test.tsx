@@ -39,6 +39,17 @@ it('el menú muestra todos los servicios activos y abre su ruta, sin «Próximam
   fireEvent.click(screen.getByRole('button', { name: 'Producto' }));
   expect(navigate).toHaveBeenCalledWith('/espacio/producto', undefined);
 });
+it('el menú muestra Sistemas con su icono y abre la gestión de infraestructura', () => {
+  setUi({ servicesOpen: true });
+  render(<MemoryRouter><ServicesMenu trigger={{ current: null }} /></MemoryRouter>);
+  const sistemas = screen.getByRole('link', { name: 'Abrir Sistemas, gestión de infraestructura' });
+  expect(sistemas).toHaveTextContent('Sistemas');
+  expect(sistemas).toHaveAttribute('href', 'https://argos-dev.uonify.com/');
+  // El icono es decorativo: la etiqueta del enlace ya lo nombra.
+  const icono = sistemas.querySelector('img');
+  expect(icono).toHaveAttribute('src', '/assets/product-icons/sistemas.png');
+  expect(icono).toHaveAttribute('alt', '');
+});
 it('Nexus consulta el estado real y ofrece configurar Google', async () => {
   vi.spyOn(api, 'get').mockResolvedValue({ accountEmail: 'owner@example.test', googleCloud: 'disconnected', drive: 'disconnected', projectReady: false });
   render(<QueryClientProvider client={new QueryClient()}><LiveNexus /></QueryClientProvider>);
