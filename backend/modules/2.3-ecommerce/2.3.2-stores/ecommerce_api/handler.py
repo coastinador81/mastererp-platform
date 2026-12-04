@@ -13,6 +13,7 @@ from tenant_security.http import HttpError, api_response, parse_body
 
 from .repository import EcommerceRepository
 from .media import StoreMedia
+from .discovery import validate_discovery_configuration as _validate_discovery_configuration
 
 
 def _database_failure(error):
@@ -33,6 +34,7 @@ def _validate_payment_configuration(changes):
     configuration = changes["configuration"]
     if not isinstance(configuration, dict):
         raise HttpError(400, "Invalid store configuration", code="invalid_request")
+    _validate_discovery_configuration(configuration.get("discovery"))
     payments = configuration.get("payments", {})
     details = configuration.get("paymentDetails", {})
     if not isinstance(payments, dict) or not isinstance(details, dict):

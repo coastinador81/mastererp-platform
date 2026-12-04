@@ -44,6 +44,7 @@ export default function CatalogPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [page, setPage] = useState(1);
   const categories = catalog?.categories;
+  const discovery = catalog?.store.configuration?.discovery;
   const parent = categories?.find(item => item.slug === category)?.parent_slug;
   const mainCategory = parent || category;
   const subcategories = useMemo(
@@ -55,7 +56,7 @@ export default function CatalogPage() {
     const filtered = (catalog?.products || []).filter(product => {
       const matchesCategory = !category || product.category_ref === category ||
         (!parent && subcategories.some(item => item.slug === product.category_ref));
-      const matchesQuery = !term || matchesSmartSearch(product, term, categories || []);
+      const matchesQuery = !term || matchesSmartSearch(product, term, categories || [], discovery);
       const matchesOffers = params.offers !== '1' || effectivePrice(product) < product.price;
       const matchesBrand = !brand || product.brand_ref === brand;
       const matchesPrice = !maxPrice || effectivePrice(product) <= Number(maxPrice);
@@ -65,7 +66,7 @@ export default function CatalogPage() {
     if (sort === 'priceDesc') return uniqueProductPresentations(filtered.sort((left, right) => effectivePrice(right) - effectivePrice(left)));
     if (sort === 'name') return uniqueProductPresentations(filtered.sort((left, right) => left.name.localeCompare(right.name, 'es')));
     return uniqueProductPresentations(filtered);
-  }, [availableOnly, brand, catalog?.products, categories, category, maxPrice, params.offers, parent, query, sort, subcategories]);
+  }, [availableOnly, brand, catalog?.products, categories, category, discovery, maxPrice, params.offers, parent, query, sort, subcategories]);
   const brands = useMemo(() => [...new Set((catalog?.products || []).map(product => product.brand_ref).filter(Boolean))] as string[], [catalog?.products]);
   const cardWidth = width < 520 ? '47%' : '31%';
   const activeFilterCount = Number(availableOnly) + Number(sort !== 'relevance') + Number(Boolean(brand)) + Number(Boolean(maxPrice));

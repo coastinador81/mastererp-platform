@@ -10,6 +10,13 @@ configuración y módulos opcionales. Expone configuración administrativa con J
 y catálogo público de solo lectura limitado a una tienda `ACTIVE` cuyo dominio y
 tenant coinciden. Catálogo e Inventario conservan sus datos propietarios.
 
+El descubrimiento del catálogo es configuración versionada por tienda dentro de
+`configuration.discovery`. El perfil comercial solo aporta vocabulario de
+búsqueda y una plantilla de portada; nunca crea productos ni comparte
+recomendaciones entre tenants. Una tienda sin configuración usa `GENERAL` y la
+portada neutral. La experiencia de supermercado requiere explícitamente
+`GROCERY` junto con `GROCERY_QUICK_SHOPPING`.
+
 Para proveedores externos, E-commerce solo es autoridad de publicación por
 tienda. Consume `commerce-provider-binding-v1` y no conecta proveedores ni los
 declara operativos: NEXUS acredita la conexión y Transporte o Finance aprueban

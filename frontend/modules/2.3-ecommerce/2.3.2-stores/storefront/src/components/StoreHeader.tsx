@@ -20,6 +20,7 @@ export function StoreHeader() {
   const storeName = catalog?.store.name || '';
   const selectedNodeName = catalog?.store.nodes.find(item=>item.id===selectedNode)?.name||'Seleccionar nodo';
   const configuredLogoUrl = catalog?.store.branding?.logoUrl;
+  const grocery = catalog?.store.configuration?.discovery?.profile === 'GROCERY';
   const switchNode = (id: string) => {
     const apply = () => { setNodesOpen(false); void selectNode(id); };
     // Cambiar de nodo conserva el carrito. Checkout valida disponibilidad y
@@ -39,9 +40,9 @@ export function StoreHeader() {
           accessibilityRole="button"
           accessibilityState={{ expanded: nodesOpen, disabled: loading || (catalog?.store.nodes?.length || 0) < 2 }}
         >
-          <Text style={styles.deliveryLabel}>Entrega desde tu</Text>
+          <Text style={styles.deliveryLabel}>{grocery ? 'Entrega desde tu' : 'Comprando en'}</Text>
           <Text style={styles.deliveryNode} numberOfLines={1}>{selectedNodeName}</Text>
-          <Text style={styles.deliveryTail}>· Compra hoy y recibe cuando te conviene</Text>
+          <Text style={styles.deliveryTail}>· {grocery ? 'Compra hoy y recibe cuando te conviene' : 'Precios y disponibilidad de este nodo'}</Text>
         </Pressable>
         {nodesOpen ? <View style={styles.nodeMenu}><View style={styles.nodeMenuHeading}><Text style={styles.nodeMenuLabel}>Selecciona dónde comprar</Text><Text style={styles.nodeMenuCurrent}>{selectedNodeName}</Text></View>{catalog?.store.nodes.map(item => <Pressable key={item.id} style={[styles.nodeOption,item.id===selectedNode&&{backgroundColor:brand.primarySoft}]} onPress={() => switchNode(item.id)}><Text style={[styles.nodeOptionText,item.id===selectedNode&&{color:brand.primaryDark}]}>{item.name}</Text>{item.id === selectedNode ? <Ionicons name="checkmark" size={16} color={brand.primaryDark} /> : null}</Pressable>)}</View> : null}
       </View>

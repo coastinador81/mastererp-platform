@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 from unittest.mock import patch
 
-from ecommerce_api.handler import HttpError, _checkout, _claim, _customer_portal, _database_failure, _declared_exchange_rate, _request, _validate_company_profile, _validate_customer_profile, _validate_payment_configuration, _validate_store_branding, _verified_profile, lambda_handler
+from ecommerce_api.handler import HttpError, _checkout, _claim, _customer_portal, _database_failure, _declared_exchange_rate, _request, _validate_company_profile, _validate_customer_profile, _validate_discovery_configuration, _validate_payment_configuration, _validate_store_branding, _verified_profile, lambda_handler
 from ecommerce_api.repository import EcommerceRepository
 
 
@@ -141,6 +141,18 @@ class EcommerceApiTest(unittest.TestCase):
                           {"stripe": {"enabled": True, "methods": {"card": False}}}):
             with self.assertRaises(HttpError):
                 _validate_payment_configuration({"configuration": {"paymentProviders": providers}})
+
+    def test_discovery_configuration_is_store_scoped_and_exact(self):
+        valid = {"version": 1, "profile": "AUTOMOTIVE", "homeTemplate": "STANDARD",
+                 "searchAliases": {"afinación": ["aceite", "filtro"]}}
+        self.assertIsNone(_validate_discovery_configuration(valid))
+        for discovery in ({"version": 1, "profile": "UNKNOWN"},
+                          {"version": 1, "profile": "AUTOMOTIVE",
+                           "homeTemplate": "GROCERY_QUICK_SHOPPING"},
+                          {"version": 1, "profile": "GENERAL", "secret": "no"},
+                          {"version": 1, "profile": "CUSTOM", "searchAliases": {"x": "y"}}):
+            with self.assertRaises(HttpError):
+                _validate_discovery_configuration(discovery)
 
     def test_payment_provider_publication_route_is_not_a_store_id(self):
         repository = Mock()

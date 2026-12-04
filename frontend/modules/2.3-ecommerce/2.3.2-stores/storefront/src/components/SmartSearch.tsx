@@ -7,19 +7,20 @@ type SmartSearchProps = {
   onSearch?: () => void;
   placeholder?: string;
   presentation?: 'home' | 'catalog';
+  grocery?: boolean;
 };
 
-export function SmartSearch({ value, onChangeText, onSearch, placeholder = 'Buscar productos o marcas', presentation = 'catalog' }: SmartSearchProps) {
+export function SmartSearch({ value, onChangeText, onSearch, placeholder = 'Buscar productos o marcas', presentation = 'catalog', grocery = false }: SmartSearchProps) {
   const home = presentation === 'home';
   return <View style={[styles.shell, home && styles.homeShell]}>
-    {home ? <><Text style={styles.title}>¿Qué necesitas hoy?</Text><View style={styles.label}><View style={styles.dot} /><Text style={styles.hint}>Busca un producto o cuéntanos qué quieres preparar.</Text></View></> : null}
+    {home ? <><Text style={styles.title}>¿Qué necesitas hoy?</Text><View style={styles.label}><View style={styles.dot} /><Text style={styles.hint}>{grocery ? 'Busca un producto o cuéntanos qué quieres preparar.' : 'Busca por producto, marca o categoría.'}</Text></View></> : null}
     <View style={[styles.inputRow, home && styles.homeInputRow]}>
       <Ionicons name="search-outline" size={home ? 18 : 20} color={home ? '#2e684d' : '#69726e'} />
       <TextInput value={value} onChangeText={onChangeText} onSubmitEditing={onSearch} returnKeyType="search" placeholder={placeholder} placeholderTextColor="#87938c" style={[styles.input, home && styles.homeInput]} accessibilityLabel="Buscar productos o ingredientes" />
       {home ? <Pressable style={styles.voiceButton} onPress={() => onChangeText('')} accessibilityLabel="Limpiar búsqueda"><Ionicons name="mic-outline" size={17} color="#286448" /></Pressable> : null}
       {home && onSearch ? <Pressable style={styles.searchButton} onPress={onSearch} accessibilityLabel="Buscar"><Text style={styles.searchButtonText}>Buscar</Text></Pressable> : null}
     </View>
-    {home ? <Text style={styles.support}><Text style={styles.supportStrong}>Tip:</Text> también puedes pedir tu mercado semanal o buscar los ingredientes de un plato.</Text> : null}
+    {home ? <Text style={styles.support}><Text style={styles.supportStrong}>Tip:</Text> {grocery ? 'también puedes pedir tu mercado semanal o buscar los ingredientes de un plato.' : 'usa palabras relacionadas con lo que necesitas para ampliar los resultados.'}</Text> : null}
   </View>;
 }
 

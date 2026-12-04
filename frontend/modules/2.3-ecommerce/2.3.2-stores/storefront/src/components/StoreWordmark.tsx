@@ -8,7 +8,7 @@ export function StoreWordmark({ name, footer = false }: { name: string; footer?:
 }
 
 export function StoreWordmarkBlock({ name }: { name: string }) {
-  return <View style={styles.block}><StoreWordmark name={name} /><Text style={styles.tagline}>Sin dar tantas vueltas.</Text></View>;
+  return <View style={styles.block}><StoreWordmark name={name} />{isTumandaitoStore(name) ? <Text style={styles.tagline}>Sin dar tantas vueltas.</Text> : null}</View>;
 }
 
 const styles = StyleSheet.create({

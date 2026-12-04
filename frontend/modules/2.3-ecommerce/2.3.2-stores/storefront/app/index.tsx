@@ -41,6 +41,11 @@ const categoryVisuals = [
   { terms: ['pan', 'panaderia'], icon: 'restaurant-outline', color: '#fff0dc' },
   { terms: ['carne', 'pollo', 'pescado'], icon: 'nutrition-outline', color: '#fde9e5' },
   { terms: ['snack', 'antojo', 'dulce'], icon: 'fast-food-outline', color: '#fff3cd' },
+  { terms: ['aceite', 'lubricante', 'motor', 'automotor'], icon: 'car-sport-outline', color: '#e8eef7' },
+  { terms: ['repuesto', 'freno', 'bateria', 'caucho'], icon: 'construct-outline', color: '#f1eee7' },
+  { terms: ['farmacia', 'salud', 'medicina'], icon: 'medical-outline', color: '#e8f5f2' },
+  { terms: ['herramienta', 'ferreteria', 'construccion'], icon: 'hammer-outline', color: '#f4efe6' },
+  { terms: ['ropa', 'moda', 'calzado'], icon: 'shirt-outline', color: '#f8eaf2' },
 ] as const;
 const categoryVisual = (name: string, slug: string) => {
   const value = `${name} ${slug}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
@@ -54,6 +59,10 @@ export default function HomePage() {
   const offers = catalog?.products.filter(product => product.available > 0 && product.offer_price != null && product.offer_price < product.price) ?? [];
   const products = uniqueProductPresentations(offers.length ? offers : catalog?.products ?? []).slice(0, 8);
   const categories = catalog?.categories.filter(item => !item.parent_slug) ?? [];
+  const discovery = catalog?.store.configuration?.discovery;
+  const groceryHome = discovery?.profile === 'GROCERY' && discovery.homeTemplate === 'GROCERY_QUICK_SHOPPING';
+  const nodeName = catalog?.store.nodes.find(node => node.id === catalog.store.node_id)?.name || catalog?.store.name || '';
+  const heroImage = groceryHome ? visual.market : catalog?.products.find(product => product.available > 0 && product.image_url)?.image_url;
   const search = (value = query) => {
     const normalized = value.trim();
     if (normalized) router.push({ pathname: '/catalog', params: { q: normalized } });
@@ -66,18 +75,18 @@ export default function HomePage() {
   return <Screen>
     <View style={styles.hero}>
       <View style={styles.heroCopy}>
-        <View style={styles.eyebrow}><View style={styles.dot} /><Text style={styles.eyebrowText}>Ofertas en tu nodo</Text></View>
-        <Text style={styles.heroTitle}>Compra lo que hace falta.</Text>
-        <Text style={styles.heroDescription}>Productos frescos, esenciales y ofertas para resolver tu día.</Text>
+        <View style={styles.eyebrow}><View style={styles.dot} /><Text style={styles.eyebrowText}>{groceryHome ? 'Ofertas en tu nodo' : `Disponible en ${nodeName}`}</Text></View>
+        <Text style={styles.heroTitle}>{catalog.store.configuration?.headline || (groceryHome ? 'Compra lo que hace falta.' : `Compra en ${catalog.store.name}.`)}</Text>
+        <Text style={styles.heroDescription}>{groceryHome ? 'Productos frescos, esenciales y ofertas para resolver tu día.' : 'Consulta productos, precios y disponibilidad reales de esta tienda.'}</Text>
         <Pressable style={styles.heroButton} onPress={() => router.push('/catalog')}><Text style={styles.heroButtonText}>Ver productos</Text></Pressable>
       </View>
-      <View style={styles.heroArt}>
-        <Image source={{ uri: visual.market }} style={styles.heroImage} />
+      {heroImage ? <View style={styles.heroArt}>
+        <Image source={{ uri: heroImage }} style={styles.heroImage} />
         <View style={styles.heroFade} />
-      </View>
+      </View> : null}
     </View>
 
-    <View style={styles.searchBox}><SmartSearch value={query} onChangeText={setQuery} onSearch={() => search()} presentation="home" placeholder={'Arroz, leche o “pasta para 4 personas”'} /></View>
+    <View style={styles.searchBox}><SmartSearch value={query} onChangeText={setQuery} onSearch={() => search()} presentation="home" grocery={groceryHome} placeholder={groceryHome ? 'Arroz, leche o “pasta para 4 personas”' : 'Busca productos, marcas o categorías'} /></View>
 
     <SectionHeading title="Compra por categoría" subtitle="Encuentra rápido lo que buscas." action="Ver todas" onAction={() => router.push('/catalog')} />
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
@@ -89,19 +98,19 @@ export default function HomePage() {
       })}
     </ScrollView>
 
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.campaignRow}>
+    {groceryHome ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.campaignRow}>
       <Campaign eyebrow="MERCADO FRESCO" title="Frutas y verduras para hoy" description="Selección de tu nodo, lista para llevar." image={visual.market} tone="fresh" button="Comprar ahora" onPress={() => search('frutas y verduras')} />
       <Campaign eyebrow="AHORRA HOY" title="Esenciales que siempre hacen falta" description="Despensa, hogar y cuidado personal." image={visual.essentials} tone="essentials" button="Ver ofertas" onPress={() => router.push('/offers')} />
-    </ScrollView>
+    </ScrollView> : null}
 
-    <SectionHeading title={offers.length ? 'Ofertas y esenciales' : 'Esenciales para hoy'} subtitle="Productos y precios disponibles en tu nodo." action="Ver todo" onAction={() => router.push(offers.length ? '/offers' : '/catalog')} />
+    <SectionHeading title={offers.length ? 'Ofertas disponibles' : 'Productos disponibles'} subtitle={`Productos y precios publicados por ${catalog.store.name}.`} action="Ver todo" onAction={() => router.push(offers.length ? '/offers' : '/catalog')} />
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.productRow}>
       {products.map(product => <ProductCard key={product.id} product={product} width={158} featured />)}
       {!products.length ? <Text style={styles.emptyProducts}>No hay productos disponibles por ahora.</Text> : null}
     </ScrollView>
 
-    <View style={styles.night}>
-      <View style={styles.nightHeader}><View style={styles.nightCopy}><Text style={styles.nightEyebrowText}>DISPONIBLE HASTA TARDE</Text><Text style={styles.nightTitle}>tuman<Text style={styles.nightBrandAccent}>da</Text>ito <Text style={styles.nightTitleAccent}>de noche</Text></Text><Text style={styles.nightDescription}>Antojos, bebidas y soluciones rápidas cuando no quieres dar tantas vueltas.</Text></View><View style={styles.nightBadge}><View style={styles.nightDot} /><Text style={styles.nightBadgeText}>Entrega rápida</Text></View></View>
+    {groceryHome ? <><View style={styles.night}>
+      <View style={styles.nightHeader}><View style={styles.nightCopy}><Text style={styles.nightEyebrowText}>DISPONIBLE HASTA TARDE</Text><Text style={styles.nightTitle}>{catalog.store.name} <Text style={styles.nightTitleAccent}>de noche</Text></Text><Text style={styles.nightDescription}>Antojos, bebidas y soluciones rápidas disponibles en esta tienda.</Text></View><View style={styles.nightBadge}><View style={styles.nightDot} /><Text style={styles.nightBadgeText}>Compra rápida</Text></View></View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.nightLinks}>{[
         { label: 'Antojos', detail: 'Para compartir o disfrutar.', image: visual.snacks },
         { label: 'Bebidas frías', detail: 'Para acompañar el momento.', image: visual.drinks },
@@ -116,9 +125,9 @@ export default function HomePage() {
     <View style={styles.meal}>
       <View style={styles.mealCopy}><Text style={styles.mealStamp}>RESUELVE EL ALMUERZO</Text><Text style={styles.mealTitle}>Pasta cremosa, sin dar tantas vueltas.</Text><Text style={styles.mealDescription}>Encuentra los ingredientes disponibles en tu nodo y arma tu compra.</Text><Pressable style={styles.mealButton} onPress={() => search('pasta cremosa')}><Text style={styles.mealButtonText}>Buscar ingredientes</Text></Pressable></View>
       <View style={styles.mealVisual}><Image source={{ uri: visual.pasta }} style={styles.mealImage} /><View style={styles.mealFade} /></View>
-    </View>
+    </View></> : null}
 
-    <View style={styles.footer}><View><StoreWordmark name={catalog.store.name} footer /><Text style={styles.footerText}>Tu mercado de última milla</Text></View><Text style={styles.footerNode}>{catalog.store.nodes.find(node => node.id === catalog.store.node_id)?.name || catalog.store.name}</Text></View>
+    <View style={styles.footer}><View><StoreWordmark name={catalog.store.name} footer /><Text style={styles.footerText}>{groceryHome ? 'Tu mercado de última milla' : 'Compra en línea'}</Text></View><Text style={styles.footerNode}>{nodeName}</Text></View>
   </Screen>;
 }
 
@@ -137,7 +146,7 @@ const styles = StyleSheet.create({
   campaignRow: { marginTop: 15, gap: 10, paddingRight: 6 }, campaign: { width: 236, minHeight: 142, overflow: 'hidden', borderRadius: 16 }, campaignFresh: { backgroundColor: '#f6a56d' }, campaignEssentials: { backgroundColor: '#173d42' }, campaignImage: { position: 'absolute', right: -8, bottom: -8, width: '55%', height: '100%', resizeMode: 'cover', opacity: .76, borderTopLeftRadius: 60 }, campaignCopy: { width: '67%', padding: 17, zIndex: 2 }, campaignEyebrow: { alignSelf: 'flex-start', paddingHorizontal: 7, paddingVertical: 4, overflow: 'hidden', borderRadius: 999, backgroundColor: '#ffffff85', color: '#5b281a', fontSize: 8, fontWeight: '900', letterSpacing: .6 }, campaignEyebrowDark: { color: '#e8ff95', backgroundColor: '#ffffff20' }, campaignTitle: { marginTop: 7, color: '#5b281a', fontSize: 18, lineHeight: 18, fontWeight: '900', letterSpacing: -.6 }, campaignDescription: { minHeight: 30, marginTop: 5, color: '#673925', fontSize: 10, lineHeight: 13 }, campaignLight: { color: '#fff' }, campaignMutedLight: { color: '#c9e5dc' }, campaignAction: { alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 9, paddingVertical: 8, borderRadius: 9, backgroundColor: '#6f331f' }, campaignActionLime: { backgroundColor: lime }, campaignActionText: { color: '#fff', fontSize: 9, fontWeight: '900' }, campaignActionTextDark: { color: '#17362c' },
   productRow: { gap: 9, paddingRight: 6, paddingBottom: 5 }, emptyProducts: { padding: 14, color: '#68766d', fontSize: 10 },
   meal: { minHeight: 208, marginTop: 28, overflow: 'hidden', borderRadius: 22, backgroundColor: '#f3a65b', flexDirection: 'row' }, mealCopy: { flex: 1.08, zIndex: 2, padding: 20, justifyContent: 'center' }, mealStamp: { color: '#82421b', fontSize: 8, fontWeight: '900', letterSpacing: .7 }, mealTitle: { marginTop: 7, color: '#5f321b', fontSize: 22, lineHeight: 23, fontWeight: '900', letterSpacing: -1 }, mealDescription: { marginTop: 7, color: '#70421d', fontSize: 10, lineHeight: 14 }, mealButton: { alignSelf: 'flex-start', marginTop: 11, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 9, backgroundColor: '#6c361b' }, mealButtonText: { color: '#fff', fontSize: 9, fontWeight: '900' }, mealVisual: { flex: .92, position: 'relative' }, mealImage: { position: 'absolute', inset: 0, width: '100%', height: '100%', resizeMode: 'cover' }, mealFade: { position: 'absolute', inset: 0, backgroundColor: '#f3a65b22' },
-  night: { marginTop: 20, paddingTop: 0, overflow: 'hidden', borderRadius: 22, backgroundColor: green }, nightHeader: { minHeight: 152, paddingHorizontal: 22, paddingTop: 25, paddingBottom: 15, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }, nightCopy: { flex: 1 }, nightEyebrowText: { color: lime, fontSize: 9, fontWeight: '900', letterSpacing: 1.1 }, nightTitle: { marginTop: 7, color: '#fff', fontSize: 38, lineHeight: 39, fontWeight: '900', letterSpacing: -1.9 }, nightBrandAccent: { color: orange, fontStyle: 'italic' }, nightTitleAccent: { color: '#ffc36e', fontSize: 17, fontStyle: 'italic', letterSpacing: 0 }, nightDescription: { maxWidth: 245, marginTop: 8, color: '#d7e9d9', fontSize: 11, lineHeight: 16 }, nightBadge: { position: 'absolute', right: 15, bottom: 16, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 999, backgroundColor: lime, flexDirection: 'row', alignItems: 'center', gap: 6 }, nightDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: orange }, nightBadgeText: { color: '#173d2d', fontSize: 9, fontWeight: '900' }, nightLinks: { gap: 10, paddingHorizontal: 14, paddingBottom: 14 }, nightLink: { width: 175, minHeight: 188, overflow: 'hidden', padding: 15, borderRadius: 16, backgroundColor: '#fafff8' }, nightLinkTitle: { color: '#173f30', fontSize: 17, fontWeight: '900' }, nightLinkText: { marginTop: 4, color: '#61766a', fontSize: 10 }, nightLinkImage: { position: 'absolute', right: -4, bottom: -12, width: '68%', height: 115, resizeMode: 'cover', borderTopLeftRadius: 24 }, nightLinkButton: { position: 'absolute', left: 15, bottom: 13, zIndex: 2, paddingHorizontal: 8, paddingVertical: 7, borderRadius: 8, backgroundColor: lime }, nightLinkButtonText: { color: '#1d4938', fontSize: 9, fontWeight: '900' }, nightBanner: { marginHorizontal: 14, marginBottom: 14, padding: 16, borderRadius: 14, backgroundColor: '#f4d49a', flexDirection: 'row', alignItems: 'center', gap: 8 }, nightBannerTitle: { color: '#244932', fontSize: 18, fontWeight: '900' }, nightBannerHint: { marginTop: 3, color: '#43624d', fontSize: 10, lineHeight: 13 }, nightBannerButton: { paddingHorizontal: 10, paddingVertical: 9, borderRadius: 10, backgroundColor: brightGreen }, nightBannerButtonText: { color: '#fff', fontSize: 9, fontWeight: '900' },
+  night: { marginTop: 20, paddingTop: 0, overflow: 'hidden', borderRadius: 22, backgroundColor: green }, nightHeader: { minHeight: 152, paddingHorizontal: 22, paddingTop: 25, paddingBottom: 15, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }, nightCopy: { flex: 1 }, nightEyebrowText: { color: lime, fontSize: 9, fontWeight: '900', letterSpacing: 1.1 }, nightTitle: { marginTop: 7, color: '#fff', fontSize: 38, lineHeight: 39, fontWeight: '900', letterSpacing: -1.9 }, nightTitleAccent: { color: '#ffc36e', fontSize: 17, fontStyle: 'italic', letterSpacing: 0 }, nightDescription: { maxWidth: 245, marginTop: 8, color: '#d7e9d9', fontSize: 11, lineHeight: 16 }, nightBadge: { position: 'absolute', right: 15, bottom: 16, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 999, backgroundColor: lime, flexDirection: 'row', alignItems: 'center', gap: 6 }, nightDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: orange }, nightBadgeText: { color: '#173d2d', fontSize: 9, fontWeight: '900' }, nightLinks: { gap: 10, paddingHorizontal: 14, paddingBottom: 14 }, nightLink: { width: 175, minHeight: 188, overflow: 'hidden', padding: 15, borderRadius: 16, backgroundColor: '#fafff8' }, nightLinkTitle: { color: '#173f30', fontSize: 17, fontWeight: '900' }, nightLinkText: { marginTop: 4, color: '#61766a', fontSize: 10 }, nightLinkImage: { position: 'absolute', right: -4, bottom: -12, width: '68%', height: 115, resizeMode: 'cover', borderTopLeftRadius: 24 }, nightLinkButton: { position: 'absolute', left: 15, bottom: 13, zIndex: 2, paddingHorizontal: 8, paddingVertical: 7, borderRadius: 8, backgroundColor: lime }, nightLinkButtonText: { color: '#1d4938', fontSize: 9, fontWeight: '900' }, nightBanner: { marginHorizontal: 14, marginBottom: 14, padding: 16, borderRadius: 14, backgroundColor: '#f4d49a', flexDirection: 'row', alignItems: 'center', gap: 8 }, nightBannerTitle: { color: '#244932', fontSize: 18, fontWeight: '900' }, nightBannerHint: { marginTop: 3, color: '#43624d', fontSize: 10, lineHeight: 13 }, nightBannerButton: { paddingHorizontal: 10, paddingVertical: 9, borderRadius: 10, backgroundColor: brightGreen }, nightBannerButtonText: { color: '#fff', fontSize: 9, fontWeight: '900' },
   shelfGrid: { gap: 11, paddingRight: 6, paddingBottom: 4 }, shelfCard: { width: 158, minHeight: 164, overflow: 'hidden', borderRadius: 17, backgroundColor: green }, shelfImage: { position: 'absolute', inset: 0, width: '100%', height: '100%', resizeMode: 'cover' }, shelfShade: { position: 'absolute', inset: 0, backgroundColor: '#172c2470' }, shelfCopy: { position: 'absolute', left: 12, right: 12, bottom: 11 }, shelfEyebrow: { color: '#fff', fontSize: 8, fontWeight: '900', letterSpacing: .6 }, shelfTitle: { marginTop: 3, color: '#fff', fontSize: 16, fontWeight: '900' }, shelfButton: { alignSelf: 'flex-start', marginTop: 7, paddingHorizontal: 8, paddingVertical: 7, borderRadius: 8, backgroundColor: '#fff' }, shelfButtonText: { color: '#1b4935', fontSize: 9, fontWeight: '900' },
   footer: { minHeight: 70, marginTop: 24, marginBottom: -76, paddingVertical: 14, borderTopWidth: 1, borderTopColor: '#e7ece7', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, footerText: { marginTop: 2, color: '#758078', fontSize: 10 }, footerNode: { maxWidth: 150, color: '#758078', fontSize: 10, textAlign: 'right' },
   loadError: { minHeight: 320, alignItems: 'center', justifyContent: 'center', padding: spacing.xl }, error: { maxWidth: 300, marginTop: spacing.sm, color: '#b42318', textAlign: 'center' }, retry: { marginTop: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 12, borderRadius: 12, backgroundColor: brightGreen }, retryText: { color: '#fff', fontWeight: '800' },

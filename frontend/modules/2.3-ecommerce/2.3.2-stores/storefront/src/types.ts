@@ -38,6 +38,13 @@ export type PaymentRecipient = {
   accountNumber?: string;
   accountHolder?: string;
 };
+export type DiscoveryProfile = 'GENERAL' | 'GROCERY' | 'AUTOMOTIVE' | 'PHARMACY' | 'HARDWARE' | 'FASHION' | 'CUSTOM';
+export type DiscoveryConfiguration = {
+  version: 1;
+  profile: DiscoveryProfile;
+  homeTemplate?: 'STANDARD' | 'GROCERY_QUICK_SHOPPING';
+  searchAliases?: Record<string, string[]>;
+};
 export type StoreConfiguration = {
   currency?: string;
   headline?: string;
@@ -50,6 +57,7 @@ export type StoreConfiguration = {
     bankTransfer?: PaymentRecipient | null;
     customMethods?: CustomPaymentMethod[];
   };
+  discovery?: DiscoveryConfiguration;
 };
 
 export type PayerDetails = { bankCode: string; document: string; phone?: string; holder?: string };
