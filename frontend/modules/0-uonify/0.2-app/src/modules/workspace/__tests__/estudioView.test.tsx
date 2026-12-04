@@ -5,7 +5,7 @@ import type { ClipQuoteJob, EstudioClipClient } from '../api/estudioClip';
 import { EstudioView } from '../components/views/EstudioView';
 import { resetWorkspaceStore, useWorkspaceStore } from '../hooks/workspaceStore';
 import type { EstudioCard } from '../model/estudioCard';
-import { estudioLibraryEntries, estudioVideoDetail } from '../model/estudioLibrary';
+import { estudioLibraryEntries, estudioMatches, estudioVideoDetail } from '../model/estudioLibrary';
 import type { Thread } from '../model/workspaceState';
 
 // Pantalla del Estudio, paso 1 (orden del dueño del 04-12-2026): Biblioteca con los vídeos ya pedidos a Uony y el
@@ -51,6 +51,32 @@ it('reúne las tarjetas con cotización, sin repetir, de la más reciente a la m
   expect(estudioLibraryEntries(threads, 1)).toHaveLength(1);
   expect(estudioVideoDetail(plan('t1', Q1, 'A'))).toBe('8 s · 16:9');
   expect(estudioVideoDetail(plan('t1', Q1, 'A'), true)).toBe('8 s · 16:9 · 720p');
+  expect(estudioMatches(plan('t1', Q1, 'Atardecer en el Salto Ángel'), 'salto angel')).toBe(true);
+  expect(estudioMatches(plan('t1', Q1, 'Atardecer'), '  ')).toBe(true);
+  expect(estudioMatches(plan('t1', Q1, 'Atardecer'), 'zapatilla')).toBe(false);
+});
+
+it('«Nuevo proyecto» abre una conversación nueva con Uony sin salir del Estudio y la búsqueda filtra por nombre', async () => {
+  useWorkspaceStore.setState({ activeThreadId: 't1', threads: [
+    thread('t1', [plan('t1', Q1, 'Taza al amanecer')]),
+    thread('t2', [plan('t2', Q2, 'Zapatilla girando')]),
+  ] });
+  const { client, forbidden } = fakeClient({ [Q1]: 'ready', [Q2]: 'ready' });
+  mount(client);
+  const library = screen.getByRole('complementary', { name: 'Biblioteca' });
+  await waitFor(() => expect(within(library).getByText('2 vídeos')).toBeInTheDocument());
+  const user = userEvent.setup();
+  await user.type(within(library).getByRole('searchbox', { name: 'Buscar en la Biblioteca' }), 'zapatilla');
+  expect(within(library).queryByText('Taza al amanecer')).not.toBeInTheDocument();
+  expect(within(library).getByText('Zapatilla girando')).toBeInTheDocument();
+  // El contador cuenta todos los vídeos, no solo los que coinciden.
+  expect(within(library).getByText('2 vídeos')).toBeInTheDocument();
+  await user.clear(within(library).getByRole('searchbox', { name: 'Buscar en la Biblioteca' }));
+  await user.type(within(library).getByRole('searchbox', { name: 'Buscar en la Biblioteca' }), 'bicicleta');
+  expect(within(library).getByText('Ningún vídeo se llama así.')).toBeInTheDocument();
+  await user.click(within(library).getByRole('button', { name: 'Nuevo proyecto' }));
+  expect(useWorkspaceStore.getState().activeThreadId).toBeNull();
+  expect(forbidden).not.toHaveBeenCalled();
 });
 
 it('enseña los vídeos creados, abre el más reciente listo y no pinta los que siguen sin crear', async () => {
@@ -83,4 +109,6 @@ it('sin vídeos, invita a pedírselo a Uony en el chat', async () => {
   expect(await screen.findByRole('heading', { name: 'Aquí verás tus vídeos' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Pedírselo a Uony' })).toBeInTheDocument();
   expect(screen.getByText('0 vídeos')).toBeInTheDocument();
+  // Sin vídeos no hay nada que buscar.
+  expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
 });
