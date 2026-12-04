@@ -13,6 +13,7 @@ import { useLayoutWidth } from '@/useLayoutWidth';
 import { useBrand } from '@/brand';
 import { currencySymbol, storeCurrency } from '@/money';
 import { matchesSmartSearch } from '@/smart-search';
+import { categorySlugs, populatedRootCategories } from '@/catalog-groups';
 
 type Sort = 'relevance' | 'priceAsc' | 'priceDesc' | 'name';
 const sortOptions: [Sort, string][] = [['relevance', 'Relevancia'], ['priceAsc', 'Menor precio'], ['priceDesc', 'Mayor precio'], ['name', 'Nombre A-Z']];
@@ -51,11 +52,15 @@ export default function CatalogPage() {
     () => mainCategory ? (categories || []).filter(item => item.parent_slug === mainCategory) : [],
     [categories, mainCategory],
   );
+  const selectedCategorySlugs = useMemo(
+    () => category ? categorySlugs(categories || [], category) : new Set<string>(),
+    [categories, category],
+  );
+  const rootCategories = useMemo(() => populatedRootCategories(catalog), [catalog]);
   const products = useMemo(() => {
     const term = query.trim().toLocaleLowerCase('es');
     const filtered = (catalog?.products || []).filter(product => {
-      const matchesCategory = !category || product.category_ref === category ||
-        (!parent && subcategories.some(item => item.slug === product.category_ref));
+      const matchesCategory = !category || Boolean(product.category_ref && selectedCategorySlugs.has(product.category_ref));
       const matchesQuery = !term || matchesSmartSearch(product, term, categories || [], discovery);
       const matchesOffers = params.offers !== '1' || effectivePrice(product) < product.price;
       const matchesBrand = !brand || product.brand_ref === brand;
@@ -66,7 +71,7 @@ export default function CatalogPage() {
     if (sort === 'priceDesc') return uniqueProductPresentations(filtered.sort((left, right) => effectivePrice(right) - effectivePrice(left)));
     if (sort === 'name') return uniqueProductPresentations(filtered.sort((left, right) => left.name.localeCompare(right.name, 'es')));
     return uniqueProductPresentations(filtered);
-  }, [availableOnly, brand, catalog?.products, categories, category, discovery, maxPrice, params.offers, parent, query, sort, subcategories]);
+  }, [availableOnly, brand, catalog?.products, categories, category, discovery, maxPrice, params.offers, query, selectedCategorySlugs, sort]);
   const brands = useMemo(() => [...new Set((catalog?.products || []).map(product => product.brand_ref).filter(Boolean))] as string[], [catalog?.products]);
   const cardWidth = width < 520 ? '47%' : '31%';
   const activeFilterCount = Number(availableOnly) + Number(sort !== 'relevance') + Number(Boolean(brand)) + Number(Boolean(maxPrice));
@@ -81,7 +86,7 @@ export default function CatalogPage() {
     <View style={styles.searchRow}><SmartSearch value={query} onChangeText={changeQuery} placeholder="Buscar productos o marcas" /><Pressable style={[styles.filterButton,filtersOpen&&{backgroundColor:theme.primary}]} onPress={() => setFiltersOpen(open => !open)} accessibilityLabel="Abrir filtros"><Ionicons name="options-outline" size={21} color={filtersOpen ? colors.surface : colors.ink} />{activeFilterCount ? <View style={[styles.filterBadge,{backgroundColor:theme.secondary}]}><Text style={styles.filterBadgeText}>{activeFilterCount}</Text></View> : null}</Pressable></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
       <FilterChip label="Todos" active={!category} onPress={() => changeCategory('')} />
-      {categories?.filter(item => !item.parent_slug).map(item => <FilterChip key={item.slug} label={item.name} active={mainCategory === item.slug} onPress={() => changeCategory(item.slug)} />)}
+      {rootCategories.map(item => <FilterChip key={item.slug} label={item.name} active={mainCategory === item.slug} onPress={() => changeCategory(item.slug)} />)}
     </ScrollView>
     {subcategories.length > 0 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
       <FilterChip label="Todas las subcategorías" active={!parent} onPress={() => changeCategory(mainCategory)} />
