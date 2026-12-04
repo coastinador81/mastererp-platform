@@ -126,12 +126,14 @@ describe('marco del espacio', () => {
     const trigger = screen.getByRole('button', { name: 'Abrir servicios de Uonify' });
     fireEvent.click(trigger);
     const menu = screen.getByRole('region', { name: 'Servicios de Uonify' });
-    // Dueño (10-11-2026): todos los servicios activos a la vista, sin desplegable ni «Próximamente».
-    for (const name of ['Producto', 'Estudio', 'ERP', 'Nexus', 'Analítica', 'Captura y auditoría', 'Agentes', 'Academy', 'Logística', 'Fábrica y proveedores']) {
+    // Dueño (04-12-2026): activos los que funcionan; el resto, en «Próximamente» y deshabilitados.
+    for (const name of ['Producto', 'Estudio', 'ERP', 'Nexus', 'Agentes']) {
       expect(within(menu).getByRole('button', { name })).toBeEnabled();
     }
+    expect(within(menu).getByRole('link', { name: /Abrir Sistemas/ })).toBeInTheDocument();
+    expect(within(menu).getByRole('link', { name: /Abrir Ecommerce/ })).toBeInTheDocument();
     expect(within(menu).queryByRole('button', { name: /Más servicios/ })).not.toBeInTheDocument();
-    expect(within(menu).queryByText(/próximamente/i)).not.toBeInTheDocument();
+    expect(within(menu).getAllByText('Próximamente')).toHaveLength(5);
     expect(within(menu).getByRole('link', { name: /Conocer Uonify/ })).toHaveAttribute('target', '_blank');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(menu).toHaveAttribute('hidden');

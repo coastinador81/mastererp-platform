@@ -22,19 +22,27 @@ it('adapta servicios al catálogo efectivo sin ocultar capacidades nativas de Uo
   ]);
   const status = (id: string) => catalog.find(entry => entry.id === id)?.status;
   expect(status('erp')).toBe('active');
-  expect(status('logistica')).toBe('provisioning');
+  expect(status('logistica')).toBe('soon');
   expect(status('estudio')).toBe('suspended');
   expect(status('producto')).toBe('unavailable');
   expect(status('nexus')).toBe('active');
 });
-it('el menú muestra todos los servicios activos y abre su ruta, sin «Próximamente»', () => {
+it('un servicio en «Próximamente» no se activa por tener contratado su módulo', () => {
+  const catalog = serviceCatalogForModules([{ code: 'erp.transport', status: 'available' }]);
+  expect(catalog.find(entry => entry.id === 'logistica')?.status).toBe('soon');
+});
+it('el menú deja activos los servicios que funcionan y el resto en «Próximamente», deshabilitados', () => {
   const navigate = vi.fn(); workspaceRefs.navigate = navigate;
   setUi({ servicesOpen: true });
   render(<MemoryRouter><ServicesMenu trigger={{ current: null }} /></MemoryRouter>);
-  for (const name of ['Producto', 'Estudio', 'ERP', 'Nexus', 'Analítica', 'Captura y auditoría', 'Agentes', 'Academy', 'Logística', 'Fábrica y proveedores']) {
+  // Orden del dueño (04-12-2026).
+  for (const name of ['Producto', 'Estudio', 'ERP', 'Nexus', 'Agentes']) {
     expect(screen.getByRole('button', { name })).toBeEnabled();
   }
-  expect(screen.queryByText(/próximamente/i)).not.toBeInTheDocument();
+  for (const name of ['Analítica', 'Captura y auditoría', 'Academy', 'Logística', 'Fábrica y proveedores']) {
+    expect(screen.getByRole('button', { name: new RegExp(`^${name}`) })).toBeDisabled();
+  }
+  expect(screen.getAllByText('Próximamente')).toHaveLength(5);
   // Un servicio disponible abre su ruta.
   fireEvent.click(screen.getByRole('button', { name: 'Producto' }));
   expect(navigate).toHaveBeenCalledWith('/espacio/producto', undefined);
@@ -49,6 +57,21 @@ it('el menú muestra Sistemas con su icono y abre la gestión de infraestructura
   const icono = sistemas.querySelector('img');
   expect(icono).toHaveAttribute('src', '/assets/product-icons/sistemas.png');
   expect(icono).toHaveAttribute('alt', '');
+});
+it('el menú muestra Ecommerce con su icono y abre la tienda online', () => {
+  setUi({ servicesOpen: true });
+  render(<MemoryRouter><ServicesMenu trigger={{ current: null }} /></MemoryRouter>);
+  const ecommerce = screen.getByRole('link', { name: 'Abrir Ecommerce, tu tienda online' });
+  expect(ecommerce).toHaveTextContent('Ecommerce');
+  expect(ecommerce).toHaveAttribute('href', 'https://ecom-dev.uonify.com/');
+  const icono = ecommerce.querySelector('img');
+  expect(icono).toHaveAttribute('src', '/assets/product-icons/ecommerce.png');
+  expect(icono).toHaveAttribute('alt', '');
+});
+it('mientras se prepara la cuenta, el menú no ofrece abrir Sistemas ni Ecommerce', () => {
+  setUi({ servicesOpen: true });
+  render(<MemoryRouter><ServicesMenu trigger={{ current: null }} preparing /></MemoryRouter>);
+  expect(screen.queryByRole('link', { name: /Abrir Sistemas|Abrir Ecommerce/ })).not.toBeInTheDocument();
 });
 it('Nexus consulta el estado real y ofrece configurar Google', async () => {
   vi.spyOn(api, 'get').mockResolvedValue({ accountEmail: 'owner@example.test', googleCloud: 'disconnected', drive: 'disconnected', projectReady: false });

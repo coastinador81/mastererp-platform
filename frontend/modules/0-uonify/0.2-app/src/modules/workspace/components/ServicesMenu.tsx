@@ -7,15 +7,15 @@ import { useUiStore } from '../hooks/uiStore';
 import { useDismissOnPointerDown } from '../hooks/useDismiss';
 import { useWorkspaceRoute } from '../hooks/useWorkspaceRoute';
 import { servicesMenuRight } from '../model/placement';
-import { serviceCatalogForModules, WORKSPACE_PATH, type ServiceId } from '../model/services';
+import { EXTERNAL_APPS, serviceCatalogForModules, WORKSPACE_PATH, type ServiceCatalogEntry, type ServiceId } from '../model/services';
 
 /**
  * Menú de servicios de Uonify (lanzador del espacio). La lista, el orden y los
  * estados salen de SERVICE_CATALOG, la fuente única que comparte con el panel de la
- * Home: hoy todos activos (Producto, Estudio, ERP, Nexus y el resto). Si un servicio
- * vuelve a ser «Próximamente», se pinta deshabilitado y con su etiqueta, como en la
- * Home. El Estudio es un acceso directo al chat (vive en la conversación), no una
- * vista de módulo.
+ * Home. Orden: los servicios activos, las aplicaciones del equipo que se abren en su
+ * dominio (Sistemas y Ecommerce) y, al final, los que están en «Próximamente»,
+ * deshabilitados y con su etiqueta, como en la Home. El Estudio es un acceso directo
+ * al chat (vive en la conversación), no una vista de módulo.
  */
 
 export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObject<HTMLButtonElement | null>; preparing?: boolean }) {
@@ -53,6 +53,34 @@ export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObjec
     openWorkspacePage(WORKSPACE_PATH);
   };
 
+  // Una casilla del catálogo: activa (abre su vista o, el Estudio, el chat) o deshabilitada con su estado.
+  const renderEntry = (entry: ServiceCatalogEntry) => {
+    if (entry.status !== 'active') {
+      const labels = { soon: 'Próximamente', unavailable: 'No incluido', provisioning: 'Preparando', suspended: 'Suspendido' } as const;
+      const label = labels[entry.status];
+      return (
+        <button key={entry.id} type="button" className="is-coming" disabled aria-disabled="true" title={label}>
+          <img src={entry.iconSrc} alt="" />
+          <span>{entry.name}</span>
+          <small className="coming-tag">{label}</small>
+        </button>
+      );
+    }
+    if (entry.id === 'estudio') return (
+      <button key="estudio" type="button" data-service="estudio" onClick={openEstudio}>
+        <img src={entry.iconSrc} alt="" />
+        <span>{entry.name}</span>
+      </button>
+    );
+    const service = entry.id as ServiceId;
+    return (
+      <button key={service} type="button" data-service={service} className={service === active ? 'is-active' : undefined} onClick={() => goService(service)}>
+        <img src={entry.iconSrc} alt="" />
+        <span>{entry.name}</span>
+      </button>
+    );
+  };
+
   return (
     <section ref={menu} className="services-menu" id="services-menu" aria-label="Servicios de Uonify" hidden={!open} style={right === undefined ? undefined : { right }} onKeyDown={event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeServices(true); }
@@ -65,39 +93,15 @@ export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObjec
       </div>
       {preparing && <p className="services-preparation-note">Termina de preparar tu cuenta para utilizar estas herramientas.</p>}
       <div className="services-grid">
-        {catalog.map(entry => {
-          if (entry.status !== 'active') {
-            const labels = { soon: 'Próximamente', unavailable: 'No incluido', provisioning: 'Preparando', suspended: 'Suspendido' } as const;
-            const label = labels[entry.status];
-            return (
-              <button key={entry.id} type="button" className="is-coming" disabled aria-disabled="true" title={label}>
-                <img src={entry.iconSrc} alt="" />
-                <span>{entry.name}</span>
-                <small className="coming-tag">{label}</small>
-              </button>
-            );
-          }
-          if (entry.id === 'estudio') return (
-            <button key="estudio" type="button" data-service="estudio" onClick={openEstudio}>
-              <img src={entry.iconSrc} alt="" />
-              <span>{entry.name}</span>
-            </button>
-          );
-          const service = entry.id as ServiceId;
-          return (
-            <button key={service} type="button" data-service={service} className={service === active ? 'is-active' : undefined} onClick={() => goService(service)}>
-              <img src={entry.iconSrc} alt="" />
-              <span>{entry.name}</span>
-            </button>
-          );
-        })}
-        {!preparing && (
-          <a className="argos-launch" href="https://argos-dev.uonify.com/" aria-label="Abrir Sistemas, gestión de infraestructura">
-            <img src="/assets/product-icons/sistemas.png" alt="" />
-            <span>Sistemas</span>
+        {catalog.filter(entry => entry.status === 'active').map(renderEntry)}
+        {!preparing && EXTERNAL_APPS.map(app => (
+          <a key={app.id} className="argos-launch" data-app={app.id} href={app.href} aria-label={app.label}>
+            <img src={app.iconSrc} alt="" />
+            <span>{app.name}</span>
             <small>Abrir aplicación</small>
           </a>
-        )}
+        ))}
+        {catalog.filter(entry => entry.status !== 'active').map(renderEntry)}
       </div>
       {!USE_MOCKS && !preparing && <button className="services-account-link" type="button" onClick={() => openWorkspacePage('/espacio/configuracion/cuenta')}>Mi cuenta →</button>}
     </section>
