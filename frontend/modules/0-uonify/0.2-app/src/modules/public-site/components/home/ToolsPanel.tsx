@@ -4,13 +4,13 @@ import { startAccess, usePublicSession } from '../../hooks/usePublicSession';
 import { SiteLink } from '../common/SiteLink';
 
 /**
- * Destino de cada servicio en la Home: abre su servicio en el espacio (el Estudio, que
- * vive en la conversación, abre el chat). La lista, el orden, los nombres, los iconos
+ * Destino de cada servicio en la Home: abre su servicio en el espacio (el Estudio, su
+ * pantalla desde el 04-12-2026). La lista, el orden, los nombres, los iconos
  * y los estados salen de SERVICE_CATALOG, la fuente única que comparte con el lanzador
  * del espacio. Si un servicio vuelve a ser «Próximamente», se pinta deshabilitado, sin
  * enlace y con su etiqueta.
  */
-const homeLink = (id: CatalogServiceId) => (id === 'estudio' ? '/espacio' : `/espacio?service=${id}`);
+const homeLink = (id: CatalogServiceId) => `/espacio?service=${id}`;
 
 /**
  * Panel de herramientas de la portada y de las interiores (#tools-panel). Con sesión, cada
@@ -48,7 +48,7 @@ export const ToolsPanel = forwardRef<HTMLElement, { open: boolean; onChoose?: ()
               title={`Inicia sesión para abrir ${entry.name}`}
               onClick={() => {
                 onChoose?.();
-                startAccess(undefined, entry.id === 'estudio' ? {} : { service: entry.id });
+                startAccess(undefined, { service: entry.id });
               }}
             >
               {content}

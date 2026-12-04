@@ -103,10 +103,10 @@ describe('Productos', () => {
     // El foco vuelve al botón: al cerrar el acceso, auth lo devuelve ahí y no a un servicio oculto.
     expect(trigger).toHaveFocus();
     expect(router.state.location.pathname).toBe('/productos');
-    // El Estudio vive en la conversación del espacio: abre el acceso sin servicio pendiente.
+    // El Estudio tiene pantalla propia (04-12-2026): abre el acceso con el Estudio pendiente.
     await user.click(trigger);
     await user.click(within(document.getElementById('tools-panel')!).getByRole('button', { name: 'Estudio' }));
-    expect(openSignIn).toHaveBeenLastCalledWith({});
+    expect(openSignIn).toHaveBeenLastCalledWith({ service: 'estudio' });
   });
 
   test('con sesión, cada servicio enlaza a su vista del espacio', async () => {
@@ -121,7 +121,7 @@ describe('Productos', () => {
     expect(within(panel).getAllByRole('button')).toHaveLength(5);
     expect(within(panel).getByRole('link', { name: 'ERP' })).toHaveAttribute('href', '/espacio?service=erp');
     expect(within(panel).getByRole('link', { name: 'Producto' })).toHaveAttribute('href', '/espacio?service=producto');
-    expect(within(panel).getByRole('link', { name: 'Estudio' })).toHaveAttribute('href', '/espacio');
+    expect(within(panel).getByRole('link', { name: 'Estudio' })).toHaveAttribute('href', '/espacio?service=estudio');
     // 5 servicios activos y «Conocer Uonify».
     expect(within(panel).getAllByRole('link')).toHaveLength(6);
     await user.click(within(panel).getByRole('link', { name: 'ERP' }));

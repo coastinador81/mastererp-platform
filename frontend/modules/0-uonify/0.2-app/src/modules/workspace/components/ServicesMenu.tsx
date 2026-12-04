@@ -7,7 +7,7 @@ import { useUiStore } from '../hooks/uiStore';
 import { useDismissOnPointerDown } from '../hooks/useDismiss';
 import { useWorkspaceRoute } from '../hooks/useWorkspaceRoute';
 import { servicesMenuRight } from '../model/placement';
-import { EXTERNAL_APPS, serviceCatalogForModules, WORKSPACE_PATH, type ServiceCatalogEntry, type ServiceId } from '../model/services';
+import { EXTERNAL_APPS, serviceCatalogForModules, type ServiceCatalogEntry } from '../model/services';
 
 /**
  * Menú de servicios de Uonify (lanzador del espacio). La lista, el orden y los
@@ -15,8 +15,8 @@ import { EXTERNAL_APPS, serviceCatalogForModules, WORKSPACE_PATH, type ServiceCa
  * Home. A la vista, los servicios activos y las aplicaciones del equipo que se abren
  * en su dominio (Sistemas y Ecommerce). Los que están en «Próximamente» van bajo el
  * desplegable «Más servicios próximamente», deshabilitados y con su etiqueta, como
- * antes del 10-11 (orden del dueño, 04-12-2026). El Estudio es un acceso directo al
- * chat (vive en la conversación), no una vista de módulo.
+ * antes del 10-11 (orden del dueño, 04-12-2026). El Estudio abre su pantalla
+ * (/espacio/estudio, boceto v3) como el resto de servicios.
  */
 
 export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObject<HTMLButtonElement | null>; preparing?: boolean }) {
@@ -45,18 +45,12 @@ export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObjec
     setRight(servicesMenuRight(bar.right, trigger.current.getBoundingClientRect().right, element.offsetWidth));
   }, [open, trigger, more]);
 
-  const goService = (service: ServiceId) => {
+  const goService = (service: ServiceCatalogEntry['id']) => {
     if (preparing) { closeServices(); document.querySelector<HTMLElement>('#activation-progress')?.focus(); }
     else selectService(service);
   };
-  // El Estudio no es una vista de módulo: cierra el menú y vuelve al chat, donde vive.
-  const openEstudio = () => {
-    if (preparing) { closeServices(); document.querySelector<HTMLElement>('#activation-progress')?.focus(); return; }
-    closeServices();
-    openWorkspacePage(WORKSPACE_PATH);
-  };
 
-  // Una casilla del catálogo: activa (abre su vista o, el Estudio, el chat) o deshabilitada con su estado.
+  // Una casilla del catálogo: activa (abre su vista) o deshabilitada con su estado.
   const renderEntry = (entry: ServiceCatalogEntry) => {
     if (entry.status !== 'active') {
       const labels = { soon: 'Próximamente', unavailable: 'No incluido', provisioning: 'Preparando', suspended: 'Suspendido' } as const;
@@ -69,13 +63,7 @@ export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObjec
         </button>
       );
     }
-    if (entry.id === 'estudio') return (
-      <button key="estudio" type="button" data-service="estudio" onClick={openEstudio}>
-        <img src={entry.iconSrc} alt="" />
-        <span>{entry.name}</span>
-      </button>
-    );
-    const service = entry.id as ServiceId;
+    const service = entry.id;
     return (
       <button key={service} type="button" data-service={service} className={service === active ? 'is-active' : undefined} onClick={() => goService(service)}>
         <img src={entry.iconSrc} alt="" />
