@@ -6,6 +6,10 @@ from .access import workspace_access
 from .onboarding import require_user
 from .security import SESSION_COOKIE, digest, random_token
 
+# Rutas de Nexus por tipo de cuenta. Seller y Vendor comparten app, gateway y retorno OAuth; cada
+# intento lleva su tipo (partner, 149) y la llave va a su propia tabla.
+PREFIXES = {'seller': '/api/connections/amazon', 'vendor': '/api/connections/amazon-vendor'}
+
 
 def fail(code, message, status=400):
     raise HTTPException(status, detail={'error': code, 'message': message})
@@ -29,24 +33,29 @@ def original_user(connection, attempt):
     return user
 
 
-def cancel_pending(connection, user_id):
+def cancel_pending(connection, user_id, partner=None):
+    # Sin tipo: todos los flujos del usuario (un solo flujo Amazon a la vez, comparten la cookie
+    # del gateway). Con tipo: solo los suyos, para que desconectar uno no corte el otro.
     connection.execute("""UPDATE amazon_oauth_attempts SET status='error',error_code='cancelled',launch_hash=NULL
-        WHERE user_id=%s AND status IN ('pending','confirming','ready','authorizing','exchanging')""", (user_id,))
+        WHERE user_id=%s AND status IN ('pending','confirming','ready','authorizing','exchanging')
+        AND partner=ANY(%s)""", (user_id, [partner] if partner else list(PREFIXES)))
 
 
-def create_attempt(connection, request, user, config, cipher, intent=None):
+def create_attempt(connection, request, user, config, cipher, intent=None, partner='seller'):
+    if partner not in PREFIXES or intent and partner != 'seller':
+        raise ValueError('invalid_partner')
     cancel_pending(connection, user['id'])
     connection.execute('DELETE FROM amazon_oauth_attempts WHERE expires_at<now()')
     state, launch = random_token(), random_token()
     identifier = digest(state)
     connection.execute('''INSERT INTO amazon_oauth_attempts
-        (id,user_id,session_hash,launch_hash,state_encrypted,browser_hash,payload_encrypted,expected_seller,expires_at)
-        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
+        (id,user_id,session_hash,launch_hash,state_encrypted,browser_hash,payload_encrypted,expected_seller,expires_at,partner)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
         (identifier, user['id'], digest(request.cookies.get(SESSION_COOKIE, '')), digest(launch),
          cipher.encrypt(state.encode()).decode(), intent['browser_hash'] if intent else None,
          intent['payload_encrypted'] if intent else None, intent['seller_id'] if intent else None,
          min(intent['expires_at'], datetime.now(timezone.utc) + timedelta(minutes=10)) if intent else
-         datetime.now(timezone.utc) + timedelta(minutes=10)))
+         datetime.now(timezone.utc) + timedelta(minutes=10), partner))
     return {'authUrl': config.login_uri + '?launch=' + launch, 'flowId': identifier}
 
 
@@ -57,6 +66,15 @@ def public_connection(connection, user_id):
         return {'status': 'disconnected'}
     return {'status': 'connected', 'sellerId': row['seller_id'], 'marketplaceId': row['marketplace_id'],
             'connectedAt': row['connected_at'].isoformat()}
+
+
+def public_vendor_connection(connection, user_id):
+    # El identificador del grupo Vendor no sale del servidor (D-PROTECCIÓN).
+    row = connection.execute('SELECT connected_at FROM amazon_vendor_connections WHERE user_id=%s',
+                             (user_id,)).fetchone()
+    if not row:
+        return {'status': 'disconnected'}
+    return {'status': 'connected', 'connectedAt': row['connected_at'].isoformat()}
 
 
 def record_error(database, flow_id, code):
