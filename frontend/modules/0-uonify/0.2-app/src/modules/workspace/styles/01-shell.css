@@ -49,6 +49,12 @@
 .services-grid img { width: 63px; height: 63px; object-fit: contain; }
 /* Servicios aún no disponibles: se muestran al desplegar «Más servicios», apagados y sin acción. */
 .services-grid button.is-coming { cursor: default; opacity: .78; }
+.services-grid .argos-launch { min-width: 0; min-height: 108px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; border-radius: 11px; color: var(--ink); font-size: 12px; font-weight: 600; line-height: 1.2; text-align: center; text-decoration: none; }
+.services-grid .argos-launch:hover { background: #edf4fd; }
+.services-grid .argos-launch:focus-visible { outline: 2px solid var(--blue-dark); outline-offset: 2px; }
+.argos-launch-icon { display: grid; place-items: center; width: 63px; height: 63px; }
+.argos-launch-icon svg { width: 48px; height: 48px; stroke: #096bdc; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.argos-launch small { color: var(--muted); font-size: 10px; font-weight: 400; }
 .services-grid button.is-coming:hover { background: transparent; }
 .services-grid button.is-coming img { opacity: .55; filter: grayscale(.3); }
 .coming-tag { margin-top: 1px; padding: 2px 7px; border-radius: 999px; background: var(--soft); color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }

@@ -68,6 +68,54 @@ class EcommerceApiTest(unittest.TestCase):
         with self.assertRaises(HttpError):
             _request(event, Mock())
 
+    def test_delete_store_requires_version_and_exact_confirmation_contract(self):
+        repository = Mock()
+        repository.delete_draft.return_value = {"id": "00000000-0000-0000-0000-000000000002",
+                                                 "deleted": True}
+        company_id = "00000000-0000-0000-0000-000000000001"
+        store_id = "00000000-0000-0000-0000-000000000002"
+        event = {"requestContext": {"http": {"method": "DELETE"}}, "pathParameters": {
+            "company_id": company_id, "store_id": store_id},
+            "body": '{"version":3,"confirmation":"TuMandaito Chacao"}'}
+        status, body = _request(event, repository)
+        self.assertEqual((status, body["deleted"]), (200, True))
+        repository.delete_draft.assert_called_once_with(
+            company_id, store_id, 3, "TuMandaito Chacao")
+        for body in ('{}', '{"version":3}',
+                     '{"version":0,"confirmation":"TuMandaito Chacao"}',
+                     '{"version":3,"confirmation":""}'):
+            event["body"] = body
+            with self.assertRaises(HttpError):
+                _request(event, Mock())
+
+    def test_store_activity_conflict_is_specific(self):
+        error = SimpleNamespace(sqlstate="55000", diag=SimpleNamespace(constraint_name=None))
+        status, code, _detail = _database_failure(error)
+        self.assertEqual((status, code), (409, "store_not_empty"))
+
+    def test_store_domain_lifecycle_is_scoped_and_validated(self):
+        repository = Mock()
+        repository.domains.return_value = [{"domain": "chacao.tumandaito.com",
+                                             "status": "DNS_PENDING"}]
+        repository.request_domain.return_value = repository.domains.return_value[0]
+        company_id = "00000000-0000-0000-0000-000000000001"
+        store_id = "00000000-0000-0000-0000-000000000002"
+        path = f"/v1/companies/{company_id}/stores/{store_id}/domains"
+        event = {"requestContext": {"http": {"method": "GET", "path": path}},
+                 "pathParameters": {"company_id": company_id, "store_id": store_id}}
+        self.assertEqual(_request(event, repository)[1]["items"][0]["status"], "DNS_PENDING")
+        repository.domains.assert_called_once_with(company_id, store_id)
+        event["requestContext"]["http"]["method"] = "PUT"
+        event["body"] = ('{"domain":"chacao.tumandaito.com",'
+                         '"type":"MANAGED_SUBDOMAIN","version":2}')
+        self.assertEqual(_request(event, repository)[0], 200)
+        repository.request_domain.assert_called_once_with(
+            company_id, store_id, "chacao.tumandaito.com", "MANAGED_SUBDOMAIN", 2)
+        event["body"] = ('{"domain":"HTTPS://CHACAO.TUMANDAITO.COM",'
+                         '"type":"MANAGED_SUBDOMAIN","version":2}')
+        with self.assertRaises(HttpError):
+            _request(event, Mock())
+
     def test_payment_configuration_requires_valid_backend_recipients(self):
         valid = {"configuration": {"payments": {"pago-movil": True}, "paymentDetails": {
             "mobilePayment": {"document": "V12345678", "phone": "04121234567", "bankCode": "0102"},
@@ -82,9 +130,12 @@ class EcommerceApiTest(unittest.TestCase):
         self.assertIsNone(_validate_payment_configuration({"configuration": {
             "paymentProviders": {"stripe": {"enabled": True, "methods": {
                 "card": True, "link": True, "mb_way": False, "multibanco": True}}}}}))
+        self.assertIsNone(_validate_payment_configuration({"configuration": {
+            "paymentProviders": {"stripe": {"enabled": False, "methods": {}}}}}))
         for providers in ({"paypal": {"enabled": True}},
                           {"stripe": {"enabled": "yes"}},
                           {"stripe": {"enabled": True, "secret": "no"}},
+                          {"stripe": {"enabled": True, "methods": {}}},
                           {"stripe": {"enabled": True, "methods": {"mb_way": "yes"}}},
                           {"stripe": {"enabled": True, "methods": {"invalid-code": True}}},
                           {"stripe": {"enabled": True, "methods": {"card": False}}}):
@@ -120,6 +171,27 @@ class EcommerceApiTest(unittest.TestCase):
         self.assertEqual(_request(event, repository)[0], 200)
         repository.select_store.assert_called_once_with(
             company_id, "00000000-0000-0000-0000-000000000003")
+
+    def test_store_selection_types_identifiers_as_uuid_for_postgresql_function_resolution(self):
+        connection = Mock()
+        connection.execute.return_value.fetchone.side_effect = [
+            {"value": "00000000-0000-0000-0000-000000000002"},
+            {"value": "00000000-0000-0000-0000-000000000003"},
+        ]
+        repository = EcommerceRepository(connection)
+        company_id = "00000000-0000-0000-0000-000000000001"
+        store_id = "00000000-0000-0000-0000-000000000003"
+
+        self.assertEqual(repository.selected_store(company_id),
+                         "00000000-0000-0000-0000-000000000002")
+        self.assertEqual(repository.select_store(company_id, store_id), store_id)
+
+        read_sql, read_parameters = connection.execute.call_args_list[0].args
+        write_sql, write_parameters = connection.execute.call_args_list[1].args
+        self.assertIn("tienda_preferencia_actual(%s::uuid)", read_sql)
+        self.assertEqual(read_parameters, (company_id,))
+        self.assertIn("tienda_preferencia_guardar(%s::uuid,%s::uuid)", write_sql)
+        self.assertEqual(write_parameters, (company_id, store_id))
 
     def test_company_fiscal_profile_is_exact_and_validated(self):
         valid = {"legal_name": "Empresa C.A.", "trade_name": "Empresa", "tax_identifier": "J-123",

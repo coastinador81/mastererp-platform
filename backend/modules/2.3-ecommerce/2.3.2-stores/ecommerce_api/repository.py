@@ -15,13 +15,13 @@ class EcommerceRepository:
 
     def selected_store(self, company_id):
         row = self.connection.execute(
-            "SELECT ventas_digitales.tienda_preferencia_actual(%s) value", (company_id,)
+            "SELECT ventas_digitales.tienda_preferencia_actual(%s::uuid) value", (company_id,)
         ).fetchone()
         return row["value"]
 
     def select_store(self, company_id, store_id):
         row = self.connection.execute(
-            "SELECT ventas_digitales.tienda_preferencia_guardar(%s,%s) value",
+            "SELECT ventas_digitales.tienda_preferencia_guardar(%s::uuid,%s::uuid) value",
             (company_id, store_id),
         ).fetchone()
         return row["value"]
@@ -42,6 +42,24 @@ class EcommerceRepository:
             (company_id, store_id, payload.get("node_id"), payload.get("domain"), payload.get("name"), payload.get("version"), payload.get("changes", {})),
         ).fetchone()["value"]
         return {**store, "company_profile": self.company_profile(company_id)}
+
+    def delete_draft(self, company_id, store_id, version, confirmation):
+        return self.connection.execute(
+            "SELECT ventas_digitales.tienda_borrador_eliminar(%s::uuid,%s::uuid,%s,%s) value",
+            (company_id, store_id, version, confirmation),
+        ).fetchone()["value"]
+
+    def domains(self, company_id, store_id):
+        return self.connection.execute(
+            "SELECT ventas_digitales.tienda_dominios_leer(%s::uuid,%s::uuid) value",
+            (company_id, store_id),
+        ).fetchone()["value"]
+
+    def request_domain(self, company_id, store_id, domain, domain_type, version):
+        return self.connection.execute(
+            "SELECT ventas_digitales.tienda_dominio_solicitar(%s::uuid,%s::uuid,%s,%s,%s) value",
+            (company_id, store_id, domain, domain_type, version),
+        ).fetchone()["value"]
 
     def payment_providers(self, company_id):
         return self.connection.execute(
