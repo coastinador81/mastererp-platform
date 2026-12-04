@@ -92,15 +92,9 @@ export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObjec
           );
         })}
         {!preparing && (
-          <a className="argos-launch" href="https://argos-dev.uonify.com/" aria-label="Abrir Argos, gestión de infraestructura">
-            <span className="argos-launch-icon" aria-hidden="true">
-              <svg viewBox="0 0 48 48" fill="none">
-                <rect x="7" y="9" width="34" height="12" rx="3" />
-                <rect x="7" y="27" width="34" height="12" rx="3" />
-                <path d="M13 15h.01M13 33h.01M19 15h16M19 33h16" />
-              </svg>
-            </span>
-            <span>Argos</span>
+          <a className="argos-launch" href="https://argos-dev.uonify.com/" aria-label="Abrir Sistemas, gestión de infraestructura">
+            <img src="/assets/product-icons/sistemas.png" alt="" />
+            <span>Sistemas</span>
             <small>Abrir aplicación</small>
           </a>
         )}
