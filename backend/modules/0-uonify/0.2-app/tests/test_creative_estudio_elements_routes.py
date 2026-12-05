@@ -348,3 +348,14 @@ def test_topes_de_cuerpo_sin_cambios_salvo_elementos():
     assert body_limit('/api/products/p1/preparation') == 131072
     assert body_limit('/api/products/p1') == 65536
     assert body_limit('/api/onboarding/terms') == 8192
+
+
+def test_errores_no_encadenan_la_causa():
+    """BAJO-1 de REA: un rechazo lanzado dentro de un except no arrastra la causa interna a los registros."""
+    try:
+        try:
+            raise RuntimeError('gs://bucket/creative/users/x/y.png')
+        except RuntimeError:
+            elements_routes._fallar(400, 'upload_rejected', 'No se pudo subir una de las fotos.')
+    except HTTPException as error:
+        assert error.__cause__ is None and error.__suppress_context__ is True

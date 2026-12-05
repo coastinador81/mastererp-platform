@@ -48,7 +48,9 @@ _FALLOS_SUBIDA = (ClipsOnlyUploadError, ClipsOnlyOwnedInputError, StorageTranspo
 
 
 def _fallar(status: int, code: str, message: str):
-    raise HTTPException(status, detail={"error": code, "message": message})
+    # `from None` (BAJO-1 de REA): si se llama dentro de un except, la causa (que puede llevar una URL firmada
+    # o una ruta gs://) no se encadena al traceback de los registros.
+    raise HTTPException(status, detail={"error": code, "message": message}) from None
 
 
 def _invalido(message: str):
