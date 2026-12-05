@@ -213,9 +213,30 @@ def test_mismo_sha_ya_registrado_como_imagen_falla_cerrado(base):
     base.owned.append({'user_id': OWNER, 'id': ASSET, 'sha256': SHA, 'kind': 'image', 'origin': 'upload',
                        'mime_type': 'image/png', 'byte_size': SIZE, 'authorization_state': 'allowed'})
     copia = Copia()
-    with pytest.raises(ClipsOnlyClipPromotionError):
+    with pytest.raises(ClipsOnlyClipPromotionError, match='otro tipo'):
         promover(base, copia)
     assert not copia.calls
+
+
+def test_mismo_sha_revocado_falla_cerrado_sin_copiar(base):
+    """MEDIA-1 de REA: un clip retirado no se vuelve a conceder, y el mensaje dice «retiró», no «otro tipo»."""
+    base.owned.append({'user_id': OWNER, 'id': ASSET, 'sha256': SHA, 'kind': 'video', 'origin': 'generated',
+                       'mime_type': 'video/mp4', 'byte_size': SIZE, 'authorization_state': 'revoked'})
+    copia = Copia()
+    with pytest.raises(ClipsOnlyClipPromotionError, match='retiró'):
+        promover(base, copia)
+    assert not copia.calls and len(base.owned) == 1
+
+
+def test_error_terminal_de_la_copia_no_filtra_la_ruta(base):
+    """BAJA-2 de REA: un fallo definitivo del transporte no sube su mensaje (ruta u hash) ni encadena la causa."""
+    copia = Copia()
+    copia.error = RuntimeError(f'gs://{BUCKET}/creative/users/{OWNER}/assets/x/{SHA}.mp4')
+    with pytest.raises(ClipsOnlyClipPromotionError) as fallo:
+        promover(base, copia)
+    texto = str(fallo.value)
+    assert 'gs://' not in texto and SHA not in texto and OWNER not in texto
+    assert fallo.value.__cause__ is None and not base.owned
 
 
 def test_registro_de_imagen_subida_no_cambia(base):

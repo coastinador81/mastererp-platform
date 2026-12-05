@@ -95,6 +95,9 @@ def _existing_generated_clip(c, owner_id: str, source: StorageReceipt) -> str | 
         (owner_id, source.sha256)).fetchone()
     if not row:
         return None
+    if row["authorization_state"] != "allowed":
+        # MEDIA-1 de REA (04-12): ese contenido se retiró; no se vuelve a conceder por promoción (fail-closed).
+        raise ClipsOnlyClipPromotionError("Ese clip se retiró de tus inputs propios (fail-closed).")
     if (row["kind"] != "video" or row["origin"] != "generated" or row["authorization_state"] != "allowed"
             or row["mime_type"] != _MIME or row["byte_size"] != source.byte_size):
         raise ClipsOnlyClipPromotionError("El contenido ya es un input propio de otro tipo (fail-closed).")
