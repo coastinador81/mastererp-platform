@@ -28,6 +28,9 @@ from .creative_storage_contracts import StorageReceipt
 
 _HASH = re.compile(r"[0-9a-f]{64}\Z")
 _ORIGINS_SUBIDA = ("upload", "product_photo")
+# Alargar (04-12): el clip GENERADO y adoptado se promueve al espacio propio (creative_clips_only_clip_promotion).
+_ORIGIN_GENERADO = "generated"
+_MIME_VIDEO = "video/mp4"
 
 
 class ClipsOnlyOwnedInputError(Exception):
@@ -35,9 +38,15 @@ class ClipsOnlyOwnedInputError(Exception):
 
 
 def clips_only_record_owned_input(c, *, owner_id: str, asset_id: str, receipt: StorageReceipt,
-                                  origin: str = "upload", uonify_project_id: str | None = None) -> str:
+                                  origin: str = "upload", uonify_project_id: str | None = None,
+                                  kind: str = "image") -> str:
     """INSERT create-only del input subido en creative_owned_inputs (132). `receipt` = el StorageReceipt
     VERIFICADO del objeto real (upload_once). Idempotente: re-subir el mismo sha no duplica.
+
+    `kind` (Alargar, 04-12): 'image' (por defecto, comportamiento de siempre: origin 'upload'/'product_photo')
+    o 'video', que SOLO se admite con origin 'generated' y mime 'video/mp4' (el clip adoptado y promovido por
+    creative_clips_only_clip_promotion). Cualquier otra combinación ⇒ ClipsOnlyOwnedInputError. El dedupe por
+    contenido NO mira el kind de la fila existente: quien registra un vídeo comprueba la fila devuelta.
 
     DEVUELVE el asset_id EFECTIVO (fix re-subida 28-10): el id de la fila que posee ESTE contenido para
     este dueño — el recién insertado, o el EXISTENTE si el `ON CONFLICT (user_id,sha256)` dedupe por
@@ -54,18 +63,30 @@ def clips_only_record_owned_input(c, *, owner_id: str, asset_id: str, receipt: S
     cambio admitido es allowed→revoked (trigger de la 132)."""
     if not isinstance(receipt, StorageReceipt):
         raise ClipsOnlyOwnedInputError("Recibo de input no válido.")
-    if origin not in _ORIGINS_SUBIDA:
-        raise ClipsOnlyOwnedInputError("origin no admitido para un input subido.")
+    if kind == "image":
+        if origin not in _ORIGINS_SUBIDA:
+            raise ClipsOnlyOwnedInputError("origin no admitido para un input subido.")
+    elif kind == "video":
+        # Clip GENERADO promovido al espacio propio (Alargar, 04-12): solo origin 'generated' y solo MP4.
+        # Un vídeo NUNCA entra como 'upload'/'product_photo' por esta vía (fail-closed).
+        if origin != _ORIGIN_GENERADO or receipt.mime_type != _MIME_VIDEO:
+            raise ClipsOnlyOwnedInputError("Combinación de tipo y origen no admitida.")
+    else:
+        raise ClipsOnlyOwnedInputError("Tipo de input no admitido.")
     try:
         with c.transaction():
             inserted = c.execute(
                 """INSERT INTO creative_owned_inputs
                    (user_id,id,uonify_project_id,sha256,kind,mime_type,byte_size,origin,
                     storage_bucket,storage_name,storage_generation,authorization_state)
-                   VALUES (%s,%s,%s,%s,'image',%s,%s,%s,%s,%s,%s,'allowed')
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'allowed')
                    ON CONFLICT (user_id,sha256) DO NOTHING RETURNING id""",
-                (owner_id, asset_id, uonify_project_id, receipt.sha256, receipt.mime_type,
+                (owner_id, asset_id, uonify_project_id, receipt.sha256, kind, receipt.mime_type,
                  receipt.byte_size, origin, receipt.bucket, receipt.name, receipt.generation)).fetchone()
+    except psycopg.errors.CheckViolation:
+        # Condición C2 del Consultor (04-12): si la base fuera más estricta que esta validación (p. ej. un
+        # CHECK de kind/origin), se falla cerrado con un error controlado, nunca un 500 crudo.
+        raise ClipsOnlyOwnedInputError("La base no admite este input propio (fail-closed).") from None
     except psycopg.errors.UniqueViolation:
         # Choque en UNIQUE(storage_bucket,storage_name,storage_generation): el objeto ya está registrado.
         # NIT Consultor (defensa en profundidad): owner-scope UNIFORME en AMBOS lookups. Estructuralmente
