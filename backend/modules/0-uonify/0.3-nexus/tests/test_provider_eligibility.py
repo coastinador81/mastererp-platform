@@ -33,3 +33,21 @@ class ProviderEligibilityTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CheckoutCurrencyPolicyTests(unittest.TestCase):
+    def test_country_eligibility_is_distinct_from_order_currency(self):
+        result = provider_eligibility({'country_code': 'VE', 'currency_code': 'VES'})
+        paypal = next(item for item in result['providers'] if item['provider_code'] == 'paypal')
+        self.assertTrue(paypal['eligible'])
+        self.assertIn('USD', paypal['checkout_currencies'])
+        self.assertIn('JPY', paypal['checkout_currencies'])
+        self.assertNotIn('BRL', paypal['checkout_currencies'])
+        self.assertNotIn('VES', paypal['checkout_currencies'])
+
+    def test_stripe_currency_policy_uses_country_specs(self):
+        result = provider_eligibility({'country_code': 'PT', 'currency_code': 'EUR'})
+        stripe = next(item for item in result['providers'] if item['provider_code'] == 'stripe')
+        self.assertTrue(stripe['eligible'])
+        self.assertEqual(stripe['checkout_currencies'], [])
+        self.assertEqual(stripe['currency_policy'], 'stripe_country_specs')

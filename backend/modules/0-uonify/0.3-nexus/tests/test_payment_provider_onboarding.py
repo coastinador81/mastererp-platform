@@ -46,6 +46,8 @@ class Stripe:
 
 
 class CompletionRepository:
+    def company(self, event, company):
+        return {'country_code': 'PT'}
     def __init__(self, mode='CREATE_NEW'):
         self.mode = mode; self.completed = None
     def resolve(self, event, company, state_hash):
@@ -60,7 +62,7 @@ class CompletionRepository:
 class CompletionStripe:
     def exchange_code(self, code): return 'acct_existing'
     def account_status(self, account):
-        return {'account_ref': account, 'charges_enabled': True, 'payouts_enabled': True,
+        return {'account_ref': account, 'country_code': 'PT', 'charges_enabled': True, 'payouts_enabled': True,
                 'details_submitted': True, 'requirements_due_count': 0}
 
 
@@ -90,16 +92,20 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         requests = []
         def opener(request, timeout):
             requests.append(request)
+            if '/v1/accounts/' in request.full_url:
+                return Response({'id': 'acct_portugal', 'country': 'PT', 'charges_enabled': True})
+            if '/country_specs/' in request.full_url:
+                return Response({'id': 'PT', 'supported_payment_currencies': ['eur', 'usd']})
             return Response({'id': 'cs_test_fixture', 'url': 'https://checkout.stripe.com/c/pay/test'})
         adapter = StripeAdapter(StripeSettings('sk_test_fixture', '', 'https://nexus.test/callback',
                                                '2026-11-18.endive'), opener)
         result = adapter.create_checkout_session('acct_portugal', {
             'attempt_id': '00000000-0000-0000-0000-000000000001',
             'order_id': '00000000-0000-0000-0000-000000000002', 'order_number': 'ORD-TEST',
-            'amount_minor': 1299, 'currency': 'eur', 'payment_methods': ['card', 'link'],
+            'amount_minor': 1299, 'currency': 'eur', 'country_code': 'PT', 'payment_methods': ['card', 'link'],
         }, 'https://shop.test/success', 'https://shop.test/cancel', 'request-123')
-        payload = parse_qs(requests[0].data.decode())
-        self.assertEqual('acct_portugal', requests[0].headers['Stripe-account'])
+        payload = parse_qs(requests[-1].data.decode())
+        self.assertEqual('acct_portugal', requests[-1].headers['Stripe-account'])
         self.assertEqual(['1299'], payload['line_items[0][price_data][unit_amount]'])
         self.assertEqual(['card'], payload['allowed_payment_method_types[0]'])
         self.assertEqual(['link'], payload['allowed_payment_method_types[1]'])

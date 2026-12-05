@@ -49,3 +49,20 @@ Scripts de despliegue/verificación en Infrastructure: `scripts/deploy_nexus_fro
 
 Aplicar el [estándar UX/UI de MasterERP](../../../docs/UX_UI_STANDARD.md): Inter local, fondo `#F6F8FC`, superficies blancas, texto `#4B5563`, secundario `#667085`, acentos azules.
 <!-- ux-ui-standard:end -->
+
+
+## Revisión de paridad PayPal/Stripe (cambios locales)
+
+La elegibilidad de alta se consulta por país legal de empresa. La moneda base empresarial
+no equivale a la moneda de cada tienda o pedido: Stripe comprueba la moneda del pedido mediante Country Specs y exige que el país de la
+cuenta conectada coincida con el país legal de la empresa. PayPal valida las monedas REST
+y las restricciones nacionales de BRL/CNY/MYR. Los importes respetan los decimales de cada proveedor. PayPal muestra este contexto, la capacidad de cobro y los métodos
+verificados, y no promete disputas, devoluciones ni automatización Uony sin implementación.
+La lista de métodos de Stripe procede de payment_method_configurations; PayPal publica su
+método únicamente tras comprobar permisos y capacidad mediante merchant-integrations.
+
+La vista integrada LiveNexus todavía no tiene un transporte autenticado de onboarding de
+pagos: Stripe tenía un botón sin onStart y PayPal un panel genérico. Ambos acceden ahora al
+flujo existente de NEXUS mediante enlace explícito, sin tokens ni contexto autorizado por URL.
+Esto es compatibilidad temporal, no una afirmación de integración completa dentro del shell.
+No se ha publicado ni desplegado este cambio; la página desplegada puede conservar el texto anterior.

@@ -18,6 +18,15 @@ class AuthorityClient:
             raise AuthorityError(error.get('code', 'authority_failed'), error.get('message', 'NEXUS authority failed'))
         return value['value']
 
+    def paypal(self, event, action, **values):
+        return self._call('paypal_connection_' + action, event, values)
+
+    def paypal_payment(self, event, action, **values):
+        return self._call('paypal_payment_' + action, event, values)
+
+    def paypal_event(self, action, **values):
+        return self._call('paypal_event_' + action, {}, values)
+
     def start(self, event, company, provider, mode, state_hash, expires_at, key):
         return self._call('start', event, {'company_id': company, 'provider': provider, 'mode': mode,
                           'state_hash': state_hash, 'expires_at': expires_at.isoformat(), 'idempotency_key': key})

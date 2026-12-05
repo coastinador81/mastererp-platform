@@ -1,5 +1,6 @@
 import json
 import base64
+import re
 from dataclasses import dataclass
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
@@ -106,7 +107,7 @@ class StripeAdapter:
                                    headers=self._headers('', 'application/json')))
         requirements = value.get('requirements') if isinstance(value.get('requirements'), dict) else {}
         due = set(requirements.get('currently_due') or ()) | set(requirements.get('past_due') or ())
-        status = {'account_ref': account_ref, 'charges_enabled': value.get('charges_enabled') is True,
+        status = {'account_ref': account_ref, 'country_code': value.get('country'), 'charges_enabled': value.get('charges_enabled') is True,
                   'payouts_enabled': value.get('payouts_enabled') is True,
                   'details_submitted': value.get('details_submitted') is True,
                   'requirements_due_count': len(due)}
@@ -146,12 +147,14 @@ class StripeAdapter:
         if not isinstance(account_ref, str) or not account_ref.startswith('acct_'):
             raise StripeError('invalid_account_reference')
         if not isinstance(payment, dict) or not isinstance(payment.get('amount_minor'), int) \
-                or payment['amount_minor'] <= 0 or payment.get('currency') != 'eur':
+                or isinstance(payment['amount_minor'], bool) or payment['amount_minor'] <= 0 \
+                or not re.fullmatch(r'[a-z]{3}', str(payment.get('currency', ''))):
             raise StripeError('invalid_checkout_payment')
         methods = payment.get('payment_methods')
         if not isinstance(methods, list) or not methods or len(methods) > 10 \
                 or any(method not in self.CHECKOUT_METHODS for method in methods):
             raise StripeError('invalid_checkout_payment_methods')
+        self.validate_checkout_jurisdiction(account_ref, payment)
         payload = {
             'mode': 'payment', 'success_url': success_url, 'cancel_url': cancel_url,
             'client_reference_id': str(payment['attempt_id']),
@@ -171,6 +174,28 @@ class StripeAdapter:
                 or not isinstance(url, str) or not url.startswith('https://checkout.stripe.com/'):
             raise StripeError('invalid_checkout_session_response')
         return {'session_id': session_id, 'url': url}
+
+    def validate_checkout_jurisdiction(self, account_ref, payment):
+        """Use the legal country from SQL and fresh provider evidence before charging."""
+        country = payment.get('country_code')
+        if not isinstance(country, str) or not re.fullmatch(r'[A-Z]{2}', country):
+            raise StripeError('invalid_checkout_jurisdiction')
+        account = self._send(Request(
+            f'https://api.stripe.com/v1/accounts/{quote(account_ref, safe="")}',
+            headers=self._headers('', 'application/json')))
+        if account.get('id') != account_ref or account.get('country') != country:
+            raise StripeError('provider_country_mismatch')
+        if account.get('charges_enabled') is not True:
+            raise StripeError('provider_charges_disabled')
+        spec = self._send(Request(f'https://api.stripe.com/v1/country_specs/{country}',
+                                 headers=self._headers('', 'application/json')))
+        currencies = spec.get('supported_payment_currencies')
+        if spec.get('id') != country or not isinstance(currencies, list):
+            raise StripeError('invalid_country_spec')
+        if payment['currency'] not in currencies:
+            raise StripeError('unsupported_checkout_currency')
+        # Stripe Checkout dynamically intersects allowed methods with currency,
+        # account capabilities and customer eligibility; never force EUR methods.
 
     def _headers(self, key, content_type, account_ref=None):
         headers = {'Authorization': f'Bearer {self.settings.secret_key}',

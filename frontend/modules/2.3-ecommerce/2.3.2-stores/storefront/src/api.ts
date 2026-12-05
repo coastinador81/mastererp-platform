@@ -124,7 +124,7 @@ export async function submitCheckout(lines: CartLine[], address: CustomerAddress
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, 'X-Tenant-Id': storefrontConfig.tenant },
     body: JSON.stringify(requestBody),
   });
-  if (paymentMethod !== 'stripe') clearCheckoutKey(storageKey);
+  if (paymentMethod !== 'stripe' && paymentMethod !== 'paypal') clearCheckoutKey(storageKey);
   return result as { id: string; number: string };
 }
 
@@ -151,3 +151,18 @@ export const loadStripeCheckoutStatus = (orderId: string) => authorizedIdentityF
   `${storefrontConfig.api}/v1/storefront/payments/stripe/orders/${encodeURIComponent(orderId)}`,
   { headers: { 'X-Tenant-Id': storefrontConfig.tenant } },
 ) as Promise<{ order_id: string; order_number: string; order_status: string; payment_status: string }>;
+
+export async function createPayPalOrder(orderId: string) {
+  const result = await authorizedIdentityFetch(`${storefrontConfig.api}/v1/storefront/payments/paypal/orders`, {
+    method: 'POST', headers: {'Content-Type': 'application/json', 'X-Tenant-Id': storefrontConfig.tenant},
+    body: JSON.stringify({order_id: orderId, domain: storefrontConfig.domain}),
+  }) as {url: string};
+  const url = new URL(result.url);
+  if (url.protocol !== 'https:' || url.host !== 'www.sandbox.paypal.com' || url.username || url.password || url.hash) throw new Error('Invalid PayPal URL');
+  return url.href;
+}
+export const loadPayPalStatus = (orderId: string, capture = false) => authorizedIdentityFetch(
+  `${storefrontConfig.api}/v1/storefront/payments/paypal/orders/${encodeURIComponent(orderId)}${capture ? '/capture' : ''}`,
+  {method: capture ? 'POST' : 'GET', headers: {'Content-Type': 'application/json', 'X-Tenant-Id': storefrontConfig.tenant},
+    ...(capture ? {body: '{}'} : {})},
+) as Promise<{order_id: string; order_number: string; order_status: string; payment_status: string}>;

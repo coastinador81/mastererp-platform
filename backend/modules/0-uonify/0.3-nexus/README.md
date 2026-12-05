@@ -38,7 +38,8 @@ la cuenta conectada. La autoridad verifica identidad, tenant, tienda, pedido pen
 importe, moneda y publicación de Stripe antes de devolver al conector una referencia
 opaca. El webhook firmado cambia el intento a `PAID` y el pedido a `CONFIRMED` dentro de
 la misma transacción idempotente. El Storefront consulta únicamente la proyección de su
-propio pedido. El primer corte transaccional está restringido a EUR y al modo de prueba.
+propio pedido. El conector valida el país legal de la cuenta y consulta Country Specs para la moneda del pedido.
+Los webhooks aceptan la moneda firmada y SQL exige coincidencia exacta con el intento persistido; no se convierten importes.
 
 `GET /v1/companies/{company_id}/nexus/payment-providers/stripe/connection`
 devuelve una proyección sin secretos del último estado persistido. La autoridad
@@ -47,3 +48,86 @@ completar el retorno; `refresh_url` y `return_url` de Stripe permanecen
 diferenciadas para regenerar enlaces expirados sin crear otra cuenta.
 
 Capa: backend. Correspondencia: `frontend/modules/0-uonify/0.3-nexus`, `modules/0-uonify/0.3-nexus` (Infrastructure y Database).
+
+## Preparación PayPal (2026-12-04, solo local)
+
+`payment_provider.py` define la frontera interna de inicio de checkout y un puente
+Stripe que conserva el contrato HTTP y la idempotencia existentes. `checkout.py`
+lo utiliza; la autoridad/SQL Stripe no cambian.
+
+`paypal_client.py`, `paypal_adapter.py` y `paypal_webhook.py` preparan OAuth de
+plataforma, Orders v2 CAPTURE, consulta/captura y verificación postback oficial en
+sandbox. El transporte rechaza live. El handler público no los invoca todavía;
+no existe ruta PayPal ni conexión publicable por este incremento.
+
+La entrada del adaptador debe provenir de un intento autorizado/persistido, nunca
+del body del navegador: tenant_id, company_id, store_id, order_id, attempt_id,
+provider_account_ref (merchant), amount_minor, currency (moneda REST admitida para el país legal)
+y domain canónico. La autoridad futura debe comprobar permisos, proveedor habilitado,
+conexión/capacidades y estado pagable. El adaptador coteja evidencia PayPal y devuelve
+solo datos de pago sanitizados; no escribe ni confirma pedidos. La dirección de
+entrega canónica aún no está proyectada al proveedor.
+
+Las claves de creación/captura son distintas y estables por intento y contexto.
+No sustituyen locks, recibos deduplicados ni reconciliación tras expirar la retención
+PayPal. El webhook verifica y entrega un evento interno; no debe registrarse su
+cuerpo, devolverse a clientes ni tratarlo como transición canónica automática.
+
+Faltan onboarding multiparty, SQL y persistencia PayPal, estados de reembolso/disputa,
+configuración por tienda, rutas/IAM y UI. Sandbox no está configurado (confirmado por
+el propietario). No usar credenciales REST de vendedores como sustituto de partner.
+Plan, fuentes, requisitos y límites en Documentation:
+`product/HANDOFF_STOREFRONT_PAYPAL_2026-12-04.md`, sección 7.
+
+Pruebas locales del módulo (sin AWS ni SQL):
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=backend/modules/0-uonify/0.3-nexus:backend/shared/tenant-security python3 -m unittest discover -s backend/modules/0-uonify/0.3-nexus/tests -p 'test_*.py'
+```
+
+El workflow vigente `deploy-nexus-backend-dev.yml` observa esta carpeta y puede
+publicar al hacer push a dev; no usar la descripción histórica del README padre
+como autorización. No hubo commit, push ni despliegue en este corte.
+
+Evidencia local de este corte: 68 pruebas NEXUS aprobadas (19 nuevas PayPal),
+sintaxis, límite de 500 líneas, ZIP fuente y diff-check comprobados. El validador
+de estructura conserva advertencias ajenas al cambio. No se probaron SQL, firma
+real ni cobros sandbox; no se acredita integración end-to-end.
+
+
+## PayPal sandbox: onboarding y cobro por tienda (2026-12-04)
+
+El conector es compartido: autorización por tenant/empresa, publicación explícita por tienda y
+un intento canónico por pedido. Ninguna cuenta está ligada por código a un cliente concreto.
+`provider_eligibility.py` publica la política Business/before/PayPal Checkout y la migración 167
+aplica la misma lista en SQL. Se excluyen países send-only. La moneda base de la empresa no
+impide vincular la cuenta; el adaptador sandbox procesa las monedas REST admitidas para el país legal, sin convertir
+importes. La migración 170 elimina los límites iniciales EUR/USD y aplica unidades por proveedor
+(JPY, HUF y TWD sin decimales en PayPal; Stripe tiene sus propias reglas).
+
+Rutas admin: `GET/DELETE .../payment-providers/paypal/connection`,
+`POST .../payment-providers/paypal/onboarding` (consentimiento explícito),
+`POST .../payment-providers/paypal/connection/verify` (state opcional para revisión manual autorizada).
+Rutas comprador: `POST /v1/storefront/payments/paypal/orders`,
+`POST /v1/storefront/payments/paypal/orders/{order_id}/capture`,
+`GET /v1/storefront/payments/paypal/orders/{order_id}`.
+Webhook: `POST /v1/nexus/webhooks/paypal`, validación postback oficial y consulta servidor a servidor.
+
+El retorno del navegador nunca confirma el pago ni selecciona el merchant. El backend consulta
+tracking, cuenta, país real, permisos del client_id de la plataforma y capacidad de cobro.
+Desconectar retira PayPal de las tiendas; reconectar requiere volver a habilitar cada tienda.
+La desconexión es local: el vendedor puede revocar también el consentimiento en PayPal.
+Se permite reconciliar una captura ya completada después de desconectar, sin iniciar una nueva.
+Los reintentos usan el intento SQL persistido y un PayPal-Request-Id estable. Si una creación
+sigue sin referencia después de cinco horas, se bloquea para revisión, evitando recreaciones
+fuera de la ventana de idempotencia. No se admiten cambios silenciosos de merchant.
+
+Infraestructura: `PayPalEnabled=false` por defecto; secreto separado con `client_id`,
+`client_secret`, `partner_merchant_id`, `attribution_id`, `webhook_id`, `environment=sandbox`
+y `state_hmac_secret` generado. Credenciales únicamente en Secrets Manager.
+Migraciones 167–169 y prueba SQL `paypal_provider_connection_test.sql` preparadas, no ejecutadas.
+
+Límites: todavía no certificado con una transacción real de sandbox. Reembolsos, disputas,
+reversos, conciliación programada y la correspondencia de dirección para Seller Protection
+no forman parte de este corte. El webhook de onboarding no activa automáticamente cuentas:
+el administrador usa Verificar cuenta. No habilitar producción a partir de pruebas simuladas.
