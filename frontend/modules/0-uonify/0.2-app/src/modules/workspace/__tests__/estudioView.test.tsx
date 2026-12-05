@@ -40,7 +40,9 @@ function fakeClient(jobs: Record<string, ClipQuoteJob['status']>) {
 }
 
 function mount(client: EstudioClipClient) {
-  return render(<MemoryRouter initialEntries={['/espacio/estudio']}><EstudioView client={client} /></MemoryRouter>);
+  // Sin elementos: esta prueba es de los vídeos (los Elementos tienen la suya, estudioElementDialog.test.tsx).
+  const elementsClient = { list: vi.fn(async () => []), create: vi.fn() };
+  return render(<MemoryRouter initialEntries={['/espacio/estudio']}><EstudioView client={client} elementsClient={elementsClient} /></MemoryRouter>);
 }
 
 beforeEach(() => resetWorkspaceStore());
