@@ -1,3 +1,5 @@
+import SupplierNodes from './SupplierNodes.jsx';
+import {selectedSupplierNodes,supplierVisitDays} from './supplierNodes.mjs';
 import CustomerOverview from './CustomerOverview.jsx';
 import SupplierWizardHeader from './SupplierWizardHeader.jsx';
 import SupplierFields,{SupplierSummary,emptySupplier,supplierFromParty,supplierPayload} from './SupplierFields.jsx';
@@ -63,7 +65,13 @@ export default function Parties({workspace,capacity,path,navigate}) {
       try { const details=supplierPayload(supplier);if(capacity==='clientes')delete details.condiciones.tipo_suministro;Object.assign(body,details,...(!create?[{profile_version:data.profile_version,catalog_version:data.catalog_version}]:[])); }
       catch(error){setBusy(false);setError(error.message);return;}
     }
-    const fingerprint=JSON.stringify(body), target=attach?(capacity==='clientes'?'proveedores':'clientes'):capacity;
+    const target=attach?(capacity==='clientes'?'proveedores':'clientes'):capacity;
+    if(target==='proveedores'){
+      if(!supplier.nodeIds?.length){setBusy(false);setError('Selecciona al menos un nodo de la empresa activa.');return;}
+      try{body.nodo_ids=selectedSupplierNodes(supplier.nodeIds);body.dias_visita=supplierVisitDays(supplier.nodeIds,supplier.nodeDays);}catch(error){setBusy(false);setError(error.message);return;}
+      if(!create&&!attach)body.nodos_version=data.nodos_version;
+    }
+    const fingerprint=JSON.stringify(body);
     const newRecord=create||linking;
     try {
       if(newRecord && (!key.current || key.current.fingerprint!==fingerprint || key.current.target!==target))key.current={fingerprint,target,value:crypto.randomUUID()};
@@ -85,15 +93,16 @@ export default function Parties({workspace,capacity,path,navigate}) {
   const supplierListing=capacity==='proveedores'&&!id&&!create;
   const identityFields=<><label>{automaticSupplierCode?'Código interno propuesto':capacity==='proveedores'?'Código interno':'Código'}<input name="codigo" disabled={automaticSupplierCode} required={!automaticSupplierCode} maxLength={80} value={automaticSupplierCode?(proposedCode||'Consultando…'):code} onChange={e=>setCode(e.target.value)}/></label><label>{capacity==='proveedores'?'Razón social o nombre':'Nombre'}<input name="nombre" required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label></>;
   return <section className={capacity==='clientes'?'customer-view':supplierListing?'supplier-directory':undefined} aria-labelledby="parties-title">
-    <div className="page-heading"><div>{supplierListing?<nav className="supplier-breadcrumb" aria-label="Ruta de navegación"><a href="/" onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();navigate('/modulos/finanzas');}}}>Finanzas</a><span>/</span><span>Administración</span><span>/</span><span className="current">Gestión de compras</span></nav>:<p className="eyebrow">Finanzas / Administración</p>}<h1 id="parties-title">{create?(capacity==='proveedores'?'Crear proveedor':'Crear cliente'):id?(edit?(capacity==='clientes'?'Editar cliente':'Editar tercero'):data?.nombre||'Detalle'):label}</h1>{supplierListing&&<p className="supplier-subtitle">Maestro compartido con Ecommerce. Las condiciones dependen de la empresa; la frecuencia de visita se comparte por proveedor.</p>}</div>
+    <div className="page-heading"><div>{supplierListing?<nav className="supplier-breadcrumb" aria-label="Ruta de navegación"><a href="/" onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();navigate('/modulos/finanzas');}}}>Finanzas</a><span>/</span><span>Administración</span><span>/</span><span className="current">Gestión de compras</span></nav>:<p className="eyebrow">Finanzas / Administración</p>}<h1 id="parties-title">{create?(capacity==='proveedores'?'Crear proveedor':'Crear cliente'):id?(edit?(capacity==='clientes'?'Editar cliente':'Editar tercero'):data?.nombre||'Detalle'):label}</h1>{supplierListing&&<p className="supplier-subtitle">Maestro compartido con Ecommerce. Las condiciones dependen de la empresa; el día de visita se define por proveedor y nodo.</p>}</div>
       {!id&&!create&&canWrite&&<button className={supplierListing?'supplier-create':undefined} onClick={()=>navigate(base+'/nuevo')}>{supplierListing&&<FinanceIcon name="plus"/>}Crear {capacity==='clientes'?'cliente':'proveedor'}</button>}
     </div>
     {error&&<div className="notice error" role="alert">{error} <button className="secondary" onClick={()=>setReload(x=>x+1)}>Recargar datos</button></div>}
     {saved&&<p role="status">{saved}</p>}
-    {(create||edit)&&canWrite&&(!edit||capacity!=='proveedores'||data?.company_linked)&&<form className={'supplier-form'+(supplierWizard?' supplier-create-wizard':'')+(capacity==='clientes'?' customer-form':'')} onInvalid={event=>{const field=event.target;const label=field.labels?.[0]?.textContent.trim();setError(label?label+" — "+field.validationMessage:field.validationMessage);}} onSubmit={event=>{if(supplierWizard&&supplierStep<2){event.preventDefault();setError("");setSupplierStep(step=>step+1);}else send(event);}}>
+    {(create||edit)&&canWrite&&(!edit||capacity!=='proveedores'||data?.company_linked)&&<form className={'supplier-form'+(supplierWizard?' supplier-create-wizard':'')+(capacity==='clientes'?' customer-form':'')} onInvalid={event=>{const field=event.target;const label=field.labels?.[0]?.textContent.trim();setError(label?label+" — "+field.validationMessage:field.validationMessage);}} onSubmit={event=>{if(supplierWizard&&supplierStep<2){event.preventDefault();if(capacity==='proveedores'&&supplierStep===0&&!supplier.nodeIds?.length){setError('Selecciona al menos un nodo de la empresa activa.');return;}setError("");setSupplierStep(step=>step+1);}else send(event);}}>
       {supplierWizard&&<SupplierWizardHeader step={supplierStep} variant={capacity==='clientes'?'cliente':'proveedor'}/>}
 
       {!existing&&(!supplierWizard||supplierStep===0)&&(supplierWizard||capacity==='clientes'?<div className="supplier-fields supplier-wizard-identity">{identityFields}</div>:identityFields)}
+      {capacity==='proveedores'&&(!supplierWizard||supplierStep===0)&&<SupplierNodes workspace={workspace} api={API} value={supplier.nodeIds||[]} onChange={nodeIds=>setSupplier(d=>({...d,nodeIds}))} days={supplier.nodeDays||{}} onDaysChange={nodeDays=>setSupplier(d=>({...d,nodeDays}))} disabled={busy}/>}
       {!existing&&<SupplierFields draft={supplier} onChange={setSupplier} role={capacity==='clientes'?'cliente':'proveedor'} step={supplierWizard?supplierStep:undefined}/>}
       {create&&(!supplierWizard||supplierStep===0)&&<details className="panel"><summary>Usar una ficha existente (opcional)</summary><p>Vincula su identificador para reutilizar la misma ficha, sin duplicarla.</p><label>Identificador de la ficha existente<input name="tercero_id" value={existing} onChange={e=>setExisting(e.target.value)} pattern="[0-9a-fA-F-]{36}" placeholder="Reutiliza el maestro sin duplicarlo"/></label></details>}
       {supplierWizard&&existing&&supplierStep>0&&<div className="panel"><p>Se vinculará la ficha existente. Sus datos se conservan; podrás consultarlos después de crear el vínculo.</p></div>}
@@ -106,8 +115,10 @@ export default function Parties({workspace,capacity,path,navigate}) {
     {id&&!edit&&data&&capacity==='proveedores'&&<div className="panel detail supplier-profile"><div className="supplier-profile-heading"><div><p className="eyebrow">Ficha del proveedor</p><h2>{data.nombre}</h2><p className="supplier-profile-code">Código <strong>{data.codigo}</strong></p></div></div>
       <div className="actions"><button className="secondary" onClick={()=>navigate(base)}>Volver al listado</button>{canWrite&&data.company_linked!==false&&<button onClick={()=>navigate(base+'/'+id+'/editar')}>Editar ficha</button>}
       </div></div>}
+    {id&&!edit&&data&&capacity==='clientes'&&canWrite&&!data.roles.includes('proveedor')&&<SupplierNodes workspace={workspace} api={API} value={supplier.nodeIds||[]} onChange={nodeIds=>setSupplier(d=>({...d,nodeIds}))} days={supplier.nodeDays||{}} onDaysChange={nodeDays=>setSupplier(d=>({...d,nodeDays}))} disabled={busy}/>}
     {id&&!edit&&data&&capacity==='clientes'&&<div className="panel detail"><dl><dt>Código</dt><dd>{data.codigo}</dd><dt>Nombre</dt><dd>{data.nombre}</dd><dt>Roles en esta empresa</dt><dd>{data.roles.join(', ')||'—'}</dd><dt>Versión</dt><dd>{data.version}</dd></dl><div className="actions"><button className="secondary" onClick={()=>navigate(base)}>Volver al listado</button>{canWrite&&<button onClick={()=>navigate(base+'/'+id+'/editar')}>Editar</button>}{canWrite&&!data.roles.includes('proveedor')&&<button className="secondary" disabled={busy} onClick={()=>send(null,true)}>Añadir rol proveedor</button>}</div></div>}
     {capacity==='clientes'&&id&&!edit&&data&&<CustomerOverview data={data}/>}
+    {capacity==='proveedores'&&id&&!edit&&data&&<section className="panel"><h2>Nodos donde opera</h2>{data.nodos?.length?<ul>{data.nodos.map(n=><li key={n.id}>{n.nombre||n.id} · {n.dia_visita?['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'][n.dia_visita-1]:'Día de visita sin definir'}</li>)}</ul>:<p>Sin asignaciones registradas. Edita la ficha para seleccionar al menos un nodo; no equivale a todos los nodos.</p>}</section>}
     {capacity==='proveedores'&&id&&!edit&&data&&<SupplierSummary data={data} editable={canWrite} onSaveVisit={saveSupplierVisit}/>}
     {supplierListing&&data&&<SupplierDirectory {...{data,workspace,base,navigate,reload,endpoint}} hasPrevious={pages.length>0} onPrevious={()=>{setCursor(pages[pages.length-1]);setPages(p=>p.slice(0,-1));}} onNext={()=>{setPages(p=>[...p,cursor]);setCursor(data.next_cursor);}}/>}
     {capacity==='clientes'&&!id&&!create&&data&&<SupplierDirectory plural="clientes" {...{data,workspace,base,navigate,reload,endpoint}} hasPrevious={pages.length>0} onPrevious={()=>{setCursor(pages[pages.length-1]);setPages(p=>p.slice(0,-1));}} onNext={()=>{setPages(p=>[...p,cursor]);setCursor(data.next_cursor);}}/>}

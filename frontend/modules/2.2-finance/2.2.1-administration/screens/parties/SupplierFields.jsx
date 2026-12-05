@@ -36,9 +36,9 @@ export const supplierOptions = {
 };
 export const blankContact=()=>({nombre:'',cargo:'',email:'',telefono:''});
 
-export function emptySupplier(){return {values:{},contacts:[],principal:-1};}
+export function emptySupplier(){return {values:{},contacts:[],principal:-1,nodeIds:[],nodeDays:{}};}
 export function supplierFromParty(data){
- return {values:{...data.datos_generales,...data.condiciones},...contactsFromParty(data.contactos)};
+ return {values:{...data.datos_generales,...data.condiciones},...contactsFromParty(data.contactos),nodeIds:data.nodo_ids||[],nodeDays:Object.fromEntries((data.nodos||[]).filter(n=>n.dia_visita).map(n=>[n.id,String(n.dia_visita)]))};
 }
 export function supplierPayload(draft){
  const general={};for(const [title,fields] of supplierSections)if(title!=='Condiciones comerciales')for(const [key] of fields)if(!['codigo','nombre'].includes(key))general[key]=draft.values[key]||'';
@@ -68,22 +68,11 @@ export default function SupplierFields({draft,onChange,step,role='proveedor'}){
  {(step===undefined||step===2)&&<fieldset className="panel supplier-fieldset"><legend>Observaciones</legend><p className="supplier-subtitle">Notas compartidas entre las empresas de este espacio para ambos roles.</p><label>Notas internas<textarea name="observaciones" rows={4} maxLength={2000} value={values.observaciones||''} onChange={e=>change('observaciones',e.target.value)}/></label></fieldset>}
  </div>;
 }
-const visitPatterns=[['7','Semanal'],['14','Cada dos semanas'],['15','Quincenal'],['30','Mensual'],['60','Cada dos meses'],['90','Trimestral']];
-function SupplierVisitSettings({data,editable,onSave}){
- const [days,setDays]=React.useState(data.patron_visita_dias||'');const [firstVisit,setFirstVisit]=React.useState(data.fecha_primera_visita||'');const [customMode,setCustomMode]=React.useState(Boolean(data.patron_visita_dias&&!visitPatterns.some(([value])=>value===String(data.patron_visita_dias))));const [saving,setSaving]=React.useState(false);const [message,setMessage]=React.useState('');
- React.useEffect(()=>{const value=data.patron_visita_dias||'';setDays(value);setFirstVisit(data.fecha_primera_visita||'');setCustomMode(Boolean(value&&!visitPatterns.some(([preset])=>preset===String(value))));},[data.id,data.patron_visita_dias,data.fecha_primera_visita]);
- const preset=!days?'none':customMode?'custom':String(days);
- const nextVisit=()=>{if(String(days||'')===String(data.patron_visita_dias||'')&&firstVisit===(data.fecha_primera_visita||''))return data.proxima_visita||'';if(!firstVisit||!days)return '';const date=new Date(`${firstVisit}T00:00:00`);date.setDate(date.getDate()+Number(days));return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;};
- const formatDate=value=>value?value.split('-').reverse().join('/'):'';
- const today=()=>{const date=new Date();return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;};
- const save=async event=>{event.preventDefault();if(!editable||saving)return;setSaving(true);setMessage('');try{await onSave(days||null,firstVisit||null);setMessage('Visita y frecuencia guardadas.');}catch(error){setMessage(error.message||'No se pudo guardar la visita.');}finally{setSaving(false);}};
- return <section className="panel detail supplier-visit-card"><div className="supplier-visit-card-heading"><div><p className="eyebrow">Planificación</p><h2>Visitas del proveedor</h2></div><strong className="supplier-visit-current">{days?`Cada ${days} días`:'Sin frecuencia definida'}</strong></div><dl className="supplier-visit-dates"><div><dt>Primera visita realizada</dt><dd>{firstVisit?formatDate(firstVisit):'Sin registrar'}</dd></div><div><dt>Próxima visita calculada</dt><dd>{nextVisit()?formatDate(nextVisit()):'Configura la fecha y la frecuencia'}</dd></div></dl>{editable?<form className="supplier-visit-editor" onSubmit={save}><label>Patrón de visita<select aria-label="Patrón de visita" value={preset} onChange={event=>{const value=event.target.value;if(value==='none'){setDays('');setCustomMode(false);}else if(value==='custom')setCustomMode(true);else{setDays(value);setCustomMode(false);}}}><option value="none">Sin frecuencia</option>{visitPatterns.map(([value,label])=><option key={value} value={value}>{label} · cada {value} días</option>)}<option value="custom">Personalizado</option></select></label><label>Intervalo personalizado<span className="supplier-visit-control"><span>Cada</span><input aria-label="Intervalo personalizado en días" type="number" min="1" max="36500" step="1" placeholder="15" value={days} onChange={event=>{setDays(event.target.value);setCustomMode(true);}}/><span>días</span></span></label><label>Fecha de primera visita realizada<input aria-label="Fecha de primera visita" type="date" max={today()} value={firstVisit} onChange={event=>setFirstVisit(event.target.value)}/></label><p className="supplier-subtitle">La fecha siguiente se calcula sumando el intervalo a la primera visita. Se comparte entre empresas.</p><div className="actions"><button disabled={saving||(!days&&!firstVisit&&!data.patron_visita_dias&&!data.fecha_primera_visita)}>{saving?'Guardando…':'Guardar visitas'}</button>{message&&<span role="status">{message}</span>}</div></form>:null}</section>;
-}
 export function SupplierSummary({data,editable=false,onSaveVisit}){
  const draft=supplierFromParty(data),values=draft.values;
  const value=(key,type)=>supplierOptions[type]?.find(([v])=>v===values[key])?.[1]||values[key]||'Sin especificar';
  return <div className="supplier-sections">{supplierSections.map(([title,fields])=><section className="panel detail" key={title}><h2>{title}</h2><p className="supplier-subtitle">{title==='Condiciones comerciales'?'Preferencias de la empresa activa.':'Datos compartidos entre las empresas de este espacio.'}</p><dl>{fields.filter(([key])=>!['codigo','nombre'].includes(key)).map(([key,label,type])=><React.Fragment key={key}><dt>{label}</dt><dd>{value(key,type)}</dd></React.Fragment>)}</dl></section>)}
- <SupplierVisitSettings data={data} editable={editable} onSave={onSaveVisit}/>
+ <section className="panel"><h2>Visitas por nodo</h2><p>El día de visita se configura en cada nodo desde Editar ficha. La frecuencia global anterior se conserva como dato histórico y no se aplica a los nodos.</p></section>
  <section className="panel detail"><h2>Personas de contacto</h2>{draft.contacts.length===0&&<p>Sin contactos.</p>}{draft.contacts.map((contact,index)=><div key={index}><h3>Contacto {index+1}{index===draft.principal?' · Principal':''}</h3><dl>{Object.entries(contact).map(([key,text])=><React.Fragment key={key}><dt>{{nombre:'Nombre',cargo:'Cargo',email:'Correo',telefono:'Teléfono'}[key]}</dt><dd>{text||'Sin especificar'}</dd></React.Fragment>)}</dl></div>)}</section>
  <section className="panel"><h2>Observaciones</h2><p className="supplier-notes">{values.observaciones||'Sin observaciones'}</p></section></div>;
 }

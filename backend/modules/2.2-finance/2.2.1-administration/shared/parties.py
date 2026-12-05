@@ -23,7 +23,7 @@ DETAIL_FIELDS={'nombre_comercial':200,'tipo_persona':30,'pais_fiscal':2,'tipo_id
     'numero_identificacion':50,'direccion':250,'direccion_complementaria':250,'ciudad':100,'municipio':100,
     'region':100,'codigo_postal':20,'pais':2,'email':254,'telefono':40,'telefono_alterno':40,'sitio_web':300,'observaciones':2000}
 COMMERCIAL_FIELDS={'moneda','tipo_suministro','condicion_pago','medio_pago','plazo_pago_dias','descuento_pronto_pago','plazo_pronto_pago_dias'}
-EXTENSION_FIELDS={'datos_generales','contactos','condiciones','profile_version','catalog_version'}
+EXTENSION_FIELDS={'datos_generales','contactos','condiciones','profile_version','catalog_version','nodo_ids','nodos_version','dias_visita'}
 
 
 def validate_details(details):
@@ -113,6 +113,17 @@ def handle(event, context, *, role, capability):
             if set(query) - allowed_query:
                 raise ValueError()
             company = uid(query.get('company_id'))
+        nodes=body.get('nodo_ids')
+        if 'nodo_ids' in body:
+            if role!='proveedor' or not isinstance(nodes,list) or not 1<=len(nodes)<=100:raise ValueError()
+            nodes=[uid(node) for node in nodes]
+            if len(set(nodes))!=len(nodes):raise ValueError()
+            days=body.get('dias_visita')
+            if not isinstance(days,dict) or set(days)!=set(nodes) or any(type(day) is not int or not 1<=day<=7 for day in days.values()):raise ValueError()
+            if method=='PATCH' and (type(body.get('nodos_version')) is not int or body['nodos_version']<0):raise ValueError()
+        elif role=='proveedor' and method=='POST':raise ValueError()
+        if 'dias_visita' in body and 'nodo_ids' not in body:raise ValueError()
+        if 'nodos_version' in body and ('nodo_ids' not in body or method!='PATCH'):raise ValueError()
         details={k:body[k] for k in ('datos_generales','contactos','condiciones') if k in body}
         visit_pattern_only=role=='proveedor' and method=='PATCH' and third_id is not None and set(body)=={'company_id','patron_visita_dias','fecha_primera_visita'}
         visit_days=None
@@ -199,6 +210,14 @@ def handle(event, context, *, role, capability):
                                 id=third_id, code=body.get('codigo'), name=body.get('nombre'),
                                 version=body.get('version'), key=key, details=json.dumps(details), profile_version=body.get('profile_version'), catalog_version=body.get('catalog_version'))[0][0]
                 status = 201 if method == 'POST' and not data['replayed'] else 200
+            if role=='proveedor' and not propose_code:
+                if write and nodes is not None:
+                    node_data=conn.run('SELECT administracion.proveedor_nodos_guardar(:company,:supplier,CAST(:nodes AS jsonb),:expected,:key,CAST(:days AS jsonb))',
+                        company=company,supplier=data['id'],nodes=json.dumps(nodes),expected=body.get('nodos_version'),key=key,days=json.dumps(days))[0][0]
+                    data={**data,**node_data}
+                elif third_id:
+                    node_data=conn.run('SELECT administracion.proveedor_nodos_leer(:company,:supplier)',company=company,supplier=third_id)[0][0]
+                    data={**data,**node_data}
         result = 'succeeded'
         audit_result(LOG, actor_id=actor, tenant_id=tenant, company_id=company,
                      operation=operation, result=result, correlation_id=correlation)
