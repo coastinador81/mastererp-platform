@@ -130,10 +130,11 @@ def handle(event, context):
                 data = conn.run("SELECT operaciones.recepcion_conteo_cerrar(:company,:order,:version,:result)",
                                 company=company,order=order,version=body['version'],result=body['result'])[0][0]
         elif retire_object:
-            # The bucket is versioned: this hides the current object from listings
-            # while retaining its prior version for recovery.
-            s3.delete_object(Bucket=bucket,Key=prefix+body['object'])
-            data = {'object':body['object'],'retired':True}
+            # Sign the browser's DELETE: this Lambda runs in private subnets without
+            # an S3 endpoint. The versioned bucket retains the previous object version.
+            delete_url = s3.generate_presigned_url('delete_object',
+                Params={'Bucket':bucket,'Key':prefix+body['object']},ExpiresIn=120)
+            data = {'object':body['object'],'delete_url':delete_url,'method':'DELETE','expires_in':120}
         elif recognition:
             if os.environ.get('INVOICE_RECOGNITION_ENABLED')!='true':
                 raise AccessError(503,'recognition_not_configured')

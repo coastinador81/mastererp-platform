@@ -39,9 +39,16 @@ export default function OrderInvoiceObjects({workspace,orderId}){
   if(!canWrite||retiring||!window.confirm(`¿Eliminar ${row.object.slice(37)} de esta orden?`))return;
   setError('');setRetiring(row.object);
   try{
-   await request(base+'/retirada',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({company_id:company,object:row.object}),signal:controller.current.signal});
+   const signed=await request(base+'/retirada',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({company_id:company,object:row.object}),signal:controller.current.signal});
+   const removed=await fetch(signed.data.delete_url,{method:signed.data.method||'DELETE',credentials:'omit',cache:'no-store',signal:controller.current.signal});
+   if(!removed.ok){const error=new Error('invoice_object_delete_rejected');error.status=removed.status;throw error;}
    if(alive.current){setCursor('');setReload(value=>value+1);}
-  }catch(e){fail(e);}finally{if(alive.current)setRetiring('');}
+  }catch(e){
+   if(!alive.current||e.name==='AbortError')return;
+   if(e.message==='invoice_object_delete_rejected')setError(`S3 rechazó la retirada del archivo (HTTP ${e.status}). Revisa permisos y CORS del bucket.`);
+   else if(e instanceof TypeError)setError('No se pudo conectar con S3 para retirar el archivo. Revisa la conexión y vuelve a intentarlo.');
+   else fail(e);
+  }finally{if(alive.current)setRetiring('');}
  };
  return <section className="panel" aria-labelledby="order-invoice-objects"><h2 id="order-invoice-objects">Archivos de factura</h2><p>Guarda el documento recibido del proveedor. La carga no registra ni contabiliza una factura.</p>
   {error&&<p className="notice error" role="alert">{error} <button type="button" className="secondary" onClick={()=>setReload(n=>n+1)}>Reintentar consulta</button></p>}
