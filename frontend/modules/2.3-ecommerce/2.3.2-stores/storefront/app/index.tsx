@@ -13,8 +13,8 @@ import { uniqueProductPresentations } from '@/presentation-groups';
 import { useBrand } from '@/brand';
 import { populatedRootCategories, productsInCategory } from '@/catalog-groups';
 
-const green = '#12362b';
-const brightGreen = '#176b4a';
+const green = '#1c7032';
+const brightGreen = '#1c7032';
 const lime = '#d9f34b';
 const orange = '#ef8e32';
 const visual = {
