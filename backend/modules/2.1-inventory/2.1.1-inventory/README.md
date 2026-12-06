@@ -38,7 +38,7 @@ cantidad esperada ni costo; después compara cada línea. La factura se adjunta
 mediante el contrato privado de Finanzas. El cierre exige un archivo existente
 y conteo coincidente para completar; si persisten diferencias se marca
 incompleta. Migraciones 141 y 142 y rutas protegidas pendientes de aplicación y
-despliegue. Al completar una recepción coincidente, la migración 165 de Database actualiza el costo de catálogo a partir de la orden y registra la entrada de stock del nodo dentro de la misma transacción. Una recepción incompleta no afecta costos ni stock.
+despliegue. Al completar una recepción coincidente, la migración 172 de Database actualiza el costo de catálogo a partir de la orden y registra la entrada de stock del nodo dentro de la misma transacción. Una recepción incompleta no afecta costos ni stock.
 
 Validaciones: estructura local mediante `scripts/validate_structure.py`, E2E
 Storefront y consistencia Pedido–Reserva. Los escritores legacy del corte están

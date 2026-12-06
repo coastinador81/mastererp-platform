@@ -14,7 +14,7 @@ and `operaciones.recepcion_conteo_guardar` (database migration 141). The count
 response contains product, SKU, invoice number, and operator-entered quantity;
 it omits expected quantities and line costs. Starting a count moves the shared
 purchase-order status from `transito` to `recepcion`. The private Finance invoice
-closure endpoint finalizes a matching count. Database migration 165 then updates
+closure endpoint finalizes a matching count. Database migration 172 then updates
 Ecommerce catalog cost from the order and posts the received quantities to the
 Inventory node in one transaction. An incomplete receipt posts neither cost nor
 stock.
