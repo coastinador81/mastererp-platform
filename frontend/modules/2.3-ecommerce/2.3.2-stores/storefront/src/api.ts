@@ -16,10 +16,11 @@ let checkoutFingerprint = '';
 const portalUrl = (path: string) => `${storefrontConfig.api}${path}?domain=${encodeURIComponent(storefrontConfig.domain)}`;
 const portalOptions = (options: RequestInit = {}) => ({ ...options, headers: { 'X-Tenant-Id': storefrontConfig.tenant, ...options.headers } });
 
-export async function loadCatalog(nodeId?: string): Promise<StorefrontCatalog> {
+export async function loadCatalog(nodeId?: string, onCatalogProgress?: (catalog: StorefrontCatalog) => void): Promise<StorefrontCatalog> {
   assertStorefrontContext();
   const pageSize = 200;
   let offset = 0;
+  let pagesLoaded = 0;
   let catalog: StorefrontCatalog | null = null;
   while (true) {
     const params = new URLSearchParams({ domain: storefrontConfig.domain, limit: String(pageSize), offset: String(offset) });
@@ -30,7 +31,9 @@ export async function loadCatalog(nodeId?: string): Promise<StorefrontCatalog> {
     if (!response.ok) throw new Error(body.error?.message || 'No se pudo abrir la tienda.');
     const page = body as StorefrontCatalog;
     if (!catalog) catalog = { ...page, products: [...page.products] };
-    else catalog.products.push(...page.products);
+    else catalog = { ...catalog, products: [...catalog.products, ...page.products] };
+    pagesLoaded += 1;
+    if (pagesLoaded === 1 || pagesLoaded % 5 === 0 || page.products.length < pageSize) onCatalogProgress?.(catalog);
     if (page.products.length < pageSize) return catalog;
     offset += page.products.length;
   }
