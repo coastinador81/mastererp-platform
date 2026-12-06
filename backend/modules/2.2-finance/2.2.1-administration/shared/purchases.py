@@ -132,6 +132,12 @@ def handle(event, context):
                         '22P02': (400, 'invalid_request'), '22007': (400, 'invalid_request'),
                         '22008': (400, 'invalid_request'), '22003': (400, 'invalid_request'),
                         '23503': (400, 'invalid_reference'), '23514': (400, 'invalid_request')}.get(detail.get('C'), (503, 'service_unavailable'))
+        if detail.get('C') == '22023':
+            code = {'Invalid purchase line':'invalid_purchase_line',
+                    'Line amount exceeds currency precision':'line_amount_precision',
+                    'Invalid purchase currency or reference':'invalid_currency_or_reference',
+                    'Supplier unavailable in company':'supplier_unavailable',
+                    'Compatible purchase source required':'incompatible_source'}.get(detail.get('M'),code)
     audit_result(LOG, actor_id=actor, tenant_id=tenant, company_id=company, operation=operation,
                  result='denied' if status in (401, 403) else 'failed', correlation_id=correlation)
     return response(status, {'error': code, 'correlation_id': correlation})
