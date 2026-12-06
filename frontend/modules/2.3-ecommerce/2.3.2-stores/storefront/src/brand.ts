@@ -11,8 +11,9 @@ const mix = (source: string, target: string, ratio: number) => {
 export function useBrand() {
   const { catalog } = useStore();
   const configured = catalog?.store.branding;
-  const primary = valid(configured?.primaryColor) ? configured!.primaryColor! : colors.primary;
-  const secondary = valid(configured?.secondaryColor) ? configured!.secondaryColor! : colors.accent;
+  const tumandaito = (catalog?.store.name || '').toLocaleLowerCase('es').replace(/[^a-z]/g, '').includes('tumandaito');
+  const primary = valid(configured?.primaryColor) ? configured!.primaryColor! : tumandaito ? '#1c7032' : colors.primary;
+  const secondary = valid(configured?.secondaryColor) ? configured!.secondaryColor! : tumandaito ? '#acc70d' : colors.accent;
   return {
     primary,
     secondary,

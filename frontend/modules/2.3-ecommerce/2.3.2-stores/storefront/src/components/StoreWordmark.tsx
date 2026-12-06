@@ -15,10 +15,10 @@ export function StoreWordmarkBlock({ name }: { name: string }) {
 
 const styles = StyleSheet.create({
   block: { alignItems: 'center' },
-  wordmark: { color: '#176b4a', fontSize: 28, lineHeight: 30, fontWeight: '900', letterSpacing: -1.8, textAlign: 'center' },
+  wordmark: { color: '#1c7032', fontSize: 28, lineHeight: 30, fontWeight: '900', letterSpacing: -1.2, textAlign: 'center' },
   wordmarkFooter: { fontSize: 20, lineHeight: 23, letterSpacing: -1.2 },
-  accent: { color: '#f38f32' },
-  tagline: { marginTop: 1, color: '#6b8877', fontSize: 8, fontWeight: '900', letterSpacing: .7, textTransform: 'uppercase' },
+  accent: { color: '#acc70d' },
+  tagline: { marginTop: 1, color: '#1c7032', fontSize: 8, fontWeight: '600', letterSpacing: .4 },
   generic: { maxWidth: 240, color: '#18201e', fontSize: 22, lineHeight: 27, fontWeight: '900', textAlign: 'center' },
   genericFooter: { fontSize: 16, lineHeight: 20 },
 });
