@@ -46,4 +46,4 @@ El listado conectado separa el número de factura informado por el proveedor de 
 
 ## Reconocimiento y revisión
 
-Textract Forms/Tables propone datos de los archivos para revisión humana. «Continuar a guardar factura» pasa los valores corregidos en memoria al formulario de nueva factura, vinculado a la orden y con proveedor/moneda de la orden. Allí se completan los datos faltantes y se guarda explícitamente un borrador con la acción «Guardar borrador». No se persiste el resultado OCR por sí solo ni se contabiliza o actualiza inventario. Ver [contrato, límites y despliegue](../../../../../../../docs/INVOICE_RECOGNITION_DEV.md).
+Textract Forms/Tables propone datos de los archivos para revisión humana. «Ir al formulario para guardar» pasa los valores corregidos en memoria al formulario de nueva factura, vinculado a la orden y con proveedor/moneda de la orden. Allí se completan los datos faltantes y se guarda explícitamente un borrador con la acción «Guardar borrador». No se persiste el resultado OCR por sí solo ni se contabiliza o actualiza inventario. Ver [contrato, límites y despliegue](../../../../../../../docs/INVOICE_RECOGNITION_DEV.md).
