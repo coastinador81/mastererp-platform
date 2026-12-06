@@ -271,8 +271,8 @@ export default function DatabaseReceiptsScreen({
   const title = isPending ? 'Órdenes pendientes de recepción' : 'Recepciones recibidas';
   const tableColumnCount = isPending ? 8 : 9;
   const currentReceiptStatus = orderStatusKey(selectedOrder?.status);
-  // Cualquier persona con permiso puede mover la orden a cualquier estado, incluida Completada.
-  const editableWorkflowStatuses = ORDER_STATUSES;
+  // Completada solo se obtiene al cerrar el conteo y adjuntar la factura; cambiar el estado no contabiliza la recepción.
+  const editableWorkflowStatuses = ORDER_STATUSES.filter(([value]) => value !== 'completada' || currentReceiptStatus === 'completada');
   const canSaveReceiptStatus = Boolean(selectedOrder && receiptStatusDraft && receiptStatusDraft !== currentReceiptStatus && !statusSaving);
 
   async function saveCurrentReceiptStatus() {
@@ -390,13 +390,14 @@ export default function DatabaseReceiptsScreen({
           <div className="inventory-table-scroll"><table><caption className="inventory-sr-only">Productos y cantidades de la orden de compra</caption><thead><tr><th scope="col">#</th><th scope="col">Producto o descripción</th><th scope="col">Cantidad ordenada</th></tr></thead><tbody>{(selectedOrder.lines || []).map((line, index) => <tr key={`${selectedOrder.id}-${line.line_id || index}`}><td className="inventory-product-row-number">{index + 1}</td><th scope="row">{line.description || line.product_id || 'Producto sin descripción'}</th><td>{line.quantity_ordered ?? '—'}</td></tr>)}{!selectedOrder.lines?.length && <tr><td colSpan="3">La orden no contiene líneas visibles.</td></tr>}</tbody></table></div>
         </section>}
         {!blindCount && <section className="inventory-receipt-status-editor" aria-label="Actualizar estado de recepción">
-          <div><p className="inventory-tactical-kicker">SEGUIMIENTO DE ALMACÉN</p><h3>Estado de recepción</h3><p>Actualiza el avance de esta orden desde almacén. Este cambio guarda el estado; no ajusta las existencias.</p></div>
+          <div><p className="inventory-tactical-kicker">SEGUIMIENTO DE ALMACÉN</p><h3>Estado de recepción</h3><p>Actualiza el avance de esta orden. Este control no completa la recepción ni registra stock o costo; usa el conteo ciego y el botón «Completar recepción» para contabilizarla.</p></div>
           <div className="inventory-receipt-status-actions">
-            <label><span>Nuevo estado</span><select value={receiptStatusDraft || currentReceiptStatus} onChange={event => { setReceiptStatusDraft(event.target.value); setStatusMessage(''); setStatusError(''); }} disabled={statusSaving || detailLoading}>
+            <label><span>Nuevo estado</span><select value={receiptStatusDraft || currentReceiptStatus} onChange={event => { setReceiptStatusDraft(event.target.value); setStatusMessage(''); setStatusError(''); }} disabled={statusSaving || detailLoading || currentReceiptStatus === 'completada'}>
               {editableWorkflowStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select></label>
-            <button type="button" className="inventory-receipt-primary" onClick={saveCurrentReceiptStatus} disabled={!canSaveReceiptStatus}>{statusSaving ? 'Guardando…' : receiptStatusDraft === 'completada' ? 'Marcar completada' : 'Guardar estado'}</button>
+            <button type="button" className="inventory-receipt-primary" onClick={saveCurrentReceiptStatus} disabled={!canSaveReceiptStatus || receiptStatusDraft === 'completada'}>{statusSaving ? 'Guardando…' : 'Guardar estado'}</button>
           </div>
+          {currentReceiptStatus === 'completada' && <p className="inventory-date-error" role="alert">Esta orden figura como completada sin un conteo de recepción asociado. El cambio manual de estado no registra stock ni costo; revisa el conteo antes de corregir existencias.</p>}
           {statusMessage && <p className="inventory-receipt-status-message" role="status">{statusMessage}</p>}
           {statusError && <p className="inventory-date-error" role="alert">{statusError}</p>}
         </section>}
@@ -440,7 +441,7 @@ export default function DatabaseReceiptsScreen({
               <td><span className="inventory-product-status inventory-product-status-good">{ORDER_STATUSES.find(([value]) => value === orderStatusKey(order.status))?.[1] || order.status || 'Sin estado'}</span></td>
               <td><span className={'inventory-product-status '+(isReceived ? 'inventory-product-status-good' : 'inventory-product-status-warning')}>{isReceived ? 'Recepción completada' : 'Pendiente de recepción'}</span></td>
             </tr>)
-              : <tr><td colSpan={tableColumnCount}><div className="inventory-products-empty"><h3>{loadError ? 'No se pudieron cargar las órdenes' : nodeAssociationMissing ? 'Falta el nodo en las órdenes' : search || dateFrom || dateTo || selectedNodeId || selectedStatus ? 'Sin órdenes con estos filtros' : isPending ? 'No hay órdenes pendientes de recepción' : 'Aún no hay recepciones completadas'}</h3><p>{loadError ? 'Corrige la conexión con Compras y vuelve a actualizar.' : nodeAssociationMissing ? 'El API de Compras debe devolver el nodo de cada orden para filtrarlas.' : search || dateFrom || dateTo || selectedNodeId || selectedStatus ? 'Ajusta la búsqueda, el estado o el rango de fechas.' : isPending ? 'Las órdenes completadas aparecen en Recepciones recibidas.' : 'Las órdenes aparecerán aquí al marcarlas como Completadas en almacén.'}</p></div></td></tr>}
+              : <tr><td colSpan={tableColumnCount}><div className="inventory-products-empty"><h3>{loadError ? 'No se pudieron cargar las órdenes' : nodeAssociationMissing ? 'Falta el nodo en las órdenes' : search || dateFrom || dateTo || selectedNodeId || selectedStatus ? 'Sin órdenes con estos filtros' : isPending ? 'No hay órdenes pendientes de recepción' : 'Aún no hay recepciones completadas'}</h3><p>{loadError ? 'Corrige la conexión con Compras y vuelve a actualizar.' : nodeAssociationMissing ? 'El API de Compras debe devolver el nodo de cada orden para filtrarlas.' : search || dateFrom || dateTo || selectedNodeId || selectedStatus ? 'Ajusta la búsqueda, el estado o el rango de fechas.' : isPending ? 'Las órdenes pasan a Recepciones recibidas después de completar conteo y cierre de factura.' : 'Las recepciones aparecen aquí después del cierre de conteo con factura adjunta.'}</p></div></td></tr>}
           </tbody>
         </table>
       </div>

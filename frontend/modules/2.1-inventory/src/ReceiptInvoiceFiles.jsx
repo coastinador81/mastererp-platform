@@ -80,9 +80,13 @@ export default function ReceiptInvoiceFiles({ session, orderId, comparisonStatus
         throw new Error('No se pudo validar la versión actual del conteo. Actualiza la orden e inténtalo de nuevo.');
       }
       const receipt = await closeReceiptWithInvoice(session.tenantId, session.companyId, orderId, files[0].object, currentVersion, result);
+      const costsUpdated = Number(receipt.cost_products_updated);
+      const stockUpdated = Number(receipt.stock_products_updated);
       setMessage(result === 'completada'
-        ? 'Recepción completada. Las existencias aún no se modifican en esta fase.'
-        : 'Recepción marcada como incompleta. Requiere seguimiento antes de ajustar existencias.');
+        ? Number.isSafeInteger(costsUpdated) && Number.isSafeInteger(stockUpdated)
+          ? `Recepción completada: stock sumado en ${stockUpdated} productos y costo actualizado en ${costsUpdated} productos del catálogo.`
+          : 'Recepción completada, pero el servicio no devolvió los totales de stock y costo. Actualiza el inventario y el catálogo para confirmar.'
+        : 'Recepción marcada como incompleta. No se actualizó stock ni costo; requiere seguimiento.');
       onClosed?.(receipt);
     } catch (cause) {
       setError(cause?.message || 'No se pudo cerrar la recepción.');
