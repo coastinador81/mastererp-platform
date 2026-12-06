@@ -73,7 +73,11 @@ class EcommerceRepository:
             enabled = self.connection.execute("SELECT ventas_digitales.paypal_publico(%s) value", (domain,)).fetchone()["value"]
             configuration["paymentProviders"]["paypal"] = {"enabled": enabled is True, "methods": {"paypal": enabled is True}}
         currency = ((catalog.get("store") or {}).get("configuration") or {}).get("currency")
-        rate = self.current_exchange_rate() if currency == "VES" else None
+        payments = configuration.get("payments") or {}
+        needs_ves_rate = currency == "VES" or (currency == "USD" and (
+            payments.get("pago-movil") is True or payments.get("transferencia") is True
+        ))
+        rate = self.current_exchange_rate() if needs_ves_rate else None
         if rate:
             catalog.setdefault("store", {}).setdefault("configuration", {})["exchangeRate"] = rate
         return catalog
