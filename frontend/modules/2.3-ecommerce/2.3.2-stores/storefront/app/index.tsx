@@ -4,7 +4,6 @@ import { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Screen } from '@/components/Screen';
 import { ProductCard } from '@/components/ProductCard';
-import { ShoppingAssistant } from '@/components/ShoppingAssistant';
 import { AppLoading } from '@/components/AppLoading';
 import { SmartSearch } from '@/components/SmartSearch';
 import { StoreWordmark } from '@/components/StoreWordmark';
@@ -103,7 +102,6 @@ export default function HomePage() {
         <View style={[styles.heroFade, { backgroundColor: `${brand.primary}18` }]} />
       </View> : null}
     </View>
-    <ShoppingAssistant />
 
     <View style={styles.searchBox}><SmartSearch value={query} onChangeText={setQuery} onSearch={() => search()} presentation="home" grocery={groceryHome} placeholder={groceryHome ? 'Arroz, leche o “pasta para 4 personas”' : 'Busca productos, marcas o categorías'} /></View>
 
