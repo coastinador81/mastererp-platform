@@ -19,6 +19,12 @@ Capa: backend. Dependencias: contexto autenticado, tenant y contratos del padre 
 Estado verificable: pruebas unitarias del adapter, ZIP determinista y pruebas
 SQL de stock, reserva, consumo e insuficiencia.
 
+La consulta de existencias por nodo devuelve el catálogo completo con paginación
+de hasta 200 registros por página. Incluye productos sin inventario inicializado y
+productos discontinuados, para que Inventario pueda consultar el catálogo
+compartido completo; las operaciones de stock continúan sujetas a los permisos
+y reglas actuales.
+
 ## Recepciones de órdenes de compra
 
 `mastererp-dev-inventory-receipts` consulta órdenes mediante la función
