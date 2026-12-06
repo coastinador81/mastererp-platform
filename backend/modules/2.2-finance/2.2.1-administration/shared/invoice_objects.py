@@ -54,7 +54,7 @@ def handle(event, context):
                 raise ValueError()
             body = json.loads(raw)
             expected_body = ({'company_id','object'} if start_recognition or retire_object else
-                             {'company_id','invoice_object','result','version'} if close_receipt else
+                             {'company_id','result','version','invoice_validated'} if close_receipt else
                              {'company_id','filename','content_type','size','sha256'})
             if not isinstance(body, dict) or set(body) != expected_body:
                 raise ValueError()
@@ -65,9 +65,9 @@ def handle(event, context):
                 raise ValueError()
             if close_receipt and (body.get('result') not in ('completada','incompleta') or
                                   type(body.get('version')) is not int or
-                                  not 1 <= body['version'] < 9223372036854775807):
-                raise ValueError()
-            if close_receipt and not OBJECT.fullmatch(body.get('invoice_object','')):
+                                  not 1 <= body['version'] < 9223372036854775807 or
+                                  type(body.get('invoice_validated')) is not bool or
+                                  (body.get('result') == 'completada' and body.get('invoice_validated') is not True)):
                 raise ValueError()
         if upload:
             if type(body['size']) is not int or not 1 <= body['size'] <= 10485760:
@@ -115,7 +115,7 @@ def handle(event, context):
             if not authorized:
                 raise AccessError(403,'access_denied')
         bucket = os.environ.get('INVOICE_FILES_BUCKET')
-        if not bucket:
+        if not bucket and not close_receipt:
             raise AccessError(503,'invoice_storage_not_configured')
         region = os.environ.get('AWS_REGION','us-west-1')
         s3 = boto3.client('s3',region_name=region,endpoint_url=f'https://s3.{region}.amazonaws.com',config=Config(signature_version='s3v4',s3={'addressing_style':'virtual'}))
@@ -127,8 +127,9 @@ def handle(event, context):
                          "set_config('app.current_branch_id','',true), set_config('app.current_operation',:operation,true), "
                          "set_config('app.correlation_id',:correlation,true)",tenant=tenant,company=company,
                          operation='operations.inventory.receipts.count.close',correlation=correlation)
-                data = conn.run("SELECT operaciones.recepcion_conteo_cerrar(:company,:order,:version,:result)",
-                                company=company,order=order,version=body['version'],result=body['result'])[0][0]
+                data = conn.run("SELECT operaciones.recepcion_conteo_cerrar(:company,:order,:version,:result,:invoice_validated)",
+                                company=company,order=order,version=body['version'],result=body['result'],
+                                invoice_validated=body['invoice_validated'])[0][0]
         elif retire_object:
             # Sign the browser's DELETE: this Lambda runs in private subnets without
             # an S3 endpoint. The versioned bucket retains the previous object version.
