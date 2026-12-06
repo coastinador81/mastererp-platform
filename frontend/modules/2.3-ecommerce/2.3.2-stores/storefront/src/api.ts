@@ -22,6 +22,7 @@ export async function loadCatalog(nodeId?: string, onCatalogProgress?: (catalog:
   let offset = 0;
   let pagesLoaded = 0;
   let catalog: StorefrontCatalog | null = null;
+  const receivedProductIds = new Set<string>();
   while (true) {
     const params = new URLSearchParams({ domain: storefrontConfig.domain, limit: String(pageSize), offset: String(offset) });
     if (nodeId) params.set('node_id', nodeId);
@@ -30,8 +31,16 @@ export async function loadCatalog(nodeId?: string, onCatalogProgress?: (catalog:
     const body = await response.json();
     if (!response.ok) throw new Error(body.error?.message || 'No se pudo abrir la tienda.');
     const page = body as StorefrontCatalog;
-    if (!catalog) catalog = { ...page, products: [...page.products] };
-    else catalog.products.push(...page.products);
+    const newProducts = page.products.filter(product => {
+      if (receivedProductIds.has(product.id)) return false;
+      receivedProductIds.add(product.id);
+      return true;
+    });
+    if (catalog && page.products.length > 0 && newProducts.length === 0) {
+      throw new Error('La paginación del catálogo no avanzó. Intenta nuevamente.');
+    }
+    if (!catalog) catalog = { ...page, products: newProducts };
+    else catalog.products.push(...newProducts);
     pagesLoaded += 1;
     const currentCatalog = catalog as StorefrontCatalog;
     if (pagesLoaded === 1 || pagesLoaded % 5 === 0 || page.products.length < pageSize) onCatalogProgress?.(currentCatalog);
