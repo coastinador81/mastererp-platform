@@ -4,12 +4,12 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radii } from '../theme';
-import { cartLinePrice, variantImageUrl, type Product, type ProductVariant } from '../types';
+import { cartLinePrice, saleAvailability, saleUnitLabel, variantImageUrl, type Product, type ProductVariant } from '../types';
 import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
 import { formatStoreMoney, storeCurrency } from '../money';
 
-const variantLabel = (variant: ProductVariant) => variant.label || Object.values(variant.values || {}).join(' / ') || variant.sku || 'Combinación';
+const variantLabel = (variant: ProductVariant) => variant.label || Object.values(variant.values || {}).join(' / ') || variant.sku || 'Variante';
 
 export function ProductCard({ product, width, featured = false }: { product: Product; width: number | string; featured?: boolean }) {
   const router = useRouter();
@@ -25,6 +25,7 @@ export function ProductCard({ product, width, featured = false }: { product: Pro
   const onOffer = price < product.price;
   const discount = onOffer ? Math.round((1 - price / product.price) * 100) : 0;
   const selectedVariant = variants.find(variant => variant.key === selectedKey);
+  const selectedAvailable = Boolean(selectedVariant && saleAvailability(product, selectedVariant) > 0);
   const selectedImage = variantImageUrl({product, variant: selectedVariant});
   const presentation = productPresentation(product);
   const quickAdd = () => {
@@ -33,7 +34,7 @@ export function ProductCard({ product, width, featured = false }: { product: Pro
     else add(product);
   };
   const addVariant = () => {
-    if (!available || !selectedVariant) return;
+    if (!selectedAvailable || !selectedVariant) return;
     add(product, 1, selectedVariant);
     setVariantsOpen(false);
     setSelectedKey('');
@@ -45,9 +46,9 @@ export function ProductCard({ product, width, featured = false }: { product: Pro
         {onOffer ? <View style={styles.offer}><Text style={[styles.offerText,{color:brand.primaryDark}]}>{discount > 0 ? `-${discount}%` : 'Oferta'}</Text></View> : null}
         <Pressable
           style={[styles.add,{backgroundColor:brand.primary},!available && styles.disabled]}
-          disabled={!available && !presentation}
+          disabled={!available && !presentation && !variants.length}
           onPress={event => { event.stopPropagation(); quickAdd(); }}
-          accessibilityLabel={variants.length ? `Elegir combinación de ${product.name}` : `Agregar ${product.name}`}
+          accessibilityLabel={variants.length ? `Elegir variante de ${product.name}` : `Agregar ${product.name}`}
         ><Ionicons name={variants.length ? 'options-outline' : 'add'} size={21} color={colors.surface} /></Pressable>
       </View>
       <View style={[styles.copy, featured && styles.featuredCopy]}>
@@ -63,16 +64,16 @@ export function ProductCard({ product, width, featured = false }: { product: Pro
       <Pressable style={styles.backdrop} onPress={() => setVariantsOpen(false)}>
         <Pressable style={styles.sheet} onPress={event => event.stopPropagation()}>
           <View style={styles.handle} />
-          <View style={styles.sheetHeading}><View style={styles.sheetHeadingCopy}><Text style={[styles.sheetEyebrow,{color:brand.primaryDark}]}>ELIGE UNA COMBINACIÓN</Text><Text style={styles.sheetTitle}>{product.name}</Text></View><Pressable style={styles.close} onPress={() => setVariantsOpen(false)} accessibilityLabel="Cerrar selector"><Ionicons name="close" size={20} color={colors.ink} /></Pressable></View>
+          <View style={styles.sheetHeading}><View style={styles.sheetHeadingCopy}><Text style={[styles.sheetEyebrow,{color:brand.primaryDark}]}>ELIGE UNA VARIANTE</Text><Text style={styles.sheetTitle}>{product.name}</Text></View><Pressable style={styles.close} onPress={() => setVariantsOpen(false)} accessibilityLabel="Cerrar selector"><Ionicons name="close" size={20} color={colors.ink} /></Pressable></View>
           {selectedVariant && <View style={styles.variantPreview}>
             {selectedImage ? <Image source={{uri: selectedImage}} style={styles.image} /> : <Ionicons name="basket-outline" size={36} color={brand.primary} />}
           </View>}
           <View style={styles.variantList}>{variants.map(variant => {
             const selected = variant.key === selectedKey;
             const variantPrice = cartLinePrice({product, variant});
-            return <Pressable key={variant.key} style={[styles.variant,selected&&{borderColor:brand.primary,backgroundColor:brand.primarySoft}]} onPress={() => setSelectedKey(variant.key)} accessibilityRole="radio" accessibilityState={{ selected }}><View style={[styles.radio,selected&&{borderColor:brand.primary}]}>{selected ? <View style={[styles.radioDot,{backgroundColor:brand.primary}]} /> : null}</View><View style={styles.variantCopy}><Text style={[styles.variantName,selected&&{color:brand.primaryDark}]}>{variantLabel(variant)}</Text>{variant.sku ? <Text style={styles.variantSku}>SKU {variant.sku}</Text> : null}</View><Text style={styles.variantPrice}>{money(variantPrice)}</Text></Pressable>;
+            return <Pressable key={variant.key} style={[styles.variant,selected&&{borderColor:brand.primary,backgroundColor:brand.primarySoft}]} onPress={() => setSelectedKey(variant.key)} accessibilityRole="radio" accessibilityState={{ selected }}><View style={[styles.radio,selected&&{borderColor:brand.primary}]}>{selected ? <View style={[styles.radioDot,{backgroundColor:brand.primary}]} /> : null}</View><View style={styles.variantCopy}><Text style={[styles.variantName,selected&&{color:brand.primaryDark}]}>{variantLabel(variant)}</Text>{variant.sku ? <Text style={styles.variantSku}>SKU {variant.sku}</Text> : null}</View><Text style={styles.variantPrice}>{money(variantPrice)}{saleUnitLabel(variant)}</Text></Pressable>;
           })}</View>
-          <Pressable style={[styles.confirm,{backgroundColor:brand.primary},!selectedVariant && styles.confirmDisabled]} disabled={!selectedVariant} onPress={addVariant}><Text style={styles.confirmText}>{selectedVariant ? `Agregar · ${money(cartLinePrice({product, variant: selectedVariant}))}` : 'Selecciona una combinación'}</Text></Pressable>
+          <Pressable style={[styles.confirm,{backgroundColor:brand.primary},!selectedAvailable && styles.confirmDisabled]} disabled={!selectedAvailable} onPress={addVariant}><Text style={styles.confirmText}>{selectedVariant && !selectedAvailable ? 'Variante agotada' : selectedVariant ? `Agregar · ${money(cartLinePrice({product, variant: selectedVariant}))}` : 'Selecciona una variante'}</Text></Pressable>
         </Pressable>
       </Pressable>
     </Modal>
