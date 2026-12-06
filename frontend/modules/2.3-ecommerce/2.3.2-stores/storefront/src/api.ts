@@ -16,27 +16,13 @@ let checkoutFingerprint = '';
 const portalUrl = (path: string) => `${storefrontConfig.api}${path}?domain=${encodeURIComponent(storefrontConfig.domain)}`;
 const portalOptions = (options: RequestInit = {}) => ({ ...options, headers: { 'X-Tenant-Id': storefrontConfig.tenant, ...options.headers } });
 
-export async function loadCatalog(nodeId?: string, onCatalogProgress?: (catalog: StorefrontCatalog) => void): Promise<StorefrontCatalog> {
+export async function loadCatalog(nodeId?: string): Promise<StorefrontCatalog> {
   assertStorefrontContext();
-  const pageSize = 200;
-  let offset = 0;
-  let pagesLoaded = 0;
-  let catalog: StorefrontCatalog | null = null;
-  while (true) {
-    const params = new URLSearchParams({ domain: storefrontConfig.domain, limit: String(pageSize), offset: String(offset) });
-    if (nodeId) params.set('node_id', nodeId);
-    const url = `${storefrontConfig.api}/v1/storefront/catalog?${params}`;
-    const response = await fetchWithTimeout(fetch, url, { headers: { 'X-Tenant-Id': storefrontConfig.tenant } });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.error?.message || 'No se pudo abrir la tienda.');
-    const page = body as StorefrontCatalog;
-    if (!catalog) catalog = { ...page, products: [...page.products] };
-    else catalog = { ...catalog, products: [...catalog.products, ...page.products] };
-    pagesLoaded += 1;
-    if (pagesLoaded === 1 || pagesLoaded % 5 === 0 || page.products.length < pageSize) onCatalogProgress?.(catalog);
-    if (page.products.length < pageSize) return catalog;
-    offset += page.products.length;
-  }
+  const url = `${storefrontConfig.api}/v1/storefront/catalog?domain=${encodeURIComponent(storefrontConfig.domain)}&limit=201${nodeId ? `&node_id=${encodeURIComponent(nodeId)}` : ''}`;
+  const response = await fetchWithTimeout(fetch, url, { headers: { 'X-Tenant-Id': storefrontConfig.tenant } });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error?.message || 'No se pudo abrir la tienda.');
+  return body as StorefrontCatalog;
 }
 
 export async function loadDeliveryMethods(nodeId: string): Promise<DeliveryMethod[]> {
