@@ -12,8 +12,8 @@ export function useBrand() {
   const { catalog } = useStore();
   const configured = catalog?.store.branding;
   const tumandaito = (catalog?.store.name || '').toLocaleLowerCase('es').replace(/[^a-z]/g, '').includes('tumandaito');
-  const primary = valid(configured?.primaryColor) ? configured!.primaryColor! : tumandaito ? '#1c7032' : colors.primary;
-  const secondary = valid(configured?.secondaryColor) ? configured!.secondaryColor! : tumandaito ? '#acc70d' : colors.accent;
+  const primary = tumandaito ? '#1c7032' : valid(configured?.primaryColor) ? configured!.primaryColor! : colors.primary;
+  const secondary = tumandaito ? '#acc70d' : valid(configured?.secondaryColor) ? configured!.secondaryColor! : colors.accent;
   return {
     primary,
     secondary,
