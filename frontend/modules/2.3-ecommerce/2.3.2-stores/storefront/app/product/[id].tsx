@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Screen } from '@/components/Screen';
 import { useStore } from '@/store/StoreProvider';
-import { presentationOptions, productPresentation } from '@/presentation-groups';
+import { productPresentation } from '@/presentation-groups';
+import { isStandalonePresentation } from '@/standalone-presentations';
 import { cartLinePrice, saleAvailability, saleUnitLabel, variantImageUrl, type Product, type ProductVariant } from '@/types';
 import { colors, radii, spacing } from '@/theme';
 import { useBrand } from '@/brand';
@@ -32,7 +33,7 @@ function variantOptions(products: Product[]) {
 }
 
 export default function ProductPage() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, presentation } = useLocalSearchParams<{ id: string; presentation?: string }>();
   const router = useRouter();
   const brand = useBrand();
   const { catalog, add } = useStore();
@@ -41,9 +42,10 @@ export default function ProductPage() {
   const [selection, setSelection] = useState({entryId: '', optionId: ''});
   const entry = catalog?.products.find(item => item.id === id);
   const group = entry && productPresentation(entry);
-  const members = entry ? (group ? presentationOptions(catalog?.products || [], entry) : [entry]) : [];
-  const options = variantOptions(members);
-  const current = (selection.entryId === id ? options.find(option => option.id === selection.optionId) : undefined)
+  const ownOptions = variantOptions(entry ? [entry] : []);
+  const standalone = presentation ? ownOptions.find(option => option.variant && option.variant.key === presentation && isStandalonePresentation(option.variant)) : undefined;
+  const options = ownOptions.filter(option => !option.variant || !isStandalonePresentation(option.variant));
+  const current = standalone ?? (selection.entryId === id ? options.find(option => option.id === selection.optionId) : undefined)
     ?? options.find(option => option.product.id === entry?.id) ?? options[0];
   const product = current?.product || entry;
   if (!product) return <Screen><View style={styles.empty}><Text style={styles.title}>Producto no disponible</Text><Pressable onPress={() => router.replace('/catalog')}><Text style={styles.backLink}>Volver al catálogo</Text></Pressable></View></Screen>;
@@ -53,7 +55,8 @@ export default function ProductPage() {
   const orderQuantity = Math.min(quantity, Math.max(1, maxQuantity));
   const finalPrice = cartLinePrice({product, variant: selectedVariant});
   const onOffer = !selectedVariant && finalPrice < product.price;
-  const imageUrl = variantImageUrl({product, variant: selectedVariant});
+  const imageUrl = !standalone && (selection.entryId !== id || !selection.optionId) && ownOptions.length > options.length && product.image_url
+    ? product.image_url : variantImageUrl({product, variant: selectedVariant});
   return (
     <Screen>
       <Pressable style={styles.back} onPress={() => router.back()}><Ionicons name="arrow-back" size={19} color={brand.primaryDark} /><Text style={styles.backText}>Volver</Text></Pressable>
@@ -62,10 +65,10 @@ export default function ProductPage() {
         <View style={styles.copy}>
           <View style={styles.availability}><View style={[styles.dot,!available&&styles.dotUnavailable]}/><Text style={[styles.availabilityText, !available && styles.unavailable]}>{available ? 'Disponible' : 'No disponible por ahora'}</Text></View>
           {product.brand_ref ? <Text style={[styles.eyebrow,{color:brand.primaryDark}]}>{product.brand_ref}</Text> : null}
-          <Text style={styles.title}>{group?.name || product.name}</Text>
+          <Text style={styles.title}>{standalone?.label || group?.label || product.name}</Text>
           {product.description ? <Text style={styles.description}>{product.description}</Text> : null}
           <View style={styles.priceRow}><Text style={[styles.price,onOffer&&{color:brand.primaryDark}]}>{money(finalPrice)}{saleUnitLabel(current?.unit)}</Text>{onOffer ? <Text style={styles.originalPrice}>{money(product.price)}</Text> : null}</View>
-          {options.length > 0 && (group || options.some(option => option.variant)) && <View style={styles.variants}>
+          {!standalone && options.some(option => option.variant) && <View style={styles.variants}>
             <Text style={styles.variantTitle}>Elige una variante</Text>
             <View style={styles.variantOptions}>{options.map(option => {
               const selected = current?.id === option.id;

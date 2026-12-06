@@ -1,4 +1,4 @@
-import { uniqueProductPresentations } from '@/presentation-groups';
+import { catalogPresentations } from '@/standalone-presentations';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -59,7 +59,7 @@ export default function CatalogPage() {
   const rootCategories = useMemo(() => populatedRootCategories(catalog), [catalog]);
   const products = useMemo(() => {
     const term = query.trim().toLocaleLowerCase('es');
-    const filtered = (catalog?.products || []).filter(product => {
+    const filtered = catalogPresentations(catalog?.products || []).filter(({details: product}) => {
       const matchesCategory = !category || Boolean(product.category_ref && selectedCategorySlugs.has(product.category_ref));
       const matchesQuery = !term || matchesSmartSearch(product, term, categories || [], discovery);
       const matchesOffers = params.offers !== '1' || effectivePrice(product) < product.price;
@@ -67,10 +67,10 @@ export default function CatalogPage() {
       const matchesPrice = !maxPrice || effectivePrice(product) <= Number(maxPrice);
       return matchesCategory && matchesQuery && matchesOffers && matchesBrand && matchesPrice && (!availableOnly || product.available > 0);
     });
-    if (sort === 'priceAsc') return uniqueProductPresentations(filtered.sort((left, right) => effectivePrice(left) - effectivePrice(right)));
-    if (sort === 'priceDesc') return uniqueProductPresentations(filtered.sort((left, right) => effectivePrice(right) - effectivePrice(left)));
-    if (sort === 'name') return uniqueProductPresentations(filtered.sort((left, right) => left.name.localeCompare(right.name, 'es')));
-    return uniqueProductPresentations(filtered);
+    if (sort === 'priceAsc') return filtered.sort((left, right) => effectivePrice(left.details) - effectivePrice(right.details));
+    if (sort === 'priceDesc') return filtered.sort((left, right) => effectivePrice(right.details) - effectivePrice(left.details));
+    if (sort === 'name') return filtered.sort((left, right) => left.details.name.localeCompare(right.details.name, 'es'));
+    return filtered;
   }, [availableOnly, brand, catalog?.products, categories, category, discovery, maxPrice, params.offers, query, selectedCategorySlugs, sort]);
   const brands = useMemo(() => [...new Set((catalog?.products || []).map(product => product.brand_ref).filter(Boolean))] as string[], [catalog?.products]);
   const cardWidth = width < 520 ? '47%' : '31%';
@@ -94,7 +94,7 @@ export default function CatalogPage() {
     </ScrollView> : null}
     {filtersOpen ? <View style={styles.filterPanel}><Text style={styles.filterTitle}>Ordenar por</Text><View style={styles.sortOptions}>{sortOptions.map(([value, label]) => <FilterChip key={value} label={label} active={sort === value} onPress={() => { setSort(value); setPage(1); }} />)}</View>{brands.length?<><Text style={styles.filterTitle}>Marca</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortOptions}><FilterChip label="Todas" active={!brand} onPress={()=>{setBrand('');setPage(1);}}/>{brands.map(value=><FilterChip key={value} label={value} active={brand===value} onPress={()=>{setBrand(value);setPage(1);}}/>)}</ScrollView></>:null}<Text style={styles.filterTitle}>Precio máximo</Text><View style={styles.priceFilter}><Text style={styles.currency}>{currencySymbol(currency)}</Text><TextInput value={maxPrice} onChangeText={value=>{setMaxPrice(value.replace(/[^0-9.]/g,''));setPage(1);}} placeholder="Sin límite" keyboardType="decimal-pad" placeholderTextColor={colors.muted} style={styles.priceInput}/></View><Pressable style={styles.available} onPress={() => { setAvailableOnly(value => !value); setPage(1); }}><Ionicons name={availableOnly ? 'checkbox' : 'square-outline'} size={22} color={theme.primaryDark} /><Text style={styles.availableText}>Solo productos disponibles</Text></Pressable></View> : null}
     <View style={styles.results}><Text style={styles.resultCount}>{products.length} {products.length === 1 ? 'producto' : 'productos'}</Text>{activeFilterCount ? <Pressable onPress={() => { setSort('relevance'); setAvailableOnly(false); setBrand(''); setMaxPrice(''); setPage(1); }}><Text style={[styles.clear,{color:theme.primaryDark}]}>Limpiar filtros</Text></Pressable> : null}</View>
-    {products.length ? <><View style={styles.products}>{pagedProducts.map(product => <ProductCard key={product.id} product={product} width={cardWidth} />)}</View><Pagination page={currentPage} pageSize={PAGE_SIZE} totalItems={products.length} onPageChange={setPage} /></> : <View style={styles.empty}><Ionicons name="search-outline" size={38} color={theme.primary} /><Text style={styles.emptyTitle}>No encontramos productos</Text><Text style={styles.emptyText}>Prueba otra búsqueda o categoría.</Text></View>}
+    {products.length ? <><View style={styles.products}>{pagedProducts.map(({product, variant}) => <ProductCard key={product.id + ':' + (variant?.key || '')} product={product} standaloneVariant={variant} width={cardWidth} />)}</View><Pagination page={currentPage} pageSize={PAGE_SIZE} totalItems={products.length} onPageChange={setPage} /></> : <View style={styles.empty}><Ionicons name="search-outline" size={38} color={theme.primary} /><Text style={styles.emptyTitle}>No encontramos productos</Text><Text style={styles.emptyText}>Prueba otra búsqueda o categoría.</Text></View>}
   </Screen>;
 }
 

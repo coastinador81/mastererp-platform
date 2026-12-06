@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { productPresentation } from '../presentation-groups';
+import { isStandalonePresentation } from '../standalone-presentations';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -11,7 +12,7 @@ import { formatStoreMoney, storeCurrency } from '../money';
 
 const variantLabel = (variant: ProductVariant) => variant.label || Object.values(variant.values || {}).join(' / ') || variant.sku || 'Variante';
 
-export function ProductCard({ product, width, featured = false }: { product: Product; width: number | string; featured?: boolean }) {
+export function ProductCard({ product, standaloneVariant, width, featured = false }: { product: Product; standaloneVariant?: ProductVariant; width: number | string; featured?: boolean }) {
   const router = useRouter();
   const { add, catalog } = useStore();
   const money = (value: number) => formatStoreMoney(value, storeCurrency(catalog));
@@ -19,17 +20,21 @@ export function ProductCard({ product, width, featured = false }: { product: Pro
   const [variantsOpen, setVariantsOpen] = useState(false);
   const [selectedKey, setSelectedKey] = useState('');
   const catalogVariants = product.attributes?._catalog?.variants || [];
-  const variants = catalogVariants.filter(variant => variant.active !== false);
-  const available = product.available > 0 && (!catalogVariants.length || variants.length > 0 || Boolean(product.attributes?._catalog?.original_presentation));
-  const price = cartLinePrice({product});
-  const onOffer = price < product.price;
+  const variants = standaloneVariant ? [] : catalogVariants.filter(variant => variant.active !== false && !isStandalonePresentation(variant));
+  const name = standaloneVariant ? variantLabel(standaloneVariant) : productPresentation(product)?.label || product.name;
+  const image = variantImageUrl({product, variant: standaloneVariant});
+  const openProduct = () => router.push({pathname: '/product/[id]', params: {id: product.id, ...(standaloneVariant ? {presentation: standaloneVariant.key} : {})}});
+  const available = standaloneVariant ? saleAvailability(product, standaloneVariant) > 0 : product.available > 0 && (!catalogVariants.length || variants.length > 0 || Boolean(product.attributes?._catalog?.original_presentation));
+  const price = cartLinePrice({product, variant: standaloneVariant});
+  const onOffer = !standaloneVariant && price < product.price;
   const discount = onOffer ? Math.round((1 - price / product.price) * 100) : 0;
   const selectedVariant = variants.find(variant => variant.key === selectedKey);
   const selectedAvailable = Boolean(selectedVariant && saleAvailability(product, selectedVariant) > 0);
   const selectedImage = variantImageUrl({product, variant: selectedVariant});
   const presentation = productPresentation(product);
   const quickAdd = () => {
-    if (presentation || product.attributes?._catalog?.original_presentation) router.push(`/product/${product.id}`);
+    if (standaloneVariant) add(product, 1, standaloneVariant);
+    else if (presentation || product.attributes?._catalog?.original_presentation) openProduct();
     else if (variants.length) setVariantsOpen(true);
     else add(product);
   };
@@ -40,20 +45,20 @@ export function ProductCard({ product, width, featured = false }: { product: Pro
     setSelectedKey('');
   };
   return <>
-    <Pressable style={[styles.card, featured && styles.featuredCard, { width }]} onPress={() => router.push(`/product/${product.id}`)}>
+    <Pressable style={[styles.card, featured && styles.featuredCard, { width }]} onPress={openProduct}>
       <View style={[styles.imageWrap, featured && styles.featuredImage]}>
-        {product.image_url ? <Image source={{ uri: product.image_url }} style={styles.image} /> : <Ionicons name="basket-outline" size={48} color={brand.primary} />}
+        {image ? <Image source={{ uri: image }} style={styles.image} /> : <Ionicons name="basket-outline" size={48} color={brand.primary} />}
         {onOffer ? <View style={styles.offer}><Text style={[styles.offerText,{color:brand.primaryDark}]}>{discount > 0 ? `-${discount}%` : 'Oferta'}</Text></View> : null}
         <Pressable
           style={[styles.add,{backgroundColor:brand.primary},!available && styles.disabled]}
-          disabled={!available && !presentation && !variants.length}
+          disabled={!available && (Boolean(standaloneVariant) || (!presentation && !variants.length))}
           onPress={event => { event.stopPropagation(); quickAdd(); }}
           accessibilityLabel={variants.length ? `Elegir variante de ${product.name}` : `Agregar ${product.name}`}
         ><Ionicons name={variants.length ? 'options-outline' : 'add'} size={21} color={colors.surface} /></Pressable>
       </View>
       <View style={[styles.copy, featured && styles.featuredCopy]}>
         <View style={styles.meta}><View style={styles.availability}><View style={[styles.dot, !available && styles.dotUnavailable]} /><Text style={[styles.availabilityText, !available && styles.unavailableText]}>{available ? 'Disponible' : 'Agotado'}</Text></View>{product.brand_ref ? <Text style={[styles.brand,{color:brand.primaryDark}]} numberOfLines={1}>{product.brand_ref}</Text> : null}</View>
-        <Text style={[styles.name, featured && styles.featuredName]} numberOfLines={2}>{presentation?.name || product.name}</Text>
+        <Text style={[styles.name, featured && styles.featuredName]} numberOfLines={2}>{name}</Text>
         <View style={styles.bottom}>
           <Text style={styles.price}>{money(price)}</Text>
           {onOffer ? <Text style={styles.oldPrice}>{money(product.price)}</Text> : null}
