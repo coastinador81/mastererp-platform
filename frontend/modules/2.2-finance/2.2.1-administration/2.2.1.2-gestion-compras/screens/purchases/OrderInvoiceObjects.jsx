@@ -5,7 +5,7 @@ const messages={401:'Tu sesión ha caducado.',403:'No tienes permiso para gestio
 export default function OrderInvoiceObjects({workspace,orderId}){
  const {tenant,company,context,request,denied}=workspace;
  const canWrite=context.permissions.includes('administration.purchases.write');
- const [rows,setRows]=useState([]),[file,setFile]=useState(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[reload,setReload]=useState(0),[next,setNext]=useState(''),[cursor,setCursor]=useState('');
+ const [rows,setRows]=useState([]),[file,setFile]=useState(null),[busy,setBusy]=useState(false),[retiring,setRetiring]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[reload,setReload]=useState(0),[next,setNext]=useState(''),[cursor,setCursor]=useState('');
  const alive=useRef(false),controller=useRef(null),input=useRef(null),pending=useRef(null);
  const base=API+'/v1/administration/compras/ordenes/'+orderId+'/archivos-factura';
  const headers={'X-MasterERP-Tenant-Id':tenant};
@@ -35,9 +35,17 @@ export default function OrderInvoiceObjects({workspace,orderId}){
   }catch(e){fail(e);}finally{if(alive.current)setBusy(false);}
  };
  const download=async row=>{try{const r=await request(base+'/descarga?'+new URLSearchParams({company_id:company,object:row.object}),{headers,signal:controller.current.signal});if(!alive.current)return;const a=document.createElement('a');a.href=r.data.download_url;a.rel='noreferrer';document.body.append(a);a.click();a.remove();}catch(e){fail(e);}};
+ const retire=async row=>{
+  if(!canWrite||retiring||!window.confirm(`¿Eliminar ${row.object.slice(37)} de esta orden?`))return;
+  setError('');setRetiring(row.object);
+  try{
+   await request(base+'/retirada',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({company_id:company,object:row.object}),signal:controller.current.signal});
+   if(alive.current){setCursor('');setReload(value=>value+1);}
+  }catch(e){fail(e);}finally{if(alive.current)setRetiring('');}
+ };
  return <section className="panel" aria-labelledby="order-invoice-objects"><h2 id="order-invoice-objects">Archivos de factura</h2><p>Guarda el documento recibido del proveedor. La carga no registra ni contabiliza una factura.</p>
   {error&&<p className="notice error" role="alert">{error} <button type="button" className="secondary" onClick={()=>setReload(n=>n+1)}>Reintentar consulta</button></p>}
-  {loading?<p role="status">Consultando archivos…</p>:rows.length?<ul>{rows.map(row=><li key={row.object} style={{overflowWrap:'anywhere'}}><button type="button" className="secondary" onClick={()=>download(row)}>{row.object.slice(37)}</button> <span>{Math.ceil(Number(row.size)/1024)} KB</span><InvoiceRecognition key={tenant+company+orderId+row.object} workspace={workspace} orderId={orderId} row={row}/></li>)}</ul>:!error&&<p>No hay archivos para esta orden.</p>}
+  {loading?<p role="status">Consultando archivos…</p>:rows.length?<ul>{rows.map(row=><li key={row.object} style={{overflowWrap:'anywhere'}}><button type="button" className="secondary" onClick={()=>download(row)}>{row.object.slice(37)}</button> <span>{Math.ceil(Number(row.size)/1024)} KB</span>{canWrite&&<button type="button" className="secondary" disabled={Boolean(retiring)} onClick={()=>retire(row)}>{retiring===row.object?'Eliminando…':'Eliminar archivo'}</button>}<InvoiceRecognition key={tenant+company+orderId+row.object} workspace={workspace} orderId={orderId} row={row}/></li>)}</ul>:!error&&<p>No hay archivos para esta orden.</p>}
   {(cursor||next)&&<div className="pagination"><button className="secondary" disabled={!cursor||loading} onClick={()=>setCursor('')}>Primera página</button><button className="secondary" disabled={!next||loading} onClick={()=>setCursor(next)}>Siguiente</button></div>}
   {canWrite&&<form onSubmit={upload}><label>Subir factura<input ref={input} style={{maxWidth:'100%'}} type="file" accept="application/pdf,image/png,image/jpeg" disabled={busy} onChange={e=>{pending.current=null;setError('');setFile(e.target.files?.[0]||null);}}/></label><p>PDF, PNG o JPG. Hasta 10 MB.</p><div className="actions">{file&&<button type="button" className="secondary" disabled={busy} onClick={()=>{setFile(null);pending.current=null;setError('');if(input.current)input.current.value='';}}>Quitar archivo</button>}<button type="submit" disabled={busy||!file}>{busy?'Subiendo…':'Subir archivo'}</button></div></form>}
  </section>;
