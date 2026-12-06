@@ -12,7 +12,7 @@ const operations = [
 const catalog = [
   ['products', 'Productos', 'package'], ['categories', 'Categorías', 'order'],
   ['attributes', 'Atributos', 'quote'], ['brands', 'Marcas', 'quote'],
-  ['suppliers', 'Proveedores', 'supplier'], ['purchase-orders', 'Orden de compra', 'order'],
+  ['suppliers', 'Proveedores', 'supplier'],
 ];
 export default function OperationsNavigation({context, route, navigate}) {
   const operationLinks = operations.filter(([value]) => canOpenOperationsRoute(context, value));

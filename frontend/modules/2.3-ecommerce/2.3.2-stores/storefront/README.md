@@ -62,6 +62,10 @@ carrito, filtros y checkout usan el mismo código que la orden y la cotización 
 entrega. El navegador no convierte importes ni fija USD; el servidor vuelve a
 validar precios, tarifa, total y moneda antes de crear la orden y cobrarla.
 
+El catálogo público se consulta en páginas ordenadas por nombre e ID y la tienda
+las reúne antes de filtrar o mostrar productos; así no queda limitado a los 201
+productos de una sola respuesta.
+
 Ubicación canónica: `frontend/modules/2.3-ecommerce/2.3.2-stores/storefront/`.
 Hosting DEV: https://tienda-dev.uonify.com
 

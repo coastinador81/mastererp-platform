@@ -1,6 +1,6 @@
 const MAX_AGE_MS = 30 * 60 * 1000;
 
-export const catalogCacheKey = scope => `mastererp.storefront.catalog:${scope}`;
+export const catalogCacheKey = scope => `mastererp.storefront.catalog:v2:${scope}`;
 
 export function readCatalogCache(storage, scope, now = Date.now()) {
   if (!storage || !scope) return null;

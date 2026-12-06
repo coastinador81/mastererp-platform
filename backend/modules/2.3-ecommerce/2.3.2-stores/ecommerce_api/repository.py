@@ -66,8 +66,8 @@ class EcommerceRepository:
             "SELECT ventas_digitales.proveedores_pago_publicables(%s) value", (company_id,)
         ).fetchone()["value"]
 
-    def public_catalog(self, domain, limit, node_id=None):
-        catalog = self.connection.execute("SELECT ventas_digitales.catalogo_publico(%s,%s,%s) value", (domain, limit, node_id)).fetchone()["value"]
+    def public_catalog(self, domain, limit, node_id=None, offset=0):
+        catalog = self.connection.execute("SELECT ventas_digitales.catalogo_publico(%s,%s,%s,%s) value", (domain, limit, node_id, offset)).fetchone()["value"]
         configuration = (catalog.get("store") or {}).get("configuration") or {}
         if configuration.get("paymentProviders", {}).get("paypal", {}).get("enabled") is True:
             enabled = self.connection.execute("SELECT ventas_digitales.paypal_publico(%s) value", (domain,)).fetchone()["value"]
