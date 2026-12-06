@@ -18,10 +18,7 @@ function variantOptions(products: Product[]) {
     const option = (variant?: ProductVariant) => {
       const label = (variant?.label || groupLabel || variant?.sku || product.name).trim();
       const unit = variant || attributes?.original_presentation;
-      const short = product.name === '7UP'
-        ? label.replace(/^7UP\s+/i, '').replace(/\s+X\s+\d+\s+UN$/i, '').replace(/^BOTELLA RETORNABLE/i, 'Retornable').replace(/(\d)\.(\d)/g, '$1,$2')
-        : label;
-      return {id: product.id + ':' + (variant?.key || ''), product, variant, unit, label: short};
+      return {id: product.id + ':' + (variant?.key || ''), product, variant, unit, label};
     };
     const active = variants.filter(variant => variant.active !== false).map(option);
     return !variants.length || attributes?.original_presentation ? [option(), ...active] : active;
@@ -75,8 +72,8 @@ export default function ProductPage() {
               return <Pressable key={option.id} style={[styles.variantOption, selected && {borderColor: brand.primary, backgroundColor: brand.primarySoft}]}
                 accessibilityRole="radio" accessibilityState={{selected}}
                 onPress={() => {setSelection({entryId: id, optionId: option.id}); setQuantity(1);}}>
-                <Text style={styles.variantText}>{option.label}</Text>
-                <Text style={styles.variantDelta}>{money(cartLinePrice(option))}{saleUnitLabel(option.unit)}</Text>
+                <Text style={[styles.variantText, selected && {color: brand.primaryDark}]}>{option.label}</Text>
+                {option.variant?.price_delta ? <Text style={styles.variantDelta}>{option.variant.price_delta > 0 ? '+' : ''}{money(option.variant.price_delta)}</Text> : null}
               </Pressable>;
             })}</View>
           </View>}
