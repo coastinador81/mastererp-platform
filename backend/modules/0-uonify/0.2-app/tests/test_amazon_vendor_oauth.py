@@ -194,18 +194,38 @@ def test_disconnecting_one_partner_keeps_the_other(environment):
         assert local.get(VBASE).json()['connection']['status'] == 'connected'
 
 
-def test_starting_one_partner_cancels_the_other_pending_flow(environment):
+def test_starting_one_partner_replaces_the_other_pending_flow(environment):
     env, pilot = pilot_environment(environment)
     _, google, db = env
     with clients(env) as (local, gateway, amazon):
         ready_pilot(local, google, db, pilot)
         seller, seller_state, _ = start(local, gateway)
         vendor, vendor_state = vendor_start(local, gateway)
-        assert flow(local, BASE, seller).json() == {'status': 'error', 'error': 'cancelled'}
+        assert flow(local, BASE, seller).json() == {'status': 'error', 'error': 'replaced'}
         assert callback(gateway, seller_state).status_code == 400
+        assert flow(local, BASE, seller).json() == {'status': 'error', 'error': 'replaced'}
         assert callback(gateway, vendor_state, seller=GROUP).status_code == 200
         assert flow(local, VBASE, vendor).json() == {'status': 'success'}
         assert amazon.calls == ['fixture-auth-code']
+
+
+def test_replaced_only_when_another_start_takes_over_and_cancelled_otherwise(environment):
+    # 'replaced' vale para Seller y Vendor por igual; cancelar el flujo o desconectar sigue siendo 'cancelled'.
+    env, pilot = pilot_environment(environment)
+    _, google, db = env
+    with clients(env) as (local, gateway, amazon):
+        ready_pilot(local, google, db, pilot)
+        vendor, _ = vendor_start(local, gateway)
+        first, _, _ = start(local, gateway)
+        assert flow(local, VBASE, vendor).json() == {'status': 'error', 'error': 'replaced'}
+        second, _, _ = start(local, gateway)
+        assert flow(local, BASE, first).json() == {'status': 'error', 'error': 'replaced'}
+        assert local.delete(BASE + '/flows/' + second['flowId']).json() == {'cancelled': True}
+        assert flow(local, BASE, second).json() == {'status': 'error', 'error': 'cancelled'}
+        again, _ = vendor_start(local, gateway)
+        assert local.delete(VBASE).status_code == 200
+        assert flow(local, VBASE, again).json() == {'status': 'error', 'error': 'cancelled'}
+        assert amazon.calls == []
 
 
 def test_consent_origin_by_partner_and_identifier_patterns():

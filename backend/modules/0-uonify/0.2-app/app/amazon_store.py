@@ -33,18 +33,20 @@ def original_user(connection, attempt):
     return user
 
 
-def cancel_pending(connection, user_id, partner=None):
+def cancel_pending(connection, user_id, partner=None, code='cancelled'):
     # Sin tipo: todos los flujos del usuario (un solo flujo Amazon a la vez, comparten la cookie
     # del gateway). Con tipo: solo los suyos, para que desconectar uno no corte el otro.
-    connection.execute("""UPDATE amazon_oauth_attempts SET status='error',error_code='cancelled',launch_hash=NULL
+    # Un inicio nuevo marca los anteriores 'replaced' (otra conexión los sustituye), no 'cancelled',
+    # para que la web no diga «Has cancelado» a quien no canceló nada.
+    connection.execute("""UPDATE amazon_oauth_attempts SET status='error',error_code=%s,launch_hash=NULL
         WHERE user_id=%s AND status IN ('pending','confirming','ready','authorizing','exchanging')
-        AND partner=ANY(%s)""", (user_id, [partner] if partner else list(PREFIXES)))
+        AND partner=ANY(%s)""", (code, user_id, [partner] if partner else list(PREFIXES)))
 
 
 def create_attempt(connection, request, user, config, cipher, intent=None, partner='seller'):
     if partner not in PREFIXES or intent and partner != 'seller':
         raise ValueError('invalid_partner')
-    cancel_pending(connection, user['id'])
+    cancel_pending(connection, user['id'], code='replaced')
     connection.execute('DELETE FROM amazon_oauth_attempts WHERE expires_at<now()')
     state, launch = random_token(), random_token()
     identifier = digest(state)
