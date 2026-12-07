@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, ApiError } from '@/shared/api/client';
 import { AmazonConversationConnection } from '../components/AmazonConversationConnection';
 import type { AmazonState } from '../api/amazonApi';
+import { AMAZON_READY } from '../model/authorization';
 
 const base = '/connections/amazon';
 const flowId = 'a'.repeat(64);
@@ -67,7 +68,7 @@ it('un popup bloqueado conserva el panel y permite reintentar sin un flujo inici
   expect(details.getByRole('button', { name: 'Conectar Amazon' })).toBeEnabled();
 });
 
-it('conecta y vuelve al mismo chat solo tras recuperar el estado confirmado', async () => {
+it('al conectar dice «Listo» y se recoge, solo tras recuperar el estado confirmado', async () => {
   const child = popup();
   let connected = false;
   vi.mocked(api.get).mockImplementation(async path => {
@@ -80,11 +81,17 @@ it('conecta y vuelve al mismo chat solo tras recuperar el estado confirmado', as
   await userEvent.click(details.getByRole('button', { name: 'Conectar Amazon' }));
   expect(screen.getByRole('button', { name: 'Cerrar configuración de Amazon' })).toBeDisabled();
   expect(child.document.body.textContent).toMatch(/Tu trabajo permanece en esta conversación/);
-  expect(await details.findByText('Amazon se ha conectado. Seguimos en esta conversación.')).toBeInTheDocument();
-  expect(details.getByText('SELLER-OWNER')).toBeInTheDocument();
+  expect(await screen.findByText(AMAZON_READY)).toBeVisible();
+  expect(screen.getByText('Conectado')).toBeVisible();
+  expect(screen.queryByRole('region', { name: 'Permisos de Amazon Seller Central' })).not.toBeInTheDocument();
   expect(child.close).toHaveBeenCalled();
   expect(window.focus).toHaveBeenCalled();
-  expect(details.getByRole('button', { name: 'Desconectar Amazon' })).toBeEnabled();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Gestionar conexión' })).toHaveFocus());
+  // Al volver a abrirla, la ficha sigue ahí y el «Listo» ya no se repite.
+  const again = await openDetails(true);
+  expect(again.getByText('SELLER-OWNER')).toBeInTheDocument();
+  expect(again.getByRole('button', { name: 'Desconectar Amazon' })).toBeEnabled();
+  expect(screen.queryByText(AMAZON_READY)).not.toBeInTheDocument();
 });
 
 it('cancelar un permiso pendiente conserva el chat y cancela únicamente ese flujo', async () => {

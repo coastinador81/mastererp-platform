@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '@/shared/api/client';
 import { amazonVendorApi } from '../api/amazonVendorApi';
 import { useAmazonVendorConnection } from '../hooks/useAmazonVendorConnection';
-import { useAmazonWindow, type AmazonConnectionPlacement, type AmazonWindowSource } from '../hooks/useAmazonWindow';
-import { amazonVendorFlowError, amazonVendorReady, connectedSince } from '../model/vendor';
+import { AMAZON_WINDOW_BUSY, useAmazonWindow, type AmazonConnectionPlacement, type AmazonWindowSource } from '../hooks/useAmazonWindow';
+import { AMAZON_VENDOR_UNAVAILABLE, amazonVendorFlowError, amazonVendorReady, connectedSince } from '../model/vendor';
 
 interface Props {
   account: string;
@@ -31,6 +31,7 @@ function AccountConnectionSettings({ account, placement = 'nexus', onBusyChange,
   const wasPending = useRef(false);
   const lifetime = useRef({ mounted: true, generation: 0 });
   const disconnecting = useRef(false);
+  const busyNote = useId();
   useEffect(() => {
     const current = lifetime.current;
     current.mounted = true;
@@ -55,12 +56,17 @@ function AccountConnectionSettings({ account, placement = 'nexus', onBusyChange,
   const connected = state.data?.connection?.status === 'connected';
   const since = connectedSince(state.data?.connection?.connectedAt);
   const ready = amazonVendorReady(state.data);
-  const disabled = !ready || !state.data?.accessAllowed || busy;
+  // La pregunta de desconexión solo vale para la conexión que había al hacerla.
+  if (confirm && !connected) setConfirm(false);
+  const waiting = popup.blocked && !pending;
+  const disabled = !state.data?.accessAllowed || busy || waiting;
   // Mientras se confirma la desconexión no se repite el aviso de la conexión anterior.
   const result = message || (confirm ? '' : popup.message);
   const connect = async () => {
     if (disabled) return;
-    setMessage('');
+    setMessage(''); setConfirm(false);
+    // Si el servidor no deja conectar, se explica aquí, sin abrir la ventana ni registrar solicitudes.
+    if (!ready) { setMessage(AMAZON_VENDOR_UNAVAILABLE); return; }
     await popup.open();
   };
   const disconnect = async () => {
@@ -84,16 +90,16 @@ function AccountConnectionSettings({ account, placement = 'nexus', onBusyChange,
     }
   };
   return <section className={`nxs-connection-detail${placement === 'conversation' ? ' amz-conversation-settings' : ''}`} aria-label="Permisos de Amazon Vendor Central">
-    {placement === 'nexus' && <p>Autoriza tu cuenta de proveedor para consultar tu catálogo de Amazon desde Uonify.</p>}
+    {placement === 'nexus' && <p>Conecta tu cuenta de proveedor de Amazon con Uonify y consulta aquí el estado de la conexión.</p>}
     <div className="nxs-detail-account amz-detail-identity"><span>Cuenta de Uonify</span><strong>{account}</strong></div>
     {state.isPending ? <p role="status">Comprobando tu conexión con Amazon…</p> : state.isError ? <p role="alert">No podemos comprobar Amazon. <button className="nxs-text-button" onClick={() => void state.refetch()}>Reintentar</button></p> : <>
       {placement === 'nexus' && <div className="nxs-detail-status"><span>Estado</span><strong>{connected ? 'Conectado' : 'Sin conectar'}</strong></div>}
       {connected && since && <div className="nxs-detail-account amz-detail-identity"><span>Conectada desde</span><strong>{since}</strong></div>}
       <ConnectionPermissions placement={placement} connected={connected} />
-      {!ready && <div className="nxs-detail-account"><span>Configuración pendiente</span><p>Amazon Vendor Central todavía no está disponible para conectar. Uonify debe terminar su configuración segura antes de pedirte autorización.</p></div>}
       {!state.data.accessAllowed && <p>Necesitas una prueba o suscripción vigente de Uonify para conectar Amazon Vendor Central.</p>}
       {popup.pending ? <div className="nxs-detail-actions"><p role="status">Completa la autorización en la ventana de Amazon. Tu trabajo se conserva en {destination}; volverás aquí al terminar.</p><button className="nxs-primary" onClick={popup.focus}>Ver ventana de Amazon</button><button className="nxs-text-button" onClick={() => void popup.cancel()}>Cancelar conexión</button></div> : !connected ? <div className="nxs-detail-actions">
-        {ready && <button className="nxs-primary" disabled={disabled} onClick={() => void connect()}>Conectar Amazon Vendor</button>}
+        {waiting && <p id={busyNote}>{AMAZON_WINDOW_BUSY}</p>}
+        <button className="nxs-primary" disabled={disabled} aria-describedby={waiting ? busyNote : undefined} onClick={() => void connect()}>Conectar Amazon Vendor</button>
       </div> : <div className="nxs-detail-actions">
         {confirm && <p role="status">¿Desconectar Amazon Vendor Central de Uonify? Tu trabajo se conserva. Esta acción no retira el permiso en Vendor Central.</p>}
         <button className="nxs-text-button" disabled={busy} onClick={() => confirm ? void disconnect() : setConfirm(true)}>{busy ? 'Desconectando…' : confirm ? 'Confirmar desconexión' : 'Desconectar Amazon Vendor'}</button>

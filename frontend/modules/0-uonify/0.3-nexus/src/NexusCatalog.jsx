@@ -58,7 +58,7 @@ function ConnectorDialog({item, onClose, canManage, workspace, eligibility, stri
       </section>
         : !canManage ? <p className="nexus-dialog-note">Puedes consultar la conexión, pero tu rol no permite administrarla.</p>
         : active ? <a className="nexus-primary" href={`https://dev.uonify.com/espacio/nexus`}>Gestionar conexión actual</a>
-          : <p className="nexus-dialog-note">El conector está catalogado. Su activación operativa requiere el adaptador y la API de NEXUS; todavía no se guardarán credenciales.</p>}
+          : <p className="nexus-dialog-note">Este conector todavía no se puede conectar. Falta que Uonify termine de prepararlo; no tienes que hacer nada.</p>}
     </section>
   </div>;
 }

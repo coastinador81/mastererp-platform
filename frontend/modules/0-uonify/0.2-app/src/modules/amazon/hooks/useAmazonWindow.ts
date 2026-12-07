@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ApiError, errorMessage } from '@/shared/api/client';
 import { amazonApi, type AmazonFlow, type AmazonFlowStatus } from '../api/amazonApi';
 import { amazonFlowError, authorizationUrl } from '../model/authorization';
@@ -16,10 +16,21 @@ export interface AmazonWindowSource {
 const SELLER: AmazonWindowSource = {
   start: intentId => amazonApi.start(intentId), flow: id => amazonApi.flow(id), cancel: id => amazonApi.cancel(id), flowError: amazonFlowError,
 };
+export const AMAZON_WINDOW_BUSY = 'Tienes otra conexión de Amazon en curso. Termínala o cancélala antes de empezar esta.';
+
+// Seller y Vendor comparten la ventana y la sesión de Amazon: iniciar una autorización cancela la otra en el servidor.
+// Por eso, en la misma página, solo una tarjeta puede tener una autorización en curso.
+let holder: symbol | null = null;
+const watchers = new Set<() => void>();
+const watch = (listener: () => void) => { watchers.add(listener); return () => { watchers.delete(listener); }; };
+const hold = (owner: symbol | null) => { if (holder !== owner) { holder = owner; watchers.forEach(listener => listener()); } };
 
 export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: string | null, placement: AmazonConnectionPlacement = 'nexus', source: AmazonWindowSource = SELLER) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [message, setMessage] = useState('');
+  const [self] = useState(() => Symbol('amazon-window'));
+  /** Otra tarjeta de esta página tiene una autorización de Amazon en curso. */
+  const blocked = useSyncExternalStore(watch, () => holder !== null && holder !== self);
   const popup = useRef<Window | null>(null);
   const active = useRef<Pending | null>(null);
   const generation = useRef(0);
@@ -35,6 +46,8 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
     try { popup.current?.close(); } catch { /* Amazon puede aislar la ventana. */ }
     popup.current = null;
   };
+  /** Termina la autorización de esta tarjeta y deja libre la ventana para las demás. */
+  const release = useCallback(() => { active.current = null; if (holder === self) hold(null); }, [self]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -42,9 +55,9 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
       generation.current += 1;
       closePopup();
       if (active.current?.flowId) void origin.current.cancel(active.current.flowId).catch(() => {});
-      active.current = null;
+      release();
     };
-  }, []);
+  }, [release]);
 
   useEffect(() => {
     if (!pending?.flowId) return;
@@ -55,7 +68,7 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
     let timer: ReturnType<typeof setTimeout>;
     const stop = (text: string) => {
       finished = true;
-      active.current = null;
+      release();
       closePopup();
       window.focus();
       setPending(null);
@@ -71,7 +84,7 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
         if (disposed || active.current?.flowId !== flowId) return;
         if (result.status === 'success') {
           finished = true;
-          active.current = null;
+          release();
           closePopup();
           window.focus();
           await complete.current();
@@ -100,10 +113,11 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
     window.addEventListener('focus', wake);
     timer = setTimeout(() => void poll(), 500);
     return () => { disposed = true; clearTimeout(timer); window.removeEventListener('focus', wake); };
-  }, [pending, destination]);
+  }, [pending, destination, release]);
 
   const open = async (intentId?: string) => {
     if (active.current) return false;
+    if (holder !== null && holder !== self) { setMessage(AMAZON_WINDOW_BUSY); return false; }
     if (!loginUri) { setMessage('Amazon todavía no está disponible para conectar. Falta completar la configuración de Uonify.'); return false; }
     const width = Math.min(600, window.screen.availWidth || 600);
     const height = Math.min(760, window.screen.availHeight || 760);
@@ -115,6 +129,7 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
     popup.current = child;
     const operation = ++generation.current;
     active.current = { started: Date.now() };
+    hold(self);
     setPending(active.current);
     setMessage('');
     try {
@@ -135,7 +150,7 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
     } catch (error) {
       if (!mounted.current || generation.current !== operation) return false;
       if (active.current?.flowId) void origin.current.cancel(active.current.flowId).catch(() => {});
-      active.current = null;
+      release();
       closePopup();
       setPending(null);
       setMessage(errorMessage(error));
@@ -153,7 +168,7 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
       // Una respuesta antigua nunca debe cerrar una nueva ventana de autorización.
       if (!mounted.current || generation.current !== operation || active.current !== previous) return false;
       generation.current += 1;
-      active.current = null;
+      release();
       closePopup();
       window.focus();
       setPending(null);
@@ -164,5 +179,5 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
       return false;
     } finally { if (cancelling.current === operation) cancelling.current = null; }
   };
-  return { pending, message, open, cancel, focus: () => { try { popup.current?.focus(); } catch { /* Ventana aislada. */ } } };
+  return { pending, message, blocked, open, cancel, focus: () => { try { popup.current?.focus(); } catch { /* Ventana aislada. */ } } };
 }

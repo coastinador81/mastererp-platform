@@ -56,6 +56,7 @@ function ConnectionCard({ provider, account }: { provider: LocalProvider; accoun
   });
   const [expanded, setExpanded] = useState(false);
   const [opened, setOpened] = useState(false);
+  const [settled, setSettled] = useState(false);
   const [busy, setBusy] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -83,9 +84,17 @@ function ConnectionCard({ provider, account }: { provider: LocalProvider; accoun
       setExpanded(false); refreshRelated();
       requestAnimationFrame(() => trigger.current?.focus());
     } else {
-      setOpened(true); setExpanded(true);
+      setOpened(true); setExpanded(true); setSettled(false);
       requestAnimationFrame(() => panel.current?.focus());
     }
+  };
+  /** Ya está gestionada: la tarjeta lo dice y se recoge para dejar seguir con el trabajo. */
+  const settle = () => {
+    if (currentAccountEmail() !== account) return;
+    setSettled(true); setExpanded(false);
+    void cache.invalidateQueries({ queryKey: ['uony-services', account] });
+    if (provider === 'cloud') void cache.invalidateQueries({ queryKey: ['uony-options', account] });
+    requestAnimationFrame(() => trigger.current?.focus());
   };
   const label = state.isPending ? 'Comprobando conexión' : state.isError ? 'No se pudo comprobar'
     : provider === 'cloud' && connected && !state.data?.connection?.checks?.ready ? 'Proyecto por configurar'
@@ -97,13 +106,13 @@ function ConnectionCard({ provider, account }: { provider: LocalProvider; accoun
       {expanded && <button type="button" ref={trigger} className="conversation-connection-close" aria-label={`Cerrar configuración de ${app.name}`} aria-expanded={expanded} aria-controls={id} disabled={busy} onClick={toggle}><Icon name="x" /></button>}
     </header>
     {!expanded && <>
-      <p>{provider === 'cloud' ? connected ? 'Gestiona tu cuenta de Google y el proyecto de IA sin salir de esta conversación.' : 'Configura tu cuenta de Google y el proyecto para trabajar con Uony.' : provider === 'drive' ? connected ? 'Tu Drive está conectado. Gestiona el acceso sin salir de esta conversación.' : 'Autoriza Drive aquí. Elegirás tus materiales cuando prepares un producto.' : 'Consulta y gestiona tu equipo. El trabajo 3D vive en la ficha del producto.'}</p>
+      {settled && connected ? <p className="conversation-connection-ready" role="status">Listo: {app.name} está conectado. Ya puedes seguir.</p> : <p>{provider === 'cloud' ? connected ? 'Gestiona tu cuenta de Google y el proyecto de IA sin salir de esta conversación.' : 'Configura tu cuenta de Google y el proyecto para trabajar con Uony.' : provider === 'drive' ? connected ? 'Tu Drive está conectado. Gestiona el acceso sin salir de esta conversación.' : 'Autoriza Drive aquí. Elegirás tus materiales cuando prepares un producto.' : 'Consulta y gestiona tu equipo. El trabajo 3D vive en la ficha del producto.'}</p>}
       <button type="button" ref={trigger} className="conversation-connection-manage" aria-controls={id} aria-expanded={false} onClick={toggle}>Gestionar {app.name}</button>
     </>}
     {opened && <div id={id} ref={panel} className="conversation-connection-panel" tabIndex={-1} hidden={!expanded} onKeyDown={event => {
       if (event.key === 'Escape') { event.stopPropagation(); toggle(); }
     }}>
-      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} />}
+      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} onConnected={settle} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} onConnected={settle} />}
     </div>}
   </section>;
 }

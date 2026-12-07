@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, ApiError } from '@/shared/api/client';
 import { AmazonVendorConversationConnection } from '../components/AmazonVendorConversationConnection';
 import type { AmazonVendorState } from '../api/amazonVendorApi';
-import { AMAZON_VENDOR_READY, amazonVendorFlowError, connectedSince } from '../model/vendor';
+import { AMAZON_REPLACED } from '../model/authorization';
+import { AMAZON_VENDOR_READY, AMAZON_VENDOR_UNAVAILABLE, amazonVendorFlowError, connectedSince } from '../model/vendor';
 
 const base = '/connections/amazon-vendor';
 const flowId = 'a'.repeat(64);
@@ -47,7 +48,7 @@ it('presenta la conexión de proveedor como solo lectura, sin iniciar nada ni sa
   const original = window.location.href;
   mount();
   expect(await screen.findByRole('heading', { name: 'Amazon Vendor Central' })).toBeVisible();
-  expect(screen.getByText('Conecta tu cuenta de proveedor para consultar tu catálogo de Amazon. La conversación permanece aquí.')).toBeVisible();
+  expect(screen.getByText('Conecta tu cuenta de proveedor de Amazon. La conversación permanece aquí.')).toBeVisible();
   const details = await openDetails();
   expect(await details.findByText(account)).toBeInTheDocument();
   expect(details.getByText('Permiso que autorizas')).toBeInTheDocument();
@@ -93,6 +94,8 @@ it.each([
   ['vendor_changed', 'Ya tienes conectada otra cuenta de proveedor. Desconéctala aquí antes de conectar una distinta.'],
   ['vendor_conflict', 'Esa cuenta de proveedor ya está conectada a otra cuenta de Uonify. Desconéctala allí o entra en Amazon con otra cuenta de proveedor.'],
   ['denied', 'No has concedido el permiso de Amazon. Puedes volver a intentarlo cuando quieras.'],
+  ['replaced', AMAZON_REPLACED],
+  ['cancelled', 'La conexión se ha cancelado. Puedes volver a conectar Amazon Vendor Central cuando quieras.'],
 ])('si Amazon responde «%s» lo explica en llano y deja reintentar', async (error, text) => {
   popup();
   flowAnswers({ status: 'error', error });
@@ -105,13 +108,16 @@ it.each([
   expect(details.getByRole('button', { name: 'Conectar Amazon Vendor' })).toBeEnabled();
 });
 
-it('sin acceso a la conexión de proveedor no ofrece conectar y dice que está pendiente', async () => {
+it('si el servidor no deja conectar, ofrece «Conectar Amazon Vendor» igual y al pulsarlo lo explica, sin solicitudes', async () => {
   vi.mocked(api.get).mockResolvedValue(connection(false, false));
   mount();
   const details = await openDetails();
-  expect(await details.findByText('Configuración pendiente')).toBeInTheDocument();
-  expect(details.getByText(/Amazon Vendor Central todavía no está disponible para conectar/)).toBeInTheDocument();
-  expect(details.queryByRole('button', { name: 'Conectar Amazon Vendor' })).not.toBeInTheDocument();
+  const button = await details.findByRole('button', { name: 'Conectar Amazon Vendor' });
+  expect(button).toBeEnabled();
+  expect(details.queryByText(/Configuración pendiente|Solicitar activación/)).not.toBeInTheDocument();
+  await userEvent.click(button);
+  expect(details.getByText(AMAZON_VENDOR_UNAVAILABLE)).toBeInTheDocument();
+  expect(window.open).not.toHaveBeenCalled();
   expect(api.post).not.toHaveBeenCalled();
 });
 
@@ -168,6 +174,9 @@ it('traduce los motivos de Amazon y la fecha de conexión', () => {
   expect(amazonVendorFlowError('session_or_subscription')).toBe('Revisa tu sesión y tu suscripción de Uonify, y vuelve a conectar Amazon Vendor Central.');
   expect(amazonVendorFlowError('amazon_unavailable')).toBe('Amazon no responde ahora. Tu trabajo sigue en Uonify; vuelve a intentarlo en unos minutos.');
   expect(amazonVendorFlowError('expired')).toBe('La autorización ha caducado. Vuelve a conectar Amazon Vendor Central para empezar de nuevo.');
+  // Una cancelación que llega de fuera nunca se atribuye al cliente.
+  expect(amazonVendorFlowError('cancelled')).not.toMatch(/Has cancelado/);
+  expect(amazonVendorFlowError('replaced')).toBe('Otra conexión de Amazon que has iniciado ha sustituido a esta. Puedes volver a conectar cuando quieras.');
   expect(amazonVendorFlowError('invalid_response')).toBe('No se ha completado la autorización de Amazon. Tu trabajo sigue en Uonify; puedes volver a intentarlo.');
   expect(connectedSince('2026-12-07T10:30:00+00:00')).toBe('7 de diciembre de 2026');
   expect(connectedSince(undefined)).toBe('');

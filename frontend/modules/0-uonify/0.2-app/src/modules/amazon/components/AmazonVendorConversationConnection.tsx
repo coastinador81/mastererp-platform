@@ -48,7 +48,7 @@ function AccountConversationConnection({ account }: Props) {
     </header>
     {!expanded && <>
       {settled && connected ? <p className="amz-conversation-ready" role="status">{AMAZON_VENDOR_READY}</p>
-        : <p>{connected ? 'Tu cuenta de proveedor está conectada. Puedes gestionarla sin salir de este chat.' : 'Conecta tu cuenta de proveedor para consultar tu catálogo de Amazon. La conversación permanece aquí.'}</p>}
+        : <p>{connected ? 'Tu cuenta de proveedor está conectada. Puedes gestionarla sin salir de este chat.' : 'Conecta tu cuenta de proveedor de Amazon. La conversación permanece aquí.'}</p>}
       <button ref={toggleRef} className="amz-conversation-primary" aria-expanded={expanded} aria-controls={id} onClick={toggle}>{connected ? 'Gestionar conexión' : 'Conectar Amazon Vendor'}</button>
     </>}
     {opened && <div id={id} ref={panelRef} className="amz-conversation-panel" tabIndex={-1} hidden={!expanded} onKeyDown={event => {
