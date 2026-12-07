@@ -1,12 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Screen } from '@/components/Screen';
 import { ProductCard } from '@/components/ProductCard';
 import { ShoppingAssistant } from '@/components/ShoppingAssistant';
 import { AppLoading } from '@/components/AppLoading';
-import { SmartSearch } from '@/components/SmartSearch';
 import { StoreWordmark } from '@/components/StoreWordmark';
 import { useStore } from '@/store/StoreProvider';
 import { spacing } from '@/theme';
@@ -53,7 +52,6 @@ export default function HomePage() {
   const router = useRouter();
   const brand = useBrand();
   const { catalog, loading, error, refreshCatalog } = useStore();
-  const [query, setQuery] = useState('');
   const offers = catalog?.products.filter(product => product.available > 0 && product.offer_price != null && product.offer_price < product.price) ?? [];
   const products = uniqueProductPresentations(offers.length ? offers : catalog?.products ?? []).slice(0, 8);
   const categories = useMemo(() => populatedRootCategories(catalog), [catalog]);
@@ -66,16 +64,11 @@ export default function HomePage() {
   const categoryImage = (slug: string, fallback: string) =>
     productsInCategory(catalog, slug).find(product => product.image_url)?.image_url || fallback;
   const primaryCampaign = preferredCategory(/frut|verdur|vegetal|fresc/i) || categories[0];
-  const search = (value = query) => {
-    const normalized = value.trim();
-    if (normalized) router.push({ pathname: '/catalog', params: { q: normalized } });
-    else router.push('/catalog');
-  };
   const categorySearch = (slug: string) => router.push({ pathname: '/catalog', params: { category: slug } });
   if (loading && !catalog) return <Screen><AppLoading title="Cargando productos…" detail="Consultando precios y disponibilidad." /></Screen>;
   if (!catalog) return <Screen><View style={styles.loadError}><Ionicons name="cloud-offline-outline" size={34} color="#b42318" /><Text style={styles.error}>{error || 'No se pudo abrir la tienda.'}</Text><Pressable style={styles.retry} onPress={() => void refreshCatalog()}><Text style={styles.retryText}>Reintentar</Text></Pressable></View></Screen>;
 
-  return <Screen>
+  return <Screen floatingContent={<ShoppingAssistant />}>
     <View style={[styles.hero, { backgroundColor: brand.primarySoft }]}>
       <View style={styles.heroCopy}>
         <View style={[styles.eyebrow, { backgroundColor: '#ffffffcc' }]}><View style={[styles.dot, { backgroundColor: brand.secondary }]} /><Text style={[styles.eyebrowText, { color: brand.primaryDark }]}>{groceryHome ? 'Ofertas en tu nodo' : `Disponible en ${nodeName}`}</Text></View>
@@ -88,9 +81,6 @@ export default function HomePage() {
         <View style={[styles.heroFade, { backgroundColor: `${brand.primary}18` }]} />
       </View> : null}
     </View>
-
-    <View style={styles.searchBox}><SmartSearch value={query} onChangeText={setQuery} onSearch={() => search()} presentation="home" grocery={groceryHome} placeholder={groceryHome ? 'Arroz, leche o “pasta para 4 personas”' : 'Busca productos, marcas o categorías'} /></View>
-    <ShoppingAssistant />
 
     <SectionHeading title="Compra por categoría" subtitle="Encuentra rápido lo que buscas." action="Ver todas" onAction={() => router.push('/catalog')} />
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
@@ -125,7 +115,6 @@ function Campaign({ eyebrow, title, description, image, tone, button, onPress }:
 
 const styles = StyleSheet.create({
   hero: { minHeight: 202, marginTop: 4, overflow: 'hidden', borderRadius: 20, backgroundColor: '#b8e9bd', flexDirection: 'row' }, heroCopy: { flex: 1.13, zIndex: 2, paddingLeft: 18, paddingVertical: 19, justifyContent: 'center' }, eyebrow: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 6, borderRadius: 999, backgroundColor: '#f1ffe3', flexDirection: 'row', alignItems: 'center', gap: 6 }, dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: orange }, eyebrowText: { color: '#286243', fontSize: 10, fontWeight: '800' }, heroTitle: { maxWidth: 210, marginTop: 8, color: '#173426', fontSize: 29, lineHeight: 29, fontWeight: '900', letterSpacing: -1.7 }, heroDescription: { maxWidth: 190, marginTop: 7, color: '#426151', fontSize: 12, lineHeight: 16 }, heroButton: { minHeight: 35, alignSelf: 'flex-start', marginTop: 11, paddingHorizontal: 12, borderRadius: 10, backgroundColor: brightGreen, alignItems: 'center', justifyContent: 'center' }, heroButtonText: { color: '#fff', fontSize: 11, fontWeight: '900' }, heroArt: { flex: .87, position: 'relative', overflow: 'hidden' }, heroImage: { position: 'absolute', inset: 0, width: '100%', height: '100%', resizeMode: 'cover' }, heroFade: { position: 'absolute', inset: 0, backgroundColor: '#b8e9bd35' },
-  searchBox: { marginTop: 13 },
   sectionHeading: { marginTop: 22, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }, sectionTitle: { color: green, fontSize: 16, fontWeight: '900', letterSpacing: -0.3 }, sectionSubtitle: { marginTop: 3, color: '#707d74', fontSize: 9 }, sectionAction: { color: brightGreen, fontSize: 9, fontWeight: '800' }, categoryRow: { gap: 10, paddingRight: 6 }, category: { width: 82, alignItems: 'center', gap: 6 }, categoryIcon: { width: 54, height: 54, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#e7f5e9' }, categoryImage: { width: '100%', height: '100%', resizeMode: 'cover' }, categoryLabel: { minHeight: 26, color: green, fontSize: 9, fontWeight: '700', textAlign: 'center' },
   campaignRow: { marginTop: 15, gap: 10, paddingRight: 6 }, campaign: { width: 236, minHeight: 142, overflow: 'hidden', borderRadius: 16 }, campaignFresh: { backgroundColor: '#f6a56d' }, campaignEssentials: { backgroundColor: '#f2f6df' }, campaignImage: { position: 'absolute', right: -8, bottom: -8, width: '55%', height: '100%', resizeMode: 'cover', opacity: .76, borderTopLeftRadius: 60 }, campaignCopy: { width: '67%', padding: 17, zIndex: 2 }, campaignEyebrow: { alignSelf: 'flex-start', paddingHorizontal: 7, paddingVertical: 4, overflow: 'hidden', borderRadius: 999, backgroundColor: '#ffffff85', color: '#1c7032', fontSize: 8, fontWeight: '900', letterSpacing: .6 }, campaignEyebrowDark: { color: '#1c7032', backgroundColor: '#ffffffaa' }, campaignTitle: { marginTop: 7, color: '#1c7032', fontSize: 18, lineHeight: 18, fontWeight: '900', letterSpacing: -.6 }, campaignDescription: { minHeight: 30, marginTop: 5, color: '#526557', fontSize: 10, lineHeight: 13 }, campaignLight: { color: '#fff' }, campaignMutedLight: { color: '#c9e5dc' }, campaignAction: { alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 9, paddingVertical: 8, borderRadius: 9, backgroundColor: '#acc70d' }, campaignActionLime: { backgroundColor: lime }, campaignActionText: { color: '#fff', fontSize: 9, fontWeight: '900' }, campaignActionTextDark: { color: '#17362c' },
   productRow: { gap: 9, paddingRight: 6, paddingBottom: 5 }, emptyProducts: { padding: 14, color: '#68766d', fontSize: 10 },
