@@ -28,7 +28,7 @@ export function stageOf(order, preparation) {
 
 export const stageLabel = stage => STAGES[stage] || STAGES.NOT_STARTED;
 
-export const isPickup = entry => entry?.order?.delivery_method_snapshot?.type === 'PICKUP';
+export const isPickup = entry => (entry?.order?.delivery_method_snapshot?.type ?? entry?.order?.delivery_snapshot?.kind) === 'PICKUP';
 export const isExternalCarrier = entry => entry?.order?.delivery_method_snapshot?.type === 'EXTERNAL_CARRIER';
 
 export function readyStep(entry) {
