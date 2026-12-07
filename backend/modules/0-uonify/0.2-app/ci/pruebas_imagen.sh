@@ -31,7 +31,7 @@ mkdir "$TRABAJO"
 # Carpeta nueva (si ya existe, para aquí, antes de la trampa que la borra al salir).
 secretos=$SECRETOS
 mkdir -m 0711 "$secretos"
-RED=uonify-ci-interna DB=uonify-ci-db API=uonify-ci-api CONV=uonify-ci-conv
+RED=uonify-ci-interna DB=uonify-ci-db API=uonify-ci-api CONV=uonify-ci-conv DBT=uonify-ci-db-pytest
 
 limpiar() {
   local codigo=$?
@@ -42,7 +42,7 @@ limpiar() {
       docker logs --tail 80 "$c" 2>&1 || true
     done
   fi
-  docker rm -f "$CONV" "$API" "$DB" >/dev/null 2>&1 || true
+  docker rm -f "$CONV" "$API" "$DB" "$DBT" >/dev/null 2>&1 || true
   docker network rm "$RED" >/dev/null 2>&1 || true
   rm -rf "$secretos"
 }
@@ -266,8 +266,24 @@ mapfile -t PYTEST_LISTA < <(docker run --rm --entrypoint sh "$IMAGEN" -c 'ls tes
   tests/test_amazon_chat.py tests/test_account_deletion*.py 2>/dev/null')
 [ "${#PYTEST_LISTA[@]}" -gt 0 ] || fallo "ningún fichero de la lista de pytest está en la imagen"
 echo "Pytest de la lista: ${PYTEST_LISTA[*]}"
+# Base propia para pytest (alias dbpytest): cada prueba aplica la cadena entera en su esquema y el WAL no cabe
+# en el 1 GB de la base del humo («No space left on device»). Más espacio y WAL corto; datos desechables.
+docker run -d --name "$DBT" --network "$RED" --network-alias dbpytest --read-only \
+  --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID \
+  --security-opt no-new-privileges:true --shm-size 128m \
+  --tmpfs /var/lib/postgresql/data:size=4g --tmpfs /var/run/postgresql:size=1m --tmpfs /tmp:size=64m \
+  -v "$secretos/postgres-password:/run/secrets/postgres-password:ro" \
+  -e POSTGRES_USER=uonify -e POSTGRES_DB=uonify -e POSTGRES_PASSWORD_FILE=/run/secrets/postgres-password \
+  "$IMAGEN_PG" postgres -c fsync=off -c full_page_writes=off -c synchronous_commit=off -c max_wal_size=128MB \
+  -c min_wal_size=32MB -c checkpoint_timeout=30s -c log_min_error_statement=panic >/dev/null
+listo=0
+for _ in $(seq 1 90); do
+  if docker exec "$DBT" pg_isready -q -h 127.0.0.1 -U uonify -d uonify; then listo=1; break; fi
+  sleep 1
+done
+[ "$listo" = 1 ] || fallo "el PostgreSQL de pytest no está listo tras 90 s"
 inicio=$(date +%s%N)
-docker run --rm "${backend[@]}" "$IMAGEN" timeout 480 python -m pytest -p no:cacheprovider -q -o addopts= --tb=line -rfE \
+docker run --rm "${backend[@]}" -e PGHOST=dbpytest "$IMAGEN" timeout 480 python -m pytest -p no:cacheprovider -q -o addopts= --tb=line -rfE \
   "${PYTEST_LISTA[@]}" > "$TRABAJO/pytest.txt" 2>&1 || { grep -E '^(E |/app/|FAILED|ERROR|[0-9]+ (passed|failed))' "$TRABAJO/pytest.txt" | tail -n 400; fallo "pytest de la lista no pasa"; }
 echo "Pytest de la lista (${#PYTEST_LISTA[@]} ficheros) en verde en $(ms "$inicio") ms: $(tail -n 1 "$TRABAJO/pytest.txt")"
 
