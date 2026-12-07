@@ -12,13 +12,13 @@ export function useBrand() {
   const { catalog } = useStore();
   const configured = catalog?.store.branding;
   const tumandaito = (catalog?.store.name || '').toLocaleLowerCase('es').replace(/[^a-z]/g, '').includes('tumandaito');
-  const primary = tumandaito ? '#1c7032' : valid(configured?.primaryColor) ? configured!.primaryColor! : colors.primary;
+  const primary = tumandaito ? '#acc70d' : valid(configured?.primaryColor) ? configured!.primaryColor! : colors.primary;
   const secondary = tumandaito ? '#acc70d' : valid(configured?.secondaryColor) ? configured!.secondaryColor! : colors.accent;
   return {
     primary,
     secondary,
-    primaryDark: mix(primary, '#000000', 0.22),
+    primaryDark: tumandaito ? '#1c7032' : mix(primary, '#000000', 0.22),
     primarySoft: mix(primary, '#ffffff', 0.9),
-    primaryInk: mix(primary, '#000000', 0.68),
+    primaryInk: tumandaito ? '#1c7032' : mix(primary, '#000000', 0.68),
   };
 }
