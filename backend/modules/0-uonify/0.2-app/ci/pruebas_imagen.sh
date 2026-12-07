@@ -260,12 +260,15 @@ echo "Humo del worker de conversación: en verde; latido a los $latido ms, renov
 #     un contenedor nuevo de esta imagen y contra esta base desechable: tests/conftest.py crea y borra un
 #     esquema test_<uuid> por prueba, así que no toca public. Sin caché de pytest (raíz de solo lectura).
 #     Amazon Vendor (AMZ-11), la regresión de Seller y el borrado de cuenta.
-PYTEST_LISTA=(tests/test_amazon_vendor_oauth.py tests/test_amazon_vendor_read.py tests/test_amazon_oauth.py
-  tests/test_amazon_provider.py tests/test_amazon_catalog.py tests/test_amazon_chat.py)
-for f in $(docker run --rm --entrypoint sh "$IMAGEN" -c 'ls tests/test_account_deletion*.py'); do PYTEST_LISTA+=("$f"); done
+# Los que no estén en la imagen se omiten (por ejemplo, en un commit anterior a Vendor); se anota cuáles corren.
+mapfile -t PYTEST_LISTA < <(docker run --rm --entrypoint sh "$IMAGEN" -c 'ls tests/test_amazon_vendor_oauth.py \
+  tests/test_amazon_vendor_read.py tests/test_amazon_oauth.py tests/test_amazon_provider.py tests/test_amazon_catalog.py \
+  tests/test_amazon_chat.py tests/test_account_deletion*.py 2>/dev/null')
+[ "${#PYTEST_LISTA[@]}" -gt 0 ] || fallo "ningún fichero de la lista de pytest está en la imagen"
+echo "Pytest de la lista: ${PYTEST_LISTA[*]}"
 inicio=$(date +%s%N)
-docker run --rm "${backend[@]}" "$IMAGEN" timeout 480 python -m pytest -p no:cacheprovider -q -o addopts= \
-  "${PYTEST_LISTA[@]}" > "$TRABAJO/pytest.txt" 2>&1 || { tail -n 80 "$TRABAJO/pytest.txt"; fallo "pytest de la lista no pasa"; }
+docker run --rm "${backend[@]}" "$IMAGEN" timeout 480 python -m pytest -p no:cacheprovider -q -o addopts= --tb=line -rfE \
+  "${PYTEST_LISTA[@]}" > "$TRABAJO/pytest.txt" 2>&1 || { grep -E '^(E |/app/|FAILED|ERROR|[0-9]+ (passed|failed))' "$TRABAJO/pytest.txt" | tail -n 400; fallo "pytest de la lista no pasa"; }
 echo "Pytest de la lista (${#PYTEST_LISTA[@]} ficheros) en verde en $(ms "$inicio") ms: $(tail -n 1 "$TRABAJO/pytest.txt")"
 
 # 7. Prueba negativa: con un checksum aplicado distinto, migrate() tiene que negarse a arrancar
