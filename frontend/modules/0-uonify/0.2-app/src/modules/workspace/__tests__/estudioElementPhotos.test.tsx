@@ -1,10 +1,13 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { ApiError } from '@/shared/api/client';
+import { queryClient } from '@/shared/api/queryClient';
 import type { EstudioElement, EstudioElementsClient } from '../api/estudioElements';
 import { EstudioElementsView } from '../components/views/EstudioElementsView';
-import { ESTUDIO_PHOTO_NOTES } from '../components/views/EstudioElementViewer';
+import { ESTUDIO_PHOTO_CLOUD, ESTUDIO_PHOTO_NOTES } from '../components/views/EstudioElementViewer';
+import { setChatPanel } from '../hooks/actions';
+import { closeGoogleConnection, useConnectionRequest } from '../hooks/connectionRequest';
 import { resetWorkspaceStore } from '../hooks/workspaceStore';
 
 // Fotos de los elementos del Estudio, solo para verlas: la portada de cada tarjeta y la ficha que se abre con ella.
@@ -13,6 +16,7 @@ const identity = vi.hoisted(() => ({ email: 'seller@example.test' }));
 vi.mock('@/shared/api/config', () => ({ USE_MOCKS: false, API_BASE: '/api', apiUrl: (path: string) => `/api${path}` }));
 vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => identity.email,
   useSession: () => ({ status: 'ready', user: { email: identity.email } }) }));
+vi.mock('../hooks/actions', async original => ({ ...await original<typeof import('../hooks/actions')>(), setChatPanel: vi.fn() }));
 
 const el = (id: string, type: EstudioElement['type'], name: string, photoCount = 1): EstudioElement => ({ id, type, name, photoCount });
 const ANA = el('3f1d2c4b-5a6e-4f70-8a9b-0c1d2e3f4a5b', 'character', 'Ana', 3);
@@ -33,10 +37,16 @@ function fakeClient(elements: EstudioElement[]) {
 const tree = (client: EstudioElementsClient) => <MemoryRouter initialEntries={['/espacio/estudio/elementos']}><EstudioElementsView elementsClient={client} /></MemoryRouter>;
 const card = (element: EstudioElement) => screen.findByRole('button', { name: new RegExp(`^${element.name}`) });
 const cover = (button: HTMLElement) => button.querySelector('img');
+/** Lo que la tarjeta de Google de la conversación guarda al consultar su estado. */
+const google = (status: string, ready = false) => act(() => {
+  queryClient.setQueryData(['google-cloud', identity.email], { connection: { status, checks: { ready } } });
+});
+const googleReturns = () => { google('reauthorize'); google('connected', true); };
 
 beforeEach(() => {
   resetWorkspaceStore();
   identity.email = 'seller@example.test';
+  queryClient.clear(); closeGoogleConnection(); useConnectionRequest.setState({ opens: 0 }); vi.mocked(setChatPanel).mockClear();
   let n = 0;
   URL.createObjectURL = vi.fn(() => `blob:foto-${++n}`);
   URL.revokeObjectURL = vi.fn();
@@ -132,7 +142,6 @@ it('mientras llega la foto lo dice y, si se cierra antes, la lectura se cancela'
 });
 
 it.each([
-  { caso: 'Google Cloud sin conectar es un paso pendiente, no un fallo', error: refused(409, 'cloud_not_ready'), role: 'status', note: ESTUDIO_PHOTO_NOTES.cloud },
   { caso: 'una cuenta sin la función lo dice sin alarma', error: refused(403, 'pilot_only'), role: 'status', note: ESTUDIO_PHOTO_NOTES.pilot },
   { caso: 'una foto que ya no existe lo dice', error: refused(404, 'photo_not_found'), role: 'alert', note: ESTUDIO_PHOTO_NOTES.missing },
 ])('si la foto no se puede ver: $caso', async ({ error, role, note }) => {
@@ -143,8 +152,8 @@ it.each([
   const dialog = await screen.findByRole('dialog', { name: 'Ana' });
   expect(await within(dialog).findByRole(role)).toHaveTextContent(note);
   // Nunca el texto ni el código del servidor, y sin botón de reintento: repetir no lo arregla.
-  expect(within(dialog).queryByText(/Motivo del servidor|cloud_not_ready|pilot_only|photo_not_found/)).not.toBeInTheDocument();
-  expect(within(dialog).queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+  expect(within(dialog).queryByText(/Motivo del servidor|pilot_only|photo_not_found/)).not.toBeInTheDocument();
+  expect(within(dialog).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Cerrar', 'Foto 1', 'Foto 2', 'Foto 3']);
   expect(within(dialog).queryByRole('img', { name: /Foto 1 de Ana/ })).not.toBeInTheDocument();
   expect(within(dialog).getByText('Personaje · 3 fotos')).toBeInTheDocument();
 });
@@ -175,4 +184,110 @@ it('si la sesión cambia de cuenta, la ficha se cierra y la foto de la cuenta an
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:foto-1');
   expect(screen.queryByText('Ana')).not.toBeInTheDocument();
+});
+
+it.each([
+  { caso: 'sin saber más se pide volver a conectar: sus fotos ya estuvieron en su Google Cloud', status: null, text: ESTUDIO_PHOTO_CLOUD.again },
+  { caso: 'con el permiso caducado se pide volver a conectar', status: 'reauthorize', text: ESTUDIO_PHOTO_CLOUD.again },
+  { caso: 'si consta que hoy no hay conexión se pide conectar', status: 'disconnected', text: ESTUDIO_PHOTO_CLOUD.first },
+])('sin Google Cloud la ficha lleva a la tarjeta de Google de la conversación: $caso', async ({ status, text }) => {
+  const client = fakeClient([ANA]);
+  vi.mocked(client.photo).mockRejectedValue(refused(409, 'cloud_not_ready'));
+  render(tree(client));
+  if (status) google(status);
+  const ana = await card(ANA);
+  await userEvent.click(ana);
+  const dialog = await screen.findByRole('dialog', { name: 'Ana' });
+  // Es un paso pendiente, no un fallo: sin alarma, sin reintento y sin el texto ni el código del servidor.
+  expect(await within(dialog).findByRole('status')).toHaveTextContent(text.note);
+  expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+  expect(within(dialog).queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+  expect(within(dialog).queryByText(/Motivo del servidor|cloud_not_ready/)).not.toBeInTheDocument();
+  expect(useConnectionRequest.getState().account).toBeNull();
+  // Con la ficha abierta la conversación no se puede usar: el botón la cierra y abre allí la tarjeta de Google.
+  await userEvent.click(within(dialog).getByRole('button', { name: text.action }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(useConnectionRequest.getState()).toMatchObject({ account: identity.email, settled: false, opens: 1 });
+  expect(setChatPanel).toHaveBeenCalledExactlyOnceWith(true);
+});
+
+it('cuando Google vuelve a estar listo, las portadas y la tira que no se veían se piden otra vez solas', async () => {
+  render(tree(fakeClient([ANA, LAMPARA])));
+  const ana = await card(ANA);
+  const lampara = await card(LAMPARA);
+  fireEvent.load(cover(ana)!);
+  const seen = cover(ana);
+  fireEvent.error(cover(lampara)!);
+  expect(cover(lampara)).toBeNull();
+  // Que la tarjeta sepa que el permiso ha caducado no cambia nada; que vuelva a estar lista, sí.
+  google('reauthorize');
+  expect(cover(lampara)).toBeNull();
+  google('connected', true);
+  expect(cover(lampara)).toHaveAttribute('src', thumb(LAMPARA));
+  expect(lampara.querySelector('svg')).not.toBeNull();
+  // La que ya se veía no se vuelve a pedir.
+  expect(cover(ana)).toBe(seen);
+  expect(cover(ana)).toHaveClass('is-shown');
+  // Si sigue sin verse, queda otra vez su icono hasta la próxima vuelta.
+  fireEvent.error(cover(lampara)!);
+  expect(cover(lampara)).toBeNull();
+  googleReturns();
+  fireEvent.load(cover(lampara)!);
+  expect(cover(lampara)).toHaveClass('is-shown');
+  // La tira de la ficha hace lo mismo.
+  await userEvent.click(ana);
+  const dialog = await screen.findByRole('dialog', { name: 'Ana' });
+  const third = within(dialog).getByRole('button', { name: 'Foto 3' });
+  fireEvent.error(third.querySelector('img')!);
+  expect(third).toHaveTextContent('3');
+  googleReturns();
+  expect(third.querySelector('img')).toHaveAttribute('src', thumb(ANA, 2));
+});
+
+it('con la ficha abierta, la foto que no se veía por Google Cloud se pide sola al volver la conexión; la que ya se ve, no', async () => {
+  const client = fakeClient([ANA]);
+  vi.mocked(client.photo).mockRejectedValueOnce(refused(409, 'cloud_not_ready'));
+  render(tree(client));
+  await userEvent.click(await card(ANA));
+  const dialog = await screen.findByRole('dialog', { name: 'Ana' });
+  await within(dialog).findByRole('button', { name: ESTUDIO_PHOTO_CLOUD.again.action });
+  googleReturns();
+  expect(await within(dialog).findByRole('img', { name: 'Foto 1 de Ana' })).toHaveAttribute('src', 'blob:foto-1');
+  expect(client.photo).toHaveBeenCalledTimes(2);
+  expect(within(dialog).queryByRole('button', { name: ESTUDIO_PHOTO_CLOUD.again.action })).not.toBeInTheDocument();
+  googleReturns();
+  expect(within(dialog).getByRole('img', { name: 'Foto 1 de Ana' })).toHaveAttribute('src', 'blob:foto-1');
+  expect(client.photo).toHaveBeenCalledTimes(2);
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+});
+
+it('al reintentar, el foco espera en la zona de la foto y pasa al nuevo «Reintentar» si vuelve a fallar', async () => {
+  const client = fakeClient([ANA]);
+  const attempts: Array<{ resolve: (photo: Blob) => void; reject: (error: unknown) => void }> = [];
+  vi.mocked(client.photo).mockRejectedValueOnce(refused(503, 'photo_unavailable'))
+    .mockImplementation(() => new Promise<Blob>((resolve, reject) => { attempts.push({ resolve, reject }); }));
+  render(tree(client));
+  const user = userEvent.setup();
+  await user.click(await card(ANA));
+  const dialog = await screen.findByRole('dialog', { name: 'Ana' });
+  const zone = dialog.querySelector<HTMLElement>('.estudio-element-photo')!;
+  const again = () => within(dialog).findByRole('button', { name: 'Reintentar' });
+  // El botón desaparece al pulsarlo: el foco no cae fuera de la ficha.
+  await user.click(await again());
+  expect(within(dialog).getByRole('status')).toHaveTextContent('Cargando la foto…');
+  expect(zone).toHaveFocus();
+  await act(async () => { attempts[0].reject(refused(503, 'photo_unavailable')); });
+  expect(await again()).toHaveFocus();
+  // Si mientras tanto el cliente se ha ido a otro control, el nuevo botón no le quita el foco.
+  await user.click(await again());
+  const close = within(dialog).getByRole('button', { name: 'Cerrar' });
+  close.focus();
+  await act(async () => { attempts[1].reject(refused(503, 'photo_unavailable')); });
+  await again();
+  expect(close).toHaveFocus();
+  // Y si por fin carga, el foco se queda en la foto.
+  await user.click(await again());
+  await act(async () => { attempts[2].resolve(new Blob(['foto'], { type: 'image/jpeg' })); });
+  expect(await within(dialog).findByRole('img', { name: 'Foto 1 de Ana' })).toBeInTheDocument();
+  expect(zone).toHaveFocus();
 });

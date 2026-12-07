@@ -80,6 +80,8 @@
 /* Ficha del elemento: una foto grande cada vez y, con varias, la tira para elegir. */
 .estudio-element-photo { position: relative; display: grid; place-items: center; height: min(56vh, 520px); min-height: 200px; overflow: hidden; border-radius: 10px; background: #eef2f7; color: var(--muted); font-size: 14px; }
 .estudio-element-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+/* Tras «Reintentar» el foco espera aquí mientras carga. */
+.estudio-element-photo:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .estudio-element-photo p { margin: 0; }
 .estudio-element-photo-note { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 440px; padding: 20px; color: var(--ink); line-height: 1.5; text-align: center; }
 .estudio-element-strip { display: flex; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }

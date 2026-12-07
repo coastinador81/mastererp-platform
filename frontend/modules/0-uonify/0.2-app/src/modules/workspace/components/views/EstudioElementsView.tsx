@@ -7,7 +7,10 @@ import {
   ESTUDIO_ELEMENT_LABELS, ESTUDIO_ELEMENT_TYPES, estudioPhotoCount, httpEstudioElementsClient,
   type EstudioElement, type EstudioElementType, type EstudioElementsClient,
 } from '../../api/estudioElements';
+import { setChatPanel } from '../../hooks/actions';
+import { openGoogleConnection } from '../../hooks/connectionRequest';
 import { useEstudioElements, type EstudioElementsState } from '../../hooks/estudioElements';
+import { useGoogleCloudReturn } from '../../hooks/googleCloudReturn';
 import { EstudioElementCover } from './EstudioElementCover';
 import { EstudioElementDialog } from './EstudioElementDialog';
 import { EstudioElementViewer } from './EstudioElementViewer';
@@ -40,6 +43,9 @@ export function EstudioElementsView({ client, elementsClient = httpEstudioElemen
   // Elemento abierto, por su id: si deja de estar en la lista (otra cuenta, recarga), la ficha se cierra sola.
   const [openId, setOpenId] = useState<string | null>(null);
   const open = elements.elements.find(element => element.id === openId);
+  const cloud = useGoogleCloudReturn();
+  // Con la ficha abierta la conversación no se puede usar: se cierra y se abre la tarjeta de Google junto al Estudio.
+  const connectCloud = () => { setOpenId(null); openGoogleConnection(); setChatPanel(true); };
 
   return (
     <div className="estudio-view">
@@ -47,8 +53,10 @@ export function EstudioElementsView({ client, elementsClient = httpEstudioElemen
       <EstudioLibrary library={library} elements={elements} client={client} elementsActive
         onSelect={key => navigate('/espacio/estudio', { state: { estudioVideo: key } satisfies EstudioNavigationState })}
         onNewElement={() => setCreating(true)} />
-      <EstudioElementsPanel state={elements} tab={tab} onTab={setTab} onNew={() => setCreating(true)} onOpen={element => setOpenId(element.id)} />
-      {open ? <EstudioElementViewer key={open.id} element={open} client={elementsClient} onClose={() => setOpenId(null)} /> : null}
+      <EstudioElementsPanel state={elements} tab={tab} onTab={setTab} onNew={() => setCreating(true)} onOpen={element => setOpenId(element.id)}
+        cloudReturns={cloud.returns} />
+      {open ? <EstudioElementViewer key={open.id} element={open} client={elementsClient} cloud={cloud} onConnect={connectCloud}
+        onClose={() => setOpenId(null)} /> : null}
       {creating ? (
         <EstudioElementDialog client={elementsClient} onClose={() => setCreating(false)} onCreated={element => {
           setCreating(false);
@@ -61,13 +69,15 @@ export function EstudioElementsView({ client, elementsClient = httpEstudioElemen
 }
 
 /** Centro de la vista: cabecera, pestañas por tipo con su contador, rejilla de tarjetas y nota sobre el parecido. */
-export function EstudioElementsPanel({ state, tab, onTab, onNew, onOpen }: {
+export function EstudioElementsPanel({ state, tab, onTab, onNew, onOpen, cloudReturns = 0 }: {
   state: EstudioElementsState;
   tab: Tab;
   onTab: (tab: Tab) => void;
   onNew: () => void;
   /** Abre la ficha del elemento. */
   onOpen: (element: EstudioElement) => void;
+  /** Veces que la conexión de Google ha vuelto a estar lista: las portadas que no se veían se piden otra vez. */
+  cloudReturns?: number;
 }) {
   const tabs = useRef<Record<string, HTMLButtonElement | null>>({});
   const { elements, loading, failed, reload } = state;
@@ -109,7 +119,7 @@ export function EstudioElementsPanel({ state, tab, onTab, onNew, onOpen }: {
         {shown.map(element => (
           <li key={element.id}>
             <button type="button" className="estudio-element-card" aria-haspopup="dialog" onClick={() => onOpen(element)}>
-              <EstudioElementCover element={element} />
+              <EstudioElementCover element={element} cloudReturns={cloudReturns} />
               {/* El espacio separa nombre y tipo al leer el botón en voz alta; en pantalla no ocupa. */}
               <strong>{element.name}</strong>{' '}
               <small>{ESTUDIO_ELEMENT_LABELS[element.type].one} · {estudioPhotoCount(element.photoCount)}</small>
