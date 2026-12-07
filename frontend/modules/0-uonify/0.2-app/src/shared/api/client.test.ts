@@ -19,3 +19,14 @@ test('conserva los errores JSON del servicio y permite texto explícito', async 
   expect(errorMessage(error)).toBe('Elige otro plan.');
   await expect(api.get('/document', { responseType: 'text' })).resolves.toBe('documento');
 });
+
+test('un tiempo agotado nunca enseña el aviso en inglés del navegador: vale el texto de quien llama', () => {
+  for (const text of ['signal timed out', 'The operation timed out.']) {
+    // En el navegador ese aviso es un Error con nombre «TimeoutError» y el texto en inglés.
+    const timeout = Object.assign(new Error(text), { name: 'TimeoutError' });
+    expect(errorMessage(timeout)).toBe('No se ha podido completar. Inténtalo de nuevo.');
+    expect(errorMessage(timeout, 'No podemos comprobar Amazon ahora.')).toBe('No podemos comprobar Amazon ahora.');
+  }
+  // Un aviso propio, escrito en español, se sigue enseñando.
+  expect(errorMessage(new Error('La sesión ha cambiado.'))).toBe('La sesión ha cambiado.');
+});

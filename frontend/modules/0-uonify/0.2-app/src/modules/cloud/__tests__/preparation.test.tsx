@@ -25,6 +25,8 @@ interface Project { name: string; checks: ProjectChecks; tested: boolean }
 let google: {
   active: string | null; stored: ProjectChecks | null; status: string; projects: Record<string, Project>; operations: PreparationOperation[];
   model: 'passed' | 'unknown' | 'waiting'; posts: Body[]; diagnostics: number; limit: boolean; allowed: boolean;
+  /** El siguiente envío falla; con `processed`, el servidor sí lo ha hecho y solo se pierde la respuesta. */
+  fail: { error: Error; processed: boolean } | null;
   accounts: { name: string; displayName: string; open: boolean }[]; gate: Promise<void> | null;
 };
 const connection = () => ({ status: google.status, email: 'owner@example.test', projectId: google.active, projectName: google.active ? google.projects[google.active].name : null, checks: google.stored });
@@ -72,7 +74,7 @@ function prepare(body: Body) {
 }
 
 beforeEach(() => {
-  google = { active: 'actual', stored: READY, status: 'connected', operations: [], model: 'passed', posts: [], diagnostics: 0, limit: false, allowed: true, accounts: [], gate: null,
+  google = { active: 'actual', stored: READY, status: 'connected', operations: [], model: 'passed', posts: [], diagnostics: 0, limit: false, allowed: true, accounts: [], gate: null, fail: null,
     projects: { actual: { name: 'Tienda actual', checks: READY, tested: true },
       nuevo: { name: 'Tienda nueva', checks: { billing: 'enabled', vertex: 'missing', permissions: 'enabled', credits: 'unverified', ready: false }, tested: false } } };
   vi.spyOn(api, 'get').mockImplementation(async path => {
@@ -91,7 +93,13 @@ beforeEach(() => {
   vi.spyOn(api, 'post').mockImplementation(async (path, body) => {
     if (google.gate) await google.gate;
     if (!google.allowed) throw refused();
-    if (path === SETUP) return { operation: { ...prepare(body as Body) }, connection: connection() } as never;
+    const failure = google.fail; google.fail = null;
+    if (failure && !failure.processed) throw failure.error;
+    if (path === SETUP) {
+      const operation = { ...prepare(body as Body) };
+      if (failure) throw failure.error;
+      return { operation, connection: connection() } as never;
+    }
     // Revisión gratuita: Google ya da acceso; la preparación puede seguir sin otra autorización.
     google.diagnostics += 1; google.model = 'passed';
     const operation = Object.assign(google.operations.at(-1)!, { canResume: true, canDiagnose: false, accessCheck: { status: 'eligible', nextCheckAt: null, message: '' } });
@@ -343,4 +351,131 @@ it('cada vez que se elige un proyecto ya preparado se activa con un identificado
   expect(new Set(google.posts.map(body => body.requestId)).size).toBe(3);
   expect(ready).toHaveBeenCalledTimes(3);
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+});
+
+it('una preparación que se cortó en su primer paso y ya no tiene salida no bloquea la tarjeta: se puede empezar otra, con identificador y autorización nuevos', async () => {
+  const stuck = '44444444-4444-4444-8444-444444444444';
+  // Tras volver a autorizar Google: el servidor no deja retomarla, revisarla ni repetir la prueba.
+  google.operations = [{ id: stuck, status: 'action_required', step: 'project', projectId: 'nuevo', projectName: 'nuevo', message: '', canResume: false, canDiagnose: false, canRetryModel: false,
+    modelTest: 'not_started', modelTestConsent: true, billingAccountName: null, accessCheck: { status: 'unresolved', nextCheckAt: null, message: 'No hemos podido revisar esta conexión de Google.' },
+    recovery: { kind: 'diagnostics', label: 'Revisar conexión con Uony', message: 'No hemos podido revisar esta conexión de Google.', url: null } }];
+  google.projects.nuevo.checks = READY;
+  mount();
+  await pick('nuevo');
+  expect(await screen.findByRole('heading', { name: 'Este proyecto aún no está listo para Uony' })).toBeVisible();
+  const consent = screen.getByRole('checkbox', { name: MODEL_CONSENT });
+  await waitFor(() => expect(consent).toBeEnabled());
+  expect(consent).not.toBeChecked();
+  expect(screen.queryByRole('button', { name: 'Revisar conexión con Uony' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Preparar este proyecto' })).toBeDisabled();
+  await userEvent.click(consent);
+  await userEvent.click(screen.getByRole('button', { name: 'Preparar este proyecto' }));
+  expect(await screen.findByText(PROJECT_READY)).toBeVisible();
+  expect(google.posts).toEqual([{ requestId: expect.stringMatching(UUID), mode: 'existing', projectId: 'nuevo', configurationApproved: true, modelTestConsent: true }]);
+  expect(google.posts[0].requestId).not.toBe(stuck);
+  expect(google.active).toBe('nuevo');
+});
+
+it('si la preparación recién empezada vuelve sin salida, la tarjeta dice el motivo y deja empezar otra', async () => {
+  google.projects.nuevo.checks = READY;
+  mount();
+  await pick('nuevo');
+  await userEvent.click(await screen.findByRole('checkbox', { name: MODEL_CONSENT }));
+  const reason = 'No hemos podido revisar esta conexión de Google.';
+  vi.mocked(api.post).mockResolvedValueOnce({ connection: connection(), operation: { id: '77777777-7777-4777-8777-777777777777', status: 'action_required', step: 'project', projectId: 'nuevo',
+    projectName: 'nuevo', message: '', canResume: false, canDiagnose: false, canRetryModel: false, modelTest: 'not_started', modelTestConsent: true, billingAccountName: null,
+    accessCheck: { status: 'unresolved', nextCheckAt: null, message: reason }, recovery: { kind: 'diagnostics', label: 'Revisar conexión con Uony', message: reason, url: null } } } as never);
+  await userEvent.click(screen.getByRole('button', { name: 'Preparar este proyecto' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+  expect(screen.getByRole('heading', { name: 'Este proyecto aún no está listo para Uony' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Revisar conexión con Uony' })).not.toBeInTheDocument();
+  expect(screen.getByRole('checkbox', { name: MODEL_CONSENT })).not.toBeChecked();
+  // Con una autorización nueva empieza otra, y esta sí termina.
+  await userEvent.click(screen.getByRole('checkbox', { name: MODEL_CONSENT }));
+  await userEvent.click(screen.getByRole('button', { name: 'Preparar este proyecto' }));
+  expect(await screen.findByText(PROJECT_READY)).toBeVisible();
+  expect(google.posts).toHaveLength(1);
+  expect(google.posts[0].requestId).not.toBe('77777777-7777-4777-8777-777777777777');
+  expect(google.active).toBe('nuevo');
+});
+
+it('si el servidor responde con un fallo, la autorización del coste se vacía: cada una vale para una sola prueba', async () => {
+  mount();
+  await pick('nuevo');
+  await userEvent.click(await screen.findByRole('checkbox', { name: MODEL_CONSENT }));
+  google.fail = { error: new ApiError(503, { error: 'google_unavailable', message: 'No podemos completar este paso con Google ahora. Tu progreso está guardado.' }), processed: true };
+  await userEvent.click(screen.getByRole('button', { name: 'Preparar este proyecto' }));
+  expect(await screen.findByText('No podemos completar este paso con Google ahora. Tu progreso está guardado.')).toBeVisible();
+  // El servidor pudo llegar a hacer la prueba: esa autorización ya no vale para otra.
+  expect(screen.getByRole('checkbox', { name: MODEL_CONSENT })).not.toBeChecked();
+  expect(screen.getByRole('button', { name: 'Preparar este proyecto' })).toBeDisabled();
+  expect(google.posts).toHaveLength(1);
+});
+
+it('si la respuesta de una activación se pierde, el siguiente intento lleva otro identificador y sí activa', async () => {
+  google.projects.nuevo = { name: 'Tienda nueva', checks: READY, tested: true };
+  google.projects.tercero = { name: 'Tienda tercera', checks: READY, tested: false };
+  mount();
+  // El servidor activa «nuevo», pero la respuesta no llega.
+  google.fail = { error: new TypeError('Failed to fetch'), processed: true };
+  await pick('nuevo');
+  expect(await screen.findByText('Sin conexión. Revisa tu red e inténtalo de nuevo.')).toBeVisible();
+  expect(google.active).toBe('nuevo');
+  // Después prepara otro proyecto hasta «Listo»…
+  await userEvent.selectOptions(screen.getByLabelText('Proyecto de Google Cloud'), 'tercero');
+  await userEvent.click(screen.getByRole('button', { name: 'Guardar y comprobar proyecto' }));
+  await userEvent.click(await screen.findByRole('checkbox', { name: MODEL_CONSENT }));
+  await userEvent.click(screen.getByRole('button', { name: 'Preparar este proyecto' }));
+  expect(await screen.findByText(PROJECT_READY)).toBeVisible();
+  expect(google.active).toBe('tercero');
+  // …y vuelve a elegir el primero: con el identificador de antes el servidor solo releería aquella operación.
+  await pick('nuevo');
+  await waitFor(() => expect(google.active).toBe('nuevo'));
+  expect(google.posts).toHaveLength(3);
+  expect(google.posts[2]).toEqual({ requestId: expect.stringMatching(UUID), mode: 'existing', projectId: 'nuevo', configurationApproved: true });
+  expect(google.posts[2].requestId).not.toBe(google.posts[0].requestId);
+});
+
+it('al abrir, una preparación de otro proyecto que quedó en marcha se retoma sola y sigue hasta «Listo»', async () => {
+  // El cliente cerró la tarjeta mientras Google daba acceso: el servidor solo avanza cuando la web consulta.
+  const parked = '55555555-5555-4555-8555-555555555555';
+  google.projects.nuevo.checks = READY;
+  google.operations = [{ id: parked, status: 'preparing', step: 'model', projectId: 'nuevo', projectName: 'Tienda nueva', message: '', canResume: false, canDiagnose: true,
+    modelTest: 'not_started', modelTestConsent: true, billingAccountName: null, accessCheck: { status: 'waiting', nextCheckAt: new Date(Date.now() - 1000).toISOString(), message: '' } }];
+  const ready = vi.fn(); const stage = vi.fn();
+  // El servidor contesta la lectura de apertura y después se detiene, para ver la tarjeta antes de que siga.
+  const read = vi.mocked(api.get).getMockImplementation()!;
+  let wait: (() => void) | null = null;
+  vi.mocked(api.get).mockImplementation(async (path, options) => {
+    const result = await read(path, options);
+    if (path === SETUP && !wait) wait = hold();
+    return result;
+  });
+  mount({ onReady: ready, onPreparing: stage });
+  // Sin tocar nada: la tarjeta la enseña en marcha, con el proyecto con el que Uony sigue mientras tanto.
+  expect(await screen.findByRole('heading', { name: 'Preparando tu proyecto' })).toBeVisible();
+  expect(screen.getByText('Tienda nueva')).toBeVisible();
+  expect(screen.getByText('Hasta que esté listo, Uony sigue trabajando con «Tienda actual».')).toBeVisible();
+  expect(stage).toHaveBeenLastCalledWith('running');
+  expect(google.active).toBe('actual');
+  expect(google.posts).toEqual([]);
+  wait!();
+  expect(await screen.findByText(PROJECT_READY, undefined, { timeout: 4000 })).toBeVisible();
+  expect(google.active).toBe('nuevo');
+  expect(google.diagnostics).toBe(1);
+  // Es la misma preparación que el cliente autorizó: ni otra operación ni otra autorización.
+  expect(google.posts).toEqual([{ requestId: parked }]);
+  expect(google.operations).toHaveLength(1);
+  expect(ready).toHaveBeenCalledWith(PROJECT_READY);
+});
+
+it('al abrir, una preparación detenida de otro proyecto no desplaza al proyecto con el que Uony trabaja', async () => {
+  google.operations = [{ id: '66666666-6666-4666-8666-666666666666', status: 'action_required', step: 'billing', projectId: 'nuevo', projectName: 'Tienda nueva', message: '', canResume: true,
+    modelTest: 'not_started', modelTestConsent: true, billingAccountName: null, recovery: { kind: 'billing', label: 'Revisar facturación en Google', message: '', url: official('/billing', 'nuevo') } }];
+  mount();
+  expect(await screen.findByRole('heading', { name: 'Proyecto comprobado' })).toBeVisible();
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith(SETUP, expect.anything()));
+  expect(screen.queryByRole('region', { name: 'Preparar este proyecto' })).not.toBeInTheDocument();
+  expect(screen.getByText('Tienda actual')).toBeVisible();
+  expect(google.posts).toEqual([]);
 });

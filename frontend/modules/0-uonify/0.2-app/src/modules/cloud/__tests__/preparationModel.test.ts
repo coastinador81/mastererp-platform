@@ -1,7 +1,7 @@
 import { ApiError } from '@/shared/api/client';
 import type { ProjectChecks } from '../model/projectChecks';
 import {
-  officialGooglePage, preparationCopy, preparationKind, preparationLimit, preparationSteps, prepared, termsPending, type PreparationOperation,
+  deadEnd, officialGooglePage, preparationCopy, preparationKind, preparationLimit, preparationSteps, prepared, termsPending, underway, type PreparationOperation,
 } from '../model/preparation';
 
 const checks = (values: Partial<ProjectChecks>): ProjectChecks => ({ billing: 'enabled', vertex: 'enabled', permissions: 'enabled', credits: 'unverified', ready: false, ...values });
@@ -78,4 +78,28 @@ it('reconoce el tope de preparaciones y las condiciones pendientes por el códig
   expect(termsPending(new ApiError(403, { error: 'profile_required', message: 'x' }))).toBe(true);
   expect(preparationLimit(new ApiError(409, { error: 'setup_busy' }))).toBe(false);
   expect(termsPending(new TypeError('Failed to fetch'))).toBe(false);
+});
+
+describe('preparación en marcha y preparación sin salida', () => {
+  it('está en marcha mientras el servidor prepara o Google da acceso', () => {
+    expect(underway(operation({ status: 'preparing' }))).toBe(true);
+    expect(underway(operation({ accessCheck: { status: 'waiting', nextCheckAt: null, message: '' } }))).toBe(true);
+    expect(underway(operation({}))).toBe(false);
+    expect(underway(null)).toBe(false);
+  });
+
+  it('no tiene salida si se detuvo antes de la prueba de IA y el servidor no deja retomarla, revisarla ni repetirla', () => {
+    const stuck = operation({ step: 'project', canResume: false, canDiagnose: false, canRetryModel: false,
+      recovery: { kind: 'diagnostics', label: 'Revisar conexión con Uony', message: '', url: null } });
+    expect(deadEnd(stuck)).toBe(true);
+    // Con cualquier salida, la preparación se conserva.
+    expect(deadEnd({ ...stuck, canResume: true })).toBe(false);
+    expect(deadEnd({ ...stuck, canDiagnose: true })).toBe(false);
+    expect(deadEnd({ ...stuck, recovery: { kind: 'authorization', label: 'Volver a conectar Google', message: '', url: null } })).toBe(false);
+    expect(deadEnd({ ...stuck, status: 'preparing' })).toBe(false);
+    // Con una prueba de IA ya hecha no se ofrece otra por este camino: puede costar y el servidor decide cuándo se repite.
+    expect(deadEnd({ ...stuck, status: 'unknown', modelTest: 'unknown' })).toBe(false);
+    expect(deadEnd({ ...stuck, modelTest: 'failed' })).toBe(false);
+    expect(deadEnd(null)).toBe(false);
+  });
 });

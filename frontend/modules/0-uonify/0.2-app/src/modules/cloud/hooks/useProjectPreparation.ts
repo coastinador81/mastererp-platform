@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '@/shared/api/client';
 import { useLatest, useOwnedRequest } from '@/shared/hooks';
 import { currentAccountEmail } from '@/modules/auth';
-import { prepared, preparationLimit, refusal, termsPending, type PreparationOperation } from '../model/preparation';
+import { deadEnd, prepared, preparationLimit, refusal, termsPending, underway, type PreparationOperation } from '../model/preparation';
 
 export const SETUP = '/connections/google-cloud/setup';
 /** Lo que responde el servidor: la preparación y la conexión, que sigue en el proyecto anterior hasta «Listo». */
@@ -28,7 +28,11 @@ interface Options<Connection> {
 export function useProjectPreparation<Connection>({ account, projectId, initial = null, onResult, onRefused }: Options<Connection>) {
   type Result = PreparationResult<Connection>;
   const owner = useOwnedRequest(account, currentAccountEmail);
-  const [operation, setOperation] = useState<PreparationOperation | null>(initial);
+  const [stored, setOperation] = useState<PreparationOperation | null>(initial);
+  // Una preparación sin salida no se enseña: la tarjeta ofrece empezar otra, con identificador y autorización nuevos.
+  const operation = deadEnd(stored) ? null : stored;
+  // Respuestas del servidor, también las fallidas: tras cada una la autorización del coste hay que volver a darla.
+  const [answers, setAnswers] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [limited, setLimited] = useState(false);
@@ -42,7 +46,10 @@ export function useProjectPreparation<Connection>({ account, projectId, initial 
     return attempt.current.id;
   };
   const accept = (result: Result) => {
+    setAnswers(count => count + 1);
     setOperation(result.operation);
+    // Una respuesta sin salida no se enseña como preparación, pero su motivo sí: repetir sin explicación no ayuda.
+    if (deadEnd(result.operation)) setError(result.operation?.recovery?.message || result.operation?.message || '');
     if (result.operation) notify.current(result.operation, result.connection);
   };
   const run = async (request: (signal: AbortSignal) => Promise<Result>) => {
@@ -55,6 +62,7 @@ export function useProjectPreparation<Connection>({ account, projectId, initial 
       accept(result);
     } catch (failure) {
       if (!task.valid()) return;
+      setAnswers(count => count + 1);
       if (termsPending(failure)) refused.current?.(failure);
       else { setError(errorMessage(failure)); setLimited(preparationLimit(failure)); }
     } finally { locked.current = false; if (task.valid()) setBusy(false); task.finish(); }
@@ -73,8 +81,7 @@ export function useProjectPreparation<Connection>({ account, projectId, initial 
     if (!operation && found && found.projectId === projectId && !prepared(found)) setOperation(found);
   }
 
-  const waiting = operation?.accessCheck?.status === 'waiting';
-  const following = !!operation && (operation.status === 'preparing' || waiting);
+  const following = underway(operation);
   const progress = useQuery({
     queryKey: ['project-preparation', account, operation?.id], enabled: following && !busy, retry: false, refetchOnWindowFocus: false,
     refetchInterval: following ? () => Math.max(2000, (Date.parse(operation?.accessCheck?.nextCheckAt || '') || 0) - Date.now()) : false,
@@ -107,7 +114,7 @@ export function useProjectPreparation<Connection>({ account, projectId, initial 
   useEffect(() => { if (pending) refused.current?.(pending); }, [pending, refused]);
 
   return {
-    operation, busy, error, limited,
+    operation, busy, error, limited, answers,
     /** Se está preparando: una petición en curso o Google todavía trabajando. */
     running: busy || following,
     /** Todavía se está leyendo si había una preparación guardada para este proyecto. */

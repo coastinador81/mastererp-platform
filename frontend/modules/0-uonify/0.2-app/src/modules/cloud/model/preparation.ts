@@ -29,6 +29,19 @@ export const MODEL_RETRY_CONSENT = 'Autorizo otra prueba mínima de IA. Puede vo
 export const prepared = (operation: PreparationOperation | null | undefined): boolean =>
   operation?.status === 'ready' && operation.modelTest === 'passed';
 
+/** La preparación sigue en marcha en el servidor, que solo avanza mientras la tarjeta la consulta. */
+export const underway = (operation: PreparationOperation | null | undefined): boolean =>
+  !!operation && (operation.status === 'preparing' || operation.accessCheck?.status === 'waiting');
+
+/**
+ * Preparación detenida sin salida: el servidor no deja retomarla, revisarla ni repetir la prueba, y tampoco pide
+ * volver a autorizar. Pasa cuando se cortó en su primer paso (p. ej., con el permiso de Google caducado). No ha
+ * llegado a hacer la prueba de IA, así que el cliente puede empezar otra, con una autorización nueva.
+ */
+export const deadEnd = (operation: PreparationOperation | null | undefined): boolean =>
+  !!operation && !underway(operation) && operation.status !== 'ready' && operation.modelTest === 'not_started'
+  && !operation.canResume && !operation.canDiagnose && !operation.canRetryModel && operation.recovery?.kind !== 'authorization';
+
 export const STEP_KEYS = ['billing', 'vertex', 'permissions', 'model'] as const;
 export type StepKey = typeof STEP_KEYS[number];
 export const STEP_NAMES: Record<StepKey, string> = {

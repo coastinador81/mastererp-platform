@@ -9,7 +9,7 @@ import { ProjectPreparation, type PreparationStage } from './ProjectPreparation'
 import { useCloudWindow } from '../hooks/useCloudWindow';
 import { SETUP, type PreparationResult } from '../hooks/useProjectPreparation';
 import { CHECK_KEYS, CHECK_LABELS, CHECK_NAMES, authorizationExpired, projectOutcome, type ProjectChecks } from '../model/projectChecks';
-import { PROJECT_READY, prepared, termsPending, type Candidate, type PreparationOperation } from '../model/preparation';
+import { PROJECT_READY, prepared, termsPending, underway, type Candidate, type PreparationOperation } from '../model/preparation';
 
 interface Connection {
   status: 'disconnected' | 'connected' | 'reauthorize' | 'account_mismatch';
@@ -72,8 +72,8 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPrepar
   const [candidate, setCandidate] = useState<Candidate | null>(null);
   const [started, setStarted] = useState<PreparationOperation | null>(null);
   const [preparing, setPreparing] = useState(false);
-  // Elegir un proyecto ya preparado lleva un identificador nuevo; solo se repite si el servidor no llegó a responder.
-  const activation = useRef<{ projectId: string; id: string } | null>(null);
+  // Al abrir se mira una sola vez si el cliente dejó en marcha la preparación de otro proyecto.
+  const [resumed, setResumed] = useState(false);
   // Rechazo del servidor por condiciones de Uonify pendientes: dice qué documentos han cambiado.
   const [refused, setRefused] = useState<unknown>();
   const feedback = useRef<HTMLParagraphElement>(null);
@@ -128,10 +128,9 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPrepar
     setUnconfirmed(false); confirm();
     if (!chosen.prepared) { setMessage(''); setCandidate(chosen); return; }
     if (current.projectId === chosen.projectId && current.checks?.ready) { settle(current); return; }
-    // Ya está preparado: elegirlo lo convierte en el proyecto de Uony sin otra prueba de IA.
-    if (activation.current?.projectId !== chosen.projectId) activation.current = { projectId: chosen.projectId, id: crypto.randomUUID() };
-    const result = await api.post<PreparationResult<Connection>>(SETUP, { requestId: activation.current.id, mode: 'existing', projectId: chosen.projectId, configurationApproved: true }, { signal: task.signal }); task.check();
-    activation.current = null;
+    // Ya está preparado: elegirlo lo convierte en el proyecto de Uony sin otra prueba de IA. Cada intento lleva un
+    // identificador nuevo: repetir uno anterior solo releería aquella operación, sin activar nada.
+    const result = await api.post<PreparationResult<Connection>>(SETUP, { requestId: crypto.randomUUID(), mode: 'existing', projectId: chosen.projectId, configurationApproved: true }, { signal: task.signal }); task.check();
     follow(result.operation, result.connection, chosen);
   };
   /** Comprueba el proyecto ya elegido, sin pedir que se vuelva a elegir. */
@@ -170,6 +169,25 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPrepar
   const usable = state.data?.connection.status === 'connected' && state.data.accessAllowed;
   // Quedan condiciones de Uonify por aceptar: el servidor no deja preguntar a Google, así que no se pregunta.
   const held = state.data?.preparationAllowed === false || refused !== undefined;
+  // El servidor solo avanza una preparación mientras la tarjeta la consulta: si el cliente cerró la tarjeta con la de
+  // otro proyecto en marcha, al abrirla se retoma y se sigue hasta «Listo». Una detenida espera a que él vuelva a elegirlo.
+  const unfinished = useQuery({
+    queryKey: ['project-preparation-open', account], enabled: !!usable && !held && permission === 'confirmed' && !resumed,
+    retry: false, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false,
+    queryFn: ({ signal }) => owner.read(inner => api.get<PreparationResult<Connection>>(SETUP, { signal: inner }), signal),
+  });
+  if (!resumed && !unfinished.isPending) {
+    setResumed(true);
+    const found = unfinished.data?.operation;
+    // Solo con la tarjeta en reposo: lo que el cliente esté haciendo ahora manda.
+    const resting = !candidate && !loaded && !busy && !verifying && !completing && !googleWindow.pending;
+    if (termsPending(unfinished.error)) setRefused(unfinished.error);
+    else if (resting && found?.projectId && underway(found) && found.projectId !== state.data?.connection.projectId) {
+      // Antes de leer el proyecto, el servidor lo nombra con su identificador: no se enseña.
+      setCandidate({ projectId: found.projectId, projectName: found.projectName && found.projectName !== found.projectId ? found.projectName : 'Tu proyecto de Google', checks: null, prepared: false });
+      setStarted(found);
+    }
+  }
   // Lo confirmado solo vale mientras la conexión siga vigente: si deja de estarlo, se vuelve a confirmar.
   if (checkPermission && !usable && permission !== 'unknown') setPermission('unknown');
   // Solo empieza a preguntar la tarjeta a la vista; la vuelta de la ventana ya trae su propia respuesta.

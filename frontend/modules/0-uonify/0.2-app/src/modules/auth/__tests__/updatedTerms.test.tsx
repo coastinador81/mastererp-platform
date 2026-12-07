@@ -190,3 +190,17 @@ it('deshabilitada no deja marcar ni aceptar', () => {
   for (const box of screen.getAllByRole('checkbox')) expect(box).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Aceptar y continuar' })).toBeDisabled();
 });
+
+it('si el guardado no responde a tiempo, lo dice en español y deja reintentar', async () => {
+  // Lo que da el navegador cuando vence el límite de tiempo: un Error con nombre «TimeoutError» y el texto en inglés.
+  const post = vi.spyOn(api, 'post').mockRejectedValueOnce(Object.assign(new Error('signal timed out'), { name: 'TimeoutError' }));
+  const done = mount([accepted('terms', OLD), ...current.filter(item => item.id !== 'terms')], refusal([outdated('terms')]));
+  await userEvent.click(screen.getByRole('checkbox'));
+  await userEvent.click(screen.getByRole('button', { name: 'Aceptar y continuar' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('No se ha podido completar. Inténtalo de nuevo.');
+  expect(screen.queryByText(/timed out/)).not.toBeInTheDocument();
+  expect(screen.getByRole('checkbox')).toBeChecked();
+  expect(screen.getByRole('button', { name: 'Aceptar y continuar' })).toBeEnabled();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(done).not.toHaveBeenCalled();
+});

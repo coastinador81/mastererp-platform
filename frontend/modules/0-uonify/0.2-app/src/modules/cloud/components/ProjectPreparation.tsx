@@ -41,9 +41,10 @@ export function ProjectPreparation<Connection>({ account, project, current, init
   const { operation, busy, running } = preparation;
   const [consent, setConsent] = useState(false);
   const [billingAccountName, setBillingAccountName] = useState('');
-  // Cada autorización vale para una prueba: tras cada respuesta del servidor hay que volver a darla.
-  const [seen, setSeen] = useState(operation);
-  if (seen !== operation) { setSeen(operation); setConsent(false); }
+  // Cada autorización vale para una prueba: tras cada respuesta del servidor, también si es un fallo, hay que volver a darla.
+  const answered = preparation.answers;
+  const [seen, setSeen] = useState({ operation, answered });
+  if (seen.operation !== operation || seen.answered !== answered) { setSeen({ operation, answered }); setConsent(false); }
   const id = useId();
   const kind = preparationKind(operation, running);
   const copy = preparationCopy(kind, operation);
