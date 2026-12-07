@@ -11,7 +11,7 @@ import { formatStoreMoney, storeCurrency } from '../money';
 import { ProductImage } from './ProductImage';
 import { useCartFeedback } from './CartFeedback';
 
-export function ProductCard({ product, standaloneVariant, width, featured = false, compact = false }: { product: Product; standaloneVariant?: ProductVariant; width: number | string; featured?: boolean; compact?: boolean }) {
+export function ProductCard({ product, standaloneVariant, width, featured = false, compact = false, row = false, rowAccent, alternate = false }: { product: Product; standaloneVariant?: ProductVariant; width: number | string; featured?: boolean; compact?: boolean; row?: boolean; rowAccent?: string; alternate?: boolean }) {
   const router = useRouter();
   const { catalog, add } = useStore();
   const feedback = useCartFeedback();
@@ -52,6 +52,31 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     }
   };
 
+  if (row) return <View style={[styles.card, styles.listCard, alternate && styles.listCardAlternate, { width }]}>
+    <Pressable style={styles.listImage} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver foto de ${name}`}>
+      <ProductImage uri={image} style={styles.image} iconSize={32} />
+    </Pressable>
+    <View style={styles.listContent}>
+      <View style={styles.listHeading}>
+        <Text style={styles.listName} numberOfLines={2}>{name}</Text>
+        <Pressable onPress={openProduct} accessibilityRole="link" accessibilityLabel={`Ver mais sobre ${name}`} style={styles.listMore}>
+          <Text style={styles.listMoreLabel}>Ver mais</Text>
+        </Pressable>
+      </View>
+      <View style={styles.listDetails}>
+        {product.description?.trim() ? <Text style={styles.listDescription} numberOfLines={3}>{product.description.trim()}</Text> : null}
+        <Pressable ref={addButtonRef} onPress={addOne} disabled={!available || adding}
+          accessibilityRole="button" accessibilityLabel={available ? `Adicionar ${name} ao carrinho por ${money(price)}` : `${name} indisponível`}
+          accessibilityState={{ disabled: !available || adding, busy: adding }} style={styles.listBuy}>
+          <View style={[styles.listPill, { backgroundColor: available ? (rowAccent ?? brand.secondary) : '#526170' }]}>
+            <Text style={styles.listPrice}>{available ? money(price) : 'Esgotado'}</Text>
+            {adding ? <ActivityIndicator size="small" color="#fff" /> : available ? <Ionicons name="cart-outline" size={14} color="#fff" /> : null}
+          </View>
+        </Pressable>
+      </View>
+    </View>
+  </View>;
+
   return <View style={[styles.card, featured && styles.featuredCard, { width }]}>
     <View style={[styles.cardMain, featured && styles.featuredMain]}>
       <View style={[styles.imageWrap, featured && styles.featuredImage, compact && styles.compactImage]}>
@@ -79,6 +104,19 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
 
 const styles = StyleSheet.create({
   card: { position: 'relative', overflow: 'hidden', backgroundColor: colors.surface, borderRadius: 18 },
+  listCard: { flexDirection: 'row', minHeight: 96, borderRadius: 12, backgroundColor: '#fff' },
+  listCardAlternate: { backgroundColor: '#effafd' },
+  listImage: { width: '28.5%', minHeight: 96, borderRadius: 11, overflow: 'hidden' },
+  listContent: { flex: 1, minWidth: 0, paddingHorizontal: 10, paddingVertical: 5, justifyContent: 'center' },
+  listHeading: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  listName: { flex: 1, color: '#171d30', fontSize: 16, lineHeight: 19, fontWeight: '900' },
+  listMore: { minHeight: 28, justifyContent: 'center', paddingLeft: 4 },
+  listMoreLabel: { color: '#0d174c', fontSize: 10, fontWeight: '900' },
+  listDetails: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 4 },
+  listDescription: { flex: 1, minWidth: 90, backgroundColor: '#ecf0f1', borderRadius: 24, paddingHorizontal: 10, paddingVertical: 5, color: '#202435', fontSize: 10, lineHeight: 13 },
+  listBuy: { minHeight: 44, justifyContent: 'center' },
+  listPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 20, paddingHorizontal: 7, paddingVertical: 4 },
+  listPrice: { color: '#fff', fontSize: 10, fontWeight: '900' },
   featuredCard: { minHeight: 164, flexDirection: 'row', borderWidth: 1, borderColor: '#e9edea', shadowColor: '#132a1c', shadowOpacity: .06, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
   cardMain: { flex: 1 },
   featuredMain: { flexDirection: 'row' },

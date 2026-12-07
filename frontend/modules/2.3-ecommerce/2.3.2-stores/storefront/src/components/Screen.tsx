@@ -1,4 +1,5 @@
 import { createContext, type PropsWithChildren, useCallback, useContext, useRef, useState } from 'react';
+import { usePathname } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { contentWidth, colors, spacing } from '../theme';
@@ -21,9 +22,15 @@ export function useAssistantControls() {
 }
 
 export function StoreAssistantHost({ children }: PropsWithChildren) {
+  const pathname = usePathname();
+  const [assistantPath, setAssistantPath] = useState(pathname);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantPrompt, setAssistantPrompt] = useState<AssistantPromptRequest>();
   const promptRequestId = useRef(0);
+  if (assistantPath !== pathname) {
+    setAssistantPath(pathname);
+    setAssistantOpen(false);
+  }
   const openAssistant = useCallback((prompt?: string) => {
     if (prompt) {
       promptRequestId.current += 1;

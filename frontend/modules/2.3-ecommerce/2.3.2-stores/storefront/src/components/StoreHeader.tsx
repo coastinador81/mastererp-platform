@@ -8,6 +8,7 @@ import { HeaderMenu } from './HeaderMenu';
 import { isTumandaitoStore, StoreWordmarkBlock } from './StoreWordmark';
 import { useBrand } from '../brand';
 import { useCartFeedback } from './CartFeedback';
+import { previewLayout } from '../storefront-layout';
 
 export function StoreHeader() {
   const router = useRouter();
@@ -17,6 +18,7 @@ export function StoreHeader() {
   const { catalog, cart, selectedNode, selectNode, loading } = useStore();
   const brand = useBrand();
   const { registerCartTarget } = useCartFeedback();
+  const [menu, setMenu] = useState(false);
   const [nodesOpen,setNodesOpen]=useState(false);
   const [cartArrived,setCartArrived]=useState(false);
   const cartTargetRef = useRef<ComponentRef<typeof View>>(null);
@@ -44,6 +46,31 @@ export function StoreHeader() {
     pulseCart,
     callback => cartTargetRef.current?.measureInWindow((targetX, targetY, targetWidth, targetHeight) => callback({ x: targetX, y: targetY, width: targetWidth, height: targetHeight })),
   )), [pulseCart, registerCartTarget]);
+  if (previewLayout?.header === 'compact') {
+    const ink = previewLayout.colors.background;
+    return <View style={styles.composedShell}>
+      <View style={styles.composedHeader}>
+        <Pressable style={styles.composedIdentity} accessibilityRole="link" onPress={() => router.push('/')}>
+          {showConfiguredLogo && <Image source={{ uri: logoUrl }} style={styles.composedLogo} resizeMode="contain" />}
+          <Text numberOfLines={1} style={[styles.composedName, { color: ink }]}>{storeName}</Text>
+        </Pressable>
+        <Pressable accessibilityLabel="Pesquisar" hitSlop={7} onPress={() => router.push('/catalog')}><Ionicons name="search" size={21} color={ink} /></Pressable>
+        <Pressable accessibilityLabel="Menu" accessibilityState={{ expanded: menu }} hitSlop={7} onPress={() => setMenu(value => !value)}><Ionicons name="menu" size={22} color={ink} /></Pressable>
+        <View ref={cartTargetRef} onLayout={measureCartTarget}><Pressable accessibilityRole="link" style={cartArrived && styles.cartArrived} accessibilityLabel={`Carrinho, ${count} produtos`} hitSlop={7} onPress={() => router.push('/cart')}>
+          <Ionicons name="cart" size={22} color={ink} />
+          {count > 0 && <Text style={styles.composedCount}>{count}</Text>}
+        </Pressable>
+        </View>
+        {previewLayout.countryMark && <Text style={[styles.composedCountry, { borderColor: ink }]}>{previewLayout.countryMark}</Text>}
+      </View>
+      {menu && <View style={styles.composedMenu}>
+        <Pressable onPress={() => { setMenu(false); router.push('/'); }}><Text style={{ color: ink }}>Início</Text></Pressable>
+        <Pressable onPress={() => { setMenu(false); router.push('/catalog'); }}><Text style={{ color: ink }}>Catálogo</Text></Pressable>
+        <Pressable onPress={() => { setMenu(false); router.push('/account'); }}><Text style={{ color: ink }}>A minha conta</Text></Pressable>
+        {(catalog?.store.nodes?.length ?? 0) > 1 && catalog?.store.nodes.map(node => <Pressable key={node.id} accessibilityRole="button" accessibilityState={{ selected: node.id === selectedNode }} onPress={() => { setMenu(false); switchNode(node.id); }}><Text style={{ color: ink }}>{node.name}</Text></Pressable>)}
+      </View>}
+    </View>;
+  }
   return (
     <View style={styles.shell}>
       <View style={styles.header}>
@@ -62,7 +89,7 @@ export function StoreHeader() {
           </Pressable>
           <View ref={cartTargetRef} onLayout={measureCartTarget}>
             <Pressable style={[styles.actionButton, { backgroundColor: brand.primary }, cartArrived && styles.cartArrived]} onPress={() => router.push('/cart')} accessibilityRole="link" accessibilityLabel={`Carrito con ${count} productos`}>
-              <Ionicons name="cart-outline" size={21} color={brand.primaryDark} />
+              <Ionicons name="cart-outline" size={21} color={brand.onPrimary} />
               {count > 0 ? <View style={[styles.badge, { backgroundColor: brand.primaryDark }]}><Text style={styles.badgeText}>{count}</Text></View> : null}
             </Pressable>
           </View>
@@ -89,6 +116,15 @@ export function StoreHeader() {
 }
 
 const styles = StyleSheet.create({
+  composedShell: { width: '100%', maxWidth: 620, alignSelf: 'center', backgroundColor: '#fff' },
+  composedHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#fff', paddingHorizontal: 22, paddingTop: 17, paddingBottom: 8, minHeight: 66 },
+  composedIdentity: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  composedLogo: { width: 40, height: 40 },
+  composedName: { flexShrink: 1, fontSize: 19, fontWeight: '900' },
+  composedCount: { position: 'absolute', right: -3, top: -2, backgroundColor: '#b10020', color: '#fff', borderRadius: 7, minWidth: 12, textAlign: 'center', fontSize: 9 },
+  composedCountry: { borderLeftWidth: 1, paddingLeft: 7, fontSize: 16 },
+  composedMenu: { backgroundColor: '#fff', padding: 18, gap: 18 },
+
   shell: { position: 'relative', zIndex: 1000, elevation: 20, overflow: 'visible', backgroundColor: '#fffffff7', borderBottomWidth: 1, borderBottomColor: '#edf0ed' },
   header: { position: 'relative', zIndex: 1001, width: '100%', maxWidth: contentWidth, minHeight: 82, alignSelf: 'center', overflow: 'visible', paddingHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   brand: { position: 'absolute', left: 72, right: 72, top: 13, minHeight: 55, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, minWidth: 0 },

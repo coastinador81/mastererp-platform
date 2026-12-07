@@ -111,6 +111,7 @@ export function HeaderMenu() {
             <View style={styles.shortcuts}>
               <Shortcut label="Inicio" icon="home-outline" onPress={() => navigate('/')} />
               <Shortcut label="Ofertas" icon="pricetag-outline" onPress={() => navigate('/offers')} />
+              <Shortcut label="Mi cuenta" icon="person-outline" onPress={() => navigate('/account')} />
             </View>
 
             <Text style={[styles.sectionTitle, styles.categoryHeading]}>Categorías</Text>

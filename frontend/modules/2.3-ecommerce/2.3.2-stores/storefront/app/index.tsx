@@ -3,6 +3,9 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Screen, useScreenAssistant } from '@/components/Screen';
+import { ComposedHome } from '@/components/ComposedHome';
+import { ComposedStoreFrame } from '@/components/ComposedStoreFrame';
+import { previewLayout } from '@/storefront-layout';
 import { ProductCard } from '@/components/ProductCard';
 import { ProductImage } from '@/components/ProductImage';
 import { SmartSearch } from '@/components/SmartSearch';
@@ -84,6 +87,7 @@ export default function HomePage() {
   if (loading && !catalog) return <Screen><AppLoading title="Cargando productos…" detail="Consultando precios y disponibilidad." /></Screen>;
   if (!catalog) return <Screen><View style={styles.loadError}><Ionicons name="cloud-offline-outline" size={34} color="#b42318" /><Text style={styles.error}>{error || 'No se pudo abrir la tienda.'}</Text><Pressable style={[styles.retry, { backgroundColor: brand.primary }]} onPress={() => void refreshCatalog()}><Text style={[styles.retryText, { color: brand.primaryInk }]}>Reintentar</Text></Pressable></View></Screen>;
 
+  if (previewLayout) return <ComposedStoreFrame layout={previewLayout}><ComposedHome catalog={catalog} layout={previewLayout}/></ComposedStoreFrame>;
   return <Screen>
     <ScrollView horizontal snapToInterval={bannerWidth + 12} decelerationRate="fast" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bannerRow} onMomentumScrollEnd={event => setActiveBanner(Math.round(event.nativeEvent.contentOffset.x / (bannerWidth + 12)))}>
       {banners.map((banner, index) => <Pressable key={banner.key} style={[styles.banner, { width: bannerWidth, backgroundColor: brand.primary }]} onPress={banner.onPress} accessibilityRole="button" accessibilityLabel={`${banner.action}: ${banner.title}`}>

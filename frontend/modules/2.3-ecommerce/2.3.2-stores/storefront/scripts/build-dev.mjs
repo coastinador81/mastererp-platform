@@ -15,8 +15,13 @@ const values = Object.fromEntries(
 
 if (process.argv.includes('--local')) {
   values.EXPO_PUBLIC_STOREFRONT_API_URL = '/dev-api';
+  if (process.env.EXPO_PUBLIC_STOREFRONT_PREVIEW_LAYOUT === 'salas-correia') {
+    values.EXPO_PUBLIC_STOREFRONT_DOMAIN = 'salascorreia.pt';
+    values.EXPO_PUBLIC_TENANT_ID = '672a0493-5912-4a0d-8059-476f3289d631';
+  }
 }
 
+if (!process.argv.includes('--local')) values.EXPO_PUBLIC_STOREFRONT_PREVIEW_LAYOUT = '';
 const result = spawnSync('npm', ['run', 'build'], {
   cwd: new URL('..', import.meta.url),
   env: { ...process.env, ...values },
