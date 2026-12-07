@@ -3,14 +3,15 @@ import { useBrand } from '../brand';
 
 export const isTumandaitoStore = (name: string) => name.toLocaleLowerCase('es').replace(/[^a-z]/g, '').includes('tumandaito');
 
-export function StoreWordmark({ name, footer = false }: { name: string; footer?: boolean }) {
+export function StoreWordmark({ name, logoUrl, footer = false }: { name: string; logoUrl?: string; footer?: boolean }) {
   const brand = useBrand();
-  if (!isTumandaitoStore(name)) return <Text style={[styles.generic, footer && styles.genericFooter, { color: brand.primaryDark }]} numberOfLines={1}>{name}</Text>;
-  return <Image source={{ uri: '/tumandaito-logo.svg' }} style={[styles.logo, footer && styles.logoFooter]} resizeMode="contain" accessibilityLabel="Tu Mandaito" />;
+  const officialLogo = logoUrl?.startsWith('https://') ? logoUrl : undefined;
+  if (officialLogo) return <Image source={{ uri: officialLogo }} style={[styles.logo, footer && styles.logoFooter]} resizeMode="contain" accessibilityLabel={`${name} logo`} />;
+  return <Text style={[styles.generic, footer && styles.genericFooter, { color: brand.primaryDark }]} numberOfLines={1}>{name}</Text>;
 }
 
-export function StoreWordmarkBlock({ name }: { name: string }) {
-  return <View style={styles.block}><StoreWordmark name={name} />{isTumandaitoStore(name) ? <Text style={styles.tagline}>Sin dar tantas vueltas.</Text> : null}</View>;
+export function StoreWordmarkBlock({ name, logoUrl }: { name: string; logoUrl?: string }) {
+  return <View style={styles.block}><StoreWordmark name={name} logoUrl={logoUrl} />{isTumandaitoStore(name) ? <Text style={styles.tagline}>Sin dar tantas vueltas.</Text> : null}</View>;
 }
 
 const styles = StyleSheet.create({

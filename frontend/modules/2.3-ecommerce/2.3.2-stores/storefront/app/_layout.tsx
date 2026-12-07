@@ -4,7 +4,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StoreProvider, useStore } from '@/store/StoreProvider';
 import { StorefrontSkeleton } from '@/components/StorefrontSkeleton';
-import { colors, contentWidth } from '@/theme';
+import { colors } from '@/theme';
 import '../src/storefront-theme.css';
 
 export default function RootLayout() {
@@ -38,7 +38,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     ...Platform.select({
       web: {
-        maxWidth: contentWidth,
+        maxWidth: 1240,
         shadowColor: '#111827',
         shadowOpacity: 0.12,
         shadowRadius: 18,
