@@ -1,19 +1,19 @@
 """Estudio paso 4.1 «Elementos» (07-12): VER la foto de cada elemento — portada y abrir. Sin gasto de modelo.
 
 Diseño Consultor CONSULTOR-ELEMENTOS-FOTOS-20261207 (APROBADO D1-D8) + Ciberseguridad CIBER-ELEMENTOS-FOTOS-20261207
-(C-CARVE, C-THUMB; C-CACHE ya cerrada: /api/* en CloudFront Managed-CachingDisabled).
+(C-CARVE, C-THUMB; C-CACHE ya cerrada) + veredicto CONSULTOR-SERVIDOR-ELEMENTOS-FOTOS-INC1-20261207 (A1, A2).
 
 ALCANCE DE ESTE INCREMENTO: SOLO LA LECTURA (D1, D3, D4, D5, D7, D8). AÑADIR fotos (D2), EDITAR (PATCH) y BORRAR
-(DELETE) quedan para incrementos posteriores: el PATCH del tipo y el borrado duro/blando tienen semántica que
-decide el dueño (carriles «Dueño» del Consultor); construir sobre eso sin su decisión arriesga un bucle de
-corrección (regla 4 del dueño). Aquí NO hay POST/PATCH/DELETE ni cambio del mapa de topes de cuerpo (D2).
+(DELETE) quedan para incrementos posteriores: el PATCH del tipo y el borrado duro/blando los decide el dueño
+(carriles «Dueño» del Consultor); A3 (semántica del 404 y de la caché immutable frente al reemplazo) también va
+con el incremento de editar/borrar. Aquí NO hay POST/PATCH/DELETE ni cambio del mapa de topes de cuerpo (D2).
 
   GET /api/uony/estudio/elements/{element_id}/photos/{pos}   (pos 0..2; opcional ?variant=thumb)
     → 200 con los BYTES de la imagen (image/jpeg o image/png). CARD-SAFE (D3 / D-PROTECCIÓN): ni gs://, ni
       bucket, ni object name, ni generación, ni sha, ni project-id en cabeceras, cuerpo o URL. Content-Disposition
       inline con filename GENÉRICO.
-    Autorización: dueño de SESIÓN (require_user + _active_user, vía preparar_subida) + allowlist piloto
-      creative_upload_pilot_user_ids (D8, fail-closed 403), por simetría con la subida.
+    Autorización: dueño de SESIÓN (require_user + _active_user) + allowlist piloto creative_upload_pilot_user_ids
+      (D8, fail-closed 403), por simetría con la subida.
     Precondición Cloud viva para el token PATH A del cliente: 409 cloud_not_ready si caducada/no conectada (D5).
     Resolución SIEMPRE server-side por (user_id, element_id, position) → creative_owned_inputs allowed + kind
       'image' + mime jpeg/png; fail-closed 404 (D4). El id y la posición de la URL solo son clave DENTRO del
@@ -24,11 +24,18 @@ corrección (regla 4 del dueño). Aquí NO hay POST/PATCH/DELETE ni cambio del m
       ANTES de enviar en AMBOS caminos (completa y miniatura) y permite mapear 503/409/404 antes del 200. ≤10 MiB.
     Caché (D1): el objeto es INMUTABLE (generación fija) → Cache-Control private, max-age, immutable + ETag OPACO
       (HMAC con clave dominio-separada sobre input_id+generation+variant; nunca el sha ni la generación cruda) +
-      If-None-Match → 304 DESPUÉS de autorizar (un ETag presentado JAMÁS cortocircuita la propiedad). Exige el
-      carve-out del no-store en main.py (setdefault), acotado a quien ya fijó su Cache-Control (C-CARVE).
-    ?variant=thumb (D7/C-THUMB): Pillow reescala en RAM sobre el búfer YA verificado, con guarda anti-bomba
+      If-None-Match → 304 DESPUÉS de autorizar. Exige el carve-out del no-store en main.py (setdefault), C-CARVE.
+    ?variant=thumb (D7/C-THUMB/A1): Pillow reescala en RAM sobre el búfer YA verificado, con guarda anti-bomba
       (DecompressionBombWarning=error + tope de píxeles 25M aplicado TAMBIÉN a PNG + allowlist de formato + único
-      frame). La imagen completa NO pasa por Pillow. No baja la lectura de GCS (miniatura almacenada = futuro D7).
+      frame). A1 (RAM acotada en la Lambda ante una rejilla de portadas en paralelo): JPEG usa draft() para
+      DECODIFICAR ya reducido; PNG (sin draft) lleva un tope de píxeles más bajo para acotar el decodificado
+      completo. La imagen completa NO pasa por Pillow.
+    A2 (sin serializar N peticiones ni N POST de token): la txn con FOR UPDATE de la fila del usuario se SUELTA
+      ANTES de pedir el token (ya no se retiene durante la red), y el access token se cachea POR USUARIO en RAM
+      con un TTL conservador (< 3600 s de Google) — nunca en disco ni en logs; se re-valida la conexión en CADA
+      petición (409 antes de usar la caché) y se olvida la entrada si la descarga falla. Esta FASE 1 es propia de
+      la LECTURA (no reusa preparar_subida, que no se puede tocar: C5/subida) pero mantiene las MISMAS
+      comprobaciones y el MISMO orden, con mensajes de LECTURA.
     Errores {"error","message"} genéricos, sin encadenar la causa (from None): 404 element_not_found /
       404 photo_not_found / 409 cloud_not_ready / 403 pilot_only / 503 photo_unavailable. Nunca 500 crudo.
 """
@@ -36,6 +43,8 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import threading
+import time
 import warnings
 from io import BytesIO
 from uuid import UUID
@@ -47,20 +56,33 @@ from fastapi.responses import Response
 from PIL import Image, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 
-from .creative_clips_only_token_provider import ClipsOnlyTokenError
-from .creative_estudio_upload_phases import cerrar_sesion, preparar_subida
+from .creative_clips_only_live_provider import ClipsOnlyIdentity
+from .creative_clips_only_token_provider import ClipsOnlyTokenError, clips_only_token_provider
+from .creative_estudio_upload_phases import cerrar_sesion, connection_row
 from .creative_generation_ledger import _active_user
 from .creative_media_inspection import MAX_IMAGE_PIXELS
 from .creative_storage_contracts import StorageReceipt
 from .creative_storage_transport import StorageTransportError, download_verified
 from .google_cloud_provider import CloudError
+from .onboarding import require_user
 
 RUTA = "/api/uony/estudio/elements/{element_id}/photos/{pos}"
 MAX_POS = 2  # posiciones 0..2 (hasta 3 fotos por elemento)
 THUMB_LADO = 512  # lado máximo de la miniatura en px
+# A1: tope de píxeles para el decodificado del PNG (sin draft) → acota la RAM del camino thumb. El JPEG usa
+# draft() y no necesita bajar de 25M. Un PNG por encima de esto NO genera miniatura (503); la imagen completa
+# (que no decodifica) sigue sirviéndose.
+THUMB_PNG_MAX_PIXELS = 12_000_000
 CACHE = "private, max-age=86400, immutable"
 _ETAG_DOMINIO = b"uonify/estudio/elemento-foto/etag/v1"
 _MIMES = {"image/jpeg": ("jpg", "JPEG"), "image/png": ("png", "PNG")}
+
+# A2: caché de access token POR USUARIO, SOLO en RAM (nunca disco ni logs). TTL conservador bajo los ~3600 s
+# de Google. Se re-valida la conexión del cliente en CADA petición antes de usarla, y se olvida si la descarga
+# falla, así que una revocación o caducidad no sirve bytes con un token muerto.
+_TOKEN_TTL = 3000.0
+_tokens: dict[str, tuple[str, float]] = {}
+_tokens_lock = threading.Lock()
 
 
 def _fallar(status: int, code: str, message: str):
@@ -96,20 +118,24 @@ def _if_none_match_casa(cabecera: str | None, etag: str) -> bool:
 
 
 def _miniatura(data: bytes, pil_format: str) -> bytes:
-    """C-THUMB: sobre el búfer YA verificado (sha256). Guarda anti-bomba + tope de píxeles 25M (incl. PNG) +
-    allowlist de formato + único frame ANTES de decodificar. Fallo → el caller responde 503, nunca 500 ni bytes
-    sin reescalar."""
+    """C-THUMB + A1: sobre el búfer YA verificado (sha256). Guarda anti-bomba + tope de píxeles 25M (incl. PNG) +
+    allowlist de formato + único frame ANTES de decodificar. A1: JPEG decodifica ya reducido con draft(); PNG
+    (sin draft) con tope de píxeles más bajo para acotar la RAM. Fallo → 503, nunca 500 ni bytes sin reescalar."""
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(BytesIO(data)) as img:
                 if img.format != pil_format or getattr(img, "n_frames", 1) != 1:
                     raise ValueError("formato o framing no admitido para miniatura")
-                ancho, alto = img.size
-                if ancho * alto > MAX_IMAGE_PIXELS:  # tope de PÍXELES, también para PNG
+                ancho, alto = img.size  # cabecera, sin decodificar
+                if ancho * alto > MAX_IMAGE_PIXELS:  # tope de PÍXELES (C-THUMB), también para PNG
                     raise ValueError("imagen demasiado grande para miniatura")
-                img.load()
-                img.thumbnail((THUMB_LADO, THUMB_LADO))
+                if pil_format == "JPEG":
+                    # A1: el decodificador JPEG escala a potencia de 2 ≥ objetivo → decodifica ya reducido.
+                    img.draft("RGB", (THUMB_LADO * 2, THUMB_LADO * 2))
+                elif ancho * alto > THUMB_PNG_MAX_PIXELS:  # A1: PNG sin draft → acota la RAM del decodificado
+                    raise ValueError("PNG demasiado grande para miniatura")
+                img.thumbnail((THUMB_LADO, THUMB_LADO))  # carga (ya reducida en JPEG) y reescala
                 salida = BytesIO()
                 if pil_format == "JPEG":
                     img.convert("RGB").save(salida, format="JPEG", quality=82, optimize=True)
@@ -125,8 +151,8 @@ def routes(settings, database, cloud):
     cipher = Fernet(settings.encryption_key)
 
     def _resolver(c, owner, destino: dict, element_id: str, pos: int) -> None:
-        """Corre DENTRO de la txn corta de preparar_subida (tras pilot + conexión Cloud). Resuelve la foto
-        SIEMPRE por el user_id del dueño de sesión; fail-closed 404. Deja el recibo listo en `destino`."""
+        """Corre DENTRO de la txn corta (tras pilot + conexión Cloud). Resuelve la foto SIEMPRE por el user_id
+        del dueño de sesión; fail-closed 404. Deja el recibo listo en `destino`."""
         _active_user(c, owner)  # cuenta activa + misma identidad, igual que listar/crear
         owner_id = str(owner["id"])
         try:
@@ -160,33 +186,55 @@ def routes(settings, database, cloud):
             generation=owned["storage_generation"], mime_type=owned["mime_type"],
             byte_size=owned["byte_size"], sha256=owned["sha256"])
 
-    def _preparar(request, element_id: str, pos: int, destino: dict):
-        """FASE 1 compartida con /uploads: pilot (403) + conexión (409) + token PATH A; y en la misma txn la
-        resolución server-side. Traduce los errores con MENSAJES de LECTURA (mismos códigos y estados)."""
+    def _token(owner_id: str, identidad, row: dict) -> str:
+        """A2: devuelve el access token del usuario desde la caché en RAM, o lo pide a Google y lo cachea. La
+        petición de token ocurre FUERA de la txn (sin lock de BD retenido durante la red)."""
+        ahora = time.monotonic()
+        with _tokens_lock:
+            guardado = _tokens.get(owner_id)
+            if guardado and guardado[1] > ahora:
+                return guardado[0]
+        token = clips_only_token_provider(
+            connection_loader=lambda _id: row, cipher=cipher, cloud=cloud)(identidad)
+        with _tokens_lock:
+            _tokens[owner_id] = (token, time.monotonic() + _TOKEN_TTL)
+        return token
+
+    def _olvidar_token(owner_id: str) -> None:
+        with _tokens_lock:
+            _tokens.pop(owner_id, None)
+
+    def _preparar(request, element_id: str, pos: int, destino: dict) -> str:
+        """FASE 1 de LECTURA: txn CORTA (require_user + pilot + conexión + resolución) que se SUELTA antes de
+        pedir el token (A2). Mismas comprobaciones y orden que la subida, con mensajes de LECTURA. Devuelve el
+        token PATH A. Lanza 401/403/404/409/503; nunca 500 crudo."""
+        with database.connect() as c:
+            owner = require_user(c, request)
+            if str(owner["id"]) not in getattr(settings, "creative_upload_pilot_user_ids", ()):
+                _fallar(403, "pilot_only", "La función no está disponible para tu cuenta.")
+            try:
+                row = connection_row(c, owner)  # valida connected + ready + scope (como la voz/subida)
+            except HTTPException:
+                _fallar(409, "cloud_not_ready", "Conecta tu Google Cloud para ver tus fotos.")
+            _resolver(c, owner, destino, element_id, pos)
+            owner_id = str(owner["id"])
+            identidad = ClipsOnlyIdentity(
+                user_id=owner_id, google_subject=owner["google_subject"], project_id=row["project_id"])
+            row_snapshot = dict(row)
+        destino["owner_id"] = owner_id
+        # Conexión y FOR UPDATE ya SOLTADOS: ahora sí la red para el token (o caché).
         try:
-            return preparar_subida(
-                settings=settings, database=database, cloud=cloud, cipher=cipher, request=request,
-                comprobar=lambda c, owner: _resolver(c, owner, destino, element_id, pos))
+            return _token(owner_id, identidad, row_snapshot)
         except ClipsOnlyTokenError:
             _fallar(503, "photo_unavailable", "No se pudo mostrar la foto ahora. Reinténtalo.")
         except CloudError as error:
             if error.code == "reauthorize":
                 _fallar(409, "cloud_not_ready", "Conecta tu Google Cloud para ver tus fotos.")
             _fallar(503, "photo_unavailable", "No se pudo mostrar la foto ahora. Reinténtalo.")
-        except HTTPException as error:
-            detalle = error.detail if isinstance(error.detail, dict) else {}
-            code = detalle.get("error")
-            if code == "pilot_only":
-                _fallar(403, "pilot_only", "La función no está disponible para tu cuenta.")
-            if code == "cloud_not_ready":
-                _fallar(409, "cloud_not_ready", "Conecta tu Google Cloud para ver tus fotos.")
-            if code == "upload_unavailable":
-                _fallar(503, "photo_unavailable", "No se pudo mostrar la foto ahora. Reinténtalo.")
-            raise  # mis 404 (element/photo) y los de _active_user pasan tal cual
 
     def _servir(request, element_id: str, pos: int, variant: str | None):
         destino: dict = {}
-        fase = _preparar(request, element_id, pos, destino)
+        token = _preparar(request, element_id, pos, destino)
         es_thumb = variant == "thumb"
         etag = _etag(settings, destino["input_id"], destino["receipt"].generation,
                      "thumb" if es_thumb else "full")
@@ -195,8 +243,9 @@ def routes(settings, database, cloud):
             return Response(status_code=304, headers=cabeceras)
         session = requests.Session()
         try:
-            data = download_verified(destino["receipt"], fase.token, session)
+            data = download_verified(destino["receipt"], token, session)
         except (StorageTransportError, ValueError):
+            _olvidar_token(destino["owner_id"])  # un token muerto no se reutiliza
             _fallar(503, "photo_unavailable", "No se pudo mostrar la foto ahora. Reinténtalo.")
         finally:
             cerrar_sesion(session)
