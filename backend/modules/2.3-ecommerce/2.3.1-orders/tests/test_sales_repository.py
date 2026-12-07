@@ -1,7 +1,7 @@
 """Unit doubles only; never a fallback for the deployed repository."""
 import unittest
 from unittest.mock import Mock
-from orders_api.repository import OrdersRepository
+from orders_api.repository import HttpError, OrdersRepository
 
 
 def row(value):
@@ -20,7 +20,7 @@ class SalesRepositoryTests(unittest.TestCase):
     def test_ecommerce_confirmation_is_one_controlled_command(self):
         c = Mock()
         c.execute.side_effect = [
-            row(True), Mock(), row({"id": "sale"}), Mock(),
+            row(True), Mock(**{"fetchone.return_value": None}), Mock(), row({"id": "sale"}), Mock(),
             row({"status": "CONFIRMED"}), row(None), row([]),
         ]
         result = OrdersRepository(c).transition("company", "order", {"status": "CONFIRMED", "version": 3})
@@ -29,10 +29,43 @@ class SalesRepositoryTests(unittest.TestCase):
             "notes": [], "sale": {"id": "sale"},
         })
         calls = c.execute.call_args_list
-        self.assertIn("venta_desde_pedido", calls[2].args[0])
-        self.assertEqual(calls[2].args[1][3], "sv:order:3")
+        self.assertIn("venta_desde_pedido", calls[3].args[0])
+        self.assertEqual(calls[3].args[1][3], "sv:order:3")
         self.assertFalse(any("pedido_transicionar" in call.args[0] for call in calls))
-        self.assertEqual(calls[3].args[1], ("operations.orders.transition",))
+        self.assertEqual(calls[4].args[1], ("operations.orders.transition",))
+
+    def test_same_currency_confirmation_needs_no_exchange_lookup(self):
+        c = Mock()
+        c.execute.side_effect = [
+            row(True), Mock(**{"fetchone.return_value": {"base_currency": "EUR", "order_currency": "EUR"}}),
+            Mock(), row({"id": "sale"}), Mock(), row({"status": "CONFIRMED"}), row(None), row([]),
+        ]
+        OrdersRepository(c).transition("company", "order", {"status": "CONFIRMED", "version": 1})
+        self.assertFalse(any("tasa_cambio_actual" in call.args[0] for call in c.execute.call_args_list))
+        self.assertEqual(c.execute.call_args_list[3].args[1][-3:], (None, None, None))
+
+    def test_cross_currency_confirmation_uses_registered_exchange(self):
+        c = Mock()
+        c.execute.side_effect = [
+            row(True), Mock(**{"fetchone.return_value": {"base_currency": "VES", "order_currency": "USD"}}),
+            row({"rate": 900, "effectiveDate": "2026-12-07", "source": "bcv.today"}),
+            Mock(), row({"id": "sale"}), Mock(), row({"status": "CONFIRMED"}), row(None), row([]),
+        ]
+        result = OrdersRepository(c).transition("company", "order", {"status": "CONFIRMED", "version": 1})
+        self.assertEqual(result["status"], "CONFIRMED")
+        self.assertEqual(c.execute.call_args_list[2].args[1], ("USD", "VES"))
+        self.assertEqual(c.execute.call_args_list[4].args[1][-3:], (900, "2026-12-07", "bcv.today"))
+
+    def test_cross_currency_confirmation_reports_missing_exchange(self):
+        c = Mock()
+        c.execute.side_effect = [
+            row(True), Mock(**{"fetchone.return_value": {"base_currency": "VES", "order_currency": "USD"}}),
+            row(None),
+        ]
+        with self.assertRaises(HttpError) as caught:
+            OrdersRepository(c).transition("company", "order", {"status": "CONFIRMED", "version": 1})
+        self.assertEqual(caught.exception.code, "exchange_rate_unavailable")
+        self.assertEqual(c.execute.call_count, 3)
 
     def test_other_origin_keeps_original_transition(self):
         c = Mock()
@@ -58,17 +91,17 @@ class SalesRepositoryTests(unittest.TestCase):
         c = Mock()
         error = RuntimeError("sanitized test")
         error.sqlstate = "42501"
-        c.execute.side_effect = [row(True), Mock(), error]
+        c.execute.side_effect = [row(True), Mock(**{"fetchone.return_value": None}), Mock(), error]
         with self.assertRaises(RuntimeError) as caught:
             OrdersRepository(c).transition("company", "order", {"status": "CONFIRMED", "version": 1})
         self.assertIs(caught.exception, error)
-        self.assertEqual(c.execute.call_count, 3)
+        self.assertEqual(c.execute.call_count, 4)
 
     def test_explicit_key_is_forwarded(self):
         c = Mock()
-        c.execute.side_effect = [row(True), Mock(), row({"id": "sale"}), Mock(), row({}), row(None), row([])]
+        c.execute.side_effect = [row(True), Mock(**{"fetchone.return_value": None}), Mock(), row({"id": "sale"}), Mock(), row({}), row(None), row([])]
         OrdersRepository(c).transition("company", "order", {"status": "CONFIRMED", "version": 2, "_idempotency_key": "explicit"})
-        self.assertEqual(c.execute.call_args_list[2].args[1][3], "explicit")
+        self.assertEqual(c.execute.call_args_list[3].args[1][3], "explicit")
 
     def test_cancellation_uses_coordinated_database_command(self):
         c = Mock(); c.execute.side_effect = [Mock(), row({"status": "CANCELLED"})]
