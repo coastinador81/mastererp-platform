@@ -19,6 +19,11 @@
 .conversation-connection-state { color: var(--muted); font-size: 12px; }
 .conversation-connection-card > p { margin: 14px 0; color: var(--text); font-size: 13px; line-height: 1.6; }
 .conversation-connection-card > .conversation-connection-ready { color: var(--pim-success); font-weight: 500; }
+.conversation-connection-request { margin-bottom: 8px; text-align: left; }
+/* Sobre el compositor solo se desplaza el contenido: la cabecera y su cierre quedan siempre a la vista. */
+.conversation-connection-request .conversation-connection-panel { max-height: calc(min(48vh, 560px) - 84px); overflow-y: auto; }
+/* Con la tarjeta desplegada en el inicio, las ideas para empezar ceden su sitio para que nada se monte. */
+.welcome:has(.conversation-connection-request .conversation-connection-panel:not([hidden])) .prompt-suggestions { display: none; }
 .conversation-connection-card button { font: inherit; font-size: 13px; cursor: pointer; }
 .conversation-connection-card button:disabled { cursor: default; opacity: .55; }
 .conversation-connection-card button:focus-visible { outline: none; box-shadow: var(--pim-focus); }

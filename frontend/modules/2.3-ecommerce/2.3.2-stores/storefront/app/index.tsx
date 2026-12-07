@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Screen } from '@/components/Screen';
 import { ProductCard } from '@/components/ProductCard';
+import { ProductImage } from '@/components/ProductImage';
 import { SmartSearch } from '@/components/SmartSearch';
 import { AppLoading } from '@/components/AppLoading';
 import { StoreWordmark } from '@/components/StoreWordmark';
@@ -16,6 +17,11 @@ import { populatedRootCategories, productsInCategory } from '@/catalog-groups';
 const green = '#1c7021';
 const lime = '#acc70d';
 const marketFallback = require('../public/storefront/hero-market.jpg');
+const localCategoryImages = {
+  fresh: require('../public/storefront/cat-frutas.jpg'),
+  pantry: require('../public/storefront/cat-despensa.jpg'),
+  home: require('../public/storefront/cat-hogar.jpg'),
+};
 const categoryVisuals = [
   { terms: ['fresco', 'fruta', 'verdura', 'vegetal'], icon: 'leaf-outline', color: '#e7f5e9' },
   { terms: ['despensa', 'mercado', 'abarrote'], icon: 'basket-outline', color: '#f0f5df' },
@@ -30,6 +36,14 @@ const categoryVisuals = [
 function categoryVisual(name: string, slug: string) {
   const value = `${name} ${slug}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
   return categoryVisuals.find(item => item.terms.some(term => value.includes(term))) || { icon: 'grid-outline' as const, color: '#e7f5e9' };
+}
+
+function categoryFallback(name: string, slug: string) {
+  const value = `${name} ${slug}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
+  if (/(fresco|fruta|verdura|vegetal)/.test(value)) return localCategoryImages.fresh;
+  if (/(despensa|mercado|abarrote)/.test(value)) return localCategoryImages.pantry;
+  if (/(hogar|limpieza)/.test(value)) return localCategoryImages.home;
+  return undefined;
 }
 
 export default function HomePage() {
@@ -78,7 +92,7 @@ export default function HomePage() {
   return <Screen>
     <ScrollView horizontal snapToInterval={bannerWidth + 12} decelerationRate="fast" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bannerRow} onMomentumScrollEnd={event => setActiveBanner(Math.round(event.nativeEvent.contentOffset.x / (bannerWidth + 12)))}>
       {banners.map((banner, index) => <Pressable key={banner.key} style={[styles.banner, { width: bannerWidth }]} onPress={banner.onPress} accessibilityRole="button" accessibilityLabel={`${banner.action}: ${banner.title}`}>
-        <Image source={banner.image ? { uri: banner.image } : marketFallback} style={styles.bannerImage} resizeMode="cover" />
+        {banner.image ? <ProductImage uri={banner.image} style={styles.bannerImage} resizeMode="cover" iconSize={40} /> : <Image source={marketFallback} style={styles.bannerImage} resizeMode="cover" />}
         <View style={styles.bannerShade} />
         <View style={styles.bannerCopy}>
           <Text style={styles.bannerTitle} numberOfLines={2}>{banner.title}</Text>
@@ -99,8 +113,9 @@ export default function HomePage() {
       {categories.map(category => {
         const visual = categoryVisual(category.name, category.slug);
         const image = category.image_url || categoryImage(category.slug);
+        const localImage = !image ? categoryFallback(category.name, category.slug) : undefined;
         return <Pressable key={category.slug} style={styles.category} onPress={() => categorySearch(category.slug)} accessibilityRole="button" accessibilityLabel={`Ver categoría ${category.name}`}>
-          <View style={[styles.categoryIcon, { backgroundColor: visual.color }]}>{image ? <Image source={{ uri: image }} style={styles.categoryImage} resizeMode="cover" /> : <Ionicons name={visual.icon} size={27} color={green} />}</View>
+          <View style={[styles.categoryIcon, { backgroundColor: visual.color }]}>{image ? <ProductImage uri={image} style={styles.categoryImage} resizeMode="cover" iconSize={27} /> : localImage ? <Image source={localImage} style={styles.categoryImage} resizeMode="cover" /> : <Ionicons name={visual.icon} size={27} color={green} />}</View>
           <Text style={styles.categoryLabel} numberOfLines={2}>{category.name}</Text>
         </Pressable>;
       })}
@@ -115,7 +130,7 @@ export default function HomePage() {
           <Text style={styles.featuredDetail} numberOfLines={2}>{offers.length ? 'Consulta precios y disponibilidad actuales.' : `Catálogo disponible en ${selectedNode}.`}</Text>
           <Pressable style={[styles.featuredAction, { backgroundColor: brand.primary }]} onPress={() => router.push(offers.length ? '/offers' : '/catalog')} accessibilityRole="button"><Text style={styles.featuredActionText}>{offers.length ? 'Ver ofertas' : 'Ver catálogo'}</Text><Ionicons name="arrow-forward" size={15} color={green} /></Pressable>
         </View>
-        <Image source={highlighted.find(product => product.image_url)?.image_url ? { uri: highlighted.find(product => product.image_url)?.image_url } : marketFallback} style={styles.featuredImage} resizeMode="cover" />
+        {highlighted.find(product => product.image_url)?.image_url ? <ProductImage uri={highlighted.find(product => product.image_url)?.image_url} style={styles.featuredImage} resizeMode="cover" iconSize={40} /> : <Image source={marketFallback} style={styles.featuredImage} resizeMode="cover" />}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.productRow}>
         {highlighted.map(product => <ProductCard key={product.id} product={product} width={140} compact />)}

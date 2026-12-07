@@ -1,12 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ConversationActivationPanel, useConversationActivationOpen } from '@/modules/auth';
 import { newConversation, setChatPanel } from '../hooks/actions';
+import { useConnectionRequestOpen } from '../hooks/connectionRequest';
 import { setUi, useRegisterRef } from '../hooks/uiStore';
 import { activeThreadOf, useWorkspaceStore } from '../hooks/workspaceStore';
 import { ChatSash } from './ChatSash';
 import { Composer } from './composer/Composer';
 import { ConversationMessages } from './ConversationMessages';
 import { ConversationActiveIndicator } from './ConversationActiveIndicator';
+import { ConversationConnectionRequest } from './ConversationConnectionRequest';
 import { CloseIcon, PlusIcon } from './ShellIcons';
 
 /**
@@ -27,7 +28,7 @@ export interface ConversationPanelProps {
 }
 
 export function ConversationPanel({ hidden = false, inert = false, sidePanel = false, centredInService = false, withComposer = true }: ConversationPanelProps) {
-  const preparing = useConversationActivationOpen();
+  const preparing = useConnectionRequestOpen();
   const title = useWorkspaceStore(state => activeThreadOf(state)?.title ?? 'Nueva conversación');
   const dock = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -64,7 +65,7 @@ export function ConversationPanel({ hidden = false, inert = false, sidePanel = f
       </div>
       <div className="dock-composer-anchor" id="dock-composer-anchor">
         <div className="conversation-question-anchor" ref={setQuestionTarget} />
-        {!hidden && !inert && withComposer && <ConversationActivationPanel />}
+        {!hidden && !inert && withComposer && <ConversationConnectionRequest />}
         {!hidden && !inert && withComposer && <ConversationActiveIndicator />}
         {withComposer ? <Composer /> : null}
       </div>

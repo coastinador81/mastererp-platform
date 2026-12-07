@@ -32,7 +32,6 @@ export type { AuthProvider, AuthUser, ChatGPTPlanStatus, ConsentId, ConsentRecor
 export { mockBillingAccount } from './mocks/authDb';
 
 export { useAccessTransition } from './hooks/useAccessTransition';
-export { ConversationActivationGate, ConversationActivationPanel, ConversationActivationAccess, useConversationActivationOpen } from './components/ConversationActivation';
-export { openConversationActivation } from './state/activation';
+export { ConversationActivationGate, ConversationActivationAccess } from './components/ConversationActivation';
 export type { FirstIntentDelivery } from './model/activation';
 export { acknowledgePendingPrompt, readPendingPrompt } from './flows/entry';

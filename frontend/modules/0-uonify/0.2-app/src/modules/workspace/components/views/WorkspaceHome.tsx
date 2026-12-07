@@ -1,9 +1,9 @@
 import { useComposerStore } from '../../hooks/composerStore';
-import { ConversationActivationPanel } from '@/modules/auth';
 import { selectConversationStarter } from '../../hooks/starterActions';
 import { CONVERSATION_STARTERS } from '../../model/conversationStarters';
 import { activeThreadOf, useWorkspaceStore } from '../../hooks/workspaceStore';
 import { Composer } from '../composer/Composer';
+import { ConversationConnectionRequest } from '../ConversationConnectionRequest';
 import { ConversationRecovery } from '../ConversationRecovery';
 
 /**
@@ -39,7 +39,7 @@ export function WorkspaceHome() {
         Hazlo <em>posible.</em>
       </h1>
       <div className="welcome-composer-anchor" id="welcome-composer-anchor">
-        <ConversationActivationPanel />
+        <ConversationConnectionRequest />
         <Composer />
       </div>
       <ConversationRecovery />

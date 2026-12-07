@@ -101,6 +101,11 @@ búsqueda por catálogo; Perfil enlaza a la pantalla de perfil existente. El
 endpoint conversacional y la adición al carrito conservan sus contratos actuales.
 No hay un motor de recomendaciones de portada: los productos restantes se
 presentan como “Más productos disponibles”, sin afirmar que fueron recomendados.
+Las tarjetas mantienen la navegación a `/product/[id]` y agregan una unidad con
+el estado de carrito existente; la miniatura vuela al carrito y una confirmación
+breve informa el resultado. Imágenes ausentes o fallidas muestran la marca y las
+categorías reutilizan los recursos locales de frescos, despensa y hogar cuando
+no hay una imagen real disponible.
 
 Validación local de esta etapa: viewport web de 390 × 844 px, `typecheck`,
 `lint`, pruebas unitarias y exportación web local.

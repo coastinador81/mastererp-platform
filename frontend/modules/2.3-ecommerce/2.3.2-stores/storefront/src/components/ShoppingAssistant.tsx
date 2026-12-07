@@ -1,13 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { assistantConfigured, sendAssistantMessage } from '../api';
 import { formatStoreMoney, storeCurrency } from '../money';
-import { cartLinePrice, saleAvailability, type Product } from '../types';
+import { cartLineKey, cartLinePrice, saleAvailability, type Product } from '../types';
 import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
 import { matchesSmartSearch } from '../smart-search';
+import { ProductImage } from './ProductImage';
+import { useCartFeedback } from './CartFeedback';
 
 // Ajusta aquí el tiempo de cierre automático del asistente.
 const ASSISTANT_IDLE_MS = 30_000;
@@ -271,19 +273,41 @@ export function ShoppingAssistant({ expanded, onExpandedChange }: { expanded: bo
 function AssistantProduct({ product, onAdd, onOpen }: { product: Product; onAdd: () => void; onOpen: () => void }) {
   const { catalog } = useStore();
   const brand = useBrand();
+  const feedback = useCartFeedback();
+  const imageRef = useRef<ComponentRef<typeof View>>(null);
+  const addLock = useRef(false);
+  const [adding, setAdding] = useState(false);
   const available = saleAvailability(product) > 0;
   const price = cartLinePrice({ product });
   const image = product.image_url;
+  const addOne = (event: GestureResponderEvent) => {
+    event.stopPropagation();
+    const key = cartLineKey({ product });
+    if (!available || addLock.current || !feedback.claimAdd(key)) return;
+    addLock.current = true;
+    setAdding(true);
+    imageRef.current?.measureInWindow((x, y, width, height) => feedback.animateToCart({ x, y, width, height }, image || undefined));
+    try {
+      onAdd();
+      feedback.showToast('Agregado al carrito');
+      setTimeout(() => { feedback.releaseAdd(key); addLock.current = false; setAdding(false); }, 560);
+    } catch {
+      feedback.releaseAdd(key);
+      addLock.current = false;
+      setAdding(false);
+      feedback.showToast('No se pudo agregar el producto. Inténtalo de nuevo.', 'error');
+    }
+  };
   return <View style={styles.product}>
     <Pressable style={styles.productOpen} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Ver ${product.name}`}>
-      <View style={styles.productImage}>{image ? <Image source={{ uri: image }} style={styles.image} resizeMode="cover" /> : <Ionicons name="basket-outline" size={20} color={brand.primaryDark} />}</View>
+      <View ref={imageRef} style={styles.productImage}><ProductImage uri={image} style={styles.image} iconSize={20} /></View>
       <View style={styles.productCopy}>
         <Text style={styles.productName} numberOfLines={2}>{product.name}</Text>
         <Text style={styles.productMeta}>{available ? formatStoreMoney(price, storeCurrency(catalog)) : 'No disponible'}</Text>
       </View>
     </Pressable>
-    <Pressable style={[styles.add, { backgroundColor: brand.primary }, !available && styles.disabled]} disabled={!available} onPress={onAdd} accessibilityRole="button" accessibilityLabel={`Agregar ${product.name} al carrito`}>
-      <Ionicons name="add" size={20} color={brand.primaryDark} />
+    <Pressable style={[styles.add, { backgroundColor: available ? brand.primary : '#e6e9e5' }, adding && styles.disabled]} disabled={!available || adding} onPress={addOne} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${product.name} al carrito` : `${product.name} no disponible`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
+      {adding ? <ActivityIndicator size="small" color={brand.primaryDark} /> : <Ionicons name="add" size={20} color={available ? brand.primaryDark : '#6b7280'} />}
     </Pressable>
   </View>;
 }
