@@ -4,9 +4,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, ApiError } from '@/shared/api/client';
 import { GoogleCloudConnection } from '../components/GoogleCloudConnection';
 import { CONNECTION_READY, type ProjectChecks } from '../model/projectChecks';
-import { PROJECT_READY, TERMS_PENDING } from '../model/preparation';
+import { PROJECT_READY } from '../model/preparation';
 
-vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => 'owner@example.test' }));
+// La aceptación tiene sus pruebas en el módulo de cuenta: aquí basta con saber qué recibe y cuándo se acepta.
+vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => 'owner@example.test',
+  UpdatedTerms: ({ refusal, onAccepted }: { refusal?: { data?: { outdated?: { id: string }[] } }; onAccepted: () => void }) => <div>
+    <p>Condiciones cambiadas: {refusal?.data?.outdated?.map(item => item.id).join(', ') ?? 'según la cuenta'}</p>
+    <button type="button" onClick={() => { google.held = false; onAccepted(); }}>Aceptar y continuar</button>
+  </div> }));
 
 const READY: ProjectChecks = { billing: 'enabled', vertex: 'enabled', permissions: 'enabled', credits: 'unverified', ready: true };
 const flowId = 'a'.repeat(64);
@@ -38,7 +43,8 @@ beforeEach(() => {
     if (path === '/connections/google-cloud/projects') {
       google.listed += 1;
       if (google.wait) await google.wait;
-      if (google.held) throw new ApiError(403, { error: 'profile_required', message: 'Completa primero los datos de tu cuenta para conectar Google.' });
+      if (google.held) throw new ApiError(403, { error: 'profile_required', message: 'Completa primero los datos de tu cuenta para conectar Google.',
+        outdated: [{ id: 'terms', version: '2026-12-04', acceptedVersion: '2026-09-27' }, { id: 'privacy', version: '2026-11-09', acceptedVersion: '2026-09-27' }] });
       if (google.outage) throw google.outage;
       if (!google.permission) throw refuse();
       return { projects: google.projects } as never;
@@ -326,28 +332,39 @@ it('recogerla mientras pregunta no corta la pregunta ni la da por conectada sin 
   expect(google.listed).toBe(1);
 });
 
-it('con condiciones de Uonify por aceptar no pregunta a Google ni le echa la culpa: lo dice, sin botón', async () => {
+it('con condiciones de Uonify por aceptar no pregunta a Google ni le echa la culpa: las pide y, al aceptarlas, comprueba sola', async () => {
   google.held = true;
   const onUnconfirmed = vi.fn();
   mount({ checkPermission: true, onUnconfirmed });
-  expect(await screen.findByText(TERMS_PENDING)).toBeVisible();
+  const terms = await screen.findByRole('region', { name: 'Condiciones de Uonify' });
+  expect(within(terms).getByText('Condiciones cambiadas: según la cuenta')).toBeVisible();
   expect(google.listed).toBe(0);
   expect(onUnconfirmed).toHaveBeenLastCalledWith('failed');
   expect(screen.queryByText(/Google no ha respondido/)).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Volver a comprobar' })).not.toBeInTheDocument();
   expect(screen.queryByText('Comprobando tu conexión')).not.toBeInTheDocument();
   nothingVerified();
+  await userEvent.click(within(terms).getByRole('button', { name: 'Aceptar y continuar' }));
+  expect(await screen.findByText('Proyecto comprobado')).toBeVisible();
+  expect(screen.queryByRole('region', { name: 'Condiciones de Uonify' })).not.toBeInTheDocument();
+  expect(google.listed).toBe(1);
+  expect(onUnconfirmed).toHaveBeenLastCalledWith(null);
 });
 
-it('si las condiciones cambian con la tarjeta abierta, el rechazo se explica igual', async () => {
+it('si las condiciones cambian con la tarjeta abierta, pide las que dice el servidor y luego vuelve a preguntar a Google', async () => {
   let release = () => undefined as void;
   google.wait = new Promise<void>(resolve => { release = resolve; });
   mount({ checkPermission: true });
   expect(await screen.findByText('Comprobando tu conexión')).toBeVisible();
   google.held = true;
   release();
-  expect(await screen.findByText(TERMS_PENDING)).toBeVisible();
+  const terms = await screen.findByRole('region', { name: 'Condiciones de Uonify' });
+  expect(within(terms).getByText('Condiciones cambiadas: terms, privacy')).toBeVisible();
   expect(screen.queryByText(/Google no ha respondido/)).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Volver a comprobar' })).not.toBeInTheDocument();
   nothingVerified();
+  google.wait = null;
+  await userEvent.click(within(terms).getByRole('button', { name: 'Aceptar y continuar' }));
+  expect(await screen.findByText('Proyecto comprobado')).toBeVisible();
+  expect(google.listed).toBe(2);
 });

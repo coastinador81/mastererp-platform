@@ -2,14 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '@/shared/api/client';
 import { useOwnedRequest } from '@/shared/hooks';
-import { currentAccountEmail } from '@/modules/auth';
+import { currentAccountEmail, UpdatedTerms } from '@/modules/auth';
 import '../styles/connection.css';
 import { GoogleAccountRule } from './GoogleAccountRule';
 import { ProjectPreparation, type PreparationStage } from './ProjectPreparation';
 import { useCloudWindow } from '../hooks/useCloudWindow';
 import { SETUP, type PreparationResult } from '../hooks/useProjectPreparation';
 import { CHECK_KEYS, CHECK_LABELS, CHECK_NAMES, authorizationExpired, projectOutcome, type ProjectChecks } from '../model/projectChecks';
-import { PROJECT_READY, TERMS_PENDING, prepared, termsPending, type Candidate, type PreparationOperation } from '../model/preparation';
+import { PROJECT_READY, prepared, termsPending, type Candidate, type PreparationOperation } from '../model/preparation';
 
 interface Connection {
   status: 'disconnected' | 'connected' | 'reauthorize' | 'account_mismatch';
@@ -74,18 +74,23 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPrepar
   const [preparing, setPreparing] = useState(false);
   // Elegir un proyecto ya preparado lleva un identificador nuevo; solo se repite si el servidor no llegó a responder.
   const activation = useRef<{ projectId: string; id: string } | null>(null);
+  // Rechazo del servidor por condiciones de Uonify pendientes: dice qué documentos han cambiado.
+  const [refused, setRefused] = useState<unknown>();
   const feedback = useRef<HTMLParagraphElement>(null);
+  const terms = useRef<HTMLDivElement>(null);
   /** Google acaba de responder con el permiso vigente: las demás tarjetas de la cuenta no repiten la pregunta. */
   const confirm = () => { cache.setQueryData(permissionKey(account), true); setPermission('confirmed'); };
   type Task = NonNullable<ReturnType<typeof owner.begin>>;
+  /** El rechazo es de Uonify, no de Google ni un fallo: la tarjeta pide aceptar sus condiciones. */
+  const refuse = (error: unknown) => { if (termsPending(error)) setRefused(error); return termsPending(error); };
   /** Un permiso caducado no se reintenta: la tarjeta pasa a pedir la autorización. */
   const fail = async (task: Task, error: unknown) => {
-    if (!task.valid()) return;
+    if (!task.valid() || refuse(error)) return;
     if (authorizationExpired(error)) {
       const fresh = await state.refetch();
       if (!task.valid() || fresh.data?.connection.status === 'reauthorize') return;
     }
-    setMessage(termsPending(error) ? TERMS_PENDING : errorMessage(error));
+    setMessage(errorMessage(error));
   };
   const run = async (action: (task: Task) => Promise<void>) => {
     if (busy) return;
@@ -158,13 +163,13 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPrepar
         if (projectId) await verify(task, projectId);
       }
     } catch (error) {
-      if (!authorizationExpired(error)) throw error;
+      if (!authorizationExpired(error) && !termsPending(error)) throw error;
       await fail(task, error);
     } finally { setCompleting(false); task.finish(); }
   });
   const usable = state.data?.connection.status === 'connected' && state.data.accessAllowed;
   // Quedan condiciones de Uonify por aceptar: el servidor no deja preguntar a Google, así que no se pregunta.
-  const held = state.data?.preparationAllowed === false;
+  const held = state.data?.preparationAllowed === false || refused !== undefined;
   // Lo confirmado solo vale mientras la conexión siga vigente: si deja de estarlo, se vuelve a confirmar.
   if (checkPermission && !usable && permission !== 'unknown') setPermission('unknown');
   // Solo empieza a preguntar la tarjeta a la vista; la vuelta de la ventana ya trae su propia respuesta.
@@ -191,8 +196,8 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPrepar
           const fresh = await state.refetch({ cancelRefetch: false });
           if (!current() || fresh.data?.connection.status !== 'connected') return;
         }
-        // El rechazo es de Uonify, no de Google: se relee qué falta para decirlo tal cual.
-        if (termsPending(error)) { await state.refetch({ cancelRefetch: false }); if (!current()) return; }
+        // El rechazo es de Uonify, no de Google: se vuelve a preguntar cuando se acepten sus condiciones.
+        if (refuse(error)) { setPermission('unknown'); return; }
         // Google no ha respondido: nada se da por comprobado.
         setPermission('failed');
       },
@@ -212,6 +217,9 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPrepar
   // El resultado se lee sin buscarlo, también cuando la tarjeta tiene desplazamiento propio.
   useEffect(() => { if (message) feedback.current?.scrollIntoView?.({ block: 'nearest' }); }, [message]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
+  const holding = !!usable && held;
+  // Las condiciones sustituyen a lo que hubiera: su título queda a la vista aunque la tarjeta tenga desplazamiento propio.
+  useEffect(() => { if (holding) terms.current?.querySelector('header')?.scrollIntoView?.({ block: 'nearest' }); }, [holding]);
   if (state.isPending) return <p role="status">Recuperando tus herramientas…</p>;
   if (state.isError) return <section className="cld-connect"><p>No hemos podido recuperar tu conexión con Google.</p><button className="uon-onboard-back" onClick={() => void state.refetch()}>Reintentar</button></section>;
   const { connection, accessAllowed, available } = state.data;
@@ -232,11 +240,18 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPrepar
     await state.refetch({ throwOnError: true }); task.check();
     setMessage('Uonify ha eliminado esta conexión. Tu trabajo sigue guardado. Puedes retirar también el permiso desde tu cuenta de Google.');
   });
+  /** Condiciones aceptadas: la tarjeta sigue sola desde donde estaba. Si el servidor aún no deja, lo dirá al releerlo. */
+  const resume = () => {
+    setRefused(undefined); setMessage('');
+    cache.setQueryData<State>(['google-cloud', account], old => old && { ...old, preparationAllowed: true });
+    if (permission === 'failed') setPermission('unknown');
+    void state.refetch();
+  };
   const returned = new URLSearchParams(window.location.search).get('cloud');
   const connected = connection.status === 'connected';
   const expired = connection.status === 'reauthorize';
   const probing = connected && accessAllowed && !held && (permission === 'unknown' || permission === 'checking');
-  const unreachable = connected && accessAllowed && permission !== 'confirmed' && (held || permission === 'failed');
+  const unreachable = connected && accessAllowed && !held && permission === 'failed';
   // Solo se enseña como conectado y comprobado lo que Google acaba de confirmar con un permiso vigente.
   const trusted = connected && permission === 'confirmed';
   const checks = trusted && !unconfirmed ? connection.checks ?? null : null;
@@ -244,7 +259,7 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPrepar
   // Por preparar: el proyecto recién consultado o, sin consulta, el de Uony cuando lo guardado dice que le falta algo.
   const target = !trusted || loaded ? null : candidate
     ?? (connection.projectId && checks && !checks.ready ? { projectId: connection.projectId, projectName: connection.projectName || 'Tu proyecto de Google', checks, prepared: false } : null);
-  const brief = short && !!target;
+  const brief = short && (!!target || holding);
   const disabled = !!googleWindow.pending || busy || verifying || completing || probing || !accessAllowed;
   const empty = loaded && projects.length === 0;
   // El identificador solo se enseña cuando dos proyectos se llaman igual y hace falta para elegir.
@@ -273,19 +288,22 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPrepar
     </div> : !connected ? <div className="cld-primary-action">
       <button className="uon-profile-submit" disabled={disabled || !available} onClick={() => void googleWindow.open('authorization')}>{expired ? 'Volver a autorizar Google' : 'Conectar Google Cloud'}</button>
       <small>Google se abrirá en una ventana. Tu progreso permanece aquí.</small>
+    </div> : holding ? <div ref={terms} className="cld-project-card cld-terms" role="region" aria-label="Condiciones de Uonify">
+      <header><span className="cld-step" aria-hidden="true">2</span><div><h3>Condiciones de Uonify</h3></div></header>
+      <UpdatedTerms refusal={refused} disabled={disabled} onAccepted={resume} />
     </div> : target ? <ProjectPreparation<Connection> key={target.projectId} account={account} project={target} initial={started}
       current={connection.projectId && connection.projectId !== target.projectId ? connection.projectName || 'tu proyecto anterior' : null}
-      allowed={!held} disabled={disabled}
+      disabled={disabled}
       onResult={(operation, next) => follow(operation, next, target)} onChange={() => { setCandidate(null); setStarted(null); void load(); }}
-      onAuthorize={() => void googleWindow.open('authorization')}
+      onAuthorize={() => void googleWindow.open('authorization')} onRefused={refuse}
       onBusyChange={setPreparing} onStage={onPreparing} /> : <div className="cld-project-card">
-      <header><span className="cld-step" aria-hidden="true">2</span><div><h3>{probing ? 'Comprobando tu conexión' : unreachable ? 'No he podido comprobar tu conexión' : checks?.ready ? 'Proyecto comprobado' : empty ? 'Prepara Google Cloud' : connection.projectId ? 'Revisa tu proyecto' : 'Elige tu proyecto'}</h3><p>{empty ? 'Todavía no encontramos un proyecto. Completa el alta en Google y después lo comprobaremos aquí.' : probing ? 'Confirmo con Google que el permiso sigue vigente.' : unreachable ? held ? TERMS_PENDING : 'Google no ha respondido, así que no doy nada por comprobado. Tu cuenta y tu proyecto se conservan.' : connection.projectId ? 'Este proyecto se utilizará para los servicios de Google.' : 'Es el espacio de Google donde se gestionarán tus recursos y su consumo.'}</p></div></header>
+      <header><span className="cld-step" aria-hidden="true">2</span><div><h3>{probing ? 'Comprobando tu conexión' : unreachable ? 'No he podido comprobar tu conexión' : checks?.ready ? 'Proyecto comprobado' : empty ? 'Prepara Google Cloud' : connection.projectId ? 'Revisa tu proyecto' : 'Elige tu proyecto'}</h3><p>{empty ? 'Todavía no encontramos un proyecto. Completa el alta en Google y después lo comprobaremos aquí.' : probing ? 'Confirmo con Google que el permiso sigue vigente.' : unreachable ? 'Google no ha respondido, así que no doy nada por comprobado. Tu cuenta y tu proyecto se conservan.' : connection.projectId ? 'Este proyecto se utilizará para los servicios de Google.' : 'Es el espacio de Google donde se gestionarán tus recursos y su consumo.'}</p></div></header>
       {connection.projectId && <p className="cld-project-name"><strong>{connection.projectName || 'Tu proyecto de Google'}</strong></p>}
       {checks && <dl className="cld-checks">{CHECK_KEYS.map(key => <div key={key}><dt>{CHECK_NAMES[key]}</dt><dd>{CHECK_LABELS[checks[key]]}</dd></div>)}</dl>}
       {loaded && projects.length > 0 && <><label className="cld-project-label" htmlFor="cld-project">Proyecto de Google Cloud</label>
         <select id="cld-project" value={selected} disabled={disabled} onChange={event => setSelected(event.target.value)}><option value="">Elige un proyecto</option>{projects.map(project => <option key={project.id} value={project.id}>{label(project)}</option>)}</select></>}
       <div className="cld-actions">
-        {unreachable && !loaded ? !held && <button className="uon-profile-submit" disabled={disabled} onClick={() => setPermission('unknown')}>Volver a comprobar</button> : empty ? <button className="uon-profile-submit" disabled={disabled} onClick={() => void googleWindow.open('billing', account)}>Configurar Google Cloud ↗</button> : loaded ? <button className="uon-profile-submit" disabled={disabled || !selected} onClick={() => void save()}>{busy ? 'Comprobando…' : 'Guardar y comprobar proyecto'}</button> : pending ? <button className="uon-profile-submit" disabled={disabled} onClick={() => void recheck()}>{busy ? 'Comprobando…' : 'Volver a comprobar'}</button> : <button className="uon-profile-submit" disabled={disabled} onClick={() => void load()}>{busy ? 'Consultando…' : connection.projectId ? 'Revisar proyectos' : 'Ver mis proyectos'}</button>}
+        {unreachable && !loaded ? <button className="uon-profile-submit" disabled={disabled} onClick={() => setPermission('unknown')}>Volver a comprobar</button> : empty ? <button className="uon-profile-submit" disabled={disabled} onClick={() => void googleWindow.open('billing', account)}>Configurar Google Cloud ↗</button> : loaded ? <button className="uon-profile-submit" disabled={disabled || !selected} onClick={() => void save()}>{busy ? 'Comprobando…' : 'Guardar y comprobar proyecto'}</button> : pending ? <button className="uon-profile-submit" disabled={disabled} onClick={() => void recheck()}>{busy ? 'Comprobando…' : 'Volver a comprobar'}</button> : <button className="uon-profile-submit" disabled={disabled} onClick={() => void load()}>{busy ? 'Consultando…' : connection.projectId ? 'Revisar proyectos' : 'Ver mis proyectos'}</button>}
         {loaded ? <button className="uon-onboard-back" disabled={disabled} onClick={() => void load()}>{busy ? 'Consultando…' : 'Actualizar proyectos'}</button>
           : pending && <button className="uon-onboard-back" disabled={disabled} onClick={() => void load()}>Cambiar de proyecto</button>}
       </div>

@@ -4,9 +4,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, ApiError } from '@/shared/api/client';
 import { GoogleCloudConnection } from '../components/GoogleCloudConnection';
 import type { ProjectChecks } from '../model/projectChecks';
-import { MODEL_CONSENT, MODEL_RETRY_CONSENT, PROJECT_READY, TERMS_PENDING, type PreparationOperation } from '../model/preparation';
+import { MODEL_CONSENT, MODEL_RETRY_CONSENT, PROJECT_READY, type PreparationOperation } from '../model/preparation';
 
-vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => 'owner@example.test' }));
+// La aceptación tiene sus pruebas en el módulo de cuenta: aquí basta con saber qué recibe y cuándo se acepta.
+vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => 'owner@example.test',
+  UpdatedTerms: ({ refusal, onAccepted }: { refusal?: { data?: { outdated?: { id: string }[] } }; onAccepted: () => void }) => <div>
+    <p>Condiciones cambiadas: {refusal?.data?.outdated?.map(item => item.id).join(', ') ?? 'según la cuenta'}</p>
+    <button type="button" onClick={() => { google.allowed = true; onAccepted(); }}>Aceptar y continuar</button>
+  </div> }));
 
 const SETUP = '/connections/google-cloud/setup';
 const READY: ProjectChecks = { billing: 'enabled', vertex: 'enabled', permissions: 'enabled', credits: 'unverified', ready: true };
@@ -23,7 +28,8 @@ let google: {
   accounts: { name: string; displayName: string; open: boolean }[]; gate: Promise<void> | null;
 };
 const connection = () => ({ status: google.status, email: 'owner@example.test', projectId: google.active, projectName: google.active ? google.projects[google.active].name : null, checks: google.stored });
-const refused = () => new ApiError(403, { error: 'profile_required', message: 'Completa primero los datos de tu cuenta para conectar Google.' });
+const refused = () => new ApiError(403, { error: 'profile_required', message: 'Completa primero los datos de tu cuenta para conectar Google.',
+  outdated: [{ id: 'terms', version: '2026-12-04', acceptedVersion: '2026-09-27' }] });
 const official = (path: string, projectId: string) => `https://console.cloud.google.com${path}?project=${projectId}&authuser=owner%40example.test`;
 
 function prepare(body: Body) {
@@ -84,6 +90,7 @@ beforeEach(() => {
   });
   vi.spyOn(api, 'post').mockImplementation(async (path, body) => {
     if (google.gate) await google.gate;
+    if (!google.allowed) throw refused();
     if (path === SETUP) return { operation: { ...prepare(body as Body) }, connection: connection() } as never;
     // Revisión gratuita: Google ya da acceso; la preparación puede seguir sin otra autorización.
     google.diagnostics += 1; google.model = 'passed';
@@ -256,19 +263,46 @@ it('si el cliente empieza después otra preparación, esta se suelta sin tocar n
   expect(google.active).toBe('actual');
 });
 
-it('con condiciones de Uonify por aceptar lo dice, sin botón, y no deja preparar', async () => {
+it('con condiciones de Uonify por aceptar las pide dentro de la tarjeta y, al aceptarlas, sigue con la preparación', async () => {
   google.allowed = false; google.stored = { ...READY, vertex: 'missing', ready: false };
   mount();
+  const terms = await screen.findByRole('region', { name: 'Condiciones de Uonify' });
+  expect(within(terms).getByText('Condiciones cambiadas: según la cuenta')).toBeVisible();
+  // Mientras tanto no enseña la preparación ni pide nada más al servidor, que lo rechazaría.
+  expect(screen.queryByRole('region', { name: 'Preparar este proyecto' })).not.toBeInTheDocument();
+  expect(vi.mocked(api.get).mock.calls.map(([path]) => path)).toEqual(['/connections/google-cloud']);
+  await userEvent.click(within(terms).getByRole('button', { name: 'Aceptar y continuar' }));
   expect(await screen.findByRole('heading', { name: 'Este proyecto aún no está listo para Uony' })).toBeVisible();
-  expect(screen.getByText(TERMS_PENDING)).toBeVisible();
-  expect(screen.getByRole('checkbox', { name: MODEL_CONSENT })).toBeDisabled();
+  expect(screen.queryByRole('region', { name: 'Condiciones de Uonify' })).not.toBeInTheDocument();
+  // Aceptar las condiciones no autoriza el coste de la prueba de IA: esa casilla sigue siendo del cliente.
+  expect(screen.getByRole('checkbox', { name: MODEL_CONSENT })).not.toBeChecked();
   expect(screen.getByRole('button', { name: 'Preparar este proyecto' })).toBeDisabled();
-  expect(screen.queryByRole('button', { name: /acept/i })).not.toBeInTheDocument();
-  // El rechazo del servidor se dice igual, no con su texto del alta.
-  await userEvent.click(screen.getByRole('button', { name: 'Cambiar de proyecto' }));
-  await waitFor(() => expect(screen.getAllByText(TERMS_PENDING)).toHaveLength(2));
-  expect(screen.queryByText(/Completa primero los datos de tu cuenta/)).not.toBeInTheDocument();
   expect(google.posts).toEqual([]);
+});
+
+it('si las condiciones cambian a mitad, el rechazo no se enseña como fallo: pide las que dice el servidor y luego se puede preparar', async () => {
+  mount();
+  await pick('nuevo');
+  await userEvent.click(await screen.findByRole('checkbox', { name: MODEL_CONSENT }));
+  google.allowed = false;
+  await userEvent.click(screen.getByRole('button', { name: 'Preparar este proyecto' }));
+  const terms = await screen.findByRole('region', { name: 'Condiciones de Uonify' });
+  expect(within(terms).getByText('Condiciones cambiadas: terms')).toBeVisible();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.queryByText(/Completa primero los datos de tu cuenta/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Preparar este proyecto' })).not.toBeInTheDocument();
+  expect(google.posts).toEqual([]);
+  await userEvent.click(within(terms).getByRole('button', { name: 'Aceptar y continuar' }));
+  // Vuelve al mismo proyecto, sin preparar nada por su cuenta: el coste se autoriza de nuevo.
+  const card = await screen.findByRole('region', { name: 'Preparar este proyecto' });
+  expect(within(card).getByText('Tienda nueva')).toBeVisible();
+  expect(screen.getByRole('checkbox', { name: MODEL_CONSENT })).not.toBeChecked();
+  expect(google.posts).toEqual([]);
+  await userEvent.click(screen.getByRole('checkbox', { name: MODEL_CONSENT }));
+  await userEvent.click(screen.getByRole('button', { name: 'Preparar este proyecto' }));
+  expect(await screen.findByText(PROJECT_READY)).toBeVisible();
+  expect(google.posts).toHaveLength(1);
+  expect(google.active).toBe('nuevo');
 });
 
 it('al abrir retoma la preparación guardada de ese mismo proyecto, sin enviar nada', async () => {

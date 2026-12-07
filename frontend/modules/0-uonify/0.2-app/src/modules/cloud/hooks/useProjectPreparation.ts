@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '@/shared/api/client';
 import { useLatest, useOwnedRequest } from '@/shared/hooks';
 import { currentAccountEmail } from '@/modules/auth';
-import { TERMS_PENDING, prepared, preparationLimit, refusal, termsPending, type PreparationOperation } from '../model/preparation';
+import { prepared, preparationLimit, refusal, termsPending, type PreparationOperation } from '../model/preparation';
 
 export const SETUP = '/connections/google-cloud/setup';
 /** Lo que responde el servidor: la preparación y la conexión, que sigue en el proyecto anterior hasta «Listo». */
@@ -17,13 +17,15 @@ interface Options<Connection> {
   initial?: PreparationOperation | null;
   /** Cada respuesta del servidor, también las del seguimiento. */
   onResult: (operation: PreparationOperation, connection: Connection) => void;
+  /** El servidor no deja seguir hasta aceptar condiciones de Uonify: no es un fallo de la preparación. */
+  onRefused?: (error: unknown) => void;
 }
 
 /**
  * Preparación de un proyecto de Google desde la tarjeta («Preparar este proyecto»). Uony sigue con el
  * proyecto anterior hasta que la preparación termina bien: aquí nada cambia el proyecto activo.
  */
-export function useProjectPreparation<Connection>({ account, projectId, initial = null, onResult }: Options<Connection>) {
+export function useProjectPreparation<Connection>({ account, projectId, initial = null, onResult, onRefused }: Options<Connection>) {
   type Result = PreparationResult<Connection>;
   const owner = useOwnedRequest(account, currentAccountEmail);
   const [operation, setOperation] = useState<PreparationOperation | null>(initial);
@@ -32,6 +34,7 @@ export function useProjectPreparation<Connection>({ account, projectId, initial 
   const [limited, setLimited] = useState(false);
   const locked = useRef(false);
   const notify = useLatest(onResult);
+  const refused = useLatest(onRefused);
   // Cada intento conserva su identificador: repetir el clic tras un corte no empieza otra preparación.
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const idFor = (key: string) => {
@@ -51,7 +54,9 @@ export function useProjectPreparation<Connection>({ account, projectId, initial 
       attempt.current = null;
       accept(result);
     } catch (failure) {
-      if (task.valid()) { setError(termsPending(failure) ? TERMS_PENDING : errorMessage(failure)); setLimited(preparationLimit(failure)); }
+      if (!task.valid()) return;
+      if (termsPending(failure)) refused.current?.(failure);
+      else { setError(errorMessage(failure)); setLimited(preparationLimit(failure)); }
     } finally { locked.current = false; if (task.valid()) setBusy(false); task.finish(); }
   };
   const send = (body: Record<string, unknown>) => run(signal => api.post<Result>(SETUP, body, { signal }));
@@ -96,6 +101,10 @@ export function useProjectPreparation<Connection>({ account, projectId, initial 
       return result;
     }, signal),
   });
+
+  // También las lecturas pueden toparse con condiciones pendientes: la tarjeta pide aceptarlas.
+  const pending = [saved.error, progress.error].find(termsPending);
+  useEffect(() => { if (pending) refused.current?.(pending); }, [pending, refused]);
 
   return {
     operation, busy, error, limited,

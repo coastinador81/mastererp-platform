@@ -1,0 +1,10 @@
+/* Condiciones actualizadas que se aceptan dentro de una tarjeta. Las casillas y la cláusula de IA usan los
+   estilos del alta (onboarding-steps.css): se ven igual en los dos sitios. */
+.uon-updated-terms { display: grid; gap: 14px; margin-top: 14px; }
+.uon-updated-terms > p { margin: 0; }
+.uon-updated-terms-item { display: grid; gap: 8px; }
+.uon-updated-terms .uon-updated-terms-change { margin: 0; color: var(--uon-auth-body); font-size: 12px; line-height: 1.5; }
+.uon-updated-terms .uon-updated-terms-error { color: var(--uon-auth-text); font-size: 12px; }
+.uon-updated-terms-actions { display: flex; margin-top: 4px; }
+.uon-updated-terms-actions .uon-profile-submit { margin: 0; min-width: 0; font-size: 12px; }
+.uon-updated-terms .uon-terms-check input:focus-visible { outline: 2px solid var(--uon-auth-action); outline-offset: 3px; }

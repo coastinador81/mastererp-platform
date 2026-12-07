@@ -101,7 +101,6 @@ export const preparationLimit = (error: unknown): boolean => refusal(error) === 
 
 /** Quedan condiciones de Uonify por aceptar: hasta entonces el servidor no deja preparar Google. */
 export const termsPending = (error: unknown): boolean => refusal(error) === 'profile_required';
-export const TERMS_PENDING = 'Antes de seguir hay condiciones actualizadas de Uonify por aceptar.';
 
 /** Solo se enlaza la consola oficial de Google; cualquier otra dirección se descarta. */
 export function officialGooglePage(url: string | null | undefined): string | null {
