@@ -119,6 +119,16 @@ APIs canónicas de Catálogo e Inventario y limitar cualquier herramienta de
 Pedidos al usuario autenticado. Esta preparación frontend no acredita que el
 endpoint, el agente ni su infraestructura estén implementados o desplegados.
 
+La portada conserva el buscador convencional y monta el mismo
+`ShoppingAssistant` como módulo compacto/desplegable. Al expandirse mantiene el
+historial mientras se conversa; las respuestas muestran solo IDs de productos
+devueltos por el asistente y agregan al carrito canónico. El cierre automático
+se ajusta con `ASSISTANT_IDLE_MS` y se suspende si hay texto sin enviar, una
+respuesta pendiente, dictado activo o resultados de productos interactivos. El
+micrófono usa el reconocimiento de voz del navegador si está disponible; si
+no, informa que se escriba la consulta. La interfaz no habilita el endpoint ni
+simula respuestas cuando `EXPO_PUBLIC_STOREFRONT_ASSISTANT_PATH` está ausente.
+
 Al seleccionar una variante, la ficha, la compra rápida y el carrito muestran
 su imagen asociada o el icono neutro. El precio de una variante sigue el precio
 base más su ajuste, como en el checkout canónico.

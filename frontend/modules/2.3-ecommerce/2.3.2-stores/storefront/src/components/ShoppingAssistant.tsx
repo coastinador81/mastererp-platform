@@ -1,55 +1,322 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { assistantConfigured, sendAssistantMessage } from '../api';
-import { colors, spacing } from '../theme';
+import { formatStoreMoney, storeCurrency } from '../money';
+import { cartLinePrice, saleAvailability, type Product } from '../types';
 import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
 
+// Ajusta aquí el tiempo de cierre automático del asistente.
+const ASSISTANT_IDLE_MS = 30_000;
+const COLLAPSED_HEIGHT = 92;
+const EXPANDED_HEIGHT_MOBILE = 492;
+const EXPANDED_HEIGHT_DESKTOP = 468;
+
+type AssistantMessage = {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  productIds?: string[];
+};
+
+type SpeechResultEvent = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
+type SpeechRecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: SpeechResultEvent) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+
+function createId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export function ShoppingAssistant() {
   const router = useRouter();
-  const { catalog, selectedNode } = useStore();
+  const { width } = useWindowDimensions();
+  const { catalog, selectedNode, add } = useStore();
   const brand = useBrand();
+  const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState('');
+  const [messages, setMessages] = useState<AssistantMessage[]>([]);
   const [conversationId, setConversationId] = useState<string>();
-  const [reply, setReply] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
-  const search = (value = query) => {
-    const normalized = value.trim();
-    router.push({ pathname: '/catalog', params: normalized ? { q: normalized } : undefined });
+  const [dictating, setDictating] = useState(false);
+  const [interactiveResults, setInteractiveResults] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [lastActivity, setLastActivity] = useState(0);
+  const conversationRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const [height] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
+  const expandedHeight = width < 600 ? EXPANDED_HEIGHT_MOBILE : EXPANDED_HEIGHT_DESKTOP;
+  const productById = useMemo(() => new Map((catalog?.products ?? []).map(product => [product.id, product])), [catalog?.products]);
+
+  const touch = () => setLastActivity(Date.now());
+  const expand = () => {
+    touch();
+    setExpanded(true);
   };
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.matchMedia) {
+      const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const update = () => setReducedMotion(preference.matches);
+      update();
+      preference.addEventListener?.('change', update);
+      return () => preference.removeEventListener?.('change', update);
+    }
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (active) setReducedMotion(value); });
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReducedMotion);
+    return () => { active = false; subscription.remove(); };
+  }, []);
+
+  useEffect(() => {
+    Animated.timing(height, {
+      toValue: expanded ? expandedHeight : COLLAPSED_HEIGHT,
+      duration: reducedMotion ? 0 : 230,
+      useNativeDriver: false,
+    }).start();
+  }, [expanded, expandedHeight, height, reducedMotion]);
+
+  useEffect(() => {
+    if (!expanded || query.trim() || sending || dictating || interactiveResults) return;
+    const timeout = setTimeout(() => setExpanded(false), ASSISTANT_IDLE_MS);
+    return () => clearTimeout(timeout);
+  }, [dictating, expanded, interactiveResults, lastActivity, query, sending]);
+
+  useEffect(() => () => {
+    recognitionRef.current?.stop();
+    recognitionRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (expanded && messages.length) {
+      requestAnimationFrame(() => conversationRef.current?.scrollToEnd({ animated: !reducedMotion }));
+    }
+  }, [expanded, messages, reducedMotion]);
+
   const send = async (value = query) => {
     const normalized = value.trim();
     if (!normalized || sending) return;
-    if (!assistantConfigured) return search(normalized);
-    setSending(true); setError(''); setReply('');
+    expand();
+    setQuery('');
+    setError('');
+    setInteractiveResults(false);
+    setMessages(current => [...current, { id: createId(), role: 'user', text: normalized }]);
+
+    if (!assistantConfigured) {
+      setMessages(current => [...current, {
+        id: createId(),
+        role: 'assistant',
+        text: 'El asistente no está disponible en esta tienda ahora. Puedes usar el buscador de productos de la portada.',
+      }]);
+      touch();
+      return;
+    }
+
+    setSending(true);
     try {
       const result = await sendAssistantMessage(normalized, conversationId, selectedNode || undefined);
       setConversationId(result.conversation_id);
-      setReply(result.message);
-      setQuery('');
+      const productIds = (result.product_ids ?? []).filter(id => productById.has(id));
+      setMessages(current => [...current, { id: createId(), role: 'assistant', text: result.message, productIds }]);
+      setInteractiveResults(productIds.length > 0);
+      touch();
     } catch {
-      setError('El asistente no está disponible en este momento. Puedes buscar directamente en el catálogo.');
-    } finally { setSending(false); }
+      setError('No pude conectar con el asistente. Inténtalo de nuevo o usa el buscador de productos.');
+      touch();
+    } finally {
+      setSending(false);
+    }
   };
-  return <View style={[styles.root,{borderColor:brand.primarySoft,shadowColor:brand.primaryDark}]} accessibilityLabel="Asistente de compra">
-    <View style={styles.heading}><View style={styles.icon}><Ionicons name="sparkles" size={20} color={brand.secondary} /></View><View style={styles.headingCopy}><Text style={[styles.eyebrow,{color:brand.secondary}]}>ASISTENTE CON IA</Text><Text style={styles.title}>¿Qué necesitas resolver hoy?</Text></View></View>
-    <Text style={styles.description}>Cuéntame qué quieres cocinar, tu presupuesto o para cuántas personas compras.</Text>
-    <View style={styles.composer}>
-      <TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => void send()} editable={!sending} placeholder="Ej. “Cena saludable para 4”" placeholderTextColor="#7a847e" style={styles.input} returnKeyType="send" />
-      <Pressable disabled={!query.trim() || sending} style={[styles.send,{backgroundColor:brand.primary},(!query.trim() || sending) && styles.sendDisabled]} onPress={() => void send()} accessibilityLabel={assistantConfigured ? 'Enviar al asistente' : 'Buscar en el catálogo'}><Ionicons name={sending ? 'hourglass-outline' : 'send'} size={17} color={colors.surface} /></Pressable>
+
+  const startVoice = () => {
+    expand();
+    if (dictating) {
+      recognitionRef.current?.stop();
+      return;
+    }
+    const speechWindow = typeof window === 'undefined' ? undefined : window as Window & {
+      SpeechRecognition?: SpeechRecognitionConstructor;
+      webkitSpeechRecognition?: SpeechRecognitionConstructor;
+    };
+    const SpeechRecognition = speechWindow?.SpeechRecognition ?? speechWindow?.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setError('El dictado no está disponible en este navegador. Puedes escribir tu consulta.');
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'es';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognition.onresult = event => {
+        const transcript = event.results[0]?.[0]?.transcript?.trim();
+        if (transcript) setQuery(transcript);
+        touch();
+      };
+      recognition.onerror = () => {
+        setDictating(false);
+        setError('No se pudo iniciar el dictado. Revisa el permiso del micrófono o escribe tu consulta.');
+        touch();
+      };
+      recognition.onend = () => {
+        setDictating(false);
+        touch();
+      };
+      recognitionRef.current = recognition;
+      setError('');
+      setDictating(true);
+      recognition.start();
+      touch();
+    } catch {
+      recognitionRef.current = null;
+      setDictating(false);
+      setError('No se pudo iniciar el dictado. Puedes escribir tu consulta.');
+    }
+  };
+
+  const minimize = () => {
+    touch();
+    if (dictating) recognitionRef.current?.stop();
+    setExpanded(false);
+  };
+
+  const suggestions = [
+    ...(catalog?.categories.slice(0, 2).map(category => ({ label: category.name, prompt: `Busca productos de ${category.name}` })) ?? []),
+    { label: 'Ideas para una receta', prompt: 'Ayúdame con ideas para una receta' },
+    { label: 'Ayuda con mi compra', prompt: 'Necesito ayuda con mi compra' },
+  ];
+
+  return <Animated.View style={[styles.root, { borderColor: brand.primarySoft, height, shadowColor: brand.primaryDark }]} accessibilityLabel="Asistente inteligente de compra">
+    <View style={styles.topRow}>
+      <Pressable style={styles.heading} onPress={expand} accessibilityRole="button" accessibilityLabel={expanded ? 'Asistente expandido' : 'Expandir asistente'} accessibilityState={{ expanded }}>
+        <View style={[styles.icon, { backgroundColor: brand.primarySoft }]}><Ionicons name="sparkles" size={19} color={brand.primaryDark} /></View>
+        <View style={styles.headingCopy}>
+          <Text style={[styles.eyebrow, { color: brand.primaryDark }]}>ASISTENTE TUMANDAITO</Text>
+          <Text style={[styles.title, { color: brand.primaryDark }]}>¿Qué necesitas hoy?</Text>
+        </View>
+      </Pressable>
+      {expanded ? <Pressable style={styles.minimize} onPress={minimize} accessibilityRole="button" accessibilityLabel="Minimizar asistente">
+        <Ionicons name="chevron-up" size={19} color={brand.primaryDark} />
+      </Pressable> : null}
     </View>
-    {reply ? <View style={styles.reply}><Ionicons name="sparkles" size={15} color={brand.primaryDark} /><Text style={styles.replyText}>{reply}</Text></View> : null}
-    {error ? <View style={styles.reply}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => search(query)}><Text style={[styles.searchLink,{color:brand.primaryDark}]}>Buscar</Text></Pressable></View> : null}
-    {!assistantConfigured ? <Text style={styles.pending}>La búsqueda inteligente se habilitará cuando el servicio esté configurado.</Text> : null}
-    <View style={styles.suggestions}>{catalog?.categories.slice(0, 2).map(category => <Pressable key={category.slug} style={styles.suggestion} onPress={() => void send(category.name)}><Ionicons name="basket-outline" size={15} color={brand.primaryDark} /><Text style={styles.suggestionText}>{category.name}</Text></Pressable>)}</View>
+
+    <View style={styles.composer}>
+      <TextInput
+        value={query}
+        onFocus={expand}
+        onChangeText={value => { setQuery(value); expand(); }}
+        onSubmitEditing={() => void send()}
+        editable={!sending}
+        placeholder="Productos, recetas o ayuda…"
+        placeholderTextColor="#69766d"
+        style={styles.input}
+        returnKeyType="send"
+        accessibilityLabel="Escribe productos, recetas o consultas de soporte"
+      />
+      <Pressable style={[styles.voice, dictating && styles.voiceActive]} onPress={startVoice} accessibilityRole="button" accessibilityLabel={dictating ? 'Detener dictado' : 'Grabar voz'} accessibilityState={{ selected: dictating }}>
+        <Ionicons name={dictating ? 'mic' : 'mic-outline'} size={19} color={brand.primaryDark} />
+      </Pressable>
+      <Pressable style={[styles.send, { backgroundColor: brand.primary }, (!query.trim() || sending) && styles.sendDisabled]} disabled={!query.trim() || sending} onPress={() => void send()} accessibilityRole="button" accessibilityLabel="Enviar mensaje al asistente">
+        <Ionicons name={sending ? 'hourglass-outline' : 'arrow-up'} size={18} color={brand.primaryDark} />
+      </Pressable>
+    </View>
+
+    {expanded ? <View style={styles.expandedBody}>
+      <ScrollView
+        ref={conversationRef}
+        style={styles.conversation}
+        contentContainerStyle={styles.conversationContent}
+        keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={touch}
+      >
+        {!messages.length ? <Text style={styles.emptyPrompt}>Puedo ayudarte a buscar productos, pensar recetas o resolver dudas de tu compra.</Text> : null}
+        {messages.map(message => <View key={message.id} style={[styles.message, message.role === 'user' ? styles.userMessage : styles.assistantMessage, message.role === 'user' && { backgroundColor: brand.primarySoft }]}>
+          <Text style={[styles.messageText, message.role === 'user' && { color: brand.primaryDark }]}>{message.text}</Text>
+          {message.productIds?.map(id => {
+            const product = productById.get(id);
+            return product ? <AssistantProduct key={`${message.id}:${id}`} product={product} onAdd={() => { add(product); touch(); }} onOpen={() => router.push({ pathname: '/product/[id]', params: { id } })} /> : null;
+          })}
+        </View>)}
+        {sending ? <View style={[styles.message, styles.assistantMessage]}><Text style={styles.pending}>Estoy preparando una respuesta…</Text></View> : null}
+        {error ? <View style={[styles.message, styles.errorMessage]}><Text style={styles.errorText}>{error}</Text></View> : null}
+        {suggestions.length ? <View style={styles.suggestions}>
+          {suggestions.map(item => <Pressable key={item.label} style={styles.suggestion} onPress={() => { touch(); void send(item.prompt); }} accessibilityRole="button">
+            <Text style={[styles.suggestionText, { color: brand.primaryDark }]}>{item.label}</Text>
+          </Pressable>)}
+        </View> : null}
+      </ScrollView>
+    </View> : null}
+  </Animated.View>;
+}
+
+function AssistantProduct({ product, onAdd, onOpen }: { product: Product; onAdd: () => void; onOpen: () => void }) {
+  const { catalog } = useStore();
+  const brand = useBrand();
+  const available = saleAvailability(product) > 0;
+  const price = cartLinePrice({ product });
+  const image = product.image_url;
+  return <View style={styles.product}>
+    <Pressable style={styles.productOpen} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Ver ${product.name}`}>
+      <View style={styles.productImage}>{image ? <Image source={{ uri: image }} style={styles.image} resizeMode="cover" /> : <Ionicons name="basket-outline" size={20} color={brand.primaryDark} />}</View>
+      <View style={styles.productCopy}>
+        <Text style={styles.productName} numberOfLines={2}>{product.name}</Text>
+        <Text style={styles.productMeta}>{available ? formatStoreMoney(price, storeCurrency(catalog)) : 'No disponible'}</Text>
+      </View>
+    </Pressable>
+    <Pressable style={[styles.add, { backgroundColor: brand.primary }, !available && styles.disabled]} disabled={!available} onPress={onAdd} accessibilityRole="button" accessibilityLabel={`Agregar ${product.name} al carrito`}>
+      <Ionicons name="add" size={20} color={brand.primaryDark} />
+    </Pressable>
   </View>;
 }
 
 const styles = StyleSheet.create({
-  root: { marginTop: spacing.md, padding: 18, borderWidth: 1, borderRadius: 18, backgroundColor: '#ffffff', shadowColor: '#acc70d', shadowOpacity: 0.06, shadowRadius: 14, shadowOffset: { width: 0, height: 5 } },
-  heading: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, icon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#f2f6df' }, headingCopy: { flex: 1 }, eyebrow: { color: '#1c7032', fontSize: 10, fontWeight: '800', letterSpacing: 1.2 }, title: { marginTop: 2, color: '#1c7032', fontSize: 20, lineHeight: 24, fontWeight: '800' },
-  description: { marginTop: 10, color: '#58665b', fontSize: 12, lineHeight: 19 }, composer: { height: 48, marginTop: 13, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 7, borderRadius: 12, backgroundColor: '#f6f8f3' }, input: { flex: 1, color: '#17201b', fontSize: 12, outlineStyle: 'none' } as never, send: { width: 35, height: 35, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#acc70d' }, sendDisabled: { opacity: .45 }, reply: { marginTop: 12, flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 12, borderRadius: 12, backgroundColor: '#f2f6df' }, replyText: { flex: 1, color: '#34483a', fontSize: 11, lineHeight: 17 }, errorText: { flex: 1, color: '#8f322c', fontSize: 10, lineHeight: 16 }, searchLink: { color: '#1c7032', fontSize: 10, fontWeight: '900' }, pending: { marginTop: 9, color: '#718077', fontSize: 9, lineHeight: 14 }, suggestions: { marginTop: 10, flexDirection: 'row', gap: 8 }, suggestion: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, borderWidth: 1, borderColor: '#dfe8d4', borderRadius: 999, backgroundColor: '#fbfcf8' }, suggestionText: { color: '#425748', fontSize: 10 },
+  root: { width: '100%', marginTop: 12, padding: 13, borderWidth: 1, borderRadius: 18, backgroundColor: '#fff', shadowColor: '#1c7032', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+  topRow: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  heading: { minWidth: 0, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  icon: { width: 38, height: 38, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 13 },
+  headingCopy: { minWidth: 0, flex: 1 },
+  eyebrow: { fontSize: 9, fontWeight: '800', letterSpacing: 0.75 },
+  title: { marginTop: 2, fontSize: 15, lineHeight: 20, fontWeight: '800' },
+  minimize: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#f2f6df' },
+  composer: { minHeight: 48, marginTop: 9, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 12, paddingRight: 5, borderWidth: 1, borderColor: '#d7e4cd', borderRadius: 14, backgroundColor: '#fbfdf8' },
+  input: { minWidth: 0, flex: 1, color: '#20362a', fontSize: 13, outlineStyle: 'none' } as never,
+  voice: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: '#f0f5e7' },
+  voiceActive: { backgroundColor: '#e3efbf' },
+  send: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
+  sendDisabled: { opacity: 0.45 },
+  expandedBody: { minHeight: 0, flex: 1, paddingTop: 10 },
+  conversation: { flex: 1 },
+  conversationContent: { gap: 8, paddingBottom: 4 },
+  emptyPrompt: { paddingHorizontal: 3, paddingTop: 2, color: '#59685e', fontSize: 11, lineHeight: 17 },
+  message: { maxWidth: '94%', padding: 10, borderRadius: 13 },
+  userMessage: { alignSelf: 'flex-end', borderBottomRightRadius: 4, backgroundColor: '#eff5df' },
+  assistantMessage: { alignSelf: 'flex-start', borderBottomLeftRadius: 4, backgroundColor: '#f5f7f3' },
+  errorMessage: { borderWidth: 1, borderColor: '#ead4cb', backgroundColor: '#fff9f6' },
+  messageText: { color: '#283c2f', fontSize: 11, lineHeight: 17 },
+  pending: { color: '#52635a', fontSize: 11, lineHeight: 17 },
+  errorText: { color: '#7b3326', fontSize: 11, lineHeight: 17 },
+  suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingTop: 2 },
+  suggestion: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 10, borderWidth: 1, borderColor: '#dbe6cf', borderRadius: 999, backgroundColor: '#fff' },
+  suggestionText: { fontSize: 10, fontWeight: '700' },
+  product: { minHeight: 58, marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  productOpen: { minWidth: 0, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  productImage: { width: 48, height: 48, flexShrink: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 10, backgroundColor: '#eef4e4' },
+  image: { width: '100%', height: '100%' },
+  productCopy: { minWidth: 0, flex: 1 },
+  productName: { color: '#24382b', fontSize: 10, lineHeight: 14, fontWeight: '700' },
+  productMeta: { marginTop: 3, color: '#52635a', fontSize: 10, fontWeight: '700' },
+  add: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
+  disabled: { opacity: 0.4 },
 });
