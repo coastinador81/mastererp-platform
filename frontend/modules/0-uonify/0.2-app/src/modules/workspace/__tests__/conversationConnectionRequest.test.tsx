@@ -4,6 +4,7 @@ import { api } from '@/shared/api/client';
 import { ConversationConnectionRequest } from '../components/ConversationConnectionRequest';
 import { useComposerStore } from '../hooks/composerStore';
 import { closeGoogleConnection, openGoogleConnection, useConnectionRequest } from '../hooks/connectionRequest';
+import { ConversationShown } from '../hooks/conversationShown';
 
 const READY_TEXT = 'Listo: conexión con Google actualizada. Ya puedes seguir.';
 const identity = vi.hoisted(() => ({ account: 'owner@example.test', status: 'ready' }));
@@ -147,4 +148,15 @@ it('solo la tarjeta desplegada pregunta a Google: recogida, deja de estar a la v
   fireEvent.click(screen.getByRole('button', { name: 'Reautorizar y comprobar' }));
   expect(await screen.findByText(READY_TEXT)).toBeVisible();
   expect(screen.getByRole('region', { name: 'Permisos Cloud', hidden: true })).toHaveAttribute('data-a-la-vista', 'false');
+});
+
+it('desplegada dentro de una conversación oculta no está a la vista hasta que la conversación se ve', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const card = (shown: boolean) => <QueryClientProvider client={cache}><ConversationShown value={shown}><ConversationConnectionRequest /></ConversationShown></QueryClientProvider>;
+  const view = render(card(false));
+  act(openGoogleConnection);
+  expect(await screen.findByRole('region', { name: 'Permisos Cloud' })).toHaveAttribute('data-a-la-vista', 'false');
+  view.rerender(card(true));
+  expect(screen.getByRole('region', { name: 'Permisos Cloud' })).toHaveAttribute('data-a-la-vista', 'true');
 });
