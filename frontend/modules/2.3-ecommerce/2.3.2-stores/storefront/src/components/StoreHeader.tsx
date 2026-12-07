@@ -8,7 +8,7 @@ import { HeaderMenu } from './HeaderMenu';
 import { isTumandaitoStore, StoreWordmarkBlock } from './StoreWordmark';
 import { useBrand } from '../brand';
 import { useCartFeedback } from './CartFeedback';
-import { previewLayout } from '../storefront-layout';
+import { resolveStorefrontLayout } from '../storefront-layout';
 
 export function StoreHeader() {
   const router = useRouter();
@@ -16,6 +16,7 @@ export function StoreHeader() {
   const compact = Platform.OS === 'web' || width < 700;
   const pathname = usePathname();
   const { catalog, cart, selectedNode, selectNode, loading } = useStore();
+  const previewLayout = resolveStorefrontLayout(catalog?.store.configuration?.storefrontLayout);
   const brand = useBrand();
   const { registerCartTarget } = useCartFeedback();
   const [menu, setMenu] = useState(false);

@@ -5,7 +5,7 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensio
 import { Screen, useScreenAssistant } from '@/components/Screen';
 import { ComposedHome } from '@/components/ComposedHome';
 import { ComposedStoreFrame } from '@/components/ComposedStoreFrame';
-import { previewLayout } from '@/storefront-layout';
+import { resolveStorefrontLayout } from '@/storefront-layout';
 import { ProductCard } from '@/components/ProductCard';
 import { ProductImage } from '@/components/ProductImage';
 import { SmartSearch } from '@/components/SmartSearch';
@@ -36,6 +36,7 @@ export default function HomePage() {
   const brand = useBrand();
   const { width } = useWindowDimensions();
   const { catalog, loading, error, refreshCatalog } = useStore();
+  const previewLayout = resolveStorefrontLayout(catalog?.store.configuration?.storefrontLayout);
   const [query, setQuery] = useState('');
   const [activeBanner, setActiveBanner] = useState(0);
   const categories = useMemo(() => populatedRootCategories(catalog).slice(0, 5), [catalog]);

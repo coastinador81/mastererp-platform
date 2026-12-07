@@ -51,5 +51,10 @@ const previews: Readonly<Record<string, StorefrontLayout>> = {
 };
 
 const key = process.env.EXPO_PUBLIC_STOREFRONT_PREVIEW_LAYOUT;
-export const previewLayout = key && Object.prototype.hasOwnProperty.call(previews, key) ? previews[key] : undefined;
+export function resolveStorefrontLayout(preset: unknown): StorefrontLayout | undefined {
+  const selected = key || preset;
+  return typeof selected === 'string' && Object.prototype.hasOwnProperty.call(previews, selected)
+    ? previews[selected]
+    : undefined;
+}
 export type { StorefrontLayout };

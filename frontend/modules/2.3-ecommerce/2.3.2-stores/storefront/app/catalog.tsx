@@ -7,7 +7,7 @@ import { variantImageUrl } from '@/types';
 import { useMemo, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ProductCard } from '@/components/ProductCard';
-import { previewLayout } from '@/storefront-layout';
+import { resolveStorefrontLayout } from '@/storefront-layout';
 import { SmartSearch } from '@/components/SmartSearch';
 import { Pagination } from '@/components/Pagination';
 import { Screen } from '@/components/Screen';
@@ -30,6 +30,7 @@ export default function CatalogPage() {
   const width = useLayoutWidth();
   const theme = useBrand();
   const { catalog } = useStore();
+  const previewLayout = resolveStorefrontLayout(catalog?.store.configuration?.storefrontLayout);
   const currency = storeCurrency(catalog);
   const [category, setCategory] = useState(params.category || '');
   const [requestedCategory, setRequestedCategory] = useState(params.category);
