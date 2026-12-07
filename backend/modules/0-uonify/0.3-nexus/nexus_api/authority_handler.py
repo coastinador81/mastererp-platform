@@ -5,12 +5,15 @@ from uuid import UUID
 from tenant_security.auth import resolve_auth
 
 from .repository import NexusRepository
+from . import paypal_repository
 
 LOGGER = logging.getLogger(__name__)
 LOGGER.setLevel(logging.INFO)
 
 
 def _operation(command):
+    if command.startswith('paypal_'):
+        return paypal_repository.operation(command)
     if command == 'checkout_start':
         return 'integrations.payment.checkout.start'
     if command == 'checkout_attach':
@@ -42,6 +45,8 @@ def _claims(event):
 
 
 def _execute(repository, command, values):
+    if command.startswith('paypal_'):
+        return paypal_repository.execute(repository.connection, command, values)
     if command == 'checkout_webhook':
         return repository.checkout_webhook(values)
     if command == 'webhook':
@@ -87,7 +92,8 @@ def lambda_handler(payload, context):
     from tenant_security.db import db_connection
     try:
         event = payload['event']; command = payload['command']; values = payload['values']
-        webhook = command in ('webhook', 'checkout_webhook')
+        webhook = command in ('webhook', 'checkout_webhook') or command in {
+            'paypal_event_' + action for action in paypal_repository.EVENTS}
         claims = None if webhook else _claims(event)
         tenant = None if webhook else _header(event, 'x-tenant-id')
         if not webhook: UUID(tenant or '')
@@ -97,7 +103,8 @@ def lambda_handler(payload, context):
             if not webhook:
                 auth = resolve_auth(event, connection, verified_claims=claims)
                 connection.execute("SELECT set_config('app.current_user_id',%s,true)", (str(auth.user_id),))
-                if command in ('checkout_start', 'checkout_status'): values['_claims'] = claims
+                if command in ('checkout_start', 'checkout_status') or command.startswith('paypal_payment_'):
+                    values['_claims'] = claims
             return {'ok': True, 'value': _execute(NexusRepository(connection), command, values)}
     except Exception as error:
         LOGGER.exception('nexus_authority_failed command=%s sqlstate=%s', payload.get('command'), getattr(error, 'sqlstate', None))

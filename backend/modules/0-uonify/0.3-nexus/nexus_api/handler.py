@@ -11,6 +11,8 @@ from .checkout import CheckoutService
 from .stripe_adapter import StripeAdapter, StripeError, StripeSettings
 from .webhook import CHECKOUT_EVENT_TYPES, verified_stripe_event
 from .provider_eligibility import provider_eligibility
+from .paypal_client import PayPalError
+from .paypal_handler import handle as handle_paypal
 
 LOGGER = logging.getLogger(__name__)
 LOGGER.setLevel(logging.INFO)
@@ -220,6 +222,8 @@ def lambda_handler(event, context):
         path = event.get('requestContext', {}).get('http', {}).get('path', '')
         method = event.get('requestContext', {}).get('http', {}).get('method', '').upper()
         authority = AuthorityClient(os.environ['NEXUS_AUTHORITY_FUNCTION'])
+        if '/nexus/payment-providers/paypal/' in path or '/storefront/payments/paypal/' in path or path.endswith('/nexus/webhooks/paypal'):
+            return api_response(200, handle_paypal(event, authority))
         if method == 'POST' and path.endswith('/nexus/webhooks/stripe'):
             return api_response(200, _webhook(event, authority))
         _claims(event)
@@ -248,6 +252,9 @@ def lambda_handler(event, context):
     except (ValueError, TypeError):
         return api_response(400, {'error': {'code': 'invalid_request', 'message': 'Invalid request values'},
                                   'correlation_id': correlation})
+    except PayPalError as error:
+        status = 503 if error.code == 'provider_configuration_required' else 400 if error.code.startswith(('invalid_', 'unsupported_')) else 422 if error.code in {'provider_country_unsupported', 'paypal_consent_required'} else 502
+        return api_response(status, {'error': {'code': error.code, 'message': error.code}, 'correlation_id': correlation})
     except (StripeError, AuthorityError) as error:
         LOGGER.exception('nexus_stripe_failed correlation_id=%s', correlation)
         code = error.code

@@ -44,6 +44,7 @@ export function Composer() {
   const effort = useComposerStore(state => state.effort);
   const speed = useComposerStore(state => state.speed);
   const pending = useUiStore(state => state.pendingReply);
+  const inEstudio = useUiStore(state => state.route.service === 'estudio');
   const waiting = pending !== null;
   const followups = useWrittenFollowups(state => state.pending);
   const thread = useWorkspaceStore(activeThreadOf);
@@ -176,7 +177,7 @@ export function Composer() {
         id="composer-text"
         rows={1}
         maxLength={3000}
-        placeholder="¿Qué quieres hacer posible hoy?"
+        placeholder={inEstudio ? 'Pídele a Uony lo que necesites en Estudio.' : '¿Qué quieres hacer posible hoy?'}
         value={shownText}
         readOnly={!!spokenText}
         onChange={event => { if (!spokenText) useComposerStore.getState().setDraft(event.target.value); }}

@@ -39,7 +39,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/modules/0-uonify/0.3-nexus/package-lock.json
       - run: npm ci
-      - run: node --test ../../../shared/auth/cognito.test.mjs src/api/stripeOnboarding.test.mjs
+      - run: node --test ../../../shared/auth/cognito.test.mjs src/api/stripeOnboarding.test.mjs src/api/paypalOnboarding.test.mjs
       - run: npm run build
       - uses: aws-actions/configure-aws-credentials@v4
         with:

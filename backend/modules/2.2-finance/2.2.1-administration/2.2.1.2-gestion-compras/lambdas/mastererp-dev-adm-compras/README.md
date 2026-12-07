@@ -1,5 +1,7 @@
 # mastererp-dev-adm-compras
 
-Diagnóstico técnico DEV: devuelve HTTP 200 y JSON status=ok con su nombre. Python 3.12, sin dependencias externas, lógica de negocio, autenticación propia, acceso a datos ni llamadas de red. Invocación IAM y ruta GET técnica pública por API Gateway; sin Function URL.
+La Lambda también atiende los endpoints privados de factura de proveedor empaquetados desde `shared/invoice_objects.py`. Al cerrar una recepción coincidente, llama `operaciones.recepcion_conteo_cerrar`; con Database migration 172, esa transacción actualiza primero el costo de Ecommerce usando la orden de compra (promedio ponderado por producto) y después registra la entrada de stock por nodo. Si falla cualquiera de las escrituras, se revierte el cierre completo. Las recepciones incompletas no publican costo ni stock.
 
-Código propietario: este handler. Infraestructura: mismo módulo funcional en mastererp-infrastructure, resources.yml raíz; sin YAML por Lambda. Empaquetado y pruebas: scripts/package_administration.py desde la raíz de Platform. Despliegue y verificación: ADMINISTRATION_LAMBDAS_DEV.md del módulo Administración en Infrastructure. Ruta: GET /v1/administration/compras/health, API qx8nmypdhi. El propietario solicitó explícitamente acceso público al diagnóstico; JWT pendiente para futuras capacidades funcionales.
+El endpoint técnico `GET /v1/administration/compras/health` devuelve HTTP 200 y JSON `status=ok`. Python 3.12; no tiene Function URL. Los endpoints de factura conservan el JWT y los permisos actuales.
+
+Código propietario: `shared/invoice_objects.py` para factura/cierre y este handler para diagnóstico. Infraestructura: módulo Administración en `mastererp-infrastructure`. Empaquetado y despliegue: scripts del módulo de Administración y `deploy_invoice_objects.py`.

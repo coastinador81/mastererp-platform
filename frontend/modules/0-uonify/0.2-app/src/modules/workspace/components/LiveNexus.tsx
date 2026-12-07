@@ -11,7 +11,7 @@ import { Dialog } from '@/shared/ui';
 import { useServiceStatus } from '../hooks/serviceStatus';
 import { NEXUS_APPS, NEXUS_CONNECTOR_ICONS, NEXUS_CONNECTORS, NEXUS_FEATURED_REQUEST, NEXUS_PLATFORMS, type NexusApp, type NexusConnector } from '../../../../../0.3-nexus/src/model/nexusCatalog';
 import { NexusRequestPanel } from './nexus/NexusRequestPanel';
-import { PaymentProviderSetup } from './nexus/PaymentProviderSetup';
+import { PaymentProviderEntry } from './nexus/PaymentProviderEntry';
 import { useNexusRequests } from './nexus/nexusRequests';
 import '../styles/connection-center.css';
 import '../styles/nexus-request.css';
@@ -131,7 +131,7 @@ export function LiveNexus() {
     </>}
     <footer className="nxs-footer"><ShieldCheck size={16} /><span>Tú decides qué conectar. Tus permisos se gestionan con cada aplicación.</span></footer>
     <Dialog open={!!selected || !!connector} onClose={close} title={dialogTitle} size="md" className="nxs-dialog">
-      {connector?.id === 'payments-stripe' ? <PaymentProviderSetup canManage={canManageConnections} />
+      {connector?.id === 'payments-stripe' || connector?.id === 'payments-paypal' ? <PaymentProviderEntry name={connector.name} canManage={canManageConnections} />
         : connector ? <NexusRequestPanel name={connector.name} details={connector} requested={requests.isRequested(connector.id)} onRequest={() => requests.request(connector.id)} />
         : selected && selectedRequest ? <NexusRequestPanel name={selected.name} details={selectedRequest} requested={requests.isRequested(selected.id)} onRequest={() => { requests.request(selected.id); if (amazonIntent) handleIntent(); }} />
         : selected?.id === 'cloud' ? <GoogleCloudConnection account={account} /> : selected?.id === 'drive' ? <DriveConnectionSettings account={account} /> : selected?.id === 'amazon' ? <AmazonConnectionSettings account={account} intentId={amazonIntent?.id} onIntentHandled={handleIntent} /> : selected?.id === 'blender' ? <BlenderConnectionSettings key={account} account={account} pairId={blenderPair} onPairHandled={handleBlenderPair} /> : null}

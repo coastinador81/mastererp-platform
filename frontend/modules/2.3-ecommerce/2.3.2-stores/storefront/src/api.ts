@@ -16,13 +16,37 @@ let checkoutFingerprint = '';
 const portalUrl = (path: string) => `${storefrontConfig.api}${path}?domain=${encodeURIComponent(storefrontConfig.domain)}`;
 const portalOptions = (options: RequestInit = {}) => ({ ...options, headers: { 'X-Tenant-Id': storefrontConfig.tenant, ...options.headers } });
 
-export async function loadCatalog(nodeId?: string): Promise<StorefrontCatalog> {
+export async function loadCatalog(nodeId?: string, onCatalogProgress?: (catalog: StorefrontCatalog) => void): Promise<StorefrontCatalog> {
   assertStorefrontContext();
-  const url = `${storefrontConfig.api}/v1/storefront/catalog?domain=${encodeURIComponent(storefrontConfig.domain)}&limit=201${nodeId ? `&node_id=${encodeURIComponent(nodeId)}` : ''}`;
-  const response = await fetchWithTimeout(fetch, url, { headers: { 'X-Tenant-Id': storefrontConfig.tenant } });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error?.message || 'No se pudo abrir la tienda.');
-  return body as StorefrontCatalog;
+  const pageSize = 200;
+  let offset = 0;
+  let pagesLoaded = 0;
+  let catalog: StorefrontCatalog | null = null;
+  const receivedProductIds = new Set<string>();
+  while (true) {
+    const params = new URLSearchParams({ domain: storefrontConfig.domain, limit: String(pageSize), offset: String(offset) });
+    if (nodeId) params.set('node_id', nodeId);
+    const url = `${storefrontConfig.api}/v1/storefront/catalog?${params}`;
+    const response = await fetchWithTimeout(fetch, url, { headers: { 'X-Tenant-Id': storefrontConfig.tenant } });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error?.message || 'No se pudo abrir la tienda.');
+    const page = body as StorefrontCatalog;
+    const newProducts = page.products.filter(product => {
+      if (receivedProductIds.has(product.id)) return false;
+      receivedProductIds.add(product.id);
+      return true;
+    });
+    if (catalog && page.products.length > 0 && newProducts.length === 0) {
+      throw new Error('La paginación del catálogo no avanzó. Intenta nuevamente.');
+    }
+    if (!catalog) catalog = { ...page, products: newProducts };
+    else catalog.products.push(...newProducts);
+    pagesLoaded += 1;
+    const currentCatalog = catalog as StorefrontCatalog;
+    if (pagesLoaded === 1 || pagesLoaded % 5 === 0 || page.products.length < pageSize) onCatalogProgress?.(currentCatalog);
+    if (page.products.length < pageSize) return currentCatalog;
+    offset += page.products.length;
+  }
 }
 
 export async function loadDeliveryMethods(nodeId: string): Promise<DeliveryMethod[]> {
@@ -124,7 +148,7 @@ export async function submitCheckout(lines: CartLine[], address: CustomerAddress
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, 'X-Tenant-Id': storefrontConfig.tenant },
     body: JSON.stringify(requestBody),
   });
-  if (paymentMethod !== 'stripe') clearCheckoutKey(storageKey);
+  if (paymentMethod !== 'stripe' && paymentMethod !== 'paypal') clearCheckoutKey(storageKey);
   return result as { id: string; number: string };
 }
 
@@ -151,3 +175,18 @@ export const loadStripeCheckoutStatus = (orderId: string) => authorizedIdentityF
   `${storefrontConfig.api}/v1/storefront/payments/stripe/orders/${encodeURIComponent(orderId)}`,
   { headers: { 'X-Tenant-Id': storefrontConfig.tenant } },
 ) as Promise<{ order_id: string; order_number: string; order_status: string; payment_status: string }>;
+
+export async function createPayPalOrder(orderId: string) {
+  const result = await authorizedIdentityFetch(`${storefrontConfig.api}/v1/storefront/payments/paypal/orders`, {
+    method: 'POST', headers: {'Content-Type': 'application/json', 'X-Tenant-Id': storefrontConfig.tenant},
+    body: JSON.stringify({order_id: orderId, domain: storefrontConfig.domain}),
+  }) as {url: string};
+  const url = new URL(result.url);
+  if (url.protocol !== 'https:' || url.host !== 'www.sandbox.paypal.com' || url.username || url.password || url.hash) throw new Error('Invalid PayPal URL');
+  return url.href;
+}
+export const loadPayPalStatus = (orderId: string, capture = false) => authorizedIdentityFetch(
+  `${storefrontConfig.api}/v1/storefront/payments/paypal/orders/${encodeURIComponent(orderId)}${capture ? '/capture' : ''}`,
+  {method: capture ? 'POST' : 'GET', headers: {'Content-Type': 'application/json', 'X-Tenant-Id': storefrontConfig.tenant},
+    ...(capture ? {body: '{}'} : {})},
+) as Promise<{order_id: string; order_number: string; order_status: string; payment_status: string}>;

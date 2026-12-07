@@ -91,14 +91,16 @@ ubicación, pagos ni comportamiento simulado. La primera etapa conserva el nodo,
 la identidad de tienda, las categorías, los productos, el carrito y las acciones
 de inicio de sesión y registro provenientes de la implementación canónica.
 
-La home prioriza la referencia Tumandaito Codex Kit (`reference/index.html`):
-promoción compacta, búsqueda, categorías horizontales, campañas, productos,
-sección nocturna y estantes rápidos. Sus nombres de productos, precios, nodo y
-ofertas de demostración no se usan como catálogo real. Las categorías, ofertas,
-disponibilidad, imágenes, precios y cantidades provienen del catálogo y carrito
-canónicos; las campañas y estantes conducen a búsquedas del catálogo existente.
-La navegación inferior incluye Favoritos como opción deshabilitada hasta que se
-defina su contrato funcional, tal como registra `MIGRATION_INVENTORY.md`.
+La portada móvil usa un carrusel horizontal de banners, búsqueda tradicional,
+categorías principales, destacados con ofertas reales y más productos disponibles.
+Las imágenes de producto, precios, disponibilidad, ofertas y categorías vienen
+del catálogo y del nodo elegidos; el prototipo del ZIP se usa solo como referencia
+visual. El botón IA ocupa el centro de la navegación inferior y abre el panel
+conversacional existente desde las pantallas del Storefront. Comprar conserva la
+búsqueda por catálogo; Perfil enlaza a la pantalla de perfil existente. El
+endpoint conversacional y la adición al carrito conservan sus contratos actuales.
+No hay un motor de recomendaciones de portada: los productos restantes se
+presentan como “Más productos disponibles”, sin afirmar que fueron recomendados.
 
 Validación local de esta etapa: viewport web de 390 × 844 px, `typecheck`,
 `lint`, pruebas unitarias y exportación web local.
@@ -118,6 +120,19 @@ debe resolver y volver a autorizar tenant, empresa, tienda y nodo, consultar las
 APIs canónicas de Catálogo e Inventario y limitar cualquier herramienta de
 Pedidos al usuario autenticado. Esta preparación frontend no acredita que el
 endpoint, el agente ni su infraestructura estén implementados o desplegados.
+
+`Screen` monta el `ShoppingAssistant` como panel conversacional controlado por el
+botón IA del centro de la navegación inferior. Puede abrirse o cerrarse desde
+cualquier pantalla; al cerrar conserva el historial y el texto pendiente. El
+compositor IA queda separado de `SmartSearch`: el campo tradicional sigue
+enviando consultas al catálogo, mientras que recetas y soporte dependen del
+endpoint configurado. Las respuestas muestran solo IDs de productos devueltos
+por el asistente y agregan al carrito canónico. El cierre automático se ajusta
+con `ASSISTANT_IDLE_MS` y se suspende si hay texto sin enviar, una respuesta
+pendiente o dictado activo. El micrófono usa el reconocimiento de voz del
+navegador si está disponible; si no, informa que se escriba la consulta. Sin
+`EXPO_PUBLIC_STOREFRONT_ASSISTANT_PATH`, no simula respuestas de IA y la
+búsqueda local usa únicamente el catálogo recibido.
 
 Al seleccionar una variante, la ficha, la compra rápida y el carrito muestran
 su imagen asociada o el icono neutro. El precio de una variante sigue el precio

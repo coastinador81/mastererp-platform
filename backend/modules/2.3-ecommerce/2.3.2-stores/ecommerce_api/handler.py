@@ -13,6 +13,7 @@ from tenant_security.http import HttpError, api_response, parse_body
 
 from .repository import EcommerceRepository
 from .media import StoreMedia
+from .discovery import validate_discovery_configuration as _validate_discovery_configuration
 
 
 def _database_failure(error):
@@ -33,6 +34,7 @@ def _validate_payment_configuration(changes):
     configuration = changes["configuration"]
     if not isinstance(configuration, dict):
         raise HttpError(400, "Invalid store configuration", code="invalid_request")
+    _validate_discovery_configuration(configuration.get("discovery"))
     payments = configuration.get("payments", {})
     details = configuration.get("paymentDetails", {})
     if not isinstance(payments, dict) or not isinstance(details, dict):
@@ -41,11 +43,11 @@ def _validate_payment_configuration(changes):
         if key in payments and not isinstance(payments[key], bool):
             raise HttpError(400, "Payment flags must be boolean", code="invalid_request")
     providers = configuration.get("paymentProviders", {})
-    if not isinstance(providers, dict) or set(providers) - {"stripe"}:
+    if not isinstance(providers, dict) or set(providers) - {"stripe", "paypal"}:
         raise HttpError(400, "Invalid payment provider configuration", code="invalid_request")
     for code, item in providers.items():
         methods = item.get("methods") if isinstance(item, dict) else None
-        if (set(item) != {"enabled", "methods"} or not isinstance(item["enabled"], bool)
+        if (not isinstance(item, dict) or set(item) != {"enabled", "methods"} or not isinstance(item["enabled"], bool)
                 or not isinstance(methods, dict) or len(methods) > 32
                 or any(not isinstance(method_code, str)
                        or not re.fullmatch(r"[a-z0-9_]{1,40}", method_code)
@@ -180,7 +182,10 @@ def _request(event, repository, public=False, media=None):
         node_id = query.get("node_id")
         if node_id:
             UUID(node_id)
-        return 200, repository.public_catalog(domain, int(query.get("limit", 100)), node_id)
+        limit = int(query.get("limit", 100))
+        if "offset" in query:
+            return 200, repository.public_catalog(domain, limit, node_id, int(query["offset"]))
+        return 200, repository.public_catalog(domain, limit, node_id)
     UUID(company_id or "")
     if path.endswith("/stores/selection"):
         if method == "GET":
@@ -300,7 +305,7 @@ def _checkout(event, repository, claims):
             raise HttpError(400, "A geocoded delivery address is required", code="invalid_delivery_address")
     method = payload.get("payment_method")
     reference = payload.get("payment_reference")
-    if method not in ("cash", "pos", "mobile", "transfer", "custom", "stripe") or (method not in ("cash", "pos", "stripe") and (
+    if method not in ("cash", "pos", "mobile", "transfer", "custom", "stripe", "paypal") or (method not in ("cash", "pos", "stripe", "paypal") and (
             not isinstance(reference, str) or not reference.isdigit() or not 4 <= len(reference) <= 40)):
         raise HttpError(400, "Valid payment method and reference are required", code="invalid_request")
     if method == "custom" and not re.fullmatch(r"[a-z0-9-]{1,40}", str(payload.get("payment_method_id", ""))):

@@ -29,8 +29,8 @@ function initialNode() { return typeof localStorage === 'undefined' ? '' : local
 const cachedCatalog = () => typeof localStorage === 'undefined'
   ? null
   : readCatalogCache(localStorage, storefrontScope()) as StorefrontCatalog | null;
-async function loadCatalogWithRate(nodeId?: string) {
-  return loadCatalog(nodeId);
+async function loadCatalogWithRate(nodeId?: string, onCatalogProgress?: (catalog: StorefrontCatalog) => void) {
+  return loadCatalog(nodeId, onCatalogProgress);
 }
 function initialCart(): CartLine[] {
   if (typeof sessionStorage === 'undefined') return [];
@@ -60,7 +60,11 @@ export function StoreProvider({ children }: PropsWithChildren) {
     setLoading(true);
     setError('');
     try {
-      const nextCatalog = await loadCatalogWithRate(selectedNode || undefined);
+      const nextCatalog = await loadCatalogWithRate(selectedNode || undefined, progressCatalog => {
+        setCatalog(progressCatalog);
+        setSelectedNode(progressCatalog.store.node_id);
+        setLoading(false);
+      });
       setCatalog(nextCatalog);
       setSelectedNode(nextCatalog.store.node_id);
       if (typeof localStorage !== 'undefined') localStorage.setItem(nodeKey(), nextCatalog.store.node_id);
@@ -74,7 +78,12 @@ export function StoreProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     let cancelled = false;
     if (!initialCatalog) {
-      loadCatalogWithRate(initialSelectedNode || undefined)
+      loadCatalogWithRate(initialSelectedNode || undefined, progressCatalog => {
+        if (cancelled) return;
+        setCatalog(progressCatalog);
+        setSelectedNode(progressCatalog.store.node_id);
+        setLoading(false);
+      })
         .then(nextCatalog => {
           if (cancelled) return;
           setCatalog(nextCatalog);
@@ -123,7 +132,11 @@ export function StoreProvider({ children }: PropsWithChildren) {
       if (!id || id === selectedNode) return;
       setLoading(true); setError('');
       try {
-        const next = await loadCatalogWithRate(id);
+        const next = await loadCatalogWithRate(id, progressCatalog => {
+          setCatalog(progressCatalog);
+          setSelectedNode(progressCatalog.store.node_id);
+          setLoading(false);
+        });
         // El cambio de nodo no invalida el carrito. Conservamos sus líneas para que
         // el cliente pueda decidir qué retirar o cambiar; Checkout valida el stock
         // contra el catálogo del nodo nuevo y muestra el aviso correspondiente.

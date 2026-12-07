@@ -2,6 +2,8 @@ import React, {useMemo, useState} from 'react';
 import {NEXUS_APPS, NEXUS_CONNECTORS, NEXUS_PLATFORMS, STRIPE_SETUP_OPTIONS} from './model/nexusCatalog.ts';
 import {resumeStripeOnboarding, startStripeOnboarding} from './api/stripeOnboarding.js';
 import StripeConnectionPanel from './StripeConnectionPanel.jsx';
+import PayPalConnectionPanel from './PayPalConnectionPanel.jsx';
+import {paypalReturn} from './api/paypalOnboarding.js';
 
 const ACTIVE_IN_UONIFY = new Set(['cloud', 'drive', 'blender', 'amazon']);
 const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
@@ -39,6 +41,7 @@ function ConnectorDialog({item, onClose, canManage, workspace, eligibility, stri
       {item.uony?.length ? <><h3>Qué podrá hacer Uony</h3><ul>{item.uony.map(value => <li key={value}>{value}</li>)}</ul></> : null}
       {item.permissions?.length ? <><h3>Permisos que controlarás</h3><ul>{item.permissions.map(value => <li key={value}>{value}</li>)}</ul></> : null}
       {unavailable ? <p className="nexus-dialog-note" role="status">No disponible para empresas con país legal {eligibility.value.country_code}. {provider.reason}</p>
+        : item.id === 'payments-paypal' ? <PayPalConnectionPanel key={`${workspace.tenant}:${workspace.company}`} workspace={workspace} canManage={canManage} eligibility={eligibility?.value}/>
         : item.id === 'payments-stripe' && stripeConnection?.status === 'CONNECTED'
           ? <StripeConnectionPanel connection={stripeConnection} workspace={workspace} canManage={canManage}
               onChanged={onStripeConnectionChanged} />
@@ -69,7 +72,7 @@ function Card({item, platform, onOpen}) {
 
 export default function NexusCatalog({section, canManage, workspace, eligibility, stripeConnection, onStripeConnectionChanged}) {
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState(() => paypalReturn() ? NEXUS_CONNECTORS.find(item => item.id === 'payments-paypal') : null);
   const groups = useMemo(() => {
     const query = normalize(search.trim());
     const matches = item => !query || normalize(`${item.name} ${item.description} ${item.category || ''}`).includes(query);

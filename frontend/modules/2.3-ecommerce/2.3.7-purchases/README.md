@@ -1,22 +1,13 @@
-# Compras de Ecommerce (frontend)
+# Compras de Ecommerce (frontend) · pantalla retirada
 
-Objetivo específico: Pantalla Catálogo > Orden de compra del Ecommerce.
+Objetivo específico: mantener la pareja frontend/backend del módulo 2.3.7 que exige `scripts/validate_structure.py`.
 
-Responsabilidad: listar las órdenes de compra completadas de la empresa activa, abrir su detalle y cambiar
-su estado manualmente. Reutiliza `purchaseOrders.mjs`, `OrderDirectoryFilters.jsx` y `purchaseOrders.css`
-de Gestión de compras (Finanzas); no duplica reglas de estados.
+Estado: la pantalla Catálogo > Orden de compra se retiró el 06-12-2026 (commit 5d1df7fe). Ya no hay código
+de esta capa ni ruta `#/purchase-orders` en el Ecommerce.
 
-Revisión de costo (Database 139): el listado muestra la columna Costos (alerta "N líneas con diferencia",
-"Revisado" o "Sin diferencias") y el filtro "Con alerta de costos"; el detalle compara cada producto ligado
-(costo de la orden, costo de catálogo, diferencia ↑/↓ y %) con las acciones Actualizar precio / Dejar así por
-línea y Actualizar todos / Dejar todos así. Actualizar cambia solo el costo del catálogo, no el precio de
-venta; Dejar así es definitivo. Solo órdenes Completadas. Sin la migración 139 el detalle muestra las líneas
-sin comparación.
-Estado: fase 1 desplegada en DEV; revisión de costo implementada en local, pendiente de desplegar.
+El backend `backend/modules/2.3-ecommerce/2.3.7-purchases` y su Lambda `mastererp-<env>-ecommerce-purchases`
+siguen en el repositorio. Quien lleva Ecommerce decide si se retiran también; al retirarlos, se borra esta carpeta.
 
 ## Contrato y estado de esta capa
 
-Código: 2.3.7. Ruta hash: `#/purchase-orders` y `#/purchase-orders/{id}`. Acceso TEMP: cualquier usuario
-con empresa activa (sin permiso específico); la base de datos reautoriza tenant y empresa. Alta de órdenes
-(fase 2) pendiente: seguirá exigiendo solicitud de compra previa.
-Validaciones: `node --test src/*.test.mjs` y `npm run build` del módulo 2.3-ecommerce.
+Código: 2.3.7. Nombre/ruta: `2.3.7-purchases`. Capa: frontend. Sin código. Validaciones: `scripts/validate_structure.py`.

@@ -60,7 +60,7 @@ export function HeaderMenu() {
 
 const styles = StyleSheet.create({
   trigger: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 13 },
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#08160e75' },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#ffffffaa' },
   sheet: { width: '100%', maxHeight: '82%', paddingHorizontal: 18, paddingTop: 8, paddingBottom: 26, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: colors.surface, shadowColor: '#081c11', shadowOpacity: .18, shadowRadius: 24, shadowOffset: { width: 0, height: -12 } },
   handle: { width: 38, height: 4, alignSelf: 'center', marginTop: 2, marginBottom: 14, borderRadius: 2, backgroundColor: '#dce2de' },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 },

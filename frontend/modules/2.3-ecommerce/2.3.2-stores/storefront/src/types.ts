@@ -12,7 +12,7 @@ export type Product = {
   available: number;
   attributes?: { _catalog?: { variants?: ProductVariant[]; original_presentation?: ProductVariant; presentation_group?: { key: string; name: string; label: string; combination?: { primary: string; secondary?: string; options: { variant_key?: string; value: string; secondary_value?: string }[] } } } };
 };
-export type ProductVariant = { key: string; label?: string; sku?: string; price_delta?: number; image_url?: string | null; image_kind?: 'specific' | 'compatible_cover' | null; active?: boolean; values?: Record<string, string> };
+export type ProductVariant = { key: string; available?: number; sale_unit?: string; label?: string; sku?: string; price_delta?: number; image_url?: string | null; image_kind?: 'specific' | 'compatible_cover' | null; active?: boolean; values?: Record<string, string> };
 
 export type StorefrontCatalog = {
   store: {
@@ -28,7 +28,7 @@ export type StorefrontCatalog = {
   products: Product[];
 };
 
-export type PaymentMethod = 'cash' | 'pos' | 'mobile' | 'transfer' | 'stripe' | `custom:${string}`;
+export type PaymentMethod = 'cash' | 'pos' | 'mobile' | 'transfer' | 'stripe' | 'paypal' | `custom:${string}`;
 export type CustomPaymentMethod = { id: string; name: string; instructions: string; enabled: boolean };
 export type PaymentRecipient = {
   document: string;
@@ -38,18 +38,26 @@ export type PaymentRecipient = {
   accountNumber?: string;
   accountHolder?: string;
 };
+export type DiscoveryProfile = 'GENERAL' | 'GROCERY' | 'AUTOMOTIVE' | 'PHARMACY' | 'HARDWARE' | 'FASHION' | 'CUSTOM';
+export type DiscoveryConfiguration = {
+  version: 1;
+  profile: DiscoveryProfile;
+  homeTemplate?: 'STANDARD' | 'GROCERY_QUICK_SHOPPING';
+  searchAliases?: Record<string, string[]>;
+};
 export type StoreConfiguration = {
   currency?: string;
   headline?: string;
   deliveryFee?: string | number;
   exchangeRate?: { base?: string; quote?: string; rate?: number; source?: string; effectiveDate?: string; updatedAt?: string };
   payments?: Record<string, boolean>;
-  paymentProviders?: Record<string, { enabled?: boolean }>;
+  paymentProviders?: Record<string, { enabled?: boolean; methods?: Record<string, boolean> }>;
   paymentDetails?: {
     mobilePayment?: PaymentRecipient | null;
     bankTransfer?: PaymentRecipient | null;
     customMethods?: CustomPaymentMethod[];
   };
+  discovery?: DiscoveryConfiguration;
 };
 
 export type PayerDetails = { bankCode: string; document: string; phone?: string; holder?: string };
@@ -64,6 +72,15 @@ export const cartLinePrice = (line: Pick<CartLine, 'product' | 'variant'>) => {
   const base = line.product.offer_price != null && line.product.offer_price < line.product.price ? line.product.offer_price : line.product.price;
   return Number(base);
 };
+export function saleAvailability(product: Product, variant?: ProductVariant) {
+  return Math.max(0, Math.min(product.available, variant?.available ?? product.available));
+}
+
+export function saleUnitLabel(variant?: ProductVariant) {
+  if (variant?.sale_unit === 'BOX' || variant?.sale_unit === 'CASE') return ' por caja';
+  return '';
+}
+
 export const variantImageUrl = ({product, variant}: Pick<CartLine, 'product' | 'variant'>) =>
   variant ? variant.image_url || undefined : product.image_url;
 export type CustomerProfile = { id: string; name: string; code: string; phone: string; birthDate: string; photoUrl?: string };

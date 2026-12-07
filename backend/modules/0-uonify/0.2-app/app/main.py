@@ -59,10 +59,32 @@ from .creative_clips_only_upload_route import routes as clips_only_upload_routes
 from .creative_clips_only_preview_route import routes as clips_only_preview_routes
 from .creative_clips_only_confirmation_route import routes as clips_only_confirmation_routes
 from .creative_clips_only_quote_route import routes as clips_only_quote_routes
+from .creative_estudio_elements_routes import routes as estudio_elements_routes
 from .uony_monitoring_routes import routes as uony_monitoring_routes
 from .admin_auth import routes as admin_auth_routes
 from .admin_customers import routes as admin_customer_routes
 from .admin_control_plane import routes as admin_control_plane_routes
+
+
+# Elementos 4.1 (C1 del Consultor, 05-12): hasta 3 fotos de 10 MiB + sobrecarga multipart, SOLO esta ruta exacta.
+ESTUDIO_ELEMENTS_BODY_LIMIT = 32 * 1024 * 1024
+
+
+def body_limit(path):
+    preparation_path = path.startswith('/api/products/') and path.endswith('/preparation')
+    return 1572864 if path == '/api/blender-agent/report' else 20 * 1024 * 1024 if path == '/api/connections/google-drive/upload' else 20 * 1024 * 1024 if (path.startswith('/api/uony/threads/') and path.endswith('/estudio/uploads')) else ESTUDIO_ELEMENTS_BODY_LIMIT if path == '/api/uony/estudio/elements' else 131072 if path in ('/api/billing/stripe/webhook', '/api/uony/messages') or preparation_path else 65536 if path.startswith('/api/products') else 8192
+
+
+async def private_responses(request: Request, call_next):
+    length = request.headers.get('content-length', '0')
+    if not length.isdigit() or int(length) > body_limit(request.url.path):
+        return JSONResponse({'error': 'body_too_large', 'message': 'Petición demasiado grande.'}, status_code=413)
+    response = await call_next(request)
+    response.headers['Cache-Control'] = 'no-store'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'DENY'
+    return response
 
 
 def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uony=None, amazon=None, incidents=None, requirements=None, materials=None, billing_reports=None, live=None):
@@ -110,6 +132,7 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     app.include_router(clips_only_preview_routes(settings, database, cloud, drive))
     app.include_router(clips_only_confirmation_routes(settings, database))
     app.include_router(clips_only_quote_routes(settings, database))
+    app.include_router(estudio_elements_routes(settings, database, cloud))
     app.include_router(google_billing_sync_routes(settings, database, cloud, billing_reports))
     app.include_router(product_intake_routes(settings, database, drive))
     app.include_router(material_routes(settings,database,materials))
@@ -149,19 +172,7 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     app.include_router(admin_customer_routes(settings, database))
     app.include_router(admin_control_plane_routes(settings, database))
 
-    @app.middleware('http')
-    async def private_responses(request: Request, call_next):
-        length = request.headers.get('content-length', '0')
-        preparation_path = request.url.path.startswith('/api/products/') and request.url.path.endswith('/preparation')
-        limit = 1572864 if request.url.path == '/api/blender-agent/report' else 20 * 1024 * 1024 if request.url.path == '/api/connections/google-drive/upload' else 20 * 1024 * 1024 if (request.url.path.startswith('/api/uony/threads/') and request.url.path.endswith('/estudio/uploads')) else 131072 if request.url.path in ('/api/billing/stripe/webhook', '/api/uony/messages') or preparation_path else 65536 if request.url.path.startswith('/api/products') else 8192
-        if not length.isdigit() or int(length) > limit:
-            return JSONResponse({'error': 'body_too_large', 'message': 'Petición demasiado grande.'}, status_code=413)
-        response = await call_next(request)
-        response.headers['Cache-Control'] = 'no-store'
-        response.headers['Referrer-Policy'] = 'no-referrer'
-        response.headers['X-Content-Type-Options'] = 'nosniff'
-        response.headers['X-Frame-Options'] = 'DENY'
-        return response
+    app.middleware('http')(private_responses)
 
     @app.exception_handler(HTTPException)
     async def http_error(request, error):

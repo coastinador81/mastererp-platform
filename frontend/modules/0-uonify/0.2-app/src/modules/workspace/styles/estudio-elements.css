@@ -1,0 +1,82 @@
+/* Elementos del Estudio, paso 4.1 del boceto v3 (platform/artifacts/estudio-boceto-20261022/estudio-v3-elementos y
+ * estudio-v3-nuevo-elemento): tarjeta «Elementos» de la Biblioteca, vista /espacio/estudio/elementos y diálogo
+ * «Nuevo elemento». Un único botón sólido por vista (el «Guardar elemento» del diálogo); tokens de
+ * shared/styles/tokens.css. */
+
+/* Tarjeta «Elementos» de la Biblioteca. */
+.estudio-elements-card { margin: 0 0 14px; padding: 14px 12px 12px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.estudio-elements-card.is-active { border-color: var(--blue); background: #eef4fd; }
+.estudio-elements-card header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 4px 10px; }
+.estudio-elements-card h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.estudio-elements-card header a { color: var(--blue-dark); font-size: 13.5px; font-weight: 600; text-decoration: none; }
+.estudio-elements-card header a:hover { text-decoration: underline; }
+.estudio-elements-card header a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+.estudio-elements-card ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.estudio-elements-card li { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.estudio-element-chip { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--line); border-radius: 50%; background: #eef2f7; color: var(--muted); }
+.estudio-element-chip.is-new { border-color: #cfe0f7; background: #fff; color: var(--blue-dark); }
+.estudio-element-chip-name { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.estudio-element-new { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; }
+.estudio-element-new .estudio-element-chip-name { color: var(--blue-dark); }
+.estudio-element-new:hover .estudio-element-chip { background: var(--soft); }
+.estudio-element-new:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 10px; }
+.estudio-element-initial { font-size: 15px; font-weight: 650; color: var(--ink); }
+.estudio-elements-card-note { margin: 10px 4px 0; color: var(--muted); font-size: 12.5px; }
+
+/* Vista de Elementos (centro). */
+.estudio-elements-head { align-items: flex-start; }
+.estudio-elements-head .estudio-stage-titles { flex: 1; }
+.estudio-elements-head .estudio-stage-titles p { max-width: 620px; line-height: 1.5; }
+.estudio-elements-new { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; min-height: 38px; padding: 9px 14px; border: 1px solid #b9d3f5; border-radius: 9px; background: #fff; color: var(--blue-dark); font-size: 13.5px; font-weight: 650; }
+.estudio-elements-new:hover { background: var(--soft); }
+.estudio-elements-new:focus-visible, .estudio-elements-tabs button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.estudio-elements-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 0 0 18px; padding: 4px; border-radius: 12px; background: var(--soft); }
+.estudio-elements-tabs button { min-height: 34px; padding: 6px 14px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--ink); font-size: 13.5px; font-weight: 500; }
+.estudio-elements-tabs button:hover { background: #fff; }
+.estudio-elements-tabs button.is-selected { border-color: var(--line); background: #fff; font-weight: 650; }
+.estudio-elements-count { color: var(--muted); font-weight: 500; }
+.estudio-elements-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; max-width: 1040px; margin: 0; padding: 0; list-style: none; }
+.estudio-element-card { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.estudio-element-cover { display: grid; place-items: center; height: 140px; margin-bottom: 8px; border-radius: 10px; background: #eef2f7; color: var(--muted); }
+.estudio-element-cover.is-character .estudio-element-initial { display: grid; place-items: center; width: 64px; height: 64px; border: 1px solid var(--line); border-radius: 50%; background: #fff; font-size: 24px; }
+.estudio-element-card strong { overflow: hidden; font-size: 15px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.estudio-element-card small { color: var(--muted); font-size: 13px; }
+.estudio-elements-empty { max-width: 560px; padding: 28px 24px; border: 1px dashed #d5e0ec; border-radius: 14px; color: var(--muted); font-size: 14px; }
+.estudio-elements-empty h3 { margin: 0 0 6px; color: var(--ink); font-size: 16px; font-weight: 650; }
+.estudio-elements-empty p { margin: 0 0 12px; }
+.estudio-elements-empty p:last-child { margin-bottom: 0; }
+.estudio-elements-note { max-width: 1040px; margin-top: 18px; line-height: 1.5; }
+
+/* Diálogo «Nuevo elemento». */
+.estudio-element-form { display: flex; flex-direction: column; gap: 18px; }
+.estudio-element-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.estudio-element-form legend, .estudio-element-field label { margin-bottom: 8px; padding: 0; color: var(--ink); font-size: 13.5px; font-weight: 600; }
+.estudio-element-form legend span { color: var(--muted); font-weight: 500; }
+.estudio-element-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.estudio-element-type { min-height: 40px; padding: 8px 12px; border: 1px solid #d5e0ec; border-radius: 9px; background: #fff; color: var(--ink); font-size: 13.5px; }
+.estudio-element-type:hover:not(:disabled) { background: var(--soft); }
+.estudio-element-type.is-selected { border-color: #b9d3f5; background: #eef4fd; color: var(--blue-dark); font-weight: 650; }
+.estudio-element-type:focus-visible, .estudio-element-upload:focus-visible, .estudio-element-photo-remove:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.estudio-element-field { display: flex; flex-direction: column; }
+.estudio-element-field input { min-height: 42px; padding: 9px 12px; border: 1px solid #d5e0ec; border-radius: 9px; background: #fff; color: var(--ink); font: inherit; font-size: 14px; }
+.estudio-element-field input:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.estudio-element-field input[aria-invalid="true"] { border-color: #c0362c; }
+.estudio-element-photos { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; padding: 0; list-style: none; }
+.estudio-element-photos li { position: relative; width: 96px; height: 96px; }
+.estudio-element-photos img { display: block; width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 10px; object-fit: cover; }
+.estudio-element-photo-remove { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: #152438cc; color: #fff; }
+.estudio-element-upload { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; border: 0; background: transparent; color: var(--blue-dark); font-size: 13.5px; font-weight: 650; }
+.estudio-element-upload:disabled { opacity: .5; cursor: default; }
+.estudio-element-hint { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.estudio-element-error { margin: 6px 0 0; color: #b42318; font-size: 12.5px; }
+.estudio-element-alert { margin: 0; padding: 10px 12px; border: 1px solid #f3c7c2; border-radius: 9px; background: #fef3f2; color: #b42318; font-size: 13px; line-height: 1.5; }
+
+@media (max-width: 760px) {
+  .estudio-elements-head { flex-wrap: wrap; }
+  .estudio-elements-new { width: 100%; justify-content: center; }
+  .estudio-elements-tabs { display: flex; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; }
+  .estudio-elements-tabs button { flex: 0 0 auto; }
+  .estudio-elements-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .estudio-element-cover { height: 96px; }
+  .estudio-element-types { grid-template-columns: 1fr; }
+}

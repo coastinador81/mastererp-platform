@@ -51,16 +51,23 @@ it('muestra el catálogo por plataforma, incluidos envíos y pagos, y registra l
   expect(window.localStorage.getItem('uonify.nexus.requested')).toContain('meta-whatsapp');
 });
 
-it('Stripe pregunta si la empresa conecta una cuenta existente o crea una nueva sin pedir secretos', async () => {
+it.each(['Stripe', 'PayPal'])('abre el flujo existente de %s sin solicitar una activación ficticia', async name => {
   useMastererp.setState(state => ({ ...state, context: { permissions: ['uonify.connections.manage'] } as never }));
   vi.spyOn(api, 'get').mockResolvedValue({ googleCloud: 'disconnected', drive: 'disconnected', projectReady: false });
   mount();
-  fireEvent.click(await screen.findByRole('button', { name: 'Activar Stripe' }));
+  fireEvent.click(await screen.findByRole('button', { name: `Activar ${name}` }));
   const dialog = screen.getByRole('dialog');
-  expect(within(dialog).getByRole('radio', { name: /Ya tengo una cuenta Stripe/ })).toBeInTheDocument();
-  expect(within(dialog).getByRole('radio', { name: /Quiero crear una cuenta Stripe/ })).toBeInTheDocument();
+  expect(within(dialog).getByRole('link', { name: `Gestionar ${name} en NEXUS` })).toHaveAttribute('href', 'https://nexus-dev.uonify.com/#/payments');
   expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
-  expect(within(dialog).getByRole('button', { name: 'Continuar con Stripe' })).toBeDisabled();
+  expect(within(dialog).queryByRole('button', { name: /Solicitar activación/ })).not.toBeInTheDocument();
+});
+
+it('no ofrece administrar PayPal cuando el rol no lo permite', async () => {
+  useMastererp.setState(state => ({ ...state, context: { permissions: [] } as never }));
+  vi.spyOn(api, 'get').mockResolvedValue({ googleCloud: 'disconnected', drive: 'disconnected', projectReady: false });
+  mount();
+  fireEvent.click(await screen.findByRole('button', {name: 'Activar PayPal'}));
+  expect(within(screen.getByRole('dialog')).queryByRole('link')).not.toBeInTheDocument();
 });
 
 it('abre la gestión real de Drive y exige confirmar para desconectar', async () => {

@@ -12,6 +12,7 @@ type Props = {
 
 type Option = { id: PaymentMethod; title: string; hint: string; icon: keyof typeof Ionicons.glyphMap };
 const BUILT_IN: Option[] = [
+  { id: 'paypal', title: 'PayPal', hint: 'Continúa en PayPal para autorizar tu pago.', icon: 'wallet-outline' },
   { id: 'stripe', title: 'Tarjeta con Stripe', hint: 'Paga de forma segura en Stripe.', icon: 'card-outline' },
   { id: 'mobile', title: 'Pago móvil', hint: 'Paga con los datos de esta tienda.', icon: 'phone-portrait-outline' },
   { id: 'cash', title: 'Pago al recibir', hint: 'Paga en efectivo durante la entrega.', icon: 'cash-outline' },
@@ -33,6 +34,7 @@ function recipientFor(method: PaymentMethod, configuration?: StoreConfiguration)
 }
 
 function configured(method: PaymentMethod, configuration?: StoreConfiguration) {
+  if (method === 'paypal') return configuration?.paymentProviders?.paypal?.enabled === true && configuration.paymentProviders.paypal.methods?.paypal === true;
   if (method === 'stripe') return configuration?.paymentProviders?.stripe?.enabled === true;
   const flags = configuration?.payments;
   if (method === 'cash') return flags?.efectivo !== false && flags?.['al-recibir'] !== false;

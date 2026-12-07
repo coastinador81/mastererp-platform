@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { closeReceiptWithInvoice, getReceiptInvoiceDownload, listReceiptInvoiceFiles, loadReceiptCount, uploadReceiptInvoice } from './inventory-receipts-api.js';
+import { closeReceiptWithInvoice, getReceiptInvoiceDownload, listReceiptInvoiceFiles, uploadReceiptInvoice } from './inventory-receipts-api.js';
 
 function displayName(object) {
   return object?.length > 37 ? object.slice(37) : object;
 }
 
-export default function ReceiptInvoiceFiles({ session, orderId, comparisonStatus, closed = false, onClosed }) {
+export default function ReceiptInvoiceFiles({ session, orderId, invoiceNumber, countVersion, registeredInvoice, comparisonStatus, closed = false, onClosed }) {
   const [files, setFiles] = useState([]);
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -14,6 +14,8 @@ export default function ReceiptInvoiceFiles({ session, orderId, comparisonStatus
   const [message, setMessage] = useState('');
   const [inputKey, setInputKey] = useState(0);
   const [closing, setClosing] = useState(false);
+  const [invoiceValidated, setInvoiceValidated] = useState(false);
+  const invoiceNumberMatches = Boolean(registeredInvoice?.number && registeredInvoice.number === invoiceNumber);
 
   const refresh = useCallback(async signal => {
     setLoading(true);
@@ -69,20 +71,23 @@ export default function ReceiptInvoiceFiles({ session, orderId, comparisonStatus
   }
 
   async function closeReceipt(result) {
-    if (closing || closed || !files.length) return;
+    if (closing || closed) return;
     setClosing(true);
     setError('');
     setMessage('');
     try {
-      const latestCount = await loadReceiptCount(session.tenantId, session.companyId, orderId);
-      const currentVersion = Number(latestCount?.version);
+      const currentVersion = Number(countVersion);
       if (!Number.isSafeInteger(currentVersion) || currentVersion < 1) {
-        throw new Error('No se pudo validar la versión actual del conteo. Actualiza la orden e inténtalo de nuevo.');
+        throw new Error('No se encontró la versión del conteo. Actualiza la orden e inténtalo de nuevo.');
       }
-      const receipt = await closeReceiptWithInvoice(session.tenantId, session.companyId, orderId, files[0].object, currentVersion, result);
+      const receipt = await closeReceiptWithInvoice(session.tenantId, session.companyId, orderId, currentVersion, result, result === 'completada' && invoiceValidated);
+      const costsUpdated = Number(receipt.cost_products_updated);
+      const stockUpdated = Number(receipt.stock_products_updated);
       setMessage(result === 'completada'
-        ? 'Recepción completada. Las existencias aún no se modifican en esta fase.'
-        : 'Recepción marcada como incompleta. Requiere seguimiento antes de ajustar existencias.');
+        ? Number.isSafeInteger(costsUpdated) && Number.isSafeInteger(stockUpdated)
+          ? `Recepción completada: stock sumado en ${stockUpdated} productos y costo actualizado en ${costsUpdated} productos del catálogo.`
+          : 'Recepción completada, pero el servicio no devolvió los totales de stock y costo. Actualiza el inventario y el catálogo para confirmar.'
+        : 'Recepción marcada como incompleta. No se actualizó stock ni costo; requiere seguimiento.');
       onClosed?.(receipt);
     } catch (cause) {
       setError(cause?.message || 'No se pudo cerrar la recepción.');
@@ -92,7 +97,17 @@ export default function ReceiptInvoiceFiles({ session, orderId, comparisonStatus
   }
 
   return <section className="inventory-receipt-invoices" aria-label="Factura digital de la recepción">
-    <div className="inventory-products-heading"><div><p className="inventory-tactical-kicker">DOCUMENTO DEL PROVEEDOR</p><h3>Factura digital</h3><p>El archivo queda adjunto a la orden de compra; no crea ni contabiliza una factura financiera.</p></div></div>
+    <div className="inventory-products-heading"><div><p className="inventory-tactical-kicker">DOCUMENTO DEL PROVEEDOR</p><h3>Factura registrada en Finanzas</h3><p>Inventario consulta la misma factura vinculada a la orden; no genera una segunda factura.</p></div></div>
+    {registeredInvoice && <div className="inventory-receipt-validation" aria-label="Factura registrada">
+      <strong>Factura {registeredInvoice.number || 'sin número'}</strong>
+      <p>Fecha {registeredInvoice.date || '—'} · {registeredInvoice.currency || '—'} {registeredInvoice.total ?? '—'} · Proveedor vinculado a la orden</p>
+      {!invoiceNumberMatches && <p role="alert">El número de factura registrada no coincide con el capturado en Inventario ({invoiceNumber || 'sin número'}). Verifica la orden en Finanzas.</p>}
+      <div className="inventory-table-scroll"><table><caption className="inventory-sr-only">Productos guardados en la factura de proveedor</caption><thead><tr><th scope="col">#</th><th scope="col">Producto facturado</th><th scope="col">Cantidad en factura</th></tr></thead><tbody>
+        {(registeredInvoice.lines || []).map((line, index) => <tr key={`${registeredInvoice.id}-${index}`}><td>{index + 1}</td><th scope="row">{line.description || 'Sin descripción'}</th><td>{line.quantity}</td></tr>)}
+        {!registeredInvoice.lines?.length && <tr><td colSpan={3}>La factura guardada no contiene líneas para comparar.</td></tr>}
+      </tbody></table></div>
+    </div>}
+    {!registeredInvoice && comparisonStatus && <p className="inventory-date-error" role="alert">No hay una factura de proveedor guardada en Finanzas y vinculada a esta orden. Compras debe guardar la factura antes de completar la recepción.</p>}
     {loading && <p className="inventory-products-scope" role="status">Consultando facturas adjuntas…</p>}
     {error && <p className="inventory-date-error" role="alert">{error} <button type="button" onClick={() => refresh()}>Reintentar</button></p>}
     {!loading && files.length > 0 && <ul className="inventory-receipt-invoice-list">{files.map(item => <li key={item.object}>
@@ -105,11 +120,13 @@ export default function ReceiptInvoiceFiles({ session, orderId, comparisonStatus
       <small>PDF, PNG o JPG · hasta 10 MB</small>
       <button type="submit" className="inventory-receipt-primary" disabled={!file || saving || closing}>{saving ? 'Subiendo…' : 'Adjuntar factura'}</button>
     </form>}
-    {!closed && files.length > 0 && comparisonStatus === 'coincide' && <div className="inventory-receipt-close-actions">
-      <p>Conteo y orden coinciden, y la factura está adjunta. Puedes completar la recepción.</p>
-      <button type="button" className="inventory-receipt-primary" disabled={closing || saving} onClick={() => closeReceipt('completada')}>{closing ? 'Cerrando…' : 'Completar recepción'}</button>
+    {!closed && comparisonStatus === 'coincide' && <div className="inventory-receipt-close-actions">
+      <label><input type="checkbox" checked={invoiceValidated} onChange={event => setInvoiceValidated(event.target.checked)} disabled={!invoiceNumberMatches || closing}/>
+        Confirmo que verifiqué productos y cantidades recibidas contra la factura registrada.
+      </label>
+      <button type="button" className="inventory-receipt-primary" disabled={closing || saving || !invoiceNumberMatches || !invoiceValidated || !countVersion} onClick={() => closeReceipt('completada')}>{closing ? 'Cerrando…' : 'Completar recepción'}</button>
     </div>}
-    {!closed && files.length > 0 && comparisonStatus === 'diferencias' && <div className="inventory-receipt-close-actions">
+    {!closed && comparisonStatus === 'diferencias' && <div className="inventory-receipt-close-actions">
       <p>Si ya verificaste físicamente y la diferencia persiste al contrastarla con la factura, marca la recepción como incompleta.</p>
       <button type="button" className="inventory-receipt-incomplete" disabled={closing || saving} onClick={() => closeReceipt('incompleta')}>{closing ? 'Guardando…' : 'Marcar como incompleta'}</button>
     </div>}

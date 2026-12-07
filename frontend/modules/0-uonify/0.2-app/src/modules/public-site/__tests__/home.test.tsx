@@ -185,7 +185,7 @@ describe('portada', () => {
     await user.click(screen.getByRole('button', { name: 'Herramientas de Uonify' }));
     const panel = document.getElementById('tools-panel')!;
     expect(within(panel).getByRole('link', { name: 'Producto' })).toHaveAttribute('href', '/espacio?service=producto');
-    expect(within(panel).getByRole('link', { name: 'Estudio' })).toHaveAttribute('href', '/espacio');
+    expect(within(panel).getByRole('link', { name: 'Estudio' })).toHaveAttribute('href', '/espacio?service=estudio');
     expect(within(panel).getByRole('link', { name: 'Agentes' })).toHaveAttribute('href', '/espacio?service=agentes');
     // 5 servicios activos y «Conocer Uonify»; los 5 en «Próximamente» no enlazan.
     expect(within(panel).getAllByRole('link')).toHaveLength(6);

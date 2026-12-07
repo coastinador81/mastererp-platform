@@ -16,7 +16,7 @@ from tenant_security.foundation_access import audit_result
 
 LOG = logging.getLogger(__name__)
 LOG.setLevel(logging.INFO)
-ROUTE = re.compile(r'/v1/administration/compras/ordenes/([0-9a-fA-F-]{36})/archivos-factura(?:/(subida|descarga|reconocimiento|cierre))?')
+ROUTE = re.compile(r'/v1/administration/compras/ordenes/([0-9a-fA-F-]{36})/archivos-factura(?:/(subida|descarga|reconocimiento|cierre|retirada))?')
 OBJECT = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_[A-Za-z0-9._-]{1,120}')
 
 
@@ -28,7 +28,7 @@ def handle(event, context):
         issuer, subject = authenticated_identity(event, os.environ.get('REQUIRED_API_SCOPE', 'mastererp-dev/identity.spaces.read'))
         match = ROUTE.fullmatch(event.get('rawPath', ''))
         method = event.get('requestContext', {}).get('http', {}).get('method')
-        if not match or method not in (('GET','POST') if match[2]=='reconocimiento' else ('POST',) if match[2] in ('subida','cierre') else ('GET',)):
+        if not match or method not in (('GET','POST') if match[2]=='reconocimiento' else ('POST',) if match[2] in ('subida','cierre','retirada') else ('GET',)):
             return response(404, {'error': 'route_not_found', 'correlation_id': correlation})
         order = uid(match[1])
         headers = {k.lower(): v for k, v in (event.get('headers') or {}).items()}
@@ -37,11 +37,14 @@ def handle(event, context):
         upload = match[2] == 'subida'
         recognition = match[2] == 'reconocimiento'
         close = match[2] == 'cierre'
+        retire = match[2] == 'retirada'
         start_recognition = recognition and method == 'POST'
         close_receipt = close and method == 'POST'
+        retire_object = retire and method == 'POST'
         body = {}
-        if upload or start_recognition or close_receipt:
-            operation = ('administration.purchase.invoice_object.close' if close_receipt else
+        if upload or start_recognition or close_receipt or retire_object:
+            operation = ('administration.purchase.invoice_object.retire' if retire_object else
+                         'administration.purchase.invoice_object.close' if close_receipt else
                          'administration.purchase.invoice_object.recognize' if start_recognition else
                          'administration.purchase.invoice_object.upload')
             raw = event.get('body') or '{}'
@@ -50,19 +53,21 @@ def handle(event, context):
             if len(raw) > 2048 or query:
                 raise ValueError()
             body = json.loads(raw)
-            expected_body = ({'company_id','object'} if start_recognition else
-                             {'company_id','invoice_object','result','version'} if close_receipt else
+            expected_body = ({'company_id','object'} if start_recognition or retire_object else
+                             {'company_id','result','version','invoice_validated'} if close_receipt else
                              {'company_id','filename','content_type','size','sha256'})
             if not isinstance(body, dict) or set(body) != expected_body:
                 raise ValueError()
             company = uid(body['company_id'])
             if start_recognition and not OBJECT.fullmatch(body.get('object','')):
                 raise ValueError()
+            if retire_object and not OBJECT.fullmatch(body.get('object','')):
+                raise ValueError()
             if close_receipt and (body.get('result') not in ('completada','incompleta') or
                                   type(body.get('version')) is not int or
-                                  not 1 <= body['version'] < 9223372036854775807):
-                raise ValueError()
-            if close_receipt and not OBJECT.fullmatch(body.get('invoice_object','')):
+                                  not 1 <= body['version'] < 9223372036854775807 or
+                                  type(body.get('invoice_validated')) is not bool or
+                                  (body.get('result') == 'completada' and body.get('invoice_validated') is not True)):
                 raise ValueError()
         if upload:
             if type(body['size']) is not int or not 1 <= body['size'] <= 10485760:
@@ -74,7 +79,7 @@ def handle(event, context):
             checksum = base64.b64encode(bytes.fromhex(body['sha256'])).decode('ascii')
             if not re.fullmatch('[0-9a-f]{64}',body['sha256']):
                 raise ValueError()
-        elif not start_recognition and not close_receipt:
+        elif not start_recognition and not close_receipt and not retire_object:
             allowed = {'company_id','job_id'} if recognition else {'company_id','object'} if match[2] == 'descarga' else {'company_id','continuation'}
             if set(query)-allowed:
                 raise ValueError()
@@ -99,7 +104,7 @@ def handle(event, context):
                 raise AccessError(403,'order_scope_denied')
             if close_receipt:
                 authorized = conn.run("SELECT plataforma.has_current_tenant_capability('erp.catalog','catalog.inventory.write',:company,:branch)",company=company,branch=scope[0][0])[0][0] is True
-            elif upload:
+            elif upload or retire_object:
                 finance_write = conn.run("SELECT plataforma.has_current_tenant_capability('erp.finance','administration.purchases.write',:company,:branch)",company=company,branch=scope[0][0])[0][0] is True
                 inventory_write = conn.run("SELECT plataforma.has_current_tenant_capability('erp.catalog','catalog.inventory.write',:company,:branch)",company=company,branch=scope[0][0])[0][0] is True
                 authorized = finance_write or inventory_write
@@ -110,7 +115,7 @@ def handle(event, context):
             if not authorized:
                 raise AccessError(403,'access_denied')
         bucket = os.environ.get('INVOICE_FILES_BUCKET')
-        if not bucket:
+        if not bucket and not close_receipt:
             raise AccessError(503,'invoice_storage_not_configured')
         region = os.environ.get('AWS_REGION','us-west-1')
         s3 = boto3.client('s3',region_name=region,endpoint_url=f'https://s3.{region}.amazonaws.com',config=Config(signature_version='s3v4',s3={'addressing_style':'virtual'}))
@@ -122,8 +127,15 @@ def handle(event, context):
                          "set_config('app.current_branch_id','',true), set_config('app.current_operation',:operation,true), "
                          "set_config('app.correlation_id',:correlation,true)",tenant=tenant,company=company,
                          operation='operations.inventory.receipts.count.close',correlation=correlation)
-                data = conn.run("SELECT operaciones.recepcion_conteo_cerrar(:company,:order,:version,:result)",
-                                company=company,order=order,version=body['version'],result=body['result'])[0][0]
+                data = conn.run("SELECT operaciones.recepcion_conteo_cerrar(:company,:order,:version,:result,:invoice_validated)",
+                                company=company,order=order,version=body['version'],result=body['result'],
+                                invoice_validated=body['invoice_validated'])[0][0]
+        elif retire_object:
+            # Sign the browser's DELETE: this Lambda runs in private subnets without
+            # an S3 endpoint. The versioned bucket retains the previous object version.
+            delete_url = s3.generate_presigned_url('delete_object',
+                Params={'Bucket':bucket,'Key':prefix+body['object']},ExpiresIn=120)
+            data = {'object':body['object'],'delete_url':delete_url,'method':'DELETE','expires_in':120}
         elif recognition:
             if os.environ.get('INVOICE_RECOGNITION_ENABLED')!='true':
                 raise AccessError(503,'recognition_not_configured')

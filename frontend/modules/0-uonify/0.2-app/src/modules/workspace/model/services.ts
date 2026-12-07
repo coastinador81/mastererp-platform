@@ -14,7 +14,8 @@ export type ServiceId =
   | 'academy'
   | 'logistica'
   | 'fabrica'
-  | 'nexus';
+  | 'nexus'
+  | 'estudio';
 
 export interface ServiceInfo {
   name: string;
@@ -37,6 +38,8 @@ export const SERVICES: Record<ServiceId, ServiceInfo> = {
   logistica: { name: 'Logística', icon: 'logistica.png', description: 'Coordina preparación, envíos y seguimiento.', title: 'Conecta tus operaciones logísticas', detail: 'Reúne tus flujos de entrega y consulta su estado en un solo lugar.', capabilities: ['Preparación de pedidos', 'Envíos y transportistas', 'Seguimiento de entregas', 'Incidencias y devoluciones'] },
   fabrica: { name: 'Fábrica y proveedores', icon: 'fabrica.png', description: 'Trabaja con proveedores y datos de fabricación.', title: 'Organiza tu red de proveedores', detail: 'Centraliza la información que necesitas para colaborar con ellos.', capabilities: ['Fichas de proveedores y fabricantes', 'Datos técnicos y de fabricación', 'Pedidos y plazos de producción', 'Documentación compartida'] },
   nexus: { name: 'Nexus', icon: 'nexus.png', description: 'Conecta canales y herramientas con tu espacio Uonify.' },
+  // Pantalla propia en /espacio/estudio (boceto v3, paso 1 del 04-12-2026); no entra en SERVICE_ORDER.
+  estudio: { name: 'Estudio', icon: 'estudio.png', description: 'Tus vídeos creados con Uony, a mano para verlos.' },
 };
 
 /** Orden de la rejilla del menú de servicios (plantilla #view-espacio). */
@@ -70,8 +73,8 @@ export function serviceIcon(service: ServiceId): string {
 
 /** Estado de un servicio en el catálogo: disponible o «Próximamente». */
 export type ServiceCatalogStatus = 'active' | 'soon' | 'unavailable' | 'provisioning' | 'suspended';
-/** Id del catálogo: un servicio del espacio o «estudio» (acceso directo al chat, sin vista de módulo). */
-export type CatalogServiceId = ServiceId | 'estudio';
+/** Id del catálogo: un servicio del espacio (el Estudio incluido, con su pantalla desde el 04-12-2026). */
+export type CatalogServiceId = ServiceId;
 
 export interface ServiceCatalogEntry {
   id: CatalogServiceId;
@@ -86,9 +89,9 @@ export interface EffectiveModuleEntry {
   status: 'available' | 'not_acquired' | 'provisioning' | 'suspended';
 }
 
-/** Icono de una entrada del catálogo (Estudio tiene icono propio y no es un ServiceId del espacio). */
+/** Icono de una entrada del catálogo. */
 export function catalogIconSrc(id: CatalogServiceId): string {
-  return id === 'estudio' ? '/assets/product-icons/estudio.png' : serviceIcon(id);
+  return serviceIcon(id);
 }
 
 const ACTIVE_CATALOG: CatalogServiceId[] = ['producto', 'estudio', 'erp', 'nexus', 'agentes'];
@@ -100,11 +103,11 @@ const SOON_CATALOG: CatalogServiceId[] = ['analitica', 'auditoria', 'academy', '
  * Nexus, Agentes y el resto. Orden del dueño (04-12-2026): activos los servicios que
  * funcionan y en «Próximamente», deshabilitados, los que todavía no; para cambiar uno,
  * basta con moverlo de lista y los dos paneles lo pintan igual. Nombre e icono salen de SERVICES;
- * Estudio es un acceso directo al chat, con icono propio y sin vista de módulo.
+ * el Estudio abre su pantalla (/espacio/estudio) desde el 04-12-2026.
  */
 export const SERVICE_CATALOG: ServiceCatalogEntry[] = [...ACTIVE_CATALOG, ...SOON_CATALOG].map(id => ({
   id,
-  name: id === 'estudio' ? 'Estudio' : SERVICES[id].name,
+  name: SERVICES[id].name,
   iconSrc: catalogIconSrc(id),
   status: ACTIVE_CATALOG.includes(id) ? 'active' : 'soon',
 }));

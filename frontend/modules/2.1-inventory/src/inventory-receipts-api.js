@@ -311,11 +311,11 @@ export async function getReceiptInvoiceDownload(tenantId, companyId, orderId, ob
   return response.data.download_url;
 }
 
-export async function closeReceiptWithInvoice(tenantId, companyId, orderId, invoiceObject, version, result) {
+export async function closeReceiptWithInvoice(tenantId, companyId, orderId, version, result, invoiceValidated = false) {
   const response = await authorizedFetch(`${invoiceFilesPath(orderId)}/cierre`, {
     method: 'POST',
     headers: { 'X-MasterERP-Tenant-Id': tenantId, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ company_id: companyId, invoice_object: invoiceObject, version, result }),
+    body: JSON.stringify({ company_id: companyId, version, result, invoice_validated: invoiceValidated }),
   });
   if (!response.data) throw new Error('No se pudo cerrar la recepción.');
   return response.data;
@@ -335,12 +335,26 @@ export async function loadInventoryNodes(tenantId, companyId, signal) {
 }
 
 export async function loadNodeInventory(tenantId, companyId, nodeId, signal) {
-  const response = await authorizedFetch(`${inventoryPath(companyId, `/nodes/${encodeURIComponent(nodeId)}/inventory`)}?limit=200`, {
-    signal,
-    headers: { 'X-Tenant-Id': tenantId },
-  });
-  if (!Array.isArray(response.items)) throw new Error('La respuesta de existencias no tiene el formato esperado.');
-  return response.items;
+  const items = [];
+  let offset = 0;
+  let total = Infinity;
+  while (offset < total) {
+    const query = new URLSearchParams({ limit: '200', offset: String(offset) });
+    const response = await authorizedFetch(`${inventoryPath(companyId, `/nodes/${encodeURIComponent(nodeId)}/inventory`)}?${query}`, {
+      signal,
+      headers: { 'X-Tenant-Id': tenantId },
+    });
+    if (!Array.isArray(response.items)) {
+      throw new Error('La respuesta paginada de existencias no tiene el formato esperado.');
+    }
+    // Keep the last deployed API contract working during its Lambda rollout.
+    if (!Number.isFinite(Number(response.total))) return response.items;
+    items.push(...response.items);
+    total = Number(response.total);
+    if (response.items.length === 0) break;
+    offset += response.items.length;
+  }
+  return items;
 }
 
 export async function setNodeProductStock(tenantId, companyId, nodeId, productId, stock, version, reason) {

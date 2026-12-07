@@ -31,14 +31,19 @@ it('un servicio en «Próximamente» no se activa por tener contratado su módul
   const catalog = serviceCatalogForModules([{ code: 'erp.transport', status: 'available' }]);
   expect(catalog.find(entry => entry.id === 'logistica')?.status).toBe('soon');
 });
-it('el menú deja activos los servicios que funcionan y el resto en «Próximamente», deshabilitados', () => {
+it('el menú deja a la vista los servicios que funcionan y los «Próximamente» bajo su desplegable, deshabilitados', () => {
   const navigate = vi.fn(); workspaceRefs.navigate = navigate;
   setUi({ servicesOpen: true });
   render(<MemoryRouter><ServicesMenu trigger={{ current: null }} /></MemoryRouter>);
-  // Orden del dueño (04-12-2026).
+  // Orden del dueño (04-12-2026): los «Próximamente» van bajo el desplegable, como antes del 10-11.
   for (const name of ['Producto', 'Estudio', 'ERP', 'Nexus', 'Agentes']) {
     expect(screen.getByRole('button', { name })).toBeEnabled();
   }
+  expect(screen.queryByText('Próximamente')).not.toBeInTheDocument();
+  const desplegable = screen.getByRole('button', { name: 'Más servicios próximamente' });
+  expect(desplegable).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(desplegable);
+  expect(screen.getByRole('button', { name: 'Ocultar próximos' })).toHaveAttribute('aria-expanded', 'true');
   for (const name of ['Analítica', 'Captura y auditoría', 'Academy', 'Logística', 'Fábrica y proveedores']) {
     expect(screen.getByRole('button', { name: new RegExp(`^${name}`) })).toBeDisabled();
   }

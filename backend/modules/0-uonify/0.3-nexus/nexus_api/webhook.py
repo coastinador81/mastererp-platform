@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import re
 import time
 from datetime import datetime, timezone
 
@@ -87,7 +88,7 @@ def verified_stripe_event(raw_body, signature, secret, now=None):
               'account_ref': account_ref, 'livemode': event.get('livemode') is True}
     if event['type'] in CHECKOUT_EVENT_TYPES:
         resource = (event.get('data') or {}).get('object')
-        payment_status = resource.get('payment_status')
+        payment_status = resource.get('payment_status') if isinstance(resource, dict) else None
         expected_status = ('paid' if event['type'] == 'checkout.session.async_payment_succeeded'
                            else 'unpaid' if event['type'] == 'checkout.session.async_payment_failed'
                            else None)
@@ -95,7 +96,7 @@ def verified_stripe_event(raw_body, signature, secret, now=None):
                 or not resource['id'].startswith('cs_') or payment_status not in {'paid', 'unpaid'} \
                 or (expected_status is not None and payment_status != expected_status) \
                 or not isinstance(resource.get('amount_total'), int) or resource['amount_total'] <= 0 \
-                or not isinstance(resource.get('currency'), str) or resource['currency'] not in {'eur'}:
+                or not isinstance(resource.get('currency'), str) or not re.fullmatch(r'[a-z]{3}', resource['currency']):
             raise StripeError('invalid_webhook_event')
         result.update({'session_id': resource['id'], 'payment_status': payment_status,
                        'amount_total': resource['amount_total'], 'currency': resource['currency']})
