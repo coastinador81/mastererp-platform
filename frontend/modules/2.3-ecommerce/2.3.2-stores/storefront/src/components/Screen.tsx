@@ -6,6 +6,7 @@ import { StoreHeader } from './StoreHeader';
 import { BottomNav } from './BottomNav';
 import { useStore } from '../store/StoreProvider';
 import { ShoppingAssistant } from './ShoppingAssistant';
+import { CartFeedbackProvider } from './CartFeedback';
 
 export function Screen({ children, scroll = true }: PropsWithChildren<{ scroll?: boolean }>) {
   const { catalog, error, loading, refreshCatalog } = useStore();
@@ -13,11 +14,13 @@ export function Screen({ children, scroll = true }: PropsWithChildren<{ scroll?:
   const content = <View style={styles.content}>{children}</View>;
   return (
     <SafeAreaView style={styles.safe}>
-      <StoreHeader />
-      {catalog && error ? <View style={styles.offline}><Text style={styles.offlineText}>{error}</Text><Pressable disabled={loading} onPress={() => void refreshCatalog()} accessibilityRole="button"><Text style={styles.retry}>{loading ? 'Actualizando…' : 'Reintentar'}</Text></Pressable></View> : null}
-      {scroll ? <ScrollView contentContainerStyle={styles.scroll}>{content}</ScrollView> : content}
-      <View pointerEvents="box-none" style={styles.floatingLayer}><ShoppingAssistant expanded={assistantOpen} onExpandedChange={setAssistantOpen} /></View>
-      <BottomNav assistantOpen={assistantOpen} onAssistantToggle={() => setAssistantOpen(open => !open)} />
+      <CartFeedbackProvider>
+        <StoreHeader />
+        {catalog && error ? <View style={styles.offline}><Text style={styles.offlineText}>{error}</Text><Pressable disabled={loading} onPress={() => void refreshCatalog()} accessibilityRole="button"><Text style={styles.retry}>{loading ? 'Actualizando…' : 'Reintentar'}</Text></Pressable></View> : null}
+        {scroll ? <ScrollView contentContainerStyle={styles.scroll}>{content}</ScrollView> : content}
+        <View pointerEvents="box-none" style={styles.floatingLayer}><ShoppingAssistant expanded={assistantOpen} onExpandedChange={setAssistantOpen} /></View>
+        <BottomNav assistantOpen={assistantOpen} onAssistantToggle={() => setAssistantOpen(open => !open)} />
+      </CartFeedbackProvider>
     </SafeAreaView>
   );
 }

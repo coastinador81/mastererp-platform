@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Screen } from '@/components/Screen';
 import { useStore } from '@/store/StoreProvider';
 import { activePresentations, hasBasePresentation, presentationName } from '@/standalone-presentations';
@@ -9,6 +9,7 @@ import { cartLinePrice, saleAvailability, saleUnitLabel, variantImageUrl } from 
 import { colors, radii, spacing } from '@/theme';
 import { useBrand } from '@/brand';
 import { formatStoreMoney, storeCurrency } from '@/money';
+import { ProductImage } from '@/components/ProductImage';
 
 export default function ProductPage() {
   const { id, presentation } = useLocalSearchParams<{ id: string; presentation?: string }>();
@@ -34,7 +35,7 @@ export default function ProductPage() {
     <Screen>
       <Pressable style={styles.back} onPress={() => router.back()}><Ionicons name="arrow-back" size={19} color={brand.primaryDark} /><Text style={styles.backText}>Volver</Text></Pressable>
       <View style={styles.layout}>
-        <View style={[styles.imageWrap,{backgroundColor:brand.primarySoft}]}>{imageUrl ? <Image source={{ uri: imageUrl }} style={styles.image} /> : <Ionicons name="basket-outline" size={82} color={brand.primary} />}</View>
+        <View style={[styles.imageWrap,{backgroundColor:brand.primarySoft}]}><ProductImage uri={imageUrl} style={styles.image} iconSize={82} /></View>
         <View style={styles.copy}>
           <View style={styles.availability}><View style={[styles.dot,!available&&styles.dotUnavailable]}/><Text style={[styles.availabilityText, !available && styles.unavailable]}>{available ? 'Disponible' : 'No disponible por ahora'}</Text></View>
           {product.brand_ref ? <Text style={[styles.eyebrow,{color:brand.primaryDark}]}>{product.brand_ref}</Text> : null}

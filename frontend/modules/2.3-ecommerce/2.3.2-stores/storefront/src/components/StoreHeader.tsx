@@ -1,12 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, usePathname, useRouter } from 'expo-router';
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import {useState} from 'react';
+import {useRef, useState, type ComponentRef} from 'react';
 import { colors, contentWidth, radii, spacing } from '../theme';
 import { useStore } from '../store/StoreProvider';
 import { HeaderMenu } from './HeaderMenu';
 import { isTumandaitoStore, StoreWordmarkBlock } from './StoreWordmark';
 import { useBrand } from '../brand';
+import { useCartFeedback } from './CartFeedback';
 
 export function StoreHeader() {
   const router = useRouter();
@@ -15,7 +16,9 @@ export function StoreHeader() {
   const pathname = usePathname();
   const { catalog, cart, selectedNode, selectNode, loading } = useStore();
   const brand = useBrand();
+  const { registerCartTarget } = useCartFeedback();
   const [nodesOpen,setNodesOpen]=useState(false);
+  const cartTargetRef = useRef<ComponentRef<typeof View>>(null);
   const count = cart.reduce((total, line) => total + line.quantity, 0);
   const storeName = catalog?.store.name || '';
   const selectedNodeName = catalog?.store.nodes.find(item=>item.id===selectedNode)?.name||'Seleccionar nodo';
@@ -29,6 +32,7 @@ export function StoreHeader() {
   };
   const logoUrl = configuredLogoUrl?.startsWith('https://') ? configuredLogoUrl : '';
   const showConfiguredLogo = logoUrl && !isTumandaitoStore(storeName);
+  const measureCartTarget = () => cartTargetRef.current?.measureInWindow((x, y, width, height) => registerCartTarget({ x, y, width, height }));
   return (
     <View style={styles.shell}>
       <View style={styles.header}>
@@ -45,10 +49,12 @@ export function StoreHeader() {
           <Pressable style={[styles.actionButton, { backgroundColor: brand.primarySoft }]} onPress={() => router.push('/notifications')} accessibilityRole="link" accessibilityLabel="Notificaciones">
             <Ionicons name="notifications-outline" size={21} color={brand.primaryDark} />
           </Pressable>
-          <Pressable style={[styles.actionButton, { backgroundColor: brand.primary }]} onPress={() => router.push('/cart')} accessibilityRole="link" accessibilityLabel={`Carrito con ${count} productos`}>
-            <Ionicons name="cart-outline" size={21} color={brand.primaryDark} />
-            {count > 0 ? <View style={[styles.badge, { backgroundColor: brand.primaryDark }]}><Text style={styles.badgeText}>{count}</Text></View> : null}
-          </Pressable>
+          <View ref={cartTargetRef} onLayout={measureCartTarget}>
+            <Pressable style={[styles.actionButton, { backgroundColor: brand.primary }]} onPress={() => router.push('/cart')} accessibilityRole="link" accessibilityLabel={`Carrito con ${count} productos`}>
+              <Ionicons name="cart-outline" size={21} color={brand.primaryDark} />
+              {count > 0 ? <View style={[styles.badge, { backgroundColor: brand.primaryDark }]}><Text style={styles.badgeText}>{count}</Text></View> : null}
+            </Pressable>
+          </View>
         </View>
       </View>
       <View style={styles.nodeWrap}>
