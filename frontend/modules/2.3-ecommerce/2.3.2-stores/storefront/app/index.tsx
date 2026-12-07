@@ -1,10 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
-import { useMemo } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Screen } from '@/components/Screen';
 import { ProductCard } from '@/components/ProductCard';
-import { ShoppingAssistant } from '@/components/ShoppingAssistant';
+import { SmartSearch } from '@/components/SmartSearch';
 import { AppLoading } from '@/components/AppLoading';
 import { StoreWordmark } from '@/components/StoreWordmark';
 import { useStore } from '@/store/StoreProvider';
@@ -13,114 +13,170 @@ import { uniqueProductPresentations } from '@/presentation-groups';
 import { useBrand } from '@/brand';
 import { populatedRootCategories, productsInCategory } from '@/catalog-groups';
 
-const green = '#1c7032';
-const brightGreen = '#acc70d';
-const lime = '#d9f34b';
-const orange = '#ef8e32';
-const visual = {
-  market: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=85',
-  essentials: 'https://images.unsplash.com/photo-1586208958839-06c17cacdf08?auto=format&fit=crop&w=700&q=85',
-  pasta: 'https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=700&q=85',
-  breakfast: 'https://images.unsplash.com/photo-1506084868230-bb9d95c24759?auto=format&fit=crop&w=600&q=80',
-  fruit: 'https://images.unsplash.com/photo-1573246123716-6b1782bfc499?auto=format&fit=crop&w=600&q=80',
-  snacks: 'https://images.unsplash.com/photo-1566478989037-eec170784d0b?auto=format&fit=crop&w=500&q=80',
-  drinks: 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?auto=format&fit=crop&w=500&q=80',
-  ready: 'https://images.unsplash.com/photo-1533777857889-4be7c70b33f7?auto=format&fit=crop&w=500&q=80',
-} as const;
+const green = '#1c7021';
+const lime = '#acc70d';
+const marketFallback = require('../public/storefront/hero-market.jpg');
 const categoryVisuals = [
   { terms: ['fresco', 'fruta', 'verdura', 'vegetal'], icon: 'leaf-outline', color: '#e7f5e9' },
-  { terms: ['despensa', 'mercado', 'abarrote'], icon: 'basket-outline', color: '#fff0dc' },
+  { terms: ['despensa', 'mercado', 'abarrote'], icon: 'basket-outline', color: '#f0f5df' },
   { terms: ['bebida', 'licor'], icon: 'water-outline', color: '#e5f3f8' },
   { terms: ['hogar', 'limpieza'], icon: 'home-outline', color: '#f0ebfb' },
   { terms: ['cuidado', 'belleza', 'personal'], icon: 'flower-outline', color: '#fdeaf0' },
   { terms: ['mascota', 'perro', 'gato'], icon: 'paw-outline', color: '#fff3cd' },
   { terms: ['pan', 'panaderia'], icon: 'restaurant-outline', color: '#fff0dc' },
   { terms: ['carne', 'pollo', 'pescado'], icon: 'nutrition-outline', color: '#fde9e5' },
-  { terms: ['snack', 'antojo', 'dulce'], icon: 'fast-food-outline', color: '#fff3cd' },
-  { terms: ['aceite', 'lubricante', 'motor', 'automotor'], icon: 'car-sport-outline', color: '#e8eef7' },
-  { terms: ['repuesto', 'freno', 'bateria', 'caucho'], icon: 'construct-outline', color: '#f1eee7' },
-  { terms: ['farmacia', 'salud', 'medicina'], icon: 'medical-outline', color: '#e8f5f2' },
-  { terms: ['herramienta', 'ferreteria', 'construccion'], icon: 'hammer-outline', color: '#f4efe6' },
-  { terms: ['ropa', 'moda', 'calzado'], icon: 'shirt-outline', color: '#f8eaf2' },
 ] as const;
-const categoryVisual = (name: string, slug: string) => {
+
+function categoryVisual(name: string, slug: string) {
   const value = `${name} ${slug}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
   return categoryVisuals.find(item => item.terms.some(term => value.includes(term))) || { icon: 'grid-outline' as const, color: '#e7f5e9' };
-};
+}
 
 export default function HomePage() {
   const router = useRouter();
   const brand = useBrand();
+  const { width } = useWindowDimensions();
   const { catalog, loading, error, refreshCatalog } = useStore();
-  const offers = catalog?.products.filter(product => product.available > 0 && product.offer_price != null && product.offer_price < product.price) ?? [];
-  const products = uniqueProductPresentations(offers.length ? offers : catalog?.products ?? []).slice(0, 8);
-  const categories = useMemo(() => populatedRootCategories(catalog), [catalog]);
-  const discovery = catalog?.store.configuration?.discovery;
-  const groceryHome = discovery?.profile === 'GROCERY' && discovery.homeTemplate === 'GROCERY_QUICK_SHOPPING';
-  const nodeName = catalog?.store.nodes.find(node => node.id === catalog.store.node_id)?.name || catalog?.store.name || '';
-  const heroImage = groceryHome ? visual.market : catalog?.products.find(product => product.available > 0 && product.image_url)?.image_url;
-  const preferredCategory = (pattern: RegExp, excluded: string[] = []) =>
-    categories.find(category => !excluded.includes(category.slug) && pattern.test(`${category.slug} ${category.name}`));
-  const categoryImage = (slug: string, fallback: string) =>
-    productsInCategory(catalog, slug).find(product => product.image_url)?.image_url || fallback;
-  const primaryCampaign = preferredCategory(/frut|verdur|vegetal|fresc/i) || categories[0];
+  const [query, setQuery] = useState('');
+  const [activeBanner, setActiveBanner] = useState(0);
+  const categories = useMemo(() => populatedRootCategories(catalog).slice(0, 5), [catalog]);
+  const available = useMemo(() => uniqueProductPresentations((catalog?.products ?? []).filter(product => product.available > 0)), [catalog?.products]);
+  const offers = useMemo(() => uniqueProductPresentations((catalog?.products ?? []).filter(product => product.available > 0 && product.offer_price != null && product.offer_price < product.price)), [catalog?.products]);
+  const highlighted = (offers.length ? offers : available).slice(0, 6);
+  const highlightedIds = new Set(highlighted.map(product => product.id));
+  const moreProducts = available.filter(product => !highlightedIds.has(product.id)).slice(0, 8);
+  const selectedNode = catalog?.store.nodes.find(node => node.id === catalog.store.node_id)?.name || catalog?.store.name || '';
+  const storeName = catalog?.store.name || 'Tu Mandaito';
+  const primaryCategory = categories.find(category => /frut|verdur|vegetal|fresc/i.test(`${category.slug} ${category.name}`)) || categories[0];
+  const categoryImage = (slug: string) => productsInCategory(catalog, slug).find(product => product.available > 0 && product.image_url)?.image_url;
+  const bannerWidth = Math.max(264, Math.min(520, (Math.min(width, 440) - 32) * 0.84));
+  const banners = [
+    {
+      key: 'store', title: catalog?.store.configuration?.headline || 'Compra lo que necesitas',
+      detail: `Productos y precios disponibles en ${selectedNode}.`, image: available.find(product => product.image_url)?.image_url,
+      action: 'Ver productos', onPress: () => router.push('/catalog'),
+    },
+    ...(primaryCategory ? [{
+      key: `category-${primaryCategory.slug}`, title: `Explora ${primaryCategory.name}`,
+      detail: `Consulta los productos disponibles en ${selectedNode}.`, image: categoryImage(primaryCategory.slug),
+      action: 'Ver categoría', onPress: () => router.push({ pathname: '/catalog', params: { category: primaryCategory.slug } }),
+    }] : []),
+    ...(offers.length ? [{
+      key: 'offers', title: 'Ofertas disponibles', detail: `Precios publicados por ${storeName}.`,
+      image: offers.find(product => product.image_url)?.image_url, action: 'Ver ofertas', onPress: () => router.push('/offers'),
+    }] : []),
+  ];
+
+  const search = () => {
+    const term = query.trim();
+    router.push(term ? { pathname: '/catalog', params: { q: term } } : '/catalog');
+  };
   const categorySearch = (slug: string) => router.push({ pathname: '/catalog', params: { category: slug } });
   if (loading && !catalog) return <Screen><AppLoading title="Cargando productos…" detail="Consultando precios y disponibilidad." /></Screen>;
   if (!catalog) return <Screen><View style={styles.loadError}><Ionicons name="cloud-offline-outline" size={34} color="#b42318" /><Text style={styles.error}>{error || 'No se pudo abrir la tienda.'}</Text><Pressable style={styles.retry} onPress={() => void refreshCatalog()}><Text style={styles.retryText}>Reintentar</Text></Pressable></View></Screen>;
 
-  return <Screen floatingContent={<ShoppingAssistant />}>
-    <View style={[styles.hero, { backgroundColor: brand.primarySoft }]}>
-      <View style={styles.heroCopy}>
-        <View style={[styles.eyebrow, { backgroundColor: '#ffffffcc' }]}><View style={[styles.dot, { backgroundColor: brand.secondary }]} /><Text style={[styles.eyebrowText, { color: brand.primaryDark }]}>{groceryHome ? 'Ofertas en tu nodo' : `Disponible en ${nodeName}`}</Text></View>
-        <Text style={[styles.heroTitle, { color: brand.primaryInk }]}>{catalog.store.configuration?.headline || (groceryHome ? 'Compra lo que hace falta.' : `Compra en ${catalog.store.name}.`)}</Text>
-        <Text style={[styles.heroDescription, { color: brand.primaryDark }]}>{groceryHome ? 'Productos frescos, esenciales y ofertas para resolver tu día.' : 'Consulta productos, precios y disponibilidad reales de esta tienda.'}</Text>
-        <Pressable style={[styles.heroButton, { backgroundColor: brand.primary }]} onPress={() => router.push('/catalog')}><Text style={styles.heroButtonText}>Ver productos</Text></Pressable>
-      </View>
-      {heroImage ? <View style={styles.heroArt}>
-        <Image source={{ uri: heroImage }} style={styles.heroImage} />
-        <View style={[styles.heroFade, { backgroundColor: `${brand.primary}18` }]} />
-      </View> : null}
-    </View>
+  return <Screen>
+    <ScrollView horizontal snapToInterval={bannerWidth + 12} decelerationRate="fast" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bannerRow} onMomentumScrollEnd={event => setActiveBanner(Math.round(event.nativeEvent.contentOffset.x / (bannerWidth + 12)))}>
+      {banners.map((banner, index) => <Pressable key={banner.key} style={[styles.banner, { width: bannerWidth }]} onPress={banner.onPress} accessibilityRole="button" accessibilityLabel={`${banner.action}: ${banner.title}`}>
+        <Image source={banner.image ? { uri: banner.image } : marketFallback} style={styles.bannerImage} resizeMode="cover" />
+        <View style={styles.bannerShade} />
+        <View style={styles.bannerCopy}>
+          <Text style={styles.bannerTitle} numberOfLines={2}>{banner.title}</Text>
+          <Text style={styles.bannerDetail} numberOfLines={2}>{banner.detail}</Text>
+          <View style={styles.bannerAction}><Text style={styles.bannerActionText}>{banner.action}</Text><Ionicons name="arrow-forward" size={15} color={green} /></View>
+        </View>
+        <Text style={styles.bannerIndex}>{index + 1}/{banners.length}</Text>
+      </Pressable>)}
+    </ScrollView>
+    {banners.length > 1 ? <View style={styles.bannerDots} accessibilityLabel={`Banner ${activeBanner + 1} de ${banners.length}`}>
+      {banners.map((banner, index) => <View key={banner.key} style={[styles.bannerDot, index === activeBanner && { backgroundColor: brand.primary }]} />)}
+    </View> : null}
 
-    <SectionHeading title="Compra por categoría" subtitle="Encuentra rápido lo que buscas." action="Ver todas" onAction={() => router.push('/catalog')} />
+    <View style={styles.searchBox}><SmartSearch value={query} onChangeText={setQuery} onSearch={search} placeholder={`Buscar en ${storeName}…`} /></View>
+
+    <SectionHeading title="Categorías" action="Ver todas" onAction={() => router.push('/catalog')} />
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
       {categories.map(category => {
         const visual = categoryVisual(category.name, category.slug);
-        return <Pressable key={category.slug} style={styles.category} onPress={() => categorySearch(category.slug)}>
-          <View style={[styles.categoryIcon, { backgroundColor: category.image_url ? visual.color : brand.primarySoft }]}>{category.image_url ? <Image source={{ uri: category.image_url }} style={styles.categoryImage} /> : <Ionicons name={visual.icon} size={24} color={brand.primaryDark} />}</View><Text style={[styles.categoryLabel, { color: brand.primaryInk }]} numberOfLines={2}>{category.name}</Text>
+        const image = category.image_url || categoryImage(category.slug);
+        return <Pressable key={category.slug} style={styles.category} onPress={() => categorySearch(category.slug)} accessibilityRole="button" accessibilityLabel={`Ver categoría ${category.name}`}>
+          <View style={[styles.categoryIcon, { backgroundColor: visual.color }]}>{image ? <Image source={{ uri: image }} style={styles.categoryImage} resizeMode="cover" /> : <Ionicons name={visual.icon} size={27} color={green} />}</View>
+          <Text style={styles.categoryLabel} numberOfLines={2}>{category.name}</Text>
         </Pressable>;
       })}
     </ScrollView>
 
-    {groceryHome && primaryCampaign ? <Campaign eyebrow="FRESCOS DE TEMPORADA" title={primaryCampaign.name} description={`Productos disponibles en ${nodeName}.`} image={categoryImage(primaryCampaign.slug, visual.market)} tone="fresh" button="Ver frescos" onPress={() => categorySearch(primaryCampaign.slug)} /> : null}
+    <SectionHeading title="Destacados" subtitle={offers.length ? 'Ofertas publicadas por la tienda.' : 'Productos disponibles en tu nodo.'} action={offers.length ? 'Ver ofertas' : 'Ver todos'} onAction={() => router.push(offers.length ? '/offers' : '/catalog')} />
+    <View style={styles.featuredPanel}>
+      <View style={[styles.featuredHero, { backgroundColor: brand.primarySoft }]}>
+        <View style={styles.featuredCopy}>
+          <Text style={[styles.featuredEyebrow, { color: green }]}>{offers.length ? 'OFERTAS DISPONIBLES' : 'DE TU TIENDA'}</Text>
+          <Text style={[styles.featuredTitle, { color: green }]}>{offers.length ? 'Encuentra tus favoritos' : 'Productos para tu día'}</Text>
+          <Text style={styles.featuredDetail} numberOfLines={2}>{offers.length ? 'Consulta precios y disponibilidad actuales.' : `Catálogo disponible en ${selectedNode}.`}</Text>
+          <Pressable style={[styles.featuredAction, { backgroundColor: brand.primary }]} onPress={() => router.push(offers.length ? '/offers' : '/catalog')} accessibilityRole="button"><Text style={styles.featuredActionText}>{offers.length ? 'Ver ofertas' : 'Ver catálogo'}</Text><Ionicons name="arrow-forward" size={15} color={green} /></Pressable>
+        </View>
+        <Image source={highlighted.find(product => product.image_url)?.image_url ? { uri: highlighted.find(product => product.image_url)?.image_url } : marketFallback} style={styles.featuredImage} resizeMode="cover" />
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.productRow}>
+        {highlighted.map(product => <ProductCard key={product.id} product={product} width={140} compact />)}
+        {!highlighted.length ? <Text style={styles.emptyProducts}>No hay productos disponibles por ahora.</Text> : null}
+      </ScrollView>
+    </View>
 
-    <SectionHeading title={offers.length ? 'Ofertas disponibles' : 'Productos disponibles'} subtitle={`Productos y precios publicados por ${catalog.store.name}.`} action="Ver todo" onAction={() => router.push(offers.length ? '/offers' : '/catalog')} />
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.productRow}>
-      {products.slice(0, 6).map(product => <ProductCard key={product.id} product={product} width={groceryHome ? 122 : 158} featured />)}
-      {!products.length ? <Text style={styles.emptyProducts}>No hay productos disponibles por ahora.</Text> : null}
-    </ScrollView>
+    {moreProducts.length ? <>
+      <SectionHeading title="Más productos disponibles" action="Ver catálogo" onAction={() => router.push('/catalog')} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.productRow}>
+        {moreProducts.map(product => <ProductCard key={product.id} product={product} width={140} compact />)}
+      </ScrollView>
+    </> : null}
 
-    <View style={styles.footer}><View><StoreWordmark name={catalog.store.name} footer /><Text style={styles.footerText}>{groceryHome ? 'Tu mercado de última milla' : 'Compra en línea'}</Text></View><Text style={styles.footerNode}>{nodeName}</Text></View>
+    <View style={styles.footer}><View><StoreWordmark name={storeName} footer /><Text style={styles.footerText}>Compra en línea</Text></View><Text style={styles.footerNode}>{selectedNode}</Text></View>
   </Screen>;
 }
 
 function SectionHeading({ title, subtitle, action, onAction }: { title: string; subtitle?: string; action?: string; onAction?: () => void }) {
-  const brand = useBrand();
-  return <View style={styles.sectionHeading}><View style={{ flex: 1 }}><Text style={[styles.sectionTitle, { color: brand.primaryInk }]}>{title}</Text>{subtitle ? <Text style={styles.sectionSubtitle}>{subtitle}</Text> : null}</View>{action && onAction ? <Pressable onPress={onAction} hitSlop={8}><Text style={[styles.sectionAction, { color: brand.primary }]}>{action}</Text></Pressable> : null}</View>;
-}
-
-function Campaign({ eyebrow, title, description, image, tone, button, onPress }: { eyebrow: string; title: string; description: string; image: string; tone: 'fresh' | 'essentials'; button: string; onPress: () => void }) {
-  return <Pressable style={[styles.campaign, tone === 'fresh' ? styles.campaignFresh : styles.campaignEssentials]} onPress={onPress}><Image source={{ uri: image }} style={styles.campaignImage} /><View style={styles.campaignCopy}><Text style={[styles.campaignEyebrow, tone === 'essentials' && styles.campaignEyebrowDark]}>{eyebrow}</Text><Text style={[styles.campaignTitle, tone === 'essentials' && styles.campaignLight]}>{title}</Text><Text style={[styles.campaignDescription, tone === 'essentials' && styles.campaignMutedLight]}>{description}</Text><View style={[styles.campaignAction, tone === 'essentials' && styles.campaignActionLime]}><Text style={[styles.campaignActionText, tone === 'essentials' && styles.campaignActionTextDark]}>{button}</Text></View></View></Pressable>;
+  return <View style={styles.sectionHeading}><View style={{ flex: 1 }}><Text style={styles.sectionTitle}>{title}</Text>{subtitle ? <Text style={styles.sectionSubtitle}>{subtitle}</Text> : null}</View>{action && onAction ? <Pressable onPress={onAction} hitSlop={8} accessibilityRole="link"><Text style={styles.sectionAction}>{action} →</Text></Pressable> : null}</View>;
 }
 
 const styles = StyleSheet.create({
-  hero: { minHeight: 202, marginTop: 4, overflow: 'hidden', borderRadius: 20, backgroundColor: '#b8e9bd', flexDirection: 'row' }, heroCopy: { flex: 1.13, zIndex: 2, paddingLeft: 18, paddingVertical: 19, justifyContent: 'center' }, eyebrow: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 6, borderRadius: 999, backgroundColor: '#f1ffe3', flexDirection: 'row', alignItems: 'center', gap: 6 }, dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: orange }, eyebrowText: { color: '#286243', fontSize: 10, fontWeight: '800' }, heroTitle: { maxWidth: 210, marginTop: 8, color: '#173426', fontSize: 29, lineHeight: 29, fontWeight: '900', letterSpacing: -1.7 }, heroDescription: { maxWidth: 190, marginTop: 7, color: '#426151', fontSize: 12, lineHeight: 16 }, heroButton: { minHeight: 35, alignSelf: 'flex-start', marginTop: 11, paddingHorizontal: 12, borderRadius: 10, backgroundColor: brightGreen, alignItems: 'center', justifyContent: 'center' }, heroButtonText: { color: '#fff', fontSize: 11, fontWeight: '900' }, heroArt: { flex: .87, position: 'relative', overflow: 'hidden' }, heroImage: { position: 'absolute', inset: 0, width: '100%', height: '100%', resizeMode: 'cover' }, heroFade: { position: 'absolute', inset: 0, backgroundColor: '#b8e9bd35' },
-  sectionHeading: { marginTop: 22, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }, sectionTitle: { color: green, fontSize: 16, fontWeight: '900', letterSpacing: -0.3 }, sectionSubtitle: { marginTop: 3, color: '#707d74', fontSize: 9 }, sectionAction: { color: brightGreen, fontSize: 9, fontWeight: '800' }, categoryRow: { gap: 10, paddingRight: 6 }, category: { width: 82, alignItems: 'center', gap: 6 }, categoryIcon: { width: 54, height: 54, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#e7f5e9' }, categoryImage: { width: '100%', height: '100%', resizeMode: 'cover' }, categoryLabel: { minHeight: 26, color: green, fontSize: 9, fontWeight: '700', textAlign: 'center' },
-  campaignRow: { marginTop: 15, gap: 10, paddingRight: 6 }, campaign: { width: 236, minHeight: 142, overflow: 'hidden', borderRadius: 16 }, campaignFresh: { backgroundColor: '#f6a56d' }, campaignEssentials: { backgroundColor: '#f2f6df' }, campaignImage: { position: 'absolute', right: -8, bottom: -8, width: '55%', height: '100%', resizeMode: 'cover', opacity: .76, borderTopLeftRadius: 60 }, campaignCopy: { width: '67%', padding: 17, zIndex: 2 }, campaignEyebrow: { alignSelf: 'flex-start', paddingHorizontal: 7, paddingVertical: 4, overflow: 'hidden', borderRadius: 999, backgroundColor: '#ffffff85', color: '#1c7032', fontSize: 8, fontWeight: '900', letterSpacing: .6 }, campaignEyebrowDark: { color: '#1c7032', backgroundColor: '#ffffffaa' }, campaignTitle: { marginTop: 7, color: '#1c7032', fontSize: 18, lineHeight: 18, fontWeight: '900', letterSpacing: -.6 }, campaignDescription: { minHeight: 30, marginTop: 5, color: '#526557', fontSize: 10, lineHeight: 13 }, campaignLight: { color: '#fff' }, campaignMutedLight: { color: '#c9e5dc' }, campaignAction: { alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 9, paddingVertical: 8, borderRadius: 9, backgroundColor: '#acc70d' }, campaignActionLime: { backgroundColor: lime }, campaignActionText: { color: '#fff', fontSize: 9, fontWeight: '900' }, campaignActionTextDark: { color: '#17362c' },
-  productRow: { gap: 9, paddingRight: 6, paddingBottom: 5 }, emptyProducts: { padding: 14, color: '#68766d', fontSize: 10 },
-  meal: { minHeight: 208, marginTop: 28, overflow: 'hidden', borderRadius: 22, backgroundColor: '#f3a65b', flexDirection: 'row' }, mealCopy: { flex: 1.08, zIndex: 2, padding: 20, justifyContent: 'center' }, mealStamp: { color: '#82421b', fontSize: 8, fontWeight: '900', letterSpacing: .7 }, mealTitle: { marginTop: 7, color: '#5f321b', fontSize: 22, lineHeight: 23, fontWeight: '900', letterSpacing: -1 }, mealDescription: { marginTop: 7, color: '#70421d', fontSize: 10, lineHeight: 14 }, mealButton: { alignSelf: 'flex-start', marginTop: 11, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 9, backgroundColor: '#6c361b' }, mealButtonText: { color: '#fff', fontSize: 9, fontWeight: '900' }, mealVisual: { flex: .92, position: 'relative' }, mealImage: { position: 'absolute', inset: 0, width: '100%', height: '100%', resizeMode: 'cover' }, mealFade: { position: 'absolute', inset: 0, backgroundColor: '#f3a65b22' },
-  night: { marginTop: 20, paddingTop: 0, overflow: 'hidden', borderRadius: 22, backgroundColor: '#f8faef' }, nightHeader: { minHeight: 168, overflow: 'hidden', paddingHorizontal: 22, paddingTop: 25, paddingBottom: 15, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }, nightOrbit: { position: 'absolute', width: 260, height: 260, right: -55, top: -165, borderWidth: 24, borderColor: '#3e785344', borderRadius: 130 }, nightOrbitInner: { position: 'absolute', width: 210, height: 210, right: -28, top: -148, borderWidth: 2, borderColor: '#d9f34b55', borderRadius: 105 }, nightCopy: { flex: 1, zIndex: 1 }, nightEyebrowText: { color: lime, fontSize: 9, fontWeight: '900', letterSpacing: 1.1 }, nightTitle: { marginTop: 7, color: '#1c7032', fontSize: 38, lineHeight: 39, fontWeight: '900', letterSpacing: -1.9 }, nightTitleAccent: { color: '#1c7032', fontSize: 17, fontStyle: 'italic', letterSpacing: 0 }, nightDescription: { maxWidth: 245, marginTop: 8, color: '#526557', fontSize: 11, lineHeight: 16 }, nightBadge: { position: 'absolute', right: 15, bottom: 16, zIndex: 2, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 999, backgroundColor: lime, flexDirection: 'row', alignItems: 'center', gap: 6 }, nightDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: orange }, nightBadgeText: { color: '#1c7032', fontSize: 9, fontWeight: '900' }, nightLinks: { gap: 10, paddingHorizontal: 14, paddingBottom: 14 }, nightLink: { width: 175, minHeight: 188, overflow: 'hidden', padding: 15, borderRadius: 16, backgroundColor: '#fafff8' }, nightLinkTitle: { color: '#173f30', fontSize: 17, fontWeight: '900' }, nightLinkText: { marginTop: 4, color: '#61766a', fontSize: 10 }, nightLinkImage: { position: 'absolute', right: -4, bottom: -12, width: '68%', height: 115, resizeMode: 'cover', borderTopLeftRadius: 24 }, nightLinkButton: { position: 'absolute', left: 15, bottom: 13, zIndex: 2, paddingHorizontal: 8, paddingVertical: 7, borderRadius: 8, backgroundColor: lime }, nightLinkButtonText: { color: '#1d4938', fontSize: 9, fontWeight: '900' }, nightBanner: { minHeight: 92, marginHorizontal: 14, marginBottom: 14, padding: 16, borderRadius: 14, backgroundColor: '#f4d49a', flexDirection: 'row', alignItems: 'center', gap: 8 }, nightBannerTitle: { color: '#244932', fontSize: 18, fontWeight: '900' }, nightBannerHint: { marginTop: 3, color: '#43624d', fontSize: 10, lineHeight: 13 }, nightBannerButton: { minHeight: 50, maxWidth: 105, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, backgroundColor: brightGreen }, nightBannerButtonText: { color: '#fff', fontSize: 10, lineHeight: 14, fontWeight: '900', textAlign: 'center' },
-  shelfGrid: { gap: 11, paddingRight: 6, paddingBottom: 4 }, shelfCard: { width: 158, minHeight: 164, overflow: 'hidden', borderRadius: 17, backgroundColor: '#f8faef' }, shelfImage: { position: 'absolute', inset: 0, width: '100%', height: '100%', resizeMode: 'cover' }, shelfShade: { position: 'absolute', inset: 0, backgroundColor: '#ffffff40' }, shelfCopy: { position: 'absolute', left: 12, right: 12, bottom: 11 }, shelfEyebrow: { color: '#1c7032', fontSize: 8, fontWeight: '900', letterSpacing: .6 }, shelfTitle: { marginTop: 3, color: '#1c7032', fontSize: 16, fontWeight: '900' }, shelfButton: { alignSelf: 'flex-start', marginTop: 7, paddingHorizontal: 8, paddingVertical: 7, borderRadius: 8, backgroundColor: '#fff' }, shelfButtonText: { color: '#1b4935', fontSize: 9, fontWeight: '900' },
-  footer: { minHeight: 70, marginTop: 24, marginBottom: -76, paddingVertical: 14, borderTopWidth: 1, borderTopColor: '#e7ece7', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, footerText: { marginTop: 2, color: '#758078', fontSize: 10 }, footerNode: { maxWidth: 150, color: '#758078', fontSize: 10, textAlign: 'right' },
-  loadError: { minHeight: 320, alignItems: 'center', justifyContent: 'center', padding: spacing.xl }, error: { maxWidth: 300, marginTop: spacing.sm, color: '#b42318', textAlign: 'center' }, retry: { marginTop: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 12, borderRadius: 12, backgroundColor: brightGreen }, retryText: { color: '#fff', fontWeight: '800' },
+  bannerRow: { gap: 12, paddingTop: 10, paddingRight: 4 },
+  banner: { height: 174, overflow: 'hidden', justifyContent: 'center', borderRadius: 22, backgroundColor: green },
+  bannerImage: { position: 'absolute', right: 0, top: 0, width: '68%', height: '100%' },
+  bannerShade: { ...StyleSheet.absoluteFill, backgroundColor: '#1c7021a6' },
+  bannerCopy: { width: '73%', zIndex: 1, paddingLeft: 18, paddingVertical: 14 },
+  bannerTitle: { color: '#fff', fontSize: 22, lineHeight: 25, fontWeight: '900', letterSpacing: -.5 },
+  bannerDetail: { marginTop: 5, color: '#f4f8ec', fontSize: 11, lineHeight: 15 },
+  bannerAction: { minHeight: 34, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 10, paddingHorizontal: 12, borderRadius: 999, backgroundColor: lime },
+  bannerActionText: { color: green, fontSize: 11, fontWeight: '900' },
+  bannerIndex: { position: 'absolute', right: 12, bottom: 10, zIndex: 2, color: '#fff', fontSize: 10, fontWeight: '800' },
+  bannerDots: { minHeight: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  bannerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#cbd5c4' },
+  searchBox: { marginTop: 8 },
+  sectionHeading: { marginTop: 19, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sectionTitle: { color: green, fontSize: 18, fontWeight: '900', letterSpacing: -.4 },
+  sectionSubtitle: { marginTop: 3, color: '#67766c', fontSize: 10 },
+  sectionAction: { color: green, fontSize: 11, fontWeight: '800' },
+  categoryRow: { gap: 11, paddingRight: 8 },
+  category: { width: 72, alignItems: 'center', gap: 6 },
+  categoryIcon: { width: 62, height: 62, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#eff6de' },
+  categoryImage: { width: '100%', height: '100%' },
+  categoryLabel: { minHeight: 28, color: '#17261b', fontSize: 10, lineHeight: 13, fontWeight: '700', textAlign: 'center' },
+  featuredPanel: { overflow: 'hidden', borderRadius: 22, backgroundColor: '#f4f8e7' },
+  featuredHero: { height: 166, overflow: 'hidden', flexDirection: 'row', alignItems: 'center' },
+  featuredCopy: { width: '62%', zIndex: 1, paddingHorizontal: 16, paddingVertical: 14 },
+  featuredEyebrow: { fontSize: 9, fontWeight: '900', letterSpacing: .6 },
+  featuredTitle: { marginTop: 5, fontSize: 21, lineHeight: 22, fontWeight: '900' },
+  featuredDetail: { marginTop: 5, color: '#344b39', fontSize: 10, lineHeight: 14 },
+  featuredAction: { minHeight: 33, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 9, paddingHorizontal: 10, borderRadius: 999 },
+  featuredActionText: { color: green, fontSize: 10, fontWeight: '900' },
+  featuredImage: { position: 'absolute', right: 0, top: 0, width: '48%', height: '100%', opacity: .92 },
+  productRow: { gap: 9, paddingHorizontal: 10, paddingTop: 10, paddingBottom: 12 },
+  emptyProducts: { padding: 14, color: '#68766d', fontSize: 11 },
+  footer: { minHeight: 70, marginTop: 24, marginBottom: -76, paddingVertical: 14, borderTopWidth: 1, borderTopColor: '#e7ece7', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  footerText: { marginTop: 2, color: '#758078', fontSize: 10 },
+  footerNode: { maxWidth: 150, color: '#758078', fontSize: 10, textAlign: 'right' },
+  loadError: { minHeight: 320, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
+  error: { maxWidth: 300, marginTop: spacing.sm, color: '#b42318', textAlign: 'center' },
+  retry: { marginTop: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 12, borderRadius: 12, backgroundColor: lime },
+  retryText: { color: green, fontWeight: '800' },
 });

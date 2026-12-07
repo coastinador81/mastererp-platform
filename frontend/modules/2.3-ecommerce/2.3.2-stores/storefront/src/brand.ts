@@ -17,8 +17,8 @@ export function useBrand() {
   return {
     primary,
     secondary,
-    primaryDark: tumandaito ? '#1c7032' : mix(primary, '#000000', 0.22),
+    primaryDark: tumandaito ? '#1c7021' : mix(primary, '#000000', 0.22),
     primarySoft: mix(primary, '#ffffff', 0.9),
-    primaryInk: tumandaito ? '#1c7032' : mix(primary, '#000000', 0.68),
+    primaryInk: tumandaito ? '#1c7021' : mix(primary, '#000000', 0.68),
   };
 }
