@@ -281,6 +281,15 @@ def _register(event, repository, claims):
     return 200, repository.register_identity(_verified_profile(claims), domain)
 
 
+def _public_delivery_quote(repository, domain, node_id, method_id, subtotal, delivery):
+    quote = repository.delivery_quote(domain, node_id, method_id, subtotal, delivery)
+    if quote["method_type"] == "PICKUP":
+        return {**quote, "rule": {"kind": "FREE", "currency": quote["currency"]}}
+    if quote["rule"].get("kind") in ("DISTANCE", "MIXED") and quote.get("distance_km") is None:
+        raise HttpError(400, "Geocoded delivery locations are required", code="invalid_delivery_address")
+    return quote
+
+
 def _checkout(event, repository, claims):
     payload = parse_body(event)
     key = _header(event, "idempotency-key")
@@ -470,7 +479,7 @@ def lambda_handler(event: dict[str, Any], context: Any):
                 if (not isinstance(domain, str) or not domain or not isinstance(delivery, dict)
                         or isinstance(subtotal, bool) or subtotal < 0):
                     raise HttpError(400, "Valid delivery quote fields are required", code="invalid_request")
-                status, body = 200, repository.delivery_quote(domain, node_id, method_id, subtotal, delivery)
+                status, body = 200, _public_delivery_quote(repository, domain, node_id, method_id, subtotal, delivery)
             elif exchange_rate_read:
                 status, body = 200, repository.current_exchange_rate()
                 if body is None:
