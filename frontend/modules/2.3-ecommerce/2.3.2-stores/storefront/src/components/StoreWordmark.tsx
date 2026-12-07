@@ -1,12 +1,18 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { useBrand } from '../brand';
 
 export const isTumandaitoStore = (name: string) => name.toLocaleLowerCase('es').replace(/[^a-z]/g, '').includes('tumandaito');
 
+export function BrandLogo({ style, accessibilityLabel = 'Tu Mandaito', onError }: { style: object; accessibilityLabel?: string; onError?: () => void }) {
+  return Platform.OS === 'web'
+    ? <img src="/tumandaito-logo.svg" alt={accessibilityLabel} onError={onError} style={{ ...StyleSheet.flatten(style), objectFit: 'contain' } as React.CSSProperties} />
+    : <Image source={{ uri: '/tumandaito-logo.svg' }} style={style} resizeMode="contain" accessibilityLabel={accessibilityLabel} onError={onError} />;
+}
+
 export function StoreWordmark({ name, footer = false }: { name: string; footer?: boolean }) {
   const brand = useBrand();
   if (!isTumandaitoStore(name)) return <Text style={[styles.generic, footer && styles.genericFooter, { color: brand.primaryDark }]} numberOfLines={1}>{name}</Text>;
-  return <Image source={{ uri: '/tumandaito-logo.svg' }} style={[styles.logo, footer && styles.logoFooter]} resizeMode="contain" accessibilityLabel="Tu Mandaito" />;
+  return <BrandLogo style={[styles.logo, footer && styles.logoFooter]} />;
 }
 
 export function StoreWordmarkBlock({ name }: { name: string }) {

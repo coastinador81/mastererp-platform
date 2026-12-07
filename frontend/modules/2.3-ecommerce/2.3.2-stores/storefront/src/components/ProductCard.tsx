@@ -53,7 +53,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
   };
 
   return <View style={[styles.card, featured && styles.featuredCard, { width }]}>
-    <Pressable style={styles.cardMain} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver ${name}, ${available ? 'disponible' : 'agotado'}, ${money(price)}`}>
+    <Pressable style={[styles.cardMain, featured && styles.featuredMain]} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver ${name}, ${available ? 'disponible' : 'agotado'}, ${money(price)}`}>
       <View ref={imageRef} style={[styles.imageWrap, featured && styles.featuredImage, compact && styles.compactImage]}>
         <ProductImage uri={image} style={styles.image} iconSize={48} />
         {onOffer ? <View style={styles.offer}><Text style={[styles.offerText, { color: brand.primaryDark }]}>{discount > 0 ? `-${discount}%` : 'Oferta'}</Text></View> : null}
@@ -75,16 +75,17 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
 
 const styles = StyleSheet.create({
   card: { position: 'relative', overflow: 'hidden', backgroundColor: colors.surface, borderRadius: 18 },
-  featuredCard: { borderWidth: 1, borderColor: '#e9edea', shadowColor: '#132a1c', shadowOpacity: .06, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
+  featuredCard: { minHeight: 164, flexDirection: 'row', borderWidth: 1, borderColor: '#e9edea', shadowColor: '#132a1c', shadowOpacity: .06, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
   cardMain: { flex: 1 },
+  featuredMain: { flexDirection: 'row' },
   imageWrap: { height: 158, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#f4f6f4' },
-  featuredImage: { height: 176, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+  featuredImage: { width: '42%', height: 164, borderTopRightRadius: 0, borderBottomRightRadius: 0 },
   compactImage: { height: 104, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   image: { width: '100%', height: '100%' },
   offer: { position: 'absolute', left: 10, top: 10, paddingHorizontal: 9, paddingVertical: 5, borderRadius: radii.pill, backgroundColor: colors.surface },
   offerText: { color: colors.primaryDark, fontSize: 10, fontWeight: '900' },
   copy: { paddingTop: 8, paddingHorizontal: 3, paddingBottom: 48 },
-  featuredCopy: { paddingHorizontal: 14, paddingBottom: 48 },
+  featuredCopy: { flex: 1, justifyContent: 'center', paddingHorizontal: 12, paddingTop: 14, paddingBottom: 48 },
   compactCopy: { paddingHorizontal: 9, paddingTop: 7, paddingBottom: 46 },
   meta: { minHeight: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
   availability: { flexDirection: 'row', alignItems: 'center', gap: 5 },
