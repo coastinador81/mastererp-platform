@@ -283,7 +283,9 @@ for _ in $(seq 1 90); do
 done
 [ "$listo" = 1 ] || fallo "el PostgreSQL de pytest no está listo tras 90 s"
 inicio=$(date +%s%N)
-docker run --rm "${backend[@]}" -e PGHOST=dbpytest "$IMAGEN" timeout 480 python -m pytest -p no:cacheprovider -q -o addopts= --tb=line -rfE \
+# Las pruebas usan el origen por defecto: con dev.uonify.com el Host no está en TrustedHostMiddleware
+# (app/main.py:100) y cada petición da 400 antes de la ruta. Docker se queda con el último -e repetido.
+docker run --rm "${backend[@]}" -e PGHOST=dbpytest -e UONIFY_ORIGIN=http://127.0.0.1:5173 "$IMAGEN" timeout 480 python -m pytest -p no:cacheprovider -q -o addopts= --tb=line -rfE \
   "${PYTEST_LISTA[@]}" > "$TRABAJO/pytest.txt" 2>&1 || { grep -E '^(E |/app/|FAILED|ERROR|[0-9]+ (passed|failed))' "$TRABAJO/pytest.txt" | tail -n 400; fallo "pytest de la lista no pasa"; }
 echo "Pytest de la lista (${#PYTEST_LISTA[@]} ficheros) en verde en $(ms "$inicio") ms: $(tail -n 1 "$TRABAJO/pytest.txt")"
 
