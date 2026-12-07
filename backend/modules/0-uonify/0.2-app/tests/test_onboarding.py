@@ -46,7 +46,11 @@ def test_validation_order_origin_expiry_and_account_isolation(environment):
         login(one, provider)
         assert one.post('/api/onboarding/you', json=PERSON).status_code == 409
         assert one.post('/api/onboarding/terms', json=TERMS, headers={'Origin': 'https://evil.test'}).status_code == 403
-        assert one.post('/api/onboarding/terms', json={'consents': TERMS['consents'][:2]}).status_code == 400
+        # En el alta no hay nada aceptado: faltan documentos caducados y se dice cuáles.
+        partial = one.post('/api/onboarding/terms', json={'consents': TERMS['consents'][:2]})
+        assert partial.status_code == 409 and partial.json()['error'] == 'consent_required'
+        assert [item['id'] for item in partial.json()['outdated']] == list(DOCUMENTS)
+        assert one.post('/api/onboarding/terms', json={'consents': []}).status_code == 400
         assert one.post('/api/onboarding/terms', json={'consents': [TERMS['consents'][0]] * 3}).status_code == 409
         assert one.post('/api/onboarding/terms', json={'consents': [{**item, 'version': 'old'} for item in TERMS['consents']]}).status_code == 409
         assert one.post('/api/onboarding/terms', json=TERMS).status_code == 200
@@ -64,3 +68,40 @@ def test_validation_order_origin_expiry_and_account_isolation(environment):
         with db.connect() as connection:
             connection.execute("UPDATE sessions SET expires_at=now()-interval '1 second'")
         assert one.post('/api/onboarding/work', json=WORK).status_code == 401
+
+
+def test_volver_a_aceptar_solo_los_documentos_caducados(environment):
+    """Legal, 07-12-2026: si cambia un documento, se vuelve a aceptar solo ese, no los tres en bloque."""
+    config, provider, db = environment
+    with client_for(config, provider) as client:
+        login(client, provider)
+        client.post('/api/onboarding/terms', json=TERMS)
+        client.post('/api/onboarding/you', json=PERSON)
+        assert client.post('/api/onboarding/work', json=WORK).json()['outdated'] == []
+        with db.connect() as connection:
+            connection.execute("UPDATE consent_acceptances SET version='2026-01-01' WHERE document_id='privacy'")
+        expected = [{'id': 'privacy', 'version': DOCUMENTS['privacy'], 'acceptedVersion': '2026-01-01'}]
+        session = client.get('/api/auth/session').json()
+        assert session['onboarding']['step'] == 'terms' and session['outdated'] == expected
+        # El 403 de la preparación de Google y el 409 de la suscripción dicen qué hay que aceptar.
+        blocked = client.get('/api/connections/google-cloud/setup')
+        assert blocked.status_code == 403 and blocked.json()['error'] == 'profile_required'
+        assert blocked.json()['outdated'] == expected
+        selection = client.put('/api/billing/onboarding-selection',
+                               json={'interval': 'monthly', 'offerVersion': 'launch-2026-10-09'})
+        assert selection.status_code == 409 and selection.json()['outdated'] == expected
+        terms_only = {'consents': [{'id': 'terms', 'version': DOCUMENTS['terms']}]}
+        missing = client.post('/api/onboarding/terms', json=terms_only)
+        assert missing.status_code == 409 and missing.json()['error'] == 'consent_required'
+        assert missing.json()['outdated'] == expected
+        privacy = {'consents': [{'id': 'privacy', 'version': DOCUMENTS['privacy']}]}
+        accepted = client.post('/api/onboarding/terms', json=privacy).json()
+        assert accepted['onboarding']['step'] == 'pending' and accepted['outdated'] == []
+        assert client.get('/api/connections/google-cloud/setup').status_code == 200
+        with db.connect() as connection:
+            rows = connection.execute(
+                'SELECT document_id, version FROM consent_acceptances ORDER BY document_id, version').fetchall()
+        # Solo se registra la nueva aceptación de privacidad; la anterior queda como historial.
+        assert [(row['document_id'], row['version']) for row in rows] == sorted(
+            [('ai-third-party', DOCUMENTS['ai-third-party']), ('privacy', '2026-01-01'),
+             ('privacy', DOCUMENTS['privacy']), ('terms', DOCUMENTS['terms'])])

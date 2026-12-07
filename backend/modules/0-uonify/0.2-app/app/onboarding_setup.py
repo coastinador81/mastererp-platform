@@ -3,7 +3,7 @@ from typing import Literal, TypedDict
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import Field
 from .google_account import connection_matches
-from .onboarding import StrictBody, onboarding_state, require_user
+from .onboarding import StrictBody, onboarding_state, profile_required, require_user
 from .security import require_origin
 from .uony_models import FLASH
 from .google_setup_recovery import active, recovery
@@ -23,9 +23,9 @@ def preparation_allowed(connection, user):
 
 def preparation_user(connection, request):
     user = require_user(connection, request)
-    if not preparation_allowed(connection,user):
-        raise HTTPException(403, detail={'error':'profile_required',
-            'message':'Completa primero los datos de tu cuenta para conectar Google.'})
+    state = onboarding_state(connection,user)
+    if state['onboarding']['step'] != 'pending':
+        raise profile_required(403, 'Completa primero los datos de tu cuenta para conectar Google.', state)
     return user
 
 
