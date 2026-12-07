@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { newConversation, setChatPanel } from '../hooks/actions';
 import { useConnectionRequestOpen } from '../hooks/connectionRequest';
+import { ConversationShown } from '../hooks/conversationShown';
 import { setUi, useRegisterRef } from '../hooks/uiStore';
 import { activeThreadOf, useWorkspaceStore } from '../hooks/workspaceStore';
 import { ChatSash } from './ChatSash';
@@ -60,8 +61,11 @@ export function ConversationPanel({ hidden = false, inert = false, sidePanel = f
         </div>
       </div>
       <div className="conversation-content" id="conversation-content" ref={content}>
-        <ConversationMessages centredInService={centredInService} questionEnabled={withComposer && !hidden && !inert && !preparing}
-          questionTarget={withComposer && !hidden && !inert && !preparing ? questionTarget : null} />
+        {/* Con el chat cerrado los mensajes siguen montados: sus tarjetas saben que no están a la vista. */}
+        <ConversationShown value={!hidden}>
+          <ConversationMessages centredInService={centredInService} questionEnabled={withComposer && !hidden && !inert && !preparing}
+            questionTarget={withComposer && !hidden && !inert && !preparing ? questionTarget : null} />
+        </ConversationShown>
       </div>
       <div className="dock-composer-anchor" id="dock-composer-anchor">
         <div className="conversation-question-anchor" ref={setQuestionTarget} />

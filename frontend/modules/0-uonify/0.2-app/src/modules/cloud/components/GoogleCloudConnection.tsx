@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '@/shared/api/client';
 import { useOwnedRequest } from '@/shared/hooks';
 import { currentAccountEmail } from '@/modules/auth';
@@ -17,8 +17,12 @@ interface Connection {
 }
 interface State { connection: Connection; available: boolean; accessAllowed: boolean }
 interface Project { id: string; name: string }
-/** Lo que Google ha dicho del permiso en esta apertura: sin confirmar, confirmado o sin respuesta. */
-type Permission = 'unknown' | 'confirmed' | 'failed';
+/** Lo que Google ha dicho del permiso en esta apertura: sin confirmar, preguntándolo, confirmado o sin respuesta. */
+type Permission = 'unknown' | 'checking' | 'confirmed' | 'failed';
+/** La respuesta de Google sobre el permiso es de la cuenta: sus tarjetas la comparten en vez de preguntar cada una. */
+const permissionKey = (account: string) => ['google-cloud-permission', account];
+/** Margen en el que una confirmación de Google sirve a otra tarjeta sin repetir la pregunta. */
+const PERMISSION_FRESH_MS = 15_000;
 
 interface Props {
   account: string;
@@ -29,7 +33,10 @@ interface Props {
   checkPermission?: boolean;
   /** El «conectado» guardado aún no vale: se está confirmando con Google o Google no ha respondido. */
   onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void;
-  /** La tarjeta está a la vista. Recogida no pregunta a Google: confirma el permiso cuando se despliega. */
+  /**
+   * La tarjeta está a la vista. Recogida u oculta no empieza a preguntar a Google: confirma el permiso
+   * cuando se ve. Una pregunta ya empezada termina aunque la tarjeta se recoja.
+   */
   visible?: boolean;
 }
 export function GoogleCloudConnection(props: Props) {
@@ -38,6 +45,7 @@ export function GoogleCloudConnection(props: Props) {
 
 function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPermission = false, onUnconfirmed, visible = true }: Props) {
   const owner = useOwnedRequest(account, currentAccountEmail);
+  const cache = useQueryClient();
   const state = useQuery({ queryKey: ['google-cloud', account], queryFn: ({ signal }) => owner.read(inner => api.get<State>('/connections/google-cloud', { signal: inner }), signal), retry: false, staleTime: 0 });
   const [projects, setProjects] = useState<Project[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -53,6 +61,8 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPer
   // Con `checkPermission`, el «conectado» guardado no vale hasta que Google confirma el permiso.
   const [permission, setPermission] = useState<Permission>(checkPermission ? 'unknown' : 'confirmed');
   const feedback = useRef<HTMLParagraphElement>(null);
+  /** Google acaba de responder con el permiso vigente: las demás tarjetas de la cuenta no repiten la pregunta. */
+  const confirm = () => { cache.setQueryData(permissionKey(account), true); setPermission('confirmed'); };
   type Task = NonNullable<ReturnType<typeof owner.begin>>;
   /** Un permiso caducado no se reintenta: la tarjeta pasa a pedir la autorización. */
   const fail = async (task: Task, error: unknown) => {
@@ -72,7 +82,8 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPer
   };
   const settle = (connection: Connection | undefined) => {
     const outcome = projectOutcome(connection?.status === 'connected' ? connection.checks : null);
-    setUnconfirmed(false); setPermission('confirmed'); setMessage(outcome.message);
+    setUnconfirmed(false); setMessage(outcome.message);
+    if (connection?.status === 'connected') confirm();
     if (outcome.ready) onReady?.();
     return outcome.ready;
   };
@@ -97,10 +108,10 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPer
       if (mode === 'billing') {
         const result = await api.get<{ projects: Project[] }>('/connections/google-cloud/projects', { signal: task.signal }); task.check();
         // Google ha respondido con el permiso vigente.
-        setPermission('confirmed'); setProjects(result.projects); setLoaded(true);
+        confirm(); setProjects(result.projects); setLoaded(true);
       } else {
         // Google acaba de renovar el permiso: ya no hay nada antiguo que confirmar al abrir.
-        setPermission('confirmed');
+        confirm();
         if (next.connection.projectId) await verify(task, next.connection.projectId);
       }
     } catch (error) {
@@ -111,33 +122,43 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPer
   const usable = state.data?.connection.status === 'connected' && state.data.accessAllowed;
   // Lo confirmado solo vale mientras la conexión siga vigente: si deja de estarlo, se vuelve a confirmar.
   if (checkPermission && !usable && permission !== 'unknown') setPermission('unknown');
-  const unconfirmedPermission = visible && usable && permission === 'unknown' && !googleWindow.pending && !completing;
+  // Solo empieza a preguntar la tarjeta a la vista; la vuelta de la ventana ya trae su propia respuesta.
+  if (visible && usable && permission === 'unknown' && !googleWindow.pending && !completing) setPermission('checking');
+  // Una confirmación anterior a que la conexión dejara de valer no sirve para la siguiente.
+  const lapsed = !!state.data && !usable;
+  useEffect(() => { if (lapsed) cache.removeQueries({ queryKey: permissionKey(account) }); }, [lapsed, cache, account]);
+  const asking = usable && permission === 'checking';
   useEffect(() => {
-    if (!unconfirmedPermission) return;
-    const controller = new AbortController();
-    const task = owner.begin(controller.signal); if (!task) return;
+    if (!asking) return;
+    const task = owner.begin(); if (!task) return;
     let stale = false;
     const current = () => !stale && task.valid();
-    void api.get('/connections/google-cloud/projects', { signal: task.signal }).then(
+    // Una sola pregunta por cuenta: las tarjetas que coinciden la comparten y una confirmación reciente no se repite.
+    void cache.fetchQuery({
+      queryKey: permissionKey(account), retry: false, staleTime: PERMISSION_FRESH_MS,
+      queryFn: ({ signal }) => api.get('/connections/google-cloud/projects', { signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]) }).then(() => true),
+    }).then(
       () => { if (current()) setPermission('confirmed'); },
       async error => {
         if (!current()) return;
         if (authorizationExpired(error)) {
-          // Permiso caducado: la tarjeta pasa a pedir la autorización.
-          const fresh = await state.refetch();
+          // Permiso caducado: la tarjeta pasa a pedir la autorización. Las que preguntaban a la vez comparten el refresco.
+          const fresh = await state.refetch({ cancelRefetch: false });
           if (!current() || fresh.data?.connection.status !== 'connected') return;
         }
         // Google no ha respondido: nada se da por comprobado.
         setPermission('failed');
       },
     ).finally(task.finish);
-    return () => { stale = true; controller.abort(); };
+    // La pregunta es compartida: quien deja de esperarla no la corta a las demás.
+    return () => { stale = true; };
     // Sigue al estado compartido de la conexión: la tarjeta a la vista confirma cada vez que pasa a estar vigente
-    // sin confirmar. Recogida no pregunta a Google, y la vuelta de la ventana ya trae su propia respuesta.
+    // sin confirmar. Recogida u oculta no empieza a preguntar; si ya preguntaba, espera la respuesta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unconfirmedPermission]);
-  const doubt = !usable || permission === 'confirmed' ? null : permission === 'failed' ? 'failed' : visible ? 'checking' : null;
-  useEffect(() => { onUnconfirmed?.(doubt); }, [doubt, onUnconfirmed]);
+  }, [asking]);
+  const doubt = !usable || permission === 'confirmed' ? null : permission === 'failed' ? 'failed' : permission === 'checking' || visible ? 'checking' : null;
+  // Antes de pintar: la cabecera no enseña «Conectado» ni un instante mientras se pregunta.
+  useLayoutEffect(() => { onUnconfirmed?.(doubt); }, [doubt, onUnconfirmed]);
   // Ocupada también mientras comprueba el proyecto o termina la vuelta de Google: no se retira a medias.
   const working = busy || verifying || completing;
   useEffect(() => { onBusyChange?.(working || !!googleWindow.pending); }, [working, googleWindow.pending, onBusyChange]);
@@ -150,7 +171,7 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPer
   const load = () => run(async task => {
     const result = await api.get<{ projects: Project[] }>('/connections/google-cloud/projects', { signal: task.signal }); task.check();
     // Google ha respondido con el permiso vigente.
-    setPermission('confirmed'); setProjects(result.projects); setLoaded(true); setSelected(connection.projectId ?? '');
+    confirm(); setProjects(result.projects); setLoaded(true); setSelected(connection.projectId ?? '');
   });
   const save = () => run(async task => {
     await api.put('/connections/google-cloud/project', { projectId: selected }, { signal: task.signal }); task.check();
@@ -167,7 +188,7 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPer
   const returned = new URLSearchParams(window.location.search).get('cloud');
   const connected = connection.status === 'connected';
   const expired = connection.status === 'reauthorize';
-  const probing = connected && accessAllowed && permission === 'unknown';
+  const probing = connected && accessAllowed && (permission === 'unknown' || permission === 'checking');
   const unreachable = connected && accessAllowed && permission === 'failed';
   // Solo se enseña como conectado y comprobado lo que Google acaba de confirmar con un permiso vigente.
   const trusted = connected && permission === 'confirmed';

@@ -8,6 +8,7 @@ import { BlenderConnectionSettings } from '@/modules/blender';
 import { ErpConversationConnection } from '@/modules/erp';
 import { api } from '@/shared/api/client';
 import { Icon } from '@/shared/ui';
+import { useConversationShown } from '../hooks/conversationShown';
 import { isConnectionProvider, type ConnectionProvider } from '../model/connectionActions';
 import { NEXUS_APPS } from '../../../../../0.3-nexus/src/model/nexusCatalog';
 import '../styles/connection-center.css';
@@ -55,6 +56,8 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
   const app = NEXUS_APPS.find(item => item.id === provider)!;
   const resource = RESOURCES[provider];
   const cache = useQueryClient();
+  // Desplegada dentro de una conversación oculta tampoco está a la vista.
+  const inView = useConversationShown();
   const state = useQuery({
     queryKey: [resource.key, account],
     queryFn: ({ signal }) => {
@@ -139,7 +142,7 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
       // La que el cliente abrió se retira entera, como con su aspa; las demás se recogen.
       if (!onDismiss) toggle(); else if (!busy) onDismiss();
     }}>
-      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} onReady={settle} checkPermission onUnconfirmed={setDoubt} visible={expanded} /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} />}
+      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} onReady={settle} checkPermission onUnconfirmed={setDoubt} visible={expanded && inView} /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} />}
     </div>}
   </section>;
 }
