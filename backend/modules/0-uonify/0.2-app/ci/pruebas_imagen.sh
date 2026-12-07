@@ -256,6 +256,18 @@ cmp -s "$TRABAJO/schema_migrations.4" "$MANIFIESTO" || fallo "el worker de conve
 echo "Humo del worker de conversación: en verde; latido a los $latido ms, renovado a los $renovado ms;" \
   "parada con código $parada_conv"
 
+# 6b. Pruebas pytest de una lista explícita (primera pieza de F1.10; tests/ entero aún no es puerta), en
+#     un contenedor nuevo de esta imagen y contra esta base desechable: tests/conftest.py crea y borra un
+#     esquema test_<uuid> por prueba, así que no toca public. Sin caché de pytest (raíz de solo lectura).
+#     Amazon Vendor (AMZ-11), la regresión de Seller y el borrado de cuenta.
+PYTEST_LISTA=(tests/test_amazon_vendor_oauth.py tests/test_amazon_vendor_read.py tests/test_amazon_oauth.py
+  tests/test_amazon_provider.py tests/test_amazon_catalog.py tests/test_amazon_chat.py)
+for f in $(docker run --rm --entrypoint sh "$IMAGEN" -c 'ls tests/test_account_deletion*.py'); do PYTEST_LISTA+=("$f"); done
+inicio=$(date +%s%N)
+docker run --rm "${backend[@]}" "$IMAGEN" timeout 480 python -m pytest -p no:cacheprovider -q -o addopts= \
+  "${PYTEST_LISTA[@]}" > "$TRABAJO/pytest.txt" 2>&1 || { tail -n 80 "$TRABAJO/pytest.txt"; fallo "pytest de la lista no pasa"; }
+echo "Pytest de la lista (${#PYTEST_LISTA[@]} ficheros) en verde en $(ms "$inicio") ms: $(tail -n 1 "$TRABAJO/pytest.txt")"
+
 # 7. Prueba negativa: con un checksum aplicado distinto, migrate() tiene que negarse a arrancar
 #    (app/database.py:23-24). Solo toca esta base desechable.
 sql "UPDATE schema_migrations SET checksum = repeat('0', 64) WHERE name = '$primera'" >/dev/null
