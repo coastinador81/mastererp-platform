@@ -14,22 +14,26 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><GoogleCloudConnection account="owner@example.test" /></QueryClientProvider>);
 
-it('guarda el proyecto comprobado, muestra límites y desconecta tras confirmación', async () => {
+it('consulta el proyecto elegido sin cambiar el de Uony, muestra límites y desconecta tras confirmación', async () => {
   let connected = true;
-  let selected = false;
-  const connection = () => connected ? { status: 'connected', email: 'cloud@example.test', projectId: selected ? 'customer-project' : null, projectName: 'Mi proyecto', checks: selected ? { billing: 'enabled', vertex: 'missing', permissions: 'unknown', credits: 'unverified', ready: false } : null } : { status: 'disconnected' };
+  // Elegir un proyecto solo lo consulta: la conexión sigue sin proyecto hasta que su preparación termine bien.
+  const connection = () => connected ? { status: 'connected', email: 'cloud@example.test', projectId: null, projectName: null, checks: null } : { status: 'disconnected' };
+  const candidate = { projectId: 'customer-project', projectName: 'Mi proyecto', prepared: false, checks: { billing: 'enabled', vertex: 'missing', permissions: 'unknown', credits: 'unverified', ready: false } };
   server.use(
-    http.get(mock('/connections/google-cloud'), () => HttpResponse.json({ connection: connection(), available: true, accessAllowed: true })),
+    http.get(mock('/connections/google-cloud'), () => HttpResponse.json({ connection: connection(), available: true, accessAllowed: true, preparationAllowed: true })),
     http.get(mock('/connections/google-cloud/projects'), () => HttpResponse.json({ projects: [{ id: 'customer-project', name: 'Mi proyecto' }] })),
-    http.put(mock('/connections/google-cloud/project'), async ({ request }) => { expect(await request.json()).toEqual({ projectId: 'customer-project' }); selected = true; return HttpResponse.json({ connection: connection() }); }),
+    http.put(mock('/connections/google-cloud/project'), async ({ request }) => { expect(await request.json()).toEqual({ projectId: 'customer-project' }); return HttpResponse.json({ connection: connection(), candidate }); }),
+    http.get(mock('/connections/google-cloud/setup'), () => HttpResponse.json({ operation: null, connection: connection() })),
     http.delete(mock('/connections/google-cloud'), () => { connected = false; return HttpResponse.json({ connection: connection() }); }),
   );
   const user = userEvent.setup(); mount();
   await user.click(await screen.findByRole('button', { name: 'Ver mis proyectos' }));
   await user.selectOptions(await screen.findByLabelText('Proyecto de Google Cloud'), 'customer-project');
   await user.click(screen.getByRole('button', { name: 'Guardar y comprobar proyecto' }));
-  expect(await screen.findByText('Por configurar')).toBeInTheDocument();
-  expect(screen.getByText('No se ha podido comprobar')).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Este proyecto aún no está listo para Uony' })).toBeInTheDocument();
+  expect(screen.getByText('Por activar')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Preparar este proyecto' })).toBeDisabled();
+  // Fuera de la conversación la tarjeta no se acorta: los límites y la gestión siguen a mano.
   expect(screen.getByText(/no confirma su saldo/)).toBeInTheDocument();
   await user.click(screen.getByText('Gestionar la conexión'));
   await user.click(screen.getByRole('button', { name: 'Desconectar Google' }));

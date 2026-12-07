@@ -14,8 +14,10 @@ vi.mock('@/modules/amazon', () => ({ AmazonConversationConnection: () => null })
 vi.mock('@/modules/drive', () => ({ DriveConnectionSettings: () => null }));
 vi.mock('@/modules/blender', () => ({ BlenderConnectionSettings: () => null }));
 vi.mock('@/modules/cloud', () => ({ CONNECTION_READY: 'Listo: conexión con Google actualizada. Ya puedes seguir.',
-  GoogleCloudConnection: ({ onReady, checkPermission, onUnconfirmed, onBusyChange, visible }: { onReady?: () => void; checkPermission?: boolean; onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void; onBusyChange?: (busy: boolean) => void; visible?: boolean }) =>
-    <section aria-label="Permisos Cloud" data-confirma-permiso={String(!!checkPermission)} data-a-la-vista={String(visible)}><button type="button" onClick={onReady}>Reautorizar y comprobar</button>
+  GoogleCloudConnection: ({ onReady, onPreparing, short, checkPermission, onUnconfirmed, onBusyChange, visible }: { onReady?: (message: string) => void; onPreparing?: (stage: 'pending' | 'running' | null) => void; short?: boolean; checkPermission?: boolean; onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void; onBusyChange?: (busy: boolean) => void; visible?: boolean }) =>
+    <section aria-label="Permisos Cloud" data-confirma-permiso={String(!!checkPermission)} data-a-la-vista={String(visible)} data-corta={String(!!short)}><button type="button" onClick={() => onReady?.('Listo: conexión con Google actualizada. Ya puedes seguir.')}>Reautorizar y comprobar</button>
+      <div className="cld-preparation"><header>Preparar este proyecto</header></div><button type="button" onClick={() => onPreparing?.('pending')}>Proyecto sin preparar</button><button type="button" onClick={() => onPreparing?.('running')}>Preparación en marcha</button><button type="button" onClick={() => onPreparing?.(null)}>Sin preparación</button>
+      <button type="button" onClick={() => onReady?.('Listo: tu proyecto está preparado para Uony. Ya puedes seguir.')}>Preparación terminada</button>
       <button type="button" onClick={() => onBusyChange?.(true)}>Comprobando el proyecto</button><button type="button" onClick={() => onBusyChange?.(false)}>Proyecto comprobado</button>
       <button type="button" onClick={() => onUnconfirmed?.('checking')}>Confirmando</button><button type="button" onClick={() => onUnconfirmed?.('failed')}>Google no responde</button><button type="button" onClick={() => onUnconfirmed?.(null)}>Confirmado</button></section> }));
 
@@ -159,4 +161,65 @@ it('desplegada dentro de una conversación oculta no está a la vista hasta que 
   expect(await screen.findByRole('region', { name: 'Permisos Cloud' })).toHaveAttribute('data-a-la-vista', 'false');
   view.rerender(card(true));
   expect(screen.getByRole('region', { name: 'Permisos Cloud' })).toHaveAttribute('data-a-la-vista', 'true');
+});
+
+it('con un proyecto por preparar o preparándose la cabecera lo dice, y al terminar da el «Listo» del proyecto', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  mount();
+  act(openGoogleConnection);
+  await screen.findByText('Conectado');
+  // En la conversación la tarjeta va corta mientras prepara.
+  expect(screen.getByRole('region', { name: 'Permisos Cloud' })).toHaveAttribute('data-corta', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Proyecto sin preparar' }));
+  expect(await screen.findByText('Proyecto por preparar')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Preparación en marcha' }));
+  expect(await screen.findByText('Preparando el proyecto')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Sin preparación' }));
+  expect(await screen.findByText('Conectado')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Preparación terminada' }));
+  expect(await screen.findByText('Listo: tu proyecto está preparado para Uony. Ya puedes seguir.')).toBeVisible();
+  expect(screen.queryByText(READY_TEXT)).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Permisos Cloud' })).not.toBeInTheDocument();
+  expect(useConnectionRequest.getState().settled).toBe(true);
+});
+
+it('si la preparación termina mientras el cliente escribe en otro sitio, no le quita el foco', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  mount();
+  act(openGoogleConnection);
+  await screen.findByText('Conectado');
+  const box = document.body.appendChild(document.createElement('textarea'));
+  try {
+    box.focus();
+    fireEvent.click(screen.getByRole('button', { name: 'Preparación terminada' }));
+    await screen.findByText('Listo: tu proyecto está preparado para Uony. Ya puedes seguir.');
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    expect(box).toHaveFocus();
+  } finally { box.remove(); }
+});
+
+it('en cada fase de la preparación deja su título a la vista dentro de la tarjeta, que tiene desplazamiento propio', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  const scroll = vi.fn();
+  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, writable: true, value: scroll });
+  try {
+    mount();
+    act(openGoogleConnection);
+    await screen.findByText('Conectado');
+    expect(scroll).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Proyecto sin preparar' }));
+    await screen.findByText('Proyecto por preparar');
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' });
+    expect(scroll.mock.contexts[0]).toBe(document.querySelector('.cld-preparation > header'));
+    fireEvent.click(screen.getByRole('button', { name: 'Preparación en marcha' }));
+    await screen.findByText('Preparando el proyecto');
+    expect(scroll).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Sin preparación' }));
+    await screen.findByText('Conectado');
+    expect(scroll).toHaveBeenCalledTimes(2);
+  } finally {
+    if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original); else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  }
 });
