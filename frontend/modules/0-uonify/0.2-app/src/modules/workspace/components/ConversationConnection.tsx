@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AccountDeletionControl, currentAccountEmail, useSession } from '@/modules/auth';
 import { AmazonConversationConnection } from '@/modules/amazon';
-import { GoogleCloudConnection } from '@/modules/cloud';
+import { CONNECTION_READY, GoogleCloudConnection } from '@/modules/cloud';
 import { DriveConnectionSettings } from '@/modules/drive';
 import { BlenderConnectionSettings } from '@/modules/blender';
 import { ErpConversationConnection } from '@/modules/erp';
@@ -13,7 +13,15 @@ import { NEXUS_APPS } from '../../../../../0.3-nexus/src/model/nexusCatalog';
 import '../styles/connection-center.css';
 import '../styles/universal-conversation-connection.css';
 
-interface Props { provider: ConnectionProvider; account: string }
+interface CardOptions {
+  /** Pedida por el cliente desde el compositor: nace desplegada. */
+  initiallyExpanded?: boolean;
+  /** La conexión ha quedado lista y la tarjeta se ha recogido. */
+  onSettled?: () => void;
+  /** Retira la tarjeta entera; solo la que el propio cliente abrió. */
+  onDismiss?: () => void;
+}
+interface Props extends CardOptions { provider: ConnectionProvider; account: string }
 type LocalProvider = Exclude<ConnectionProvider, 'amazon' | 'account' | 'erp'>;
 interface Snapshot {
   status?: string;
@@ -31,17 +39,17 @@ export function ConversationConnection(props: Props) {
   return <AccountConnection key={`${props.account}:${props.provider}`} {...props} />;
 }
 
-function AccountConnection({ provider, account }: Props) {
+function AccountConnection({ provider, account, ...options }: Props) {
   const session = useSession();
   if (!account || session.user?.email !== account || currentAccountEmail() !== account) {
     return <p className="conversation-connection-session" role="status">Recupera tu sesión para gestionar esta conexión.</p>;
   }
   if (provider === 'account') return <AccountDeletionControl account={account} presentation="conversation" />;
   if (provider === 'erp') return <ErpConversationConnection />;
-  return provider === 'amazon' ? <AmazonConversationConnection account={account} /> : <ConnectionCard provider={provider} account={account} />;
+  return provider === 'amazon' ? <AmazonConversationConnection account={account} /> : <ConnectionCard provider={provider} account={account} {...options} />;
 }
 
-function ConnectionCard({ provider, account }: { provider: LocalProvider; account: string }) {
+function ConnectionCard({ provider, account, initiallyExpanded = false, onSettled, onDismiss }: CardOptions & { provider: LocalProvider; account: string }) {
   const app = NEXUS_APPS.find(item => item.id === provider)!;
   const resource = RESOURCES[provider];
   const cache = useQueryClient();
@@ -53,8 +61,9 @@ function ConnectionCard({ provider, account }: { provider: LocalProvider; accoun
     },
     retry: false, staleTime: 0, refetchOnWindowFocus: false,
   });
-  const [expanded, setExpanded] = useState(false);
-  const [opened, setOpened] = useState(false);
+  const [expanded, setExpanded] = useState(initiallyExpanded);
+  const [opened, setOpened] = useState(initiallyExpanded);
+  const [settled, setSettled] = useState(false);
   const [busy, setBusy] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -62,6 +71,7 @@ function ConnectionCard({ provider, account }: { provider: LocalProvider; accoun
   const id = useId();
   const status = state.data?.connection?.status ?? state.data?.status;
   const connected = !state.isError && status === 'connected';
+  const ready = connected && (provider !== 'cloud' || !!state.data?.connection?.checks?.ready);
   const signature = JSON.stringify([status, state.data?.connection?.projectId, state.data?.connection?.checks?.ready]);
   const refreshRelated = () => {
     if (currentAccountEmail() !== account || busy) return;
@@ -82,27 +92,37 @@ function ConnectionCard({ provider, account }: { provider: LocalProvider; accoun
       setExpanded(false); refreshRelated();
       requestAnimationFrame(() => trigger.current?.focus());
     } else {
-      setOpened(true); setExpanded(true);
+      setOpened(true); setExpanded(true); setSettled(false);
       requestAnimationFrame(() => panel.current?.focus());
     }
   };
+  /** Ya está gestionada: la tarjeta lo dice y se recoge para dejar seguir con el trabajo. */
+  const settle = () => {
+    if (currentAccountEmail() !== account) return;
+    setSettled(true); setExpanded(false);
+    void cache.invalidateQueries({ queryKey: ['uony-services', account] });
+    if (provider === 'cloud') void cache.invalidateQueries({ queryKey: ['uony-options', account] });
+    onSettled?.();
+    requestAnimationFrame(() => trigger.current?.focus());
+  };
   const label = state.isPending ? 'Comprobando conexión' : state.isError ? 'No se pudo comprobar'
-    : provider === 'cloud' && connected && !state.data?.connection?.checks?.ready ? 'Proyecto por configurar'
+    : provider === 'cloud' && connected && !ready ? 'Proyecto por configurar'
       : connected ? 'Conectado' : status === 'offline' ? 'Equipo sin conexión' : status === 'reauthorize' ? 'Requiere autorización' : 'Sin conectar';
   return <section className="conversation-connection-card" aria-label={`Conexión con ${app.name} en esta conversación`}>
     <header className="conversation-connection-header">
       <span className={`nxs-logo nxs-logo-${provider}`}><img src={`/assets/brands/${app.icon}`} alt="" width="36" height="36" /></span>
       <div><h3>{app.name}</h3><span className="conversation-connection-state" role="status">{label}</span></div>
-      {expanded && <button type="button" ref={trigger} className="conversation-connection-close" aria-label={`Cerrar configuración de ${app.name}`} aria-expanded={expanded} aria-controls={id} disabled={busy} onClick={toggle}><Icon name="x" /></button>}
+      {onDismiss ? <button type="button" className="conversation-connection-close" aria-label={`Cerrar conexión con ${app.name}`} disabled={busy} onClick={onDismiss}><Icon name="x" /></button>
+        : expanded && <button type="button" ref={trigger} className="conversation-connection-close" aria-label={`Cerrar configuración de ${app.name}`} aria-expanded={expanded} aria-controls={id} disabled={busy} onClick={toggle}><Icon name="x" /></button>}
     </header>
     {!expanded && <>
-      <p>{provider === 'cloud' ? connected ? 'Gestiona tu cuenta de Google y el proyecto de IA sin salir de esta conversación.' : 'Configura tu cuenta de Google y el proyecto para trabajar con Uony.' : provider === 'drive' ? connected ? 'Tu Drive está conectado. Gestiona el acceso sin salir de esta conversación.' : 'Autoriza Drive aquí. Elegirás tus materiales cuando prepares un producto.' : 'Consulta y gestiona tu equipo. El trabajo 3D vive en la ficha del producto.'}</p>
+      {settled && ready ? <p className="conversation-connection-ready" role="status">{CONNECTION_READY}</p> : <p>{provider === 'cloud' ? connected ? 'Gestiona tu cuenta de Google y el proyecto de IA sin salir de esta conversación.' : 'Configura tu cuenta de Google y el proyecto para trabajar con Uony.' : provider === 'drive' ? connected ? 'Tu Drive está conectado. Gestiona el acceso sin salir de esta conversación.' : 'Autoriza Drive aquí. Elegirás tus materiales cuando prepares un producto.' : 'Consulta y gestiona tu equipo. El trabajo 3D vive en la ficha del producto.'}</p>}
       <button type="button" ref={trigger} className="conversation-connection-manage" aria-controls={id} aria-expanded={false} onClick={toggle}>Gestionar {app.name}</button>
     </>}
     {opened && <div id={id} ref={panel} className="conversation-connection-panel" tabIndex={-1} hidden={!expanded} onKeyDown={event => {
       if (event.key === 'Escape') { event.stopPropagation(); toggle(); }
     }}>
-      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} />}
+      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} onReady={settle} checkPermission /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} />}
     </div>}
   </section>;
 }

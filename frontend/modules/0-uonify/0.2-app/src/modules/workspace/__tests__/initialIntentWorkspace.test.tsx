@@ -15,7 +15,6 @@ vi.mock('@/shared/api/config', () => ({ USE_MOCKS: false, API_BASE: '/api' }));
 vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => identity.account,
   acknowledgePendingPrompt: vi.fn(), readPendingPrompt: () => sessionStorage.getItem('uonify-auth-pending-prompt') || '', useSession: () => ({ status: 'ready', user: { email: identity.account } }),
   requirePrompt: async (_text: string, run: () => void) => run(), takePendingPrompt: () => '',
-  ConversationActivationPanel: () => null, useConversationActivationOpen: () => false,
 }));
 vi.mock('../components/Topbar', () => ({ Topbar: () => <header>Uonify</header> }));
 vi.mock('../components/navigation/NavDrawer', () => ({ NavDrawer: () => null }));

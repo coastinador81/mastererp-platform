@@ -17,7 +17,7 @@ import basicRecovered from './fixtures/basicRequirementsRecovered.json';
 
 const identity = vi.hoisted(() => ({ account: 'sellerify@example.test' }));
 vi.mock('@/shared/api/config', () => ({ USE_MOCKS: false, API_BASE: '/api' }));
-vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => identity.account, useSession: () => ({ user: { email: identity.account } }), ConversationActivationPanel: () => null, useConversationActivationOpen: () => false }));
+vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => identity.account, useSession: () => ({ user: { email: identity.account } }) }));
 vi.mock('../components/authBridge', () => ({ useSession: () => ({ user: { email: identity.account } }) }));
 vi.mock('../hooks/liveConversation', () => ({ prepareProductRequirements: vi.fn(), sendLivePrompt: vi.fn(), useConversationRecovery: () => null }));
 vi.mock('../components/ConversationRecovery', () => ({ ConversationRecovery: () => null }));

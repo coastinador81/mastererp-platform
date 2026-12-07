@@ -11,7 +11,7 @@ import type { Thread } from '../model/workspaceState';
 
 const session = vi.hoisted(() => ({ account: 'one@example.test', composerSubmits: vi.fn() }));
 vi.mock('@/shared/api/config', () => ({ USE_MOCKS: false, API_BASE: '/api' }));
-vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => session.account, ConversationActivationPanel: () => null, useConversationActivationOpen: () => false }));
+vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => session.account }));
 vi.mock('@/modules/catalog', () => ({ GuideCard: () => null }));
 vi.mock('../components/authBridge', () => ({ useSession: () => ({ user: { email: session.account } }) }));
 vi.mock('../hooks/liveConversation', () => ({ sendLivePrompt: vi.fn(), useConversationRecovery: () => null }));
