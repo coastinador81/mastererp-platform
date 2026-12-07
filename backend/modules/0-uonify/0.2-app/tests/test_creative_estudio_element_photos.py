@@ -26,6 +26,7 @@ GEN = 1764000000000001
 SHA = 'a' * 64
 PROYECTO = 'proyecto-piloto'
 BASE_URL = f'/api/uony/estudio/elements/{ELEMENTO}/photos'
+CLAVE = (OWNER, PROYECTO)  # clave de caché de token: (owner_id, proyecto de la conexión) — nota (a) de REA
 
 
 class BaseFotos(Base):
@@ -274,7 +275,7 @@ def test_conexion_no_lista_409_sin_token(monkeypatch, base, cambio):
 
 def test_invalid_grant_409_y_olvida_token(monkeypatch, base):
     foto(base)
-    photos._tokens[OWNER] = ('token-viejo', time.monotonic() - 1)  # entrada caducada: fuerza el refresh
+    photos._tokens[CLAVE] = ('token-viejo', time.monotonic() - 1)  # entrada caducada: fuerza el refresh
 
     def reauth(_r):
         raise CloudError('reauthorize')
@@ -282,7 +283,7 @@ def test_invalid_grant_409_y_olvida_token(monkeypatch, base):
     client, _ = montar(monkeypatch, base, refresh=reauth)
     r = client.get(f'{BASE_URL}/0')
     assert r.status_code == 409 and r.json()['error'] == 'cloud_not_ready'
-    assert OWNER not in photos._tokens  # olvidó el token de la caché
+    assert CLAVE not in photos._tokens  # olvidó el token de la caché
 
 
 # --- Integridad (download_verified): sha/tamaño, 503 sin bytes, olvida el token --------------------
@@ -296,15 +297,15 @@ def test_descarga_falla_503_sin_bytes(monkeypatch, base, error):
         raise error
 
     client, ctx = montar(monkeypatch, base, descarga=caida)
-    photos._tokens[OWNER] = ('token-de-prueba', time.monotonic() + 9999)
+    photos._tokens[CLAVE] = ('token-de-prueba', time.monotonic() + 9999)
     r = client.get(f'{BASE_URL}/0')
     assert r.status_code == 503 and r.json()['error'] == 'photo_unavailable'
     assert r.headers['content-type'].startswith('application/json')  # error JSON, no bytes de imagen
-    assert OWNER not in photos._tokens  # un token que no sirvió no se reutiliza
+    assert CLAVE not in photos._tokens  # un token que no sirvió no se reutiliza
     assert_card_safe(r)
 
 
-# --- Caché de token por usuario (A2) ---------------------------------------------------------------
+# --- Caché de token por (usuario, proyecto) (A2 + nota (a) de REA) ---------------------------------
 
 def test_token_se_cachea_por_peticion(monkeypatch, base):
     foto(base)
@@ -316,19 +317,54 @@ def test_token_se_cachea_por_peticion(monkeypatch, base):
 
 def test_token_de_otro_usuario_no_se_reutiliza(monkeypatch, base):
     foto(base)
-    photos._tokens[OTRO] = ('token-de-OTRO', time.monotonic() + 9999)
+    otra = (OTRO, PROYECTO)
+    photos._tokens[otra] = ('token-de-OTRO', time.monotonic() + 9999)
     client, ctx = montar(monkeypatch, base)  # sesión = OWNER
     client.get(f'{BASE_URL}/0')
     assert ctx.ultimo_token == 'token-de-prueba'  # OWNER nunca recibe el token de OTRO
-    assert photos._tokens[OTRO] == ('token-de-OTRO', photos._tokens[OTRO][1])  # el de OTRO, intacto
+    assert photos._tokens[otra] == ('token-de-OTRO', photos._tokens[otra][1])  # el de OTRO, intacto
+    assert photos._tokens[CLAVE][0] == 'token-de-prueba'  # el de OWNER, su propio token
 
 
 def test_token_caducado_se_renueva(monkeypatch, base):
     foto(base)
-    photos._tokens[OWNER] = ('token-viejo', time.monotonic() - 1)  # caducado
+    photos._tokens[CLAVE] = ('token-viejo', time.monotonic() - 1)  # caducado
     client, ctx = montar(monkeypatch, base)
     client.get(f'{BASE_URL}/0')
     assert ctx.ultimo_token == 'token-de-prueba' and ctx.refresh == 1
+
+
+def test_token_valido_en_cache_no_evita_el_409_de_conexion(monkeypatch, base):
+    # Hueco (3) de REA: con un token VÁLIDO en caché, si la conexión deja de estar lista, la respuesta es 409
+    # y NO se usa la caché (la conexión se re-valida ANTES de mirar el token). No se sirve ni un byte.
+    foto(base)
+    photos._tokens[CLAVE] = ('token-valido-en-cache', time.monotonic() + 9999)
+    base.conexion.update({'project_check': {'ready': False}})
+    client, ctx = montar(monkeypatch, base)
+    r = client.get(f'{BASE_URL}/0')
+    assert r.status_code == 409 and r.json()['error'] == 'cloud_not_ready'
+    assert ctx.descargas == 0 and ctx.refresh == 0  # ni descarga ni refresh: no se tocó la caché
+    assert photos._tokens[CLAVE][0] == 'token-valido-en-cache'  # la entrada sigue ahí, sin consumirse
+
+
+def test_cambio_de_proyecto_no_reutiliza_el_token(monkeypatch, base):
+    # Hueco (3) de REA: cambiar la conexión a otro proyecto dentro del TTL NO reutiliza el token del proyecto
+    # viejo; la clave de caché cambia con el project_id, así que se pide un token nuevo para el proyecto nuevo.
+    foto(base)
+    emitidos = []
+
+    def refresh(_r):
+        emitidos.append(f'token-{len(emitidos) + 1}')
+        return emitidos[-1]
+
+    client, ctx = montar(monkeypatch, base, refresh=refresh)
+    client.get(f'{BASE_URL}/0')  # proyecto 'proyecto-piloto'
+    assert ctx.ultimo_token == 'token-1' and ctx.refresh == 1
+    base.conexion.update({'project_id': 'proyecto-nuevo'})  # reconexión a otro proyecto
+    client.get(f'{BASE_URL}/0')
+    assert ctx.ultimo_token == 'token-2' and ctx.refresh == 2  # token NUEVO, no el cacheado del viejo
+    assert photos._tokens[CLAVE][0] == 'token-1'  # el del proyecto viejo sigue bajo su propia clave
+    assert photos._tokens[(OWNER, 'proyecto-nuevo')][0] == 'token-2'  # el nuevo, bajo la clave nueva
 
 
 # --- Miniatura (D7 / C-THUMB / A1): Pillow real ----------------------------------------------------

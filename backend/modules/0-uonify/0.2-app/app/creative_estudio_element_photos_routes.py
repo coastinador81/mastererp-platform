@@ -77,11 +77,14 @@ CACHE = "private, max-age=86400, immutable"
 _ETAG_DOMINIO = b"uonify/estudio/elemento-foto/etag/v1"
 _MIMES = {"image/jpeg": ("jpg", "JPEG"), "image/png": ("png", "PNG")}
 
-# A2: caché de access token POR USUARIO, SOLO en RAM (nunca disco ni logs). TTL conservador bajo los ~3600 s
-# de Google. Se re-valida la conexión del cliente en CADA petición antes de usarla, y se olvida si la descarga
-# falla, así que una revocación o caducidad no sirve bytes con un token muerto.
+# A2: caché de access token POR (USUARIO, PROYECTO de la conexión), SOLO en RAM (nunca disco ni logs). TTL
+# conservador bajo los ~3600 s de Google. Se re-valida la conexión del cliente en CADA petición antes de usarla
+# (el 409 por conexión no lista ocurre ANTES de mirar la caché), y se olvida la entrada si la descarga o la
+# obtención del token fallan, así que una revocación o caducidad no sirve bytes con un token muerto. Indexar por
+# PROYECTO además del usuario (nota (a) de REA): una reconexión a OTRO proyecto dentro del TTL nunca reutiliza el
+# token del proyecto viejo, porque la clave de caché cambia con el project_id de la conexión vigente.
 _TOKEN_TTL = 3000.0
-_tokens: dict[str, tuple[str, float]] = {}
+_tokens: dict[tuple[str, str], tuple[str, float]] = {}
 _tokens_lock = threading.Lock()
 
 
@@ -189,23 +192,23 @@ def routes(settings, database, cloud):
             generation=owned["storage_generation"], mime_type=owned["mime_type"],
             byte_size=owned["byte_size"], sha256=owned["sha256"])
 
-    def _token(owner_id: str, identidad, row: dict) -> str:
-        """A2: devuelve el access token del usuario desde la caché en RAM, o lo pide a Google y lo cachea. La
-        petición de token ocurre FUERA de la txn (sin lock de BD retenido durante la red)."""
+    def _token(clave: tuple[str, str], identidad, row: dict) -> str:
+        """A2: devuelve el access token desde la caché en RAM (indexada por (usuario, proyecto)), o lo pide a
+        Google y lo cachea. La petición ocurre FUERA de la txn (sin lock de BD retenido durante la red)."""
         ahora = time.monotonic()
         with _tokens_lock:
-            guardado = _tokens.get(owner_id)
+            guardado = _tokens.get(clave)
             if guardado and guardado[1] > ahora:
                 return guardado[0]
         token = clips_only_token_provider(
             connection_loader=lambda _id: row, cipher=cipher, cloud=cloud)(identidad)
         with _tokens_lock:
-            _tokens[owner_id] = (token, time.monotonic() + _TOKEN_TTL)
+            _tokens[clave] = (token, time.monotonic() + _TOKEN_TTL)
         return token
 
-    def _olvidar_token(owner_id: str) -> None:
+    def _olvidar_token(clave: tuple[str, str]) -> None:
         with _tokens_lock:
-            _tokens.pop(owner_id, None)
+            _tokens.pop(clave, None)
 
     def _preparar(request, element_id: str, pos: int, destino: dict) -> str:
         """FASE 1 de LECTURA: txn CORTA (require_user + pilot + conexión + resolución) que se SUELTA antes de
@@ -223,18 +226,19 @@ def routes(settings, database, cloud):
             owner_id = str(owner["id"])
             identidad = ClipsOnlyIdentity(
                 user_id=owner_id, google_subject=owner["google_subject"], project_id=row["project_id"])
+            clave = (owner_id, str(row["project_id"]))  # nota (a): caché por (usuario, proyecto de la conexión)
             row_snapshot = dict(row)
-        destino["owner_id"] = owner_id
+        destino["clave_token"] = clave
         # Conexión y FOR UPDATE ya SOLTADOS: ahora sí la red para el token (o caché). Si falla la obtención
-        # del token (incluido invalid_grant → reauthorize), se OLVIDA cualquier token cacheado del usuario:
+        # del token (incluido invalid_grant → reauthorize), se OLVIDA el token cacheado de (usuario, proyecto):
         # no queremos servir bytes con un token muerto en la siguiente petición.
         try:
-            return _token(owner_id, identidad, row_snapshot)
+            return _token(clave, identidad, row_snapshot)
         except ClipsOnlyTokenError:
-            _olvidar_token(owner_id)
+            _olvidar_token(clave)
             _fallar(503, "photo_unavailable", "No se pudo mostrar la foto ahora. Reinténtalo.")
         except CloudError as error:
-            _olvidar_token(owner_id)
+            _olvidar_token(clave)
             if error.code == "reauthorize":
                 _fallar(409, "cloud_not_ready", "Conecta tu Google Cloud para ver tus fotos.")
             _fallar(503, "photo_unavailable", "No se pudo mostrar la foto ahora. Reinténtalo.")
@@ -252,7 +256,7 @@ def routes(settings, database, cloud):
         try:
             data = download_verified(destino["receipt"], token, session)
         except (StorageTransportError, ValueError):
-            _olvidar_token(destino["owner_id"])  # un token muerto no se reutiliza
+            _olvidar_token(destino["clave_token"])  # un token muerto no se reutiliza
             _fallar(503, "photo_unavailable", "No se pudo mostrar la foto ahora. Reinténtalo.")
         finally:
             cerrar_sesion(session)
