@@ -15,7 +15,7 @@ export function authorizationUrl(flow: AmazonFlow, loginUri: string): string {
   return url.href;
 }
 
-export function amazonReady(state?: AmazonState): boolean {
+export function amazonReady(state?: Pick<AmazonState, 'available' | 'setup'>): boolean {
   return Boolean(state?.available && state.setup?.httpsReady && state.setup.applicationReady && state.setup.credentialsReady && state.setup.loginUri && state.setup.redirectUri);
 }
 

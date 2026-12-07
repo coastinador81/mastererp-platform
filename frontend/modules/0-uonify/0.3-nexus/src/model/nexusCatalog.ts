@@ -4,6 +4,7 @@ export const NEXUS_APPS = [
   { id: 'drive', name: 'Google Drive', description: 'Tus documentos, imágenes y archivos de producto.', category: 'Archivos y contenido', icon: 'google-drive.png', available: true },
   { id: 'blender', name: 'Blender', description: 'Tu escena y sus vistas previas, en tu ordenador.', category: 'Diseño y contenido 3D', icon: 'blender-logo.svg', available: true },
   { id: 'amazon', name: 'Amazon Seller Central', description: 'Tu catálogo y tus publicaciones en Amazon.', category: 'Canales de venta', icon: 'amazon-logo.svg', available: true },
+  { id: 'amazon-vendor', name: 'Amazon Vendor Central', description: 'Consulta tu catálogo como proveedor de Amazon.', category: 'Canales de venta', icon: 'amazon-logo.svg', available: true },
   { id: 'chatgpt', name: 'ChatGPT', description: 'Conecta tu cuenta con las herramientas de Uonify.', category: 'Inteligencia artificial', icon: 'openai-blossom.svg', available: true },
 ] as const;
 export type NexusApp = typeof NEXUS_APPS[number];
@@ -110,7 +111,8 @@ export const NEXUS_CONNECTOR_ICONS: Readonly<Record<string, string>> = {
 };
 
 /** Ficha de solicitud de las conexiones destacadas sin flujo propio activo. */
-export const NEXUS_FEATURED_REQUEST: Record<'amazon' | 'chatgpt', NexusRequestDetails> = {
+export const NEXUS_FEATURED_REQUEST: Record<'amazon' | 'amazon-vendor' | 'chatgpt', NexusRequestDetails> = {
   amazon: { does: 'Conecta tu cuenta de Amazon Seller Central para gestionar tu catálogo desde Uonify.', uony: ['Preparar y mejorar tus fichas de producto', 'Revisar el estado de tus publicaciones', 'Detectar fichas incompletas'], permissions: ['Leer tu catálogo y tus publicaciones', 'Actualizar fichas tras tu confirmación'] },
+  'amazon-vendor': { does: 'Conecta tu cuenta de Amazon Vendor Central para consultar tu catálogo desde Uonify. Es una conexión de solo lectura.', uony: ['Consultar los datos de un producto por su ASIN', 'Revisar cómo clasifica Amazon cada producto'], permissions: ['Leer tu catálogo de Amazon Vendor Central'] },
   chatgpt: { does: 'Conecta tu cuenta de ChatGPT con las herramientas de Uonify.', uony: ['Usar Uonify desde tus conversaciones en ChatGPT', 'Llevar tus resultados de ChatGPT a tu espacio'], permissions: ['Identificar tu cuenta de ChatGPT', 'Acceder solo a las herramientas de Uonify que autorices'] },
 };

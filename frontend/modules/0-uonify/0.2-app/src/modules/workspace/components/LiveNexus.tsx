@@ -5,7 +5,7 @@ import { currentAccountEmail } from '@/modules/auth';
 import { useMastererp } from '@/modules/erp';
 import { GoogleCloudConnection } from '@/modules/cloud';
 import { DriveConnectionSettings } from '@/modules/drive';
-import { AmazonConnectionSettings, amazonReady, clearAmazonIntent, useAmazonConnection, useAmazonIntent } from '@/modules/amazon';
+import { AmazonConnectionSettings, AmazonVendorConnectionSettings, amazonReady, amazonVendorReady, clearAmazonIntent, useAmazonConnection, useAmazonIntent, useAmazonVendorConnection } from '@/modules/amazon';
 import { BlenderConnectionSettings, useBlenderConnection } from '@/modules/blender';
 import { Dialog } from '@/shared/ui';
 import { useServiceStatus } from '../hooks/serviceStatus';
@@ -32,6 +32,7 @@ export function LiveNexus() {
   const canManageConnections = useMastererp(state => state.context?.permissions.includes('uonify.connections.manage') ?? false);
   const state = useServiceStatus();
   const amazon = useAmazonConnection(account);
+  const vendor = useAmazonVendorConnection(account);
   const blender = useBlenderConnection(account);
   const amazonIntent = useAmazonIntent(value => value.pending);
   const requests = useNexusRequests(account);
@@ -52,10 +53,10 @@ export function LiveNexus() {
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
     setBlenderPair(null); setSelected(blenderApp);
   };
-  const status = (id: string) => id === 'cloud' ? state.data?.googleCloud : id === 'drive' ? state.data?.drive : id === 'amazon' ? amazon.data?.connection?.status : id === 'blender' ? blender.data?.status : undefined;
+  const status = (id: string) => id === 'cloud' ? state.data?.googleCloud : id === 'drive' ? state.data?.drive : id === 'amazon' ? amazon.data?.connection?.status : id === 'amazon-vendor' ? vendor.data?.connection?.status : id === 'blender' ? blender.data?.status : undefined;
   const connected = (id: string) => status(id) === 'connected';
   // Amazon usa su flujo real solo cuando su configuración está lista; si no, se solicita como el resto.
-  const byRequest = (app: NexusApp) => app.id === 'chatgpt' || (app.id === 'amazon' && !amazonReady(amazon.data) && !connected(app.id));
+  const byRequest = (app: NexusApp) => app.id === 'chatgpt' || (!connected(app.id) && (app.id === 'amazon' ? !amazonReady(amazon.data) : app.id === 'amazon-vendor' && !amazonVendorReady(vendor.data)));
   const total = NEXUS_APPS.filter(app => connected(app.id)).length;
   const query = search.trim().toLocaleLowerCase('es');
   const matches = (text: string) => text.toLocaleLowerCase('es').includes(query);
@@ -67,6 +68,7 @@ export function LiveNexus() {
   const refresh = () => {
     void state.refetch();
     void amazon.refetch();
+    void vendor.refetch();
     void blender.refetch();
     // Al conectar o cambiar de proyecto, el chat necesita su catálogo actual.
     void cache.invalidateQueries({ queryKey: ['uony-options', account] });
@@ -104,8 +106,8 @@ export function LiveNexus() {
   const dialogTitle = connector
     ? <span className="nxs-dialog-title"><ConnectorLogo connector={connector} />{connector.name}</span>
     : selected && <span className="nxs-dialog-title"><span className={`nxs-logo nxs-logo-${selected.id}`}><img src={`/assets/brands/${selected.icon}`} alt="" /></span>{selected.name}</span>;
-  const selectedRequest = selected && byRequest(selected) ? NEXUS_FEATURED_REQUEST[selected.id as 'amazon' | 'chatgpt'] : null;
-  const fetching = state.isFetching || amazon.isFetching || blender.isFetching;
+  const selectedRequest = selected && byRequest(selected) ? NEXUS_FEATURED_REQUEST[selected.id as keyof typeof NEXUS_FEATURED_REQUEST] : null;
+  const fetching = state.isFetching || amazon.isFetching || vendor.isFetching || blender.isFetching;
   return <section className="nxs-page">
     <header className="nxs-header">
       <div><p className="nxs-eyebrow">TUS HERRAMIENTAS, CONECTADAS</p><h1>Nexus</h1><p>Todo lo que necesitas, en tu espacio Uonify.</p></div>
@@ -134,7 +136,7 @@ export function LiveNexus() {
       {connector?.id === 'payments-stripe' || connector?.id === 'payments-paypal' ? <PaymentProviderEntry name={connector.name} canManage={canManageConnections} />
         : connector ? <NexusRequestPanel name={connector.name} details={connector} requested={requests.isRequested(connector.id)} onRequest={() => requests.request(connector.id)} />
         : selected && selectedRequest ? <NexusRequestPanel name={selected.name} details={selectedRequest} requested={requests.isRequested(selected.id)} onRequest={() => { requests.request(selected.id); if (amazonIntent) handleIntent(); }} />
-        : selected?.id === 'cloud' ? <GoogleCloudConnection account={account} /> : selected?.id === 'drive' ? <DriveConnectionSettings account={account} /> : selected?.id === 'amazon' ? <AmazonConnectionSettings account={account} intentId={amazonIntent?.id} onIntentHandled={handleIntent} /> : selected?.id === 'blender' ? <BlenderConnectionSettings key={account} account={account} pairId={blenderPair} onPairHandled={handleBlenderPair} /> : null}
+        : selected?.id === 'cloud' ? <GoogleCloudConnection account={account} /> : selected?.id === 'drive' ? <DriveConnectionSettings account={account} /> : selected?.id === 'amazon' ? <AmazonConnectionSettings account={account} intentId={amazonIntent?.id} onIntentHandled={handleIntent} /> : selected?.id === 'amazon-vendor' ? <AmazonVendorConnectionSettings account={account} /> : selected?.id === 'blender' ? <BlenderConnectionSettings key={account} account={account} pairId={blenderPair} onPairHandled={handleBlenderPair} /> : null}
     </Dialog>
   </section>;
 }

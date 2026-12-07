@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AccountDeletionControl, currentAccountEmail, useSession } from '@/modules/auth';
-import { AmazonConversationConnection } from '@/modules/amazon';
+import { AmazonConversationConnection, AmazonVendorConversationConnection } from '@/modules/amazon';
 import { GoogleCloudConnection } from '@/modules/cloud';
 import { DriveConnectionSettings } from '@/modules/drive';
 import { BlenderConnectionSettings } from '@/modules/blender';
@@ -14,7 +14,7 @@ import '../styles/connection-center.css';
 import '../styles/universal-conversation-connection.css';
 
 interface Props { provider: ConnectionProvider; account: string }
-type LocalProvider = Exclude<ConnectionProvider, 'amazon' | 'account' | 'erp'>;
+type LocalProvider = Exclude<ConnectionProvider, 'amazon' | 'amazon-vendor' | 'account' | 'erp'>;
 interface Snapshot {
   status?: string;
   connection?: { status: string; projectId?: string | null; checks?: { ready: boolean } | null };
@@ -38,6 +38,7 @@ function AccountConnection({ provider, account }: Props) {
   }
   if (provider === 'account') return <AccountDeletionControl account={account} presentation="conversation" />;
   if (provider === 'erp') return <ErpConversationConnection />;
+  if (provider === 'amazon-vendor') return <AmazonVendorConversationConnection account={account} />;
   return provider === 'amazon' ? <AmazonConversationConnection account={account} /> : <ConnectionCard provider={provider} account={account} />;
 }
 

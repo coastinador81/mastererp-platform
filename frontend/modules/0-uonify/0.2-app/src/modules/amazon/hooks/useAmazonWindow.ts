@@ -1,13 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '@/shared/api/client';
-import { amazonApi } from '../api/amazonApi';
+import { amazonApi, type AmazonFlow, type AmazonFlowStatus } from '../api/amazonApi';
 import { amazonFlowError, authorizationUrl } from '../model/authorization';
 
 interface Pending { flowId?: string; started: number }
 const TIMEOUT = 600_000;
 export type AmazonConnectionPlacement = 'nexus' | 'conversation';
+/** Llamadas y textos de error de una cuenta de Amazon: la ventana es la misma para Seller y Vendor. */
+export interface AmazonWindowSource {
+  start: (intentId?: string) => Promise<AmazonFlow>;
+  flow: (id: string) => Promise<AmazonFlowStatus>;
+  cancel: (id: string) => Promise<unknown>;
+  flowError: (code?: string) => string;
+}
+const SELLER: AmazonWindowSource = {
+  start: intentId => amazonApi.start(intentId), flow: id => amazonApi.flow(id), cancel: id => amazonApi.cancel(id), flowError: amazonFlowError,
+};
 
-export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: string | null, placement: AmazonConnectionPlacement = 'nexus') {
+export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: string | null, placement: AmazonConnectionPlacement = 'nexus', source: AmazonWindowSource = SELLER) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [message, setMessage] = useState('');
   const popup = useRef<Window | null>(null);
@@ -17,6 +27,8 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
   const mounted = useRef(true);
   const complete = useRef(onComplete);
   useEffect(() => { complete.current = onComplete; }, [onComplete]);
+  const origin = useRef(source);
+  useEffect(() => { origin.current = source; }, [source]);
   const destination = placement === 'conversation' ? 'esta conversación' : 'Nexus';
 
   const closePopup = () => {
@@ -29,7 +41,7 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
       mounted.current = false;
       generation.current += 1;
       closePopup();
-      if (active.current?.flowId) void amazonApi.cancel(active.current.flowId).catch(() => {});
+      if (active.current?.flowId) void origin.current.cancel(active.current.flowId).catch(() => {});
       active.current = null;
     };
   }, []);
@@ -55,7 +67,7 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
       polling = true;
       try {
         // El servidor es la única fuente de verdad, aunque llegue un mensaje de otra ventana.
-        const result = await amazonApi.flow(flowId);
+        const result = await origin.current.flow(flowId);
         if (disposed || active.current?.flowId !== flowId) return;
         if (result.status === 'success') {
           finished = true;
@@ -66,10 +78,10 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
           if (!disposed) { setPending(null); setMessage(`Amazon se ha conectado. Seguimos en ${destination}.`); }
           return;
         }
-        if (result.status === 'error') { stop(amazonFlowError(result.error)); return; }
+        if (result.status === 'error') { stop(origin.current.flowError(result.error)); return; }
         if (Date.now() - pending.started > TIMEOUT) {
-          await amazonApi.cancel(flowId);
-          if (!disposed) stop(amazonFlowError('expired'));
+          await origin.current.cancel(flowId);
+          if (!disposed) stop(origin.current.flowError('expired'));
           return;
         }
         // Una ventana cerrada puede ser el aislamiento de Amazon: no equivale a fallo.
@@ -110,9 +122,9 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
       child.document.title = 'Conectando con Amazon · Uonify';
       child.document.body.textContent = `Abriendo Amazon… Tu trabajo permanece en ${destination}.`;
       child.focus();
-      const result = await amazonApi.start(intentId);
+      const result = await origin.current.start(intentId);
       if (!mounted.current || generation.current !== operation) {
-        void amazonApi.cancel(result.flowId).catch(() => {});
+        void origin.current.cancel(result.flowId).catch(() => {});
         return false;
       }
       active.current = { flowId: result.flowId, started: Date.now() };
@@ -122,7 +134,7 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
       return true;
     } catch (error) {
       if (!mounted.current || generation.current !== operation) return false;
-      if (active.current?.flowId) void amazonApi.cancel(active.current.flowId).catch(() => {});
+      if (active.current?.flowId) void origin.current.cancel(active.current.flowId).catch(() => {});
       active.current = null;
       closePopup();
       setPending(null);
@@ -137,7 +149,7 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
     const flowId = previous.flowId;
     cancelling.current = operation;
     try {
-      if (flowId) await amazonApi.cancel(flowId);
+      if (flowId) await origin.current.cancel(flowId);
       // Una respuesta antigua nunca debe cerrar una nueva ventana de autorización.
       if (!mounted.current || generation.current !== operation || active.current !== previous) return false;
       generation.current += 1;

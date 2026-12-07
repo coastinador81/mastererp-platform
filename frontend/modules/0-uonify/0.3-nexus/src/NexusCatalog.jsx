@@ -5,7 +5,7 @@ import StripeConnectionPanel from './StripeConnectionPanel.jsx';
 import PayPalConnectionPanel from './PayPalConnectionPanel.jsx';
 import {paypalReturn} from './api/paypalOnboarding.js';
 
-const ACTIVE_IN_UONIFY = new Set(['cloud', 'drive', 'blender', 'amazon']);
+const ACTIVE_IN_UONIFY = new Set(['cloud', 'drive', 'blender', 'amazon', 'amazon-vendor']);
 const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 function ConnectorDialog({item, onClose, canManage, workspace, eligibility, stripeConnection, onStripeConnectionChanged}) {

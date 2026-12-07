@@ -38,7 +38,7 @@ it('muestra el catálogo por plataforma, incluidos envíos y pagos, y registra l
   for (const platform of ['Meta', 'Microsoft', 'Google', 'OpenAI', 'AWS', 'Métodos de envío', 'Proveedores de pago', 'Integraciones personalizadas']) expect(screen.getByRole('heading', { name: platform })).toBeInTheDocument();
   for (const connector of ['CTT Expresso', 'DHL Express', 'DPD', 'MRW', 'GLS', 'Stripe', 'PayPal']) expect(screen.getByRole('button', { name: `Activar ${connector}` })).toBeInTheDocument();
   for (const method of ['Klarna', 'MB WAY', 'Payshop']) expect(screen.queryByRole('button', { name: `Activar ${method}` })).not.toBeInTheDocument();
-  expect(screen.getAllByRole('button', { name: /^Activar / })).toHaveLength(31);
+  expect(screen.getAllByRole('button', { name: /^Activar / })).toHaveLength(32);
   fireEvent.click(screen.getByRole('button', { name: 'Activar WhatsApp Business' }));
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByText('Qué podrá hacer Uony')).toBeInTheDocument();
@@ -105,4 +105,44 @@ it('actualiza los modelos del chat al revisar las conexiones sin recargar la pá
   ready = true;
   fireEvent.click(screen.getByRole('button', { name: 'Actualizar conexiones' }));
   expect(await screen.findByText('Flash disponible')).toBeInTheDocument();
+});
+
+const vendorSetup = { httpsReady: true, applicationReady: true, credentialsReady: true, loginUri: 'https://oauth.example.test/integrations/amazon/login', redirectUri: 'https://oauth.example.test/integrations/amazon/callback' };
+
+it('Amazon Vendor Central se solicita sin acceso y abre su conexión real, de solo lectura, cuando la cuenta lo tiene', async () => {
+  window.localStorage.clear();
+  let available = false;
+  vi.spyOn(api, 'get').mockImplementation(async path => path === '/connections/amazon-vendor'
+    ? { connection: { status: 'disconnected' }, available, accessAllowed: true, setup: vendorSetup } as never
+    : { googleCloud: 'disconnected', drive: 'disconnected', projectReady: false } as never);
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Activar Amazon Vendor Central' }));
+  const request = screen.getByRole('dialog');
+  expect(within(request).getByRole('button', { name: 'Solicitar activación de Amazon Vendor Central' })).toBeInTheDocument();
+  expect(within(request).queryByRole('button', { name: /Conectar/ })).not.toBeInTheDocument();
+  available = true;
+  fireEvent.click(within(request).getByRole('button', { name: 'Cerrar' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Configurar Amazon Vendor Central' }));
+  const dialog = screen.getByRole('dialog');
+  expect(await within(dialog).findByRole('button', { name: 'Conectar Amazon Vendor' })).toBeEnabled();
+  expect(within(dialog).getByText('Autoriza tu cuenta de proveedor para consultar tu catálogo de Amazon desde Uonify.')).toBeInTheDocument();
+  expect(within(dialog).getByText('Es una conexión de solo lectura: Uonify no publica ni cambia nada en Amazon.')).toBeInTheDocument();
+  expect(within(dialog).queryByRole('button', { name: /Solicitar activación/ })).not.toBeInTheDocument();
+});
+
+it('Amazon Vendor Central conectado cuenta entre las conexiones y se gestiona sin enseñar identificadores de Amazon', async () => {
+  vi.spyOn(api, 'get').mockImplementation(async path => path === '/connections/amazon-vendor'
+    ? { connection: { status: 'connected', connectedAt: '2026-12-07T10:30:00+00:00' }, available: true, accessAllowed: true, setup: vendorSetup } as never
+    : { googleCloud: 'disconnected', drive: 'disconnected', projectReady: false } as never);
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Gestionar Amazon Vendor Central' }));
+  const dialog = screen.getByRole('dialog');
+  expect(await within(dialog).findByText('Conectada desde')).toBeInTheDocument();
+  expect(within(dialog).getByText('7 de diciembre de 2026')).toBeInTheDocument();
+  expect(within(dialog).getByRole('button', { name: 'Desconectar Amazon Vendor' })).toBeEnabled();
+  expect(within(dialog).queryByText(/Cuenta de vendedor/)).not.toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+  fireEvent.click(screen.getByRole('button', { name: /Conectadas/ }));
+  expect(await screen.findByText('Amazon Vendor Central')).toBeInTheDocument();
+  expect(screen.queryByText('Amazon Seller Central')).not.toBeInTheDocument();
 });
