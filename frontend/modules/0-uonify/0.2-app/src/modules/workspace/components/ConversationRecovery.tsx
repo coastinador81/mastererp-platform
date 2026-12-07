@@ -13,6 +13,6 @@ export function ConversationRecovery() {
   return <section className="conversation-recovery" aria-label="Conexión necesaria">
     <p role="alert">{recovery.message}</p>
     <p>Gestiona la conexión aquí y vuelve a enviar tu mensaje cuando esté lista.</p>
-    {recovery.actions.map(action => <ConversationConnection key={`${account}:${threadId}:${action.provider}`} account={account} provider={action.provider} />)}
+    {recovery.actions.map(action => <ConversationConnection key={`${account}:${threadId}:${action.provider}`} account={account} provider={action.provider} initiallyExpanded={action.provider === 'cloud'} />)}
   </section>;
 }

@@ -1,7 +1,8 @@
 import { type RefObject } from 'react';
-import { openConversationActivation, openSignIn, useSession } from '@/modules/auth';
+import { openSignIn, useSession } from '@/modules/auth';
 import { useGoogleOptions, useGooglePreferences, saveGooglePreferences } from '../../hooks/googlePreferences';
 import { useComposerStore } from '../../hooks/composerStore';
+import { openGoogleConnection } from '../../hooks/connectionRequest';
 import { useUiStore } from '../../hooks/uiStore';
 import { GoogleAiControls } from './GoogleAiControls';
 import { ChevronDownIcon } from '../ShellIcons';
@@ -29,7 +30,7 @@ function AuthenticatedGoogleAiPicker({ form, account }: { form: RefObject<HTMLFo
     <button type="button" className="composer-model-trigger composer-ai-setup" disabled={query.isFetching}
       aria-label={query.isError ? 'Reintentar carga de modelos' : query.isLoading ? 'Comprobando modelos de IA' : 'Configurar IA en esta conversación'}
       data-tooltip={query.isError ? 'No se pudieron cargar los modelos. Reintentar.' : 'Configura Google sin salir de tu conversación.'}
-      onClick={() => { useComposerStore.getState().setPicker(null); if (query.isError) void query.refetch(); else openConversationActivation(); }}>
+      onClick={() => { useComposerStore.getState().setPicker(null); if (query.isError) void query.refetch(); else openGoogleConnection(); }}>
       {query.isLoading ? 'Cargando IA…' : query.isError ? 'Reintentar IA' : 'Configurar IA'}
     </button>
   </div>;

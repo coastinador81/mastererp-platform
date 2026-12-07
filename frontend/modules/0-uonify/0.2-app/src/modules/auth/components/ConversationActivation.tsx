@@ -5,14 +5,13 @@ import { DriveOnboarding } from '@/modules/drive';
 import { SiteFooterFrame } from '@/modules/public-site';
 import { Topbar } from '@/modules/workspace';
 import { errorMessage } from '@/shared/api/client';
-import { Icon, InformationDisclosure } from '@/shared/ui';
+import { InformationDisclosure } from '@/shared/ui';
 import { USE_MOCKS } from '@/shared/api/config';
 import { useActivationSetup } from '../hooks/useActivationSetup';
 import { useSession } from '../hooks/useSession';
 import { ACTIVATION_STEPS, type ActivationStep, type ActivationStepProgress } from '../model/activation';
 import { STEP_INDEX } from '../model/options';
 import { readKey, STORAGE_KEYS, writeKey } from '../model/storage';
-import { useActivationRequest, closeConversationActivation } from '../state/activation';
 import { currentAccountEmail } from '../state/session';
 import { getUi } from '../state/authUi';
 import { completeIntegratedOnboarding } from '../flows/integratedProfile';
@@ -43,25 +42,13 @@ function ActivationScreen({ account, initial = true, onFinished }: { account: st
   return <SiteFooterFrame><div className="activation-screen">
     <Topbar preparing inert={false} accountMenu={<ActivationAccountMenu />} />
     <main className="activation-conversation" aria-label="Conversación de bienvenida con Uony">
-      <ActivationJourney account={account} initial={initial} withComposer onFinished={onFinished} />
+      <ActivationJourney account={account} initial={initial} onFinished={onFinished} />
     </main>
   </div></SiteFooterFrame>;
 }
 
-/** Recuperación de una conexión dentro de la conversación ya abierta. */
-export function ConversationActivationPanel() {
-  const requested = useActivationRequest(state => state.account);
-  const { user, status } = useSession();
-  if (USE_MOCKS || status !== 'ready' || !user || requested !== user.email) return null;
-  return <ActivationJourney key={user.email} account={user.email} />;
-}
-
-export function useConversationActivationOpen() {
-  const { user } = useSession();
-  return useActivationRequest(state => !!user && state.account === user.email);
-}
-
-function ActivationJourney({ account, initial = false, withComposer = false, onFinished }: { account: string; initial?: boolean; withComposer?: boolean; onFinished?: () => Promise<void> }) {
+/** El alta se recorre una vez, a pantalla completa; nunca se despliega sobre una conversación abierta. */
+function ActivationJourney({ account, initial = false, onFinished }: { account: string; initial?: boolean; onFinished?: () => Promise<void> }) {
   const query = useActivationSetup(account);
   const cache = useQueryClient();
   const [review, setReview] = useState<ActivationStep | null>(null);
@@ -89,7 +76,6 @@ function ActivationJourney({ account, initial = false, withComposer = false, onF
     try {
       if (initial && query.data?.firstIntent) writeKey(STORAGE_KEYS.pendingPrompt, query.data.firstIntent);
       if (initial) await completeIntegratedOnboarding();
-      else closeConversationActivation();
       if (currentAccountEmail() !== account) return;
       await cache.invalidateQueries({ queryKey: ['uony-options', account] });
       await cache.invalidateQueries({ queryKey: ['workspace-access', account] });
@@ -110,20 +96,20 @@ function ActivationJourney({ account, initial = false, withComposer = false, onF
   const previous = position > 0 ? ACTIVATION_STEPS[position - 1].id : null;
   const progress = <ActivationProgress step={step} current={step ? parts[step] : undefined} />;
   const content = <div className="activation-card-content">
-    {withComposer && step === 'profile' && <InformationDisclosure label="Qué incluye Uonify y cuánto cuesta" className="activation-benefits"><p>Tu suscripción da acceso a Uonify: 9,90 €/mes + IVA o 118,80 €/año + IVA. Si eres elegible, los 14 días de prueba empiezan al activarla. El consumo de Google se gestiona por separado en tu cuenta.</p></InformationDisclosure>}
+    {step === 'profile' && <InformationDisclosure label="Qué incluye Uonify y cuánto cuesta" className="activation-benefits"><p>Tu suscripción da acceso a Uonify: 9,90 €/mes + IVA o 118,80 €/año + IVA. Si eres elegible, los 14 días de prueba empiezan al activarla. El consumo de Google se gestiona por separado en tu cuenta.</p></InformationDisclosure>}
     {query.isPending ? <p role="status">Recuperando tu progreso…</p> : query.isError ? <p role="alert">No puedo recuperar tu preparación. Tus datos siguen guardados. <button onClick={() => void query.refetch()}>Reintentar</button></p> : state && <>
       {step === 'profile' && <ActivationProfile onProgress={profileProgress} onSaved={async () => { await refresh(); if (review && getUi().profile.step === STEP_INDEX.done) setReview(null); }} />}
       {step === 'drive' && <DriveOnboarding account={account} onProgress={driveProgress} onContinue={async () => { setReview(null); await refresh(); }} />}
       {step === 'cloud' && <ActivationCloud key={account} account={account} setup={state} onProgress={cloudProgress} onPrepared={cloudPrepared} onReady={async () => { await refresh(); setReview(null); }} />}
-      {step === 'subscription' && <><p>IA de Google preparada · {state.drive.connected ? 'Drive conectado.' : 'Drive para más adelante.'}</p><OnboardingSubscription account={account} compact={withComposer} onProgress={subscriptionProgress} onPaymentOpen={setPaymentOpen} onContinue={async () => { await refresh(); setReview(null); }} onBack={() => setReview('cloud')} /></>}
+      {step === 'subscription' && <><p>IA de Google preparada · {state.drive.connected ? 'Drive conectado.' : 'Drive para más adelante.'}</p><OnboardingSubscription account={account} compact onProgress={subscriptionProgress} onPaymentOpen={setPaymentOpen} onContinue={async () => { await refresh(); setReview(null); }} onBack={() => setReview('cloud')} /></>}
       {step === 'complete' && <ActivationComplete state={state} intent={intent} busy={finishing} onContinue={() => void finish()} />}
       {previous && step !== 'subscription' && <button className="activation-back uon-onboard-back" type="button" onClick={() => setReview(previous)}>Volver al paso anterior</button>}
     </>}
     {message && <p className="activation-message" role="status">{message}</p>}
   </div>;
   return <div className="activation-journey">
-    <section className={`activation-card${withComposer ? ` activation-card-restored uon-profile-dialog${step === 'profile' ? '' : ' uon-setup-dialog'}` : ' activation-card-compact'}`} aria-label="Preparar tu cuenta con Uony">
-      {withComposer ? <ActivationFrame header={progress}>{content}</ActivationFrame> : <><header><Icon name="uony" /><strong>Te acompaño, paso a paso</strong>{!initial && <button type="button" aria-label="Cerrar preparación" onClick={closeConversationActivation}>×</button>}</header><div className="uon-onboard-main">{progress}{content}</div></>}
+    <section className={`activation-card activation-card-restored uon-profile-dialog${step === 'profile' ? '' : ' uon-setup-dialog'}`} aria-label="Preparar tu cuenta con Uony">
+      <ActivationFrame header={progress}>{content}</ActivationFrame>
     </section>
   </div>;
 }

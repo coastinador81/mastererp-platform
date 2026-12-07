@@ -4,8 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { api } from '@/shared/api/client';
 import { queryClient } from '@/shared/api/queryClient';
-import { ConversationActivationGate, ConversationActivationPanel } from '../components/ConversationActivation';
-import { openConversationActivation, closeConversationActivation } from '../state/activation';
+import { ConversationActivationGate } from '../components/ConversationActivation';
 import { setSession } from '../state/session';
 import { parseSession } from '../model/session';
 import type { SessionPayload } from '../model/types';
@@ -25,7 +24,7 @@ let setup: ActivationState;
 const offer = { offer: { version: 'v1', annualCents: 11880, monthlyCents: 990, currency: 'EUR', trialDays: 14, reminderDays: 3 },
   trialUsed: true, embeddedReady: true, access: { status: 'allowed' }, subscription: { status: 'active', cancelAtPeriodEnd: false, interval: 'annual', periodEndsAt: '2099-10-15T00:00:00Z' } };
 beforeEach(() => {
-  queryClient.clear(); sessionStorage.clear(); resetAuthUi(); closeConversationActivation();
+  queryClient.clear(); sessionStorage.clear(); resetAuthUi();
   saved = { authenticated: true, email: 'activation@example.test', account: { provider: 'google' }, identity: { name: 'Ana García' },
     onboardingStage: 'profile', onboarding: { step: 'terms' }, profileComplete: false, ageConfirmedAdult: false, consents: [] };
   setup = { step: 'profile', firstIntent: '', drive: { connected: false, deferred: false },
@@ -47,7 +46,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => { queryClient.clear(); vi.restoreAllMocks(); });
-const mount = (panel = false) => render(<QueryClientProvider client={queryClient}><MemoryRouter>{panel ? <ConversationActivationPanel /> : <ConversationActivationGate><p>Herramientas habilitadas</p></ConversationActivationGate>}</MemoryRouter></QueryClientProvider>);
+const mount = () => render(<QueryClientProvider client={queryClient}><MemoryRouter><ConversationActivationGate><p>Herramientas habilitadas</p></ConversationActivationGate></MemoryRouter></QueryClientProvider>);
 
 it('completa perfil, aplaza Drive, prepara el proyecto y activa el acceso en la misma conversación', async () => {
   const user = userEvent.setup();
@@ -118,17 +117,15 @@ it('recupera de servidor la primera intención y el paso sin repetir conexiones 
   expect(post).not.toHaveBeenCalled();
 });
 
-it('la cuenta ya pagada recupera su conexión sobre el chat sin abrir otro pago ni borrar la intención', async () => {
+it('quien ya terminó su alta entra a sus herramientas: el alta no se vuelve a abrir aunque caduque una conexión', async () => {
   saved = { ...saved, onboarding: { step: 'pending' }, profileComplete: true, ageConfirmedAdult: true };
-  setup = { ...setup, step: 'complete', aiReady: true, setupReady: true, firstIntent: 'Petición anterior' };
+  setup = { ...setup, step: 'cloud', aiReady: false, setupReady: false, cloud: { ...setup.cloud, connected: false } };
   setSession(parseSession(saved));
-  act(openConversationActivation);
-  const post = vi.spyOn(api, 'post');
-  mount(true);
-  await userEvent.click(await screen.findByRole('button', { name: 'Continuar con Uony' }));
-  await waitFor(() => expect(screen.queryByLabelText('Preparar tu cuenta con Uony')).not.toBeInTheDocument());
-  expect(sessionStorage.getItem('uonify-auth-pending-prompt')).toBeNull();
-  expect(post).not.toHaveBeenCalled();
+  const get = vi.spyOn(api, 'get');
+  mount();
+  expect(await screen.findByText('Herramientas habilitadas')).toBeVisible();
+  expect(screen.queryByLabelText('Preparar tu cuenta con Uony')).not.toBeInTheDocument();
+  expect(get).not.toHaveBeenCalled();
 });
 
 it('recargar una IA ya preparada recupera la activación sin repetir la comprobación', async () => {

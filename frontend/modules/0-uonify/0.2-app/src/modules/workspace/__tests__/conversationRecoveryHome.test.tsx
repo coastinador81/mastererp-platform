@@ -10,7 +10,7 @@ import { setUi } from '../hooks/uiStore';
 
 const session = vi.hoisted(() => ({ account: 'one@example.test' }));
 vi.mock('@/shared/api/config', () => ({ USE_MOCKS: false, API_BASE: '/api' }));
-vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => session.account, useSession: () => ({ status: session.account ? 'ready' : 'signed-out', user: session.account ? { email: session.account } : null }), ConversationActivationPanel: () => null }));
+vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => session.account, useSession: () => ({ status: session.account ? 'ready' : 'signed-out', user: session.account ? { email: session.account } : null }) }));
 vi.mock('../components/authBridge', () => ({ useSession: () => ({ user: { email: session.account } }) }));
 vi.mock('../components/ConversationConnection', () => ({ ConversationConnection: ({ provider }: { provider: string }) => <button>Gestionar {provider}</button> }));
 vi.mock('../components/composer/Composer', () => ({ Composer: () => {
