@@ -44,6 +44,14 @@ def catalogo(c):
     return tablas, fks, guardias
 
 
+def catalogo_migrado(db):
+    """El fixture environment solo crea el esquema vacío: se migra antes de leer el catálogo, con la
+    misma función que create_app lanza al arrancar."""
+    db.migrate()
+    with db.connect() as c:
+        return catalogo(c)
+
+
 def pasos(fks, solo_obligatorias):
     """Sentencia de la baja en la que cae cada tabla: su índice en PRIVATE_TABLES o el del primer
     antecesor del que cae en cascada; users es la última. Lo que no aparece no cae nunca."""
@@ -87,8 +95,7 @@ def niveles(fks, paso, solo_obligatorias):
 
 def test_toda_tabla_con_user_id_cae_en_la_baja(environment):
     config, google, db = environment
-    with db.connect() as c:
-        tablas, fks, _ = catalogo(c)
+    tablas, fks, _ = catalogo_migrado(db)
     assert len(tablas) > 100 and set(PRIVATE_TABLES) <= tablas
     paso = pasos(fks, solo_obligatorias=True)
     assert sorted(t for t in tablas - {'account_deletions'} if paso.get(t, FUERA) == FUERA) == []
@@ -99,8 +106,7 @@ def test_toda_tabla_con_user_id_cae_en_la_baja(environment):
 
 def test_los_guardias_de_baja_caen_antes_que_users_y_ninguna_inmutable_queda_al_alcance(environment):
     config, google, db = environment
-    with db.connect() as c:
-        tablas, fks, guardias = catalogo(c)
+    tablas, fks, guardias = catalogo_migrado(db)
     con_users, inmutables = set(), set()
     for guardia in guardias:
         if 'uonify.deleting_user' not in guardia['fuente']:
@@ -117,8 +123,9 @@ def test_los_guardias_de_baja_caen_antes_que_users_y_ninguna_inmutable_queda_al_
 
 def test_ninguna_fk_sin_cascada_frena_la_baja(environment):
     config, google, db = environment
-    with db.connect() as c:
-        _, fks, _ = catalogo(c)
+    _, fks, _ = catalogo_migrado(db)
+    # Cordura: con el esquema sin migrar no habría FK y la prueba pasaría en vacío.
+    assert len(fks) > 200
     ultima = len(PRIVATE_TABLES)
     # Peor caso: la fila hija cae lo más tarde posible y la fila padre lo más pronto posible.
     tarde, pronto = pasos(fks, solo_obligatorias=True), pasos(fks, solo_obligatorias=False)
