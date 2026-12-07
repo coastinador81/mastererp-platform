@@ -119,7 +119,7 @@ export function AgentWizard({ onClose, onCreated }: AgentWizardProps) {
         );
       case 3:
         return (
-          <Section title="Herramientas y conexiones" sub="Las conexiones elegidas se activan en tu espacio tras registrar la solicitud.">
+          <Section title="Herramientas y conexiones" sub="Conexiones con las que trabajará este agente cuando estén disponibles.">
             <Checks options={INTEGRATIONS.map(item => ({ id: item.id, label: <>{item.name} <small className="pim-muted">· {item.platform}</small></> }))} value={draft.integrations} onChange={integrations => patch({ integrations })} />
           </Section>
         );
