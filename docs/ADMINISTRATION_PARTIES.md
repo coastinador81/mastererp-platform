@@ -22,6 +22,8 @@ API DEV: https://qx8nmypdhi.execute-api.us-west-1.amazonaws.com. Bases /v1/admin
 | Añadir rol o empresa al maestro | POST / | JSON company_id, tercero_id; Idempotency-Key obligatoria |
 | Actualizar maestro | PATCH /{tercero_id} | JSON company_id, codigo, nombre, version entera vigente; ambos campos requeridos |
 
+En Proveedores, GET lista todos los registros canónicos del tenant desde Catálogo, tanto vinculados como no vinculados a la empresa indicada. Cada fila incluye `company_linked`; cuando es `false`, los datos de proveedor siguen siendo visibles y la ficha ofrece vincularlos a esa empresa con POST `{company_id, tercero_id}`. Las condiciones comerciales continúan siendo específicas de la empresa. Clientes conserva su listado por empresa.
+
 La base no lleva slash final. Respuestas: data y correlation_id; listado data.items/next_cursor. La versión es global al tercero, no al perfil. Creación 201; replay 200 con replayed=true y la respuesta original; conflicto de contenido/duplicado o versión obsoleta 409; sin token 401; denegación 403; detalle no visible 404; entrada inválida 400; indisponibilidad 503 sanitizada. Campos desconocidos se rechazan.
 
 Ejemplo POST clientes: {"company_id":"<uuid>","codigo":"QA-001","nombre":"Cliente de prueba"}. Para convertirlo también en proveedor, POST proveedores con {"company_id":"<mismo uuid>","tercero_id":"<id devuelto>"}. PATCH clientes/<id>: {"company_id":"<uuid>","codigo":"QA-001","nombre":"Nombre actualizado","version":1}.

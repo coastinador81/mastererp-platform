@@ -15,6 +15,10 @@ de una parada con evidencia. Database valida propiedad y ubicación, actualiza e
 pedido, cierra automáticamente la última parada y libera al repartidor dentro de
 la misma transacción; el frontend no compone esas transiciones.
 
+El comando administrativo `operations.routes.archive` realiza archivado lógico
+auditado. No elimina rutas ni evidencias y repara de forma transaccional la
+disponibilidad del repartidor y los pedidos pendientes todavía vinculados.
+
 
 ## Contrato y estado de esta capa
 

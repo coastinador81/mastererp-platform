@@ -14,6 +14,11 @@ Los entrypoints funcionales conservan sus rutas y propietarios. Los `main.js`
 standalone históricos permanecen sin cambios; esta entrega moderniza el admin
 React de Ecommerce, no esos frontends independientes.
 
+El listado React de Productos muestra la columna Proveedor desde el proveedor
+preferido de la relación canónica producto-proveedor en Catálogo. El dato llega
+por `catalogo.productos_pagina`; Inventario lee la misma relación preferida,
+sin duplicar el maestro de proveedores ni asignar proveedores automáticamente.
+
 Inventario técnico: el shell está en `../src/EcommerceApp.jsx`, la sesión y
 el cliente autenticado en `frontend/app-shell/src/session.jsx`, los permisos
 de rutas en `../src/access.mjs` y los enlaces hash en `detailRoutes.mjs`.
@@ -38,9 +43,13 @@ globales, existencias, fechas ausentes ni borradores para entidades que solo
 admiten ACTIVE/INACTIVE (Proveedores también BLOCKED). Altas distintas de Productos
 se crean activas conforme al contrato; luego permiten editar el estado.
 
-Productos conserva únicamente la pestaña Precio; no muestra stock ni campos
-de inventario/impuesto simulados. Un enlace al módulo canónico de Inventario
-abre su aplicación en otra pestaña, sin enviar tokens ni contexto por URL.
+Productos muestra Stock total en la tabla, consultado en tiempo real desde los
+endpoints de Inventario para la empresa activa. Suma existencias físicas
+(`stock`) de sus nodos; no descuenta reservas. La columna indica carga/error y
+no convierte un fallo de acceso en cero. Inventario continúa siendo dueño de
+estos datos; no se persiste una copia en Catálogo. Un enlace al módulo canónico
+de Inventario abre su aplicación en otra pestaña, sin enviar tokens ni contexto
+por URL.
 
 Simulaciones marcadas, únicamente en memoria y descartadas al salir: etiquetas,
 previsualización de archivos y elección

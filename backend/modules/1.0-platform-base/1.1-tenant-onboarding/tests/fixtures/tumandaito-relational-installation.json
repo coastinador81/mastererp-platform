@@ -1,0 +1,31 @@
+{
+  "schema_version": "mastererp-installation-v1",
+  "installation": {
+    "ref": "pilot-tumandaito",
+    "environment": "DEV",
+    "region": "us-west-1",
+    "foundation_version": "1.0.0",
+    "source_release": "pilot"
+  },
+  "companies": [
+    {
+      "ref": "company-tumandaito",
+      "resource_set_ref": "relational-dedicated-1",
+      "entitlements": [
+        "digital_sales.ecommerce@1",
+        "erp.catalog@1",
+        "erp.inventory@1",
+        "erp.orders@1",
+        "erp.transport@1"
+      ]
+    }
+  ],
+  "resource_sets": [
+    {
+      "ref": "relational-dedicated-1",
+      "profile": "SCALE_RELATIONAL",
+      "isolation": "DEDICATED",
+      "contract_version": 1
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {NEXT,eventReasonLabel,operationalHistory,returnableItems} from './orderView.js';
+import {NEXT,eventReasonLabel,handoffFor,operationalHistory,paymentMethodLabel,paymentStatusLabel,returnableItems} from './orderView.js';
 
 test('offers cancellation before dispatch but not while goods are in route',()=>{
   assert.ok(NEXT.PENDING.includes('CANCELLED'));
@@ -13,9 +13,16 @@ test('offers cancellation before dispatch but not while goods are in route',()=>
 test('translates internal order event codes for users',()=>{
   assert.equal(eventReasonLabel('STOREFRONT_CHECKOUT'),'Pedido realizado en la tienda');
   assert.equal(eventReasonLabel('PAYMENT_VALIDATED'),'Pago validado');
-  assert.equal(eventReasonLabel('Manual operation'),'Pedido cancelado manualmente');
+  assert.equal(eventReasonLabel('Manual operation','CANCELLED'),'Pedido cancelado manualmente');
+  assert.equal(eventReasonLabel('MANUAL_OPERATION','CONFIRMED'),'Pedido confirmado manualmente');
   assert.equal(eventReasonLabel('PREPARATION_STARTED'),'Preparación iniciada');
   assert.equal(eventReasonLabel('ROUTE_STARTED'),'Ruta iniciada');
+});
+
+test('presents a confirmed Stripe snapshot as paid',()=>{
+  const payment={provider:'stripe',paid_at:'2026-12-03T03:00:00Z'};
+  assert.equal(paymentMethodLabel(undefined,payment),'Stripe');
+  assert.equal(paymentStatusLabel(undefined,payment),'Pagado');
 });
 
 test('links a persisted route start event from the consolidated history',()=>{
@@ -55,4 +62,14 @@ test('rejected returns release their quantities for a new request',()=>{
   const order={items:[{id:'line-1',quantity:1}]};
   const records=[{status:'REJECTED',items:[{order_item_id:'line-1',requested_quantity:1}]}];
   assert.equal(returnableItems(order,records)[0].returnable_quantity,1);
+});
+
+test('external carrier ready order never points to internal routes',()=>{
+  const handoff=handoffFor({status:'READY',delivery_method_snapshot:{type:'EXTERNAL_CARRIER'}});
+  assert.equal(handoff.route,null);
+  assert.equal(handoff.label,null);
+  assert.match(handoff.note,/NEXUS/);
+  assert.equal(handoffFor({status:'READY',delivery_method_snapshot:{type:'OWN_DELIVERY'}}).route,'routes');
+  assert.equal(handoffFor({status:'READY',delivery_method_snapshot:{type:'OWN_DELIVERY'}}).label,'Enviar a despacho');
+  assert.equal(handoffFor({status:'READY',delivery_method_snapshot:{type:'PICKUP'}}),null);
 });

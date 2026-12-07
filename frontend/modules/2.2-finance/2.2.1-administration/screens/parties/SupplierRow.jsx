@@ -20,7 +20,7 @@ export default function SupplierRow({row,path,navigate}) {
   };
   return <tr className="supplier-row" onClick={openRow}>
     <td className="finance-tech">{row.codigo}</td>
-    <td><a className="supplier-name" href={'#'+path} onClick={openName}>{row.nombre}</a></td>
+    <td><a className="supplier-name" href={'#'+path} onClick={openName}>{row.nombre}</a>{row.company_linked===false&&<small className="supplier-company-link-state">Pendiente de vincular a esta empresa</small>}</td>
     <td className="finance-tech">{row.datos_generales?.numero_identificacion||'—'}</td>
     <td>{row.datos_generales?.email||'—'}</td>
     <td className="finance-tech">{row.datos_generales?.telefono||'—'}</td>

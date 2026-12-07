@@ -19,6 +19,10 @@ conexión. FASE 2: subida GCS fuera de txn (sin lock). FASE 3: el registro del i
 
 STAGED + INERTE: routes() NO se monta (sin include_router) hasta OK Consultor + REA + dueño. cloud =
 GoogleCloudProvider inyectado (como las rutas vivas); cipher = Fernet(settings.encryption_key). Fail-closed.
+
+FASES COMPARTIDAS (05-12, Elementos 4.1): la FASE 1 vive en creative_estudio_upload_phases.preparar_subida,
+compartida con /api/uony/estudio/elements. Extracción SIN cambio de conducta (condición C5 del Consultor):
+mismas respuestas, mismos códigos, mismo origin 'product_photo' y mismas fronteras de fase.
 """
 from __future__ import annotations
 
@@ -26,37 +30,18 @@ import requests
 from cryptography.fernet import Fernet
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 
-from .creative_clips_only_bucket import clips_only_output_bucket
-from .creative_clips_only_live_provider import ClipsOnlyIdentity
 from .creative_clips_only_owned_input import (ClipsOnlyOwnedInputError,
                                               clips_only_record_owned_input)
-from .creative_clips_only_token_provider import clips_only_token_provider
 from .creative_clips_only_uploader import ClipsOnlyUploadError, upload_clip_input
-from .google_cloud_provider import SCOPE
-from .onboarding import require_user
+from .creative_estudio_upload_phases import MAX_FOTO_BYTES, cerrar_sesion, preparar_subida
 from .security import require_origin
 
-_MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+_MAX_UPLOAD_BYTES = MAX_FOTO_BYTES
 
 
 def routes(settings, database, cloud):
     router = APIRouter(prefix="/api/uony/threads/{thread_id}/estudio")
     cipher = Fernet(settings.encryption_key)
-
-    def _connection_row(c, owner):
-        """Conexión Cloud del cliente validada (como la voz; sin el plan, que no existe al subir)."""
-        row = c.execute(
-            """SELECT google_subject,project_id,status,project_check,refresh_encrypted,scope
-               FROM google_cloud_connections WHERE user_id=%s""",
-            (owner["id"],)).fetchone()
-        checks = row.get("project_check") if row else None
-        if (not row or row["google_subject"] != owner.get("google_subject")
-                or row["status"] != "connected" or not isinstance(checks, dict)
-                or checks.get("ready") is not True
-                or SCOPE not in (row.get("scope") or "").split()):
-            raise HTTPException(409, detail={"error": "cloud_not_ready",
-                                             "message": "Conecta tu Google Cloud para subir."})
-        return row
 
     def _record(*, owner_id, asset_id, receipt):
         """FASE 3: registra el input en su PROPIA txn corta (NO la de la autenticación). origin
@@ -77,42 +62,23 @@ def routes(settings, database, cloud):
         if len(data) > _MAX_UPLOAD_BYTES:
             raise HTTPException(413, detail={"error": "upload_too_large",
                                              "message": "La imagen supera el tamaño máximo."})
-        # FASE 1 (txn CORTA): autenticar + validar conexión + resolver bucket y token PATH A. La conexión
-        # (y el FOR UPDATE de users de require_user) se SUELTA al salir del with, ANTES de la subida GCS
-        # lenta (REA nota operativa + interfaz: no retener el lock durante la red; ciclo de conexión acotado).
-        with database.connect() as c:
-            owner = require_user(c, request)
-            # Candado c2 (REA, CONDICIÓN-AHORA): allowlist por-usuario de la subida; fail-closed por
-            # ausencia (getattr → ()), patrón voz. El roster (quién) es decisión del dueño.
-            if str(owner["id"]) not in getattr(settings, "creative_upload_pilot_user_ids", ()):
-                raise HTTPException(403, detail={"error": "pilot_only",
-                                                 "message": "La subida no está disponible para tu cuenta."})
-            row = _connection_row(c, owner)
-            bucket = clips_only_output_bucket(settings, google_project=row["project_id"])
-            if not bucket:
-                raise HTTPException(503, detail={"error": "upload_unavailable",
-                                                 "message": "La subida no está disponible ahora."})
-            owner_id = str(owner["id"])
-            identity = ClipsOnlyIdentity(
-                user_id=owner_id, google_subject=owner["google_subject"],
-                project_id=row["project_id"])
-            token = clips_only_token_provider(
-                connection_loader=lambda _id: dict(row), cipher=cipher, cloud=cloud)(identity)
+        # FASE 1 (txn CORTA, helper compartido): autenticar + allowlist + validar conexión + resolver bucket
+        # y token PATH A. La conexión (y el FOR UPDATE de users de require_user) se SUELTA al volver, ANTES
+        # de la subida GCS lenta (REA nota operativa + interfaz: no retener el lock durante la red).
+        fase = preparar_subida(settings=settings, database=database, cloud=cloud, cipher=cipher,
+                               request=request)
         # FASE 2 (subida GCS, SIN lock de DB retenido) + FASE 3 (registro en txn corta propia vía _record).
         session = requests.Session()
         try:
             ref = upload_clip_input(
-                owner_id=owner_id, mime_type=mime, data=data, bucket=bucket,
-                token=token, session=session,
-                expected_location=getattr(settings, "creative_output_location", ""),
+                owner_id=fase.owner_id, mime_type=mime, data=data, bucket=fase.bucket,
+                token=fase.token, session=session, expected_location=fase.ubicacion,
                 asset_recorder=_record)
         except (ClipsOnlyUploadError, ClipsOnlyOwnedInputError):
             raise HTTPException(400, detail={"error": "upload_rejected",
                                              "message": "No se pudo subir la imagen."}) from None
         finally:
-            close = getattr(session, "close", None)
-            if callable(close):
-                close()
+            cerrar_sesion(session)
         return {"assetId": ref.asset_id, "mimeType": ref.mime_type, "byteSize": ref.byte_size}
 
     return router

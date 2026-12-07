@@ -8,7 +8,7 @@ const SessionContext = createContext(null);
 export const useWorkspace = () => useContext(SessionContext);
 // dev.uonify.com es la entrada canónica; app-dev.uonify.com sigue como alias de transición (misma app, no standalone).
 const primaryOrigins = ['https://dev.uonify.com', 'https://app-dev.uonify.com'];
-const allowedOrigins = [...primaryOrigins, 'https://finanzas-dev.uonify.com', 'https://ecom-dev.uonify.com', 'https://transporte-dev.uonify.com'];
+const allowedOrigins = [...primaryOrigins, 'https://finanzas-dev.uonify.com', 'https://ecom-dev.uonify.com', 'https://transporte-dev.uonify.com', 'https://nexus-dev.uonify.com'];
 const loopbackHost = /^(localhost|127\.0\.0\.1|\[::1\])$/i;
 const viteLoopback = import.meta.env.DEV && loopbackHost.test(window.location.hostname);
 const browserOrigin = window.location.origin;
@@ -50,6 +50,7 @@ export function WorkspaceProvider({children}) {
       sessionStorage.removeItem('mastererp.dev.selection');result=await request(base);
     }
     if(!validSpaces(result))throw new Error('invalid_context');
+    localStorage.removeItem('mastererp.dev.interactive_fallback');
     sessionStorage.removeItem('mastererp.dev.returning');setSpaces(result.spaces);setSignedIn(true);setAuthenticating(false);
     if(candidate.tenant&&validContext(result.context,candidate.tenant)){
       const nextCompany=selectedCompany(result.context,candidate.company);
@@ -61,11 +62,28 @@ export function WorkspaceProvider({children}) {
   useEffect(()=>{
     if(started.current)return;started.current=true;
     (async()=>{
+      let stage='restore_session';
       try {
-        if(window.location.pathname==='/auth/callback') {await completeLogin(config);await discover();window.dispatchEvent(new HashChangeEvent('hashchange'));}
-        else if(await restoreSession(config)) await discover();
-        else if(standalone) {rememberFinanceRoute();await login(config,{prompt:'none'});}
-      } catch {end('No se pudo validar el acceso. Vuelve a intentarlo.');}
+        if(window.location.pathname==='/auth/callback') {
+          stage='complete_login';await completeLogin(config);
+          stage='discover_spaces';await discover();
+          stage='restore_route';window.dispatchEvent(new Event('hashchange'));
+        }
+        else if(await restoreSession(config)) {stage='discover_spaces';await discover();}
+      } catch(error) {
+        console.error('[workspace-auth]', {stage,code:error?.code||null,status:error?.status||null,name:error?.name||'Error'});
+        if(error?.code==='pkce_transaction_invalid'&&stage==='complete_login'&&!localStorage.getItem('mastererp.dev.interactive_fallback')){
+          localStorage.setItem('mastererp.dev.interactive_fallback','1');
+          rememberFinanceRoute();login(config);return;
+        }
+        localStorage.removeItem('mastererp.dev.interactive_fallback');
+        const message=error?.code==='silent_login_required'
+          ? 'Tu sesión venció. Accede nuevamente para continuar.'
+          : stage==='discover_spaces'
+            ? 'El acceso se completó, pero no se pudo cargar tu espacio autorizado.'
+            : 'No se pudo validar el acceso. Vuelve a intentarlo.';
+        end(message);
+      }
       finally {setAuthenticating(false);}
     })();
     return invalidate;

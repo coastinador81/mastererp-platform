@@ -1,0 +1,498 @@
+# Uonify · CI del backend de dev.uonify.com (backend/modules/0-uonify/0.2-app). Plan F1 (DISENO-F1-GHA-20261120,
+# aprobado por Miguel el 20-11-2026): comprueba el cambio, toma las migraciones del puente con el rol de solo lectura y
+# construye y prueba la imagen arm64 sin salida a internet (/app igual a git, cadena dos veces y humo). En un push a dev
+# con todo en verde la sube a uonify-dev/api, /clips y /conv como git-<sha> (F1.5b); no despliega. Detalle: README de 0.2-app,
+# «CI del backend», y ci/. Reglas: acciones fijadas por SHA, persist-credentials: false, timeouts, datos del evento solo
+# por env:, permissions: {} e id-token solo en migraciones e imagen; sin caché ni dispatch, y solo PR del propio repo.
+# ⚠ El nombre de este fichero es parte de la confianza de uonify-dev-gha-lectura y -build (job_workflow_ref exacto).
+name: Uonify · CI del backend
+
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'backend/modules/0-uonify/0.2-app/**'
+      - '!backend/modules/0-uonify/0.2-app/README.md'
+      - '.github/workflows/uonify-backend-ci.yml'
+  push:
+    branches: [dev]
+    paths:
+      - 'backend/modules/0-uonify/0.2-app/**'
+      - '!backend/modules/0-uonify/0.2-app/README.md'
+      - '.github/workflows/uonify-backend-ci.yml'
+
+permissions: {}
+
+# En un PR, un push nuevo cancela el anterior; en dev, cada commit tiene su grupo y ninguno queda sin probar.
+concurrency:
+  group: uonify-backend-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  comprobaciones:
+    name: Comprobaciones del cambio (reglas comunes, ci/ y cuenta)
+    # Un PR desde un fork no corre: gastaría minutos de pago de todo el equipo (riesgo 2 del diseño).
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      B0: backend/modules/0-uonify/0.2-app
+    outputs:
+      base: ${{ steps.base.outputs.base }}
+    steps:
+      - name: Guarda · solo en un runner alojado por GitHub
+        timeout-minutes: 1
+        run: '[ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || { echo "::error::Este workflow solo corre en runners alojados por GitHub."; exit 1; }'
+
+      - name: Código del commit, con historial y sin credenciales guardadas
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Base de comparación (PR, la punta de dev; push, lo que había en dev)
+        id: base
+        timeout-minutes: 2
+        env:
+          ANTES: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] || { echo "::error::HEAD no es el commit del evento"; exit 1; }
+          # PR: HEAD es el commit de fusión de prueba y su primer padre, la punta de dev. Push: lo que había en dev
+          # antes, que tiene que ser antecesor de HEAD; si no lo es (push forzado), no hay un cambio fiable que revisar.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git rev-parse -q --verify 'HEAD^2' >/dev/null || { echo "::error::HEAD no es el commit de fusión del PR"; exit 1; }
+            base=$(git rev-parse 'HEAD^1')
+          elif [[ "${ANTES:-}" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$ANTES^{commit}" 2>/dev/null \
+            && git merge-base --is-ancestor "$ANTES" HEAD; then
+            base=$ANTES
+          else
+            echo "::error::El push no trae una base antecesora de HEAD (¿push forzado?): no se puede revisar el cambio"
+            exit 1
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "Base: $base"
+
+      # El cuerpo del PR lo lee el script del evento (GITHUB_EVENT_PATH): en env: quedaría impreso en el log.
+      - name: Reglas comunes (secciones 8 y 10) desde la base y el ancla, y réplica de migrate()
+        timeout-minutes: 5
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+          # sha256 de app/database.py, la réplica de migrate() del puente (SHA256_REPLICA): si cambia uno, cambian los dos.
+          SHA256_DATABASE: e301a663a72deac99617ec71dc4111e73fac7d1061b401bce9aed1a5f9a6d390
+          # dev el 25-11-2026 (8cb284f), revisado desde 741e221 con las reglas vigentes, sin errores; congelación levantada
+          # el 25-11 (F1.8 hecho el 24-11). Escaneo commit a commit desde aquí, también lo que entró sin un run en verde.
+          ANCLA: 8cb284fe9454923324f24752da4cc530a34f9e71
+        run: python3 -I "$B0/ci/comprobaciones.py" "$BASE" "$B0/ci/excepciones-secretos.lst" "$SHA256_DATABASE" "$ANCLA"
+
+      - name: migrations.lock bien formado
+        if: success() || failure()
+        timeout-minutes: 1
+        run: python3 -I "$B0/ci/migraciones.py" lock "$B0/migrations.lock"
+
+      - name: Pruebas de ci/ con datos sintéticos (sin red, sin docker y sin el repo real)
+        if: success() || failure()
+        timeout-minutes: 5
+        run: python3 -I "$B0/ci/probar.py"
+
+      # C1a: solo la cuenta uonify (actor y quien relanza) prueba y sube la imagen; con otra, rojo aquí, sin id-token.
+      - name: Guarda · solo la cuenta uonify prueba la imagen
+        if: success() || failure()
+        timeout-minutes: 1
+        run: |
+          [ "$GITHUB_ACTOR_ID" = 201381683 ] && [ "$GITHUB_TRIGGERING_ACTOR" = uonify ] && [ "$GITHUB_REPOSITORY_ID" = 1434968316 ] \
+            || { echo "::error::Solo la cuenta uonify lee las migraciones del puente y prueba la imagen (actor $GITHUB_ACTOR_ID, lanzado por $GITHUB_TRIGGERING_ACTOR)"; exit 1; }
+
+  migraciones:
+    name: Migraciones del puente (rol uonify-dev-gha-lectura)
+    needs: comprobaciones
+    # El token solo tras las comprobaciones en verde, con la cuenta uonify, este repo y un push a dev o un PR propio
+    # (confianza del rol, infrastructure ops/ci.yml). Sin scripts del repo: solo bash, aws, sha256sum y acciones fijadas.
+    if: github.repository_id == '1434968316' && github.actor_id == '201381683' && github.triggering_actor == 'uonify' && ((github.event_name == 'push' && github.ref == 'refs/heads/dev') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      B0: backend/modules/0-uonify/0.2-app
+      BUCKET: uonify-dev-artefactos-277352717693-eu-west-1
+      CUENTA: '277352717693'
+      AWS_PAGER: ''
+    steps:
+      - name: Guarda · solo en un runner alojado por GitHub
+        timeout-minutes: 1
+        run: '[ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || { echo "::error::Este workflow solo corre en runners alojados por GitHub."; exit 1; }'
+
+      - name: Código del commit, sin credenciales guardadas
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+
+      # Las 6 líneas de migrations.lock (formato en ci/migraciones.py); aquí solo la clave del paquete y su sha256.
+      - name: Clave y sha256 del paquete, desde migrations.lock (regex en bash)
+        id: lock
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] || { echo "::error::HEAD no es el commit del evento"; exit 1; }
+          lock=$(head -c 1024 "$B0/migrations.lock"; echo .) && lock=${lock%.}
+          re=$'^commit=([0-9a-f]{40})\nficheros=[1-9][0-9]{0,3}\nultima=[0-9]{3}_[a-z0-9_]+\\.sql\nhuella=[0-9a-f]{64}\ntar_sha256=[0-9a-f]{64}\ntarball_sha256=([0-9a-f]{64})\n$'
+          [[ $lock =~ $re ]] || { echo "::error::migrations.lock no tiene el formato de 6 líneas"; exit 1; }
+          printf 'clave=migraciones/%s.tar.gz\ntarball_sha256=%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" | tee -a "$GITHUB_OUTPUT"
+
+      # El nombre de sesión lleva el run y el intento: en CloudTrail, cada lectura queda atada a su run.
+      - name: Credenciales de AWS por OIDC (uonify-dev-gha-lectura, 15 min)
+        id: credenciales
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        timeout-minutes: 3
+        with:
+          role-to-assume: arn:aws:iam::277352717693:role/uonify/uonify-dev-gha-lectura
+          aws-region: eu-west-1
+          role-session-name: uonify-backend-${{ github.run_id }}-${{ github.run_attempt }}
+          role-duration-seconds: 900
+          allowed-account-ids: '277352717693'
+          retry-max-attempts: 3
+
+      - name: Leer migraciones/<commit>.tar.gz y exigir el sha256 que fija migrations.lock
+        timeout-minutes: 4
+        env:
+          CLAVE: ${{ steps.lock.outputs.clave }}
+          TARBALL_SHA256: ${{ steps.lock.outputs.tarball_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$CLAVE" =~ ^migraciones/[0-9a-f]{40}\.tar\.gz$ && "$TARBALL_SHA256" =~ ^[0-9a-f]{64}$ ]] \
+            || { echo "::error::Clave o sha256 no válidos: $CLAVE"; exit 1; }
+          # Control positivo P6.5 del plan F1.1 para este rol: se asume de verdad desde este workflow.
+          arn=$(aws sts get-caller-identity --query Arn --output text)
+          case "$arn" in
+            arn:aws:sts::277352717693:assumed-role/uonify-dev-gha-lectura/*) echo "Identidad: $arn" ;;
+            *) echo "::error::Identidad inesperada: $arn"; exit 1 ;;
+          esac
+          aws --version
+          mkdir -p "$RUNNER_TEMP/migraciones"
+          tgz="$RUNNER_TEMP/migraciones/migraciones.tar.gz"
+          # Sin s3:ListBucket, una clave que no existe da 403, como un permiso que falta.
+          if ! aws s3api get-object --bucket "$BUCKET" --key "$CLAVE" --expected-bucket-owner "$CUENTA" \
+               --checksum-mode ENABLED --region eu-west-1 "$tgz" --query VersionId --output text \
+               > "$RUNNER_TEMP/version.txt" 2> "$RUNNER_TEMP/get.err"; then
+            cat "$RUNNER_TEMP/get.err" >&2
+            echo "::error::No se pudo leer s3://$BUCKET/$CLAVE: o el puente no publicó ese commit (sin ListBucket, S3 responde 403) o el rol no lo permite"
+            exit 1
+          fi
+          leido=$(sha256sum "$tgz" | cut -d' ' -f1)
+          [ "$leido" = "$TARBALL_SHA256" ] || { echo "::error::s3://$BUCKET/$CLAVE tiene sha256 $leido y migrations.lock fija $TARBALL_SHA256"; exit 1; }
+          printf '%s\n\n%s\n%s\n%s\n%s\n' "### Migraciones del puente (rol de solo lectura; imagen vuelve a comprobar el paquete entero)" \
+            "- Objeto: \`s3://$BUCKET/$CLAVE\`, versión \`$(cat "$RUNNER_TEMP/version.txt")\`" \
+            "- sha256 del tarball, igual que migrations.lock: \`$leido\`" \
+            "- Identidad (control positivo P6.5): \`$arn\`" "" >> "$GITHUB_STEP_SUMMARY"
+
+      # 7 días: «Re-run failed jobs» repite solo imagen, que vuelve a bajar este artefacto por su nombre.
+      - name: Dejar el paquete al job imagen (7 días; imagen lo vuelve a comprobar contra git)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 5
+        with:
+          name: uonify-migraciones
+          path: ${{ runner.temp }}/migraciones/migraciones.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+
+      # Si el rol no se asume, el plan F1.1 (P6.5) pide comparar las claims del job con su confianza.
+      # Como la sonda F1.0: audiencia propia, que ningún rol de AWS acepta, y el token no se imprime.
+      - name: Claims OIDC del job, para comparar con la confianza (solo si el rol no se asume)
+        if: failure() && steps.credenciales.outcome == 'failure'
+        timeout-minutes: 2
+        run: |
+          printf 'Authorization: bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+          | curl -sSf -H @- "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=uonify-sonda-sin-aws" \
+          | python3 -I -c '
+          import base64, json, sys
+          seg = json.load(sys.stdin)["value"].split(".")[1]
+          claims = json.loads(base64.urlsafe_b64decode(seg + "=" * (-len(seg) % 4)))
+          keep = ["sub", "repository_id", "repository_owner_id", "actor", "actor_id", "job_workflow_ref",
+                  "ref", "event_name", "runner_environment"]
+          print(json.dumps({k: claims.get(k) for k in keep}, indent=2, ensure_ascii=False))
+          '
+
+  imagen:
+    name: Imagen arm64 · build, /app igual a git, cadena dos veces, humo y, en un push a dev, subida a ECR
+    needs: [comprobaciones, migraciones]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      B0: backend/modules/0-uonify/0.2-app
+      # El db del compose de DEV (infrastructure host/runtime/compose.yaml:136) y del puente, por digest.
+      IMAGEN_PG: docker.io/library/postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
+      # Motor con el que se probó Id = Digest (sonda F1.0 y runs del 21-11, runner 20261116.188.1). Si el runner cambia
+      # (rota cada 1-2 semanas), se avisa y queda en la ficha; ci/imagen.py sigue exigiendo Id = Digest.
+      DOCKER_ESPERADO: 28.0.4
+      BUILDKIT_ESPERADO: v0.20.2
+      DOCKERD_SHA256_ESPERADO: 524473882841c0f62e6d19ff0abf9e7ad11829d0c466fbe042cae01b78c31146
+    steps:
+      - name: Guarda · solo en un runner alojado por GitHub (más abajo hay sudo)
+        timeout-minutes: 1
+        run: '[ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || { echo "::error::Este workflow solo corre en runners alojados por GitHub."; exit 1; }'
+
+      - name: Código del commit, con historial (cambios de la CI para la ficha) y sin credenciales guardadas
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Paquete de migraciones del job migraciones
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 5
+        with:
+          name: uonify-migraciones
+          path: ${{ runner.temp }}/descarga
+
+      # El artefacto solo transporta: manda migrations.lock de este checkout. Contexto y Dockerfile salen de git, nunca
+      # del árbol de trabajo; el Dockerfile, solo en su carpeta (ningún <nombre>.dockerignore le gana al del contexto).
+      - name: Contexto del build y Dockerfile desde git, y migraciones comprobadas contra migrations.lock
+        id: contexto
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] || { echo "::error::HEAD no es el commit del evento"; exit 1; }
+          umask 022
+          ficha="$RUNNER_TEMP/ficha" ctx="$RUNNER_TEMP/contexto" receta="$RUNNER_TEMP/dockerfile"
+          mkdir -p "$ficha" "$ctx" "$receta"
+          python3 -I "$B0/ci/migraciones.py" extraer "$B0/migrations.lock" "$RUNNER_TEMP/descarga/migraciones.tar.gz" \
+            "$ctx/migrations" "$ficha/manifiesto-migraciones.sha256" | tee "$ficha/paquete-comprobado.txt"
+          git -c tar.umask=0022 archive --format=tar "HEAD:$B0" app tests tools requirements.lock | tar -x -C "$ctx"
+          git show "HEAD:$B0/.dockerignore" > "$ctx/.dockerignore"
+          git show "HEAD:$B0/Dockerfile" > "$receta/Dockerfile"
+          cp "$B0/migrations.lock" "$ficha/migrations.lock"
+          find "$ctx" -mindepth 1 \( -type f ! -perm 0644 \) -o \( -type d ! -perm 0755 \) -o \( ! -type f ! -type d \) \
+            > "$RUNNER_TEMP/raros.txt"
+          if [ -s "$RUNNER_TEMP/raros.txt" ]; then
+            head -n 5 "$RUNNER_TEMP/raros.txt"
+            echo "::error::El contexto tiene entradas que no son ficheros 0644 ni carpetas 0755"
+            exit 1
+          fi
+          echo "Contexto: $(find "$ctx" -type f | wc -l) ficheros (con .dockerignore)"
+          { echo "### Paquete de migraciones recalculado desde el tarball (igual que migrations.lock)"; echo
+            sed -E 's/^([a-z_0-9]+)=(.*)$/- \1: `\2`/' "$ficha/paquete-comprobado.txt"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Motor de Docker (versión y binario de BuildKit) y almacén containerd
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          servidor=$(docker version --format '{{.Server.Version}}')
+          inspeccion=$(docker buildx inspect default)
+          driver=$(sed -nE 's/^Driver:[[:space:]]*//p' <<< "$inspeccion" | head -n 1)
+          buildkit=$(sed -nE 's/^BuildKit version:[[:space:]]*//p' <<< "$inspeccion" | head -n 1)
+          dockerd=$(sha256sum "$(command -v dockerd)" | cut -d' ' -f1)
+          [ "$driver" = docker ] || { echo "::error::El builder default no usa el driver docker: $driver"; exit 1; }
+          if [ "$servidor" != "$DOCKER_ESPERADO" ] || [ "$buildkit" != "$BUILDKIT_ESPERADO" ] || [ "$dockerd" != "$DOCKERD_SHA256_ESPERADO" ]; then
+            echo "::warning::El motor del runner ha cambiado: Docker $servidor (probado $DOCKER_ESPERADO), BuildKit $buildkit (probado $BUILDKIT_ESPERADO), dockerd $dockerd. Se construye igual y queda en la ficha."
+          fi
+          # Como la sonda F1.0 y la EC2 de DEV: con el almacén containerd, el Id es el sha256 del manifiesto. Va
+          # antes de cualquier pull o build, porque al cambiar de almacén las imágenes de antes quedan ocultas.
+          sudo python3 -I -c '
+          import json, os
+          p = "/etc/docker/daemon.json"
+          cfg = json.load(open(p)) if os.path.exists(p) else {}
+          cfg.setdefault("features", {})["containerd-snapshotter"] = True
+          os.makedirs(os.path.dirname(p), exist_ok=True)
+          json.dump(cfg, open(p, "w"), indent=2)
+          '
+          sudo systemctl restart docker || { sudo journalctl -u docker --no-pager -n 60; exit 1; }
+          for _ in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
+          almacen=$(docker info --format '{{json .DriverStatus}}')
+          [[ "$almacen" == *io.containerd.snapshotter.v1* ]] || { echo "::error::El almacén no es containerd: $almacen"; exit 1; }
+          {
+            echo "docker=$servidor"
+            echo "buildx=$(docker buildx version)"
+            echo "buildkit=$buildkit"
+            echo "containerd=$(containerd --version)"
+            echo "runc=$(runc --version | head -n 1)"
+            echo "kernel=$(uname -r)"
+            echo "runner=${ImageOS:-?} ${ImageVersion:-?}"
+            echo "dockerd_sha256=$dockerd"
+            echo "almacen=$almacen"
+          } | tee "$RUNNER_TEMP/ficha/motor.txt"
+
+      # Docker Hub puede dar un 429 o un 503 pasajero: 3 intentos. Con la base ya fijada por digest, sin --pull.
+      - name: Imagen base y PostgreSQL de las pruebas, por digest (3 intentos)
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          base=$(sed -n 's/^FROM //p' "$RUNNER_TEMP/dockerfile/Dockerfile")
+          [[ "$base" =~ ^docker\.io/library/python:3\.12-slim@sha256:[0-9a-f]{64}$ ]] || { echo "::error::El FROM no es la base fijada por digest: $base"; exit 1; }
+          for imagen in "$base" "$IMAGEN_PG"; do
+            for intento in 1 2 3; do
+              docker pull --quiet "$imagen" >/dev/null && break
+              [ "$intento" != 3 ] || { echo "::error::No se pudo bajar $imagen en 3 intentos"; exit 1; }
+              sleep $((30 * intento))
+            done
+          done
+
+      - name: Build arm64 en containerd, sin provenance ni sbom, sin caché y sin push
+        id: build
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          ficha="$RUNNER_TEMP/ficha"
+          inicio=$(date +%s)
+          # El log completo va a la ficha: nombre de cada .deb y de cada rueda que entra en la imagen.
+          docker buildx build --builder default --platform linux/arm64 --provenance=false --sbom=false \
+            --no-cache --progress=plain --metadata-file "$ficha/build-meta.json" \
+            -f "$RUNNER_TEMP/dockerfile/Dockerfile" -t "uonify-ci/api:$GITHUB_SHA" "$RUNNER_TEMP/contexto" 2>&1 \
+            | tee "$ficha/build.log"
+          echo "build_s=$(( $(date +%s) - inicio ))" >> "$ficha/motor.txt"
+          id=$(docker image inspect --format '{{.Id}}' "uonify-ci/api:$GITHUB_SHA")
+          [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Id no válido: $id"; exit 1; }
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "Imagen: $id"
+
+      # Desde aquí cada comprobación corre aunque falle la anterior, salvo que nada de la imagen corre si /app no es git.
+      - name: Huella y config de la imagen, con ctr y el python3 del runner (nada de la imagen)
+        id: huella
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        timeout-minutes: 3
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+        run: |
+          set -euo pipefail
+          ficha="$RUNNER_TEMP/ficha"
+          docker image inspect "$IMAGEN" > "$ficha/inspeccion.json"
+          sudo ctr -n moby content get "$IMAGEN" > "$ficha/manifiesto.json"
+          config=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["config"]["digest"])' "$ficha/manifiesto.json")
+          [[ "$config" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Config no válida: $config"; exit 1; }
+          sudo ctr -n moby content get "$config" > "$ficha/config.json"
+          python3 -I "$B0/ci/imagen.py" config "$IMAGEN" "$ficha/inspeccion.json" "$ficha/build-meta.json" \
+            "$ficha/manifiesto.json" "$ficha/config.json" > "$ficha/imagen.json"
+
+      - name: Exportar el sistema de ficheros sin arrancar nada (docker create y docker export)
+        id: export
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        timeout-minutes: 5
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+        run: |
+          set -euo pipefail
+          cid=$(docker create --network none "$IMAGEN")
+          docker export "$cid" -o "$RUNNER_TEMP/export.tar"
+          docker rm "$cid" >/dev/null
+
+      - name: /app igual a git (FsManifiesto = AppManifiesto)
+        id: app
+        if: (success() || failure()) && steps.export.outcome == 'success'
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          ficha="$RUNNER_TEMP/ficha"
+          python3 -I "$B0/ci/lector_tar.py" app/ < "$RUNNER_TEMP/export.tar" > "$ficha/fs-app.txt"
+          python3 -I "$B0/ci/esperado_app.py" HEAD "$B0/migrations.lock" "$RUNNER_TEMP/descarga/migraciones.tar.gz" \
+            > "$ficha/esperado-app.txt"
+          if ! diff -u "$ficha/esperado-app.txt" "$ficha/fs-app.txt" > "$ficha/diff-app.txt"; then
+            head -n 80 "$ficha/diff-app.txt"
+            echo "::error::/app no es igual a git más las migraciones del puente (diff completo en la ficha, diff-app.txt)"
+            exit 1
+          fi
+          echo "/app igual a git: $(wc -l < "$ficha/fs-app.txt") entradas, FsManifiesto $(sha256sum < "$ficha/fs-app.txt" | cut -d' ' -f1)"
+
+      - name: Inventario de dpkg y pip (con los RECORD) y manifiesto completo de ficheros
+        if: (success() || failure()) && steps.export.outcome == 'success'
+        timeout-minutes: 10
+        run: |
+          set -uo pipefail
+          ficha="$RUNNER_TEMP/ficha" export="$RUNNER_TEMP/export.tar" estado=0
+          python3 -I "$B0/ci/imagen.py" inventario "$export" "$B0/requirements.lock" "$ficha" || estado=1
+          python3 -I "$B0/ci/lector_todo.py" < "$export" > "$ficha/fs-todo.txt" || estado=1
+          echo "Manifiesto completo: $(wc -l < "$ficha/fs-todo.txt") entradas"
+          rm -f "$export"
+          exit "$estado"
+
+      - name: Dependencias nativas, entradas de los workers, cadena dos veces, humo y prueba negativa, sin internet
+        if: (success() || failure()) && steps.app.outcome == 'success'
+        timeout-minutes: 15
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+        run: |
+          set -euo pipefail
+          LOCK="$B0/migrations.lock" MANIFIESTO="$RUNNER_TEMP/ficha/manifiesto-migraciones.sha256" \
+            SONDA="$B0/ci/sonda_humo.py" TRABAJO="$RUNNER_TEMP/ficha/pruebas" SECRETOS="$RUNNER_TEMP/secretos-de-prueba" \
+            bash "$B0/ci/pruebas_imagen.sh"
+
+      # F1.5b: solo en un push a dev de la cuenta uonify y con todo lo anterior en verde; la confianza del rol exige
+      # además este fichero en refs/heads/dev. ci/subir_ecr.sh deja el digest para desplegar en el resumen.
+      - name: Credenciales de AWS por OIDC (uonify-dev-gha-build, 15 min)
+        id: credenciales
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.actor_id == '201381683' && github.triggering_actor == 'uonify'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        timeout-minutes: 3
+        with:
+          role-to-assume: arn:aws:iam::277352717693:role/uonify/uonify-dev-gha-build
+          aws-region: eu-west-1
+          role-session-name: uonify-backend-${{ github.run_id }}-${{ github.run_attempt }}
+          role-duration-seconds: 900
+          allowed-account-ids: '277352717693'
+          retry-max-attempts: 3
+
+      - name: Subir git-<sha> a uonify-dev/api, /clips y /conv con el digest probado (F1.5b)
+        id: ecr
+        if: success() && steps.credenciales.outcome == 'success'
+        timeout-minutes: 15
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+          REG: 277352717693.dkr.ecr.eu-west-1.amazonaws.com
+          AWS_PAGER: ''
+        run: bash "$B0/ci/subir_ecr.sh"
+
+      - name: Ficha (copia de conveniencia, nunca autoridad)
+        id: ficha
+        if: always() && steps.checkout.outcome == 'success'
+        timeout-minutes: 3
+        env:
+          BASE: ${{ needs.comprobaciones.outputs.base }}
+        run: |
+          set -euo pipefail
+          ficha="$RUNNER_TEMP/ficha"
+          mkdir -p "$ficha/migraciones-nuevas"
+          if [ -f "$ficha/migrations.lock" ] && [[ "${BASE:-}" =~ ^[0-9a-f]{40}$ ]]; then
+            anterior=-
+            if git show "$BASE:$B0/migrations.lock" > "$RUNNER_TEMP/lock-anterior" 2>/dev/null; then anterior="$RUNNER_TEMP/lock-anterior"; fi
+            python3 -I "$B0/ci/migraciones.py" nuevas "$ficha/migrations.lock" "$RUNNER_TEMP/descarga/migraciones.tar.gz" \
+              "$anterior" "$ficha/migraciones-nuevas" || echo "::warning::No se pudieron listar las migraciones nuevas"
+          fi
+          python3 -I "$B0/ci/ficha.py" "$ficha"
+
+      - name: Subir la ficha uonify-backend-ficha (90 días)
+        id: subir
+        if: always() && steps.ficha.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 5
+        with:
+          name: uonify-backend-ficha
+          path: ${{ runner.temp }}/ficha/
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Resumen
+        if: always() && steps.ficha.outcome == 'success'
+        timeout-minutes: 1
+        env:
+          DIGEST: ${{ steps.subir.outputs.artifact-digest }}
+          ECR: ${{ steps.ecr.outputs.digest }}
+        run: |
+          {
+            cat "$RUNNER_TEMP/ficha/resumen.md"
+            echo
+            echo "- Ficha uonify-backend-ficha (90 días), sha256 del zip: ${DIGEST:-sin subir}. Se baja con el ID del run: gh run download $GITHUB_RUN_ID -n uonify-backend-ficha"
+            echo "- ECR (F1.5b, api, clips y conv): ${ECR:-nada subido (solo en un push a dev con todo en verde)}. Desde aquí no se despliega nada."
+          } >> "$GITHUB_STEP_SUMMARY"

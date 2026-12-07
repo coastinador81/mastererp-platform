@@ -68,7 +68,7 @@ function PasswordForm({ onSignedIn }: { onSignedIn: SignedIn }) {
 
   return (
     <form className="adm-auth-form" onSubmit={event => void submit(event)} noValidate>
-      <Field label="Correo de empresa" hint="Solo correos @uonify.com.">
+      <Field label="Correo de acceso" hint="Usa el correo autorizado para tu cuenta.">
         <Input type="email" value={email} placeholder="nombre@uonify.com" autoComplete="username" onChange={event => setEmail(event.target.value)} />
       </Field>
       <Field label="Contraseña">
@@ -93,7 +93,7 @@ type Step =
 
 const STEP_INDEX: Record<Step['name'], number> = { email: 0, code: 1, mfa: 2 };
 
-/** Modo producción: correo @uonify.com → código por correo → verificación en dos pasos. */
+/** Modo producción: correo autorizado → código por correo → verificación en dos pasos. */
 function StepperFlow({ onSignedIn }: { onSignedIn: SignedIn }) {
   const [step, setStep] = useState<Step>({ name: 'email', email: '' });
   const restart = (email = step.email) => setStep({ name: 'email', email });

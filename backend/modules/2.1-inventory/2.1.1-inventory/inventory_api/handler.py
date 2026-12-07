@@ -15,9 +15,11 @@ def _request(event,repo):
     if not company:raise HttpError(400,'company_id is required',code='invalid_request')
     path=http.get('path','')
     if method=='GET' and node:
-        limit=int((event.get('queryStringParameters') or {}).get('limit',100))
-        if not 1<=limit<=200:raise HttpError(400,'Invalid limit',code='invalid_request')
-        value=repo.list(company,node,product,limit);return 200,value if product else {'items':value}
+        query=event.get('queryStringParameters') or {};limit=int(query.get('limit',100))
+        offset=int(query.get('offset',0))
+        if not 1<=limit<=200 or offset<0:raise HttpError(400,'Invalid pagination',code='invalid_request')
+        if product:return 200,repo.list(company,node,product,limit)
+        return 200,repo.list_page(company,node,limit,offset)
     payload=parse_body(event);key=_header(event,'idempotency-key')
     if method=='PUT' and node and product and path.endswith('/stock'):
         if not {'stock','reason'}<=payload.keys() or not key:raise HttpError(400,'stock, reason and Idempotency-Key are required',code='invalid_request')

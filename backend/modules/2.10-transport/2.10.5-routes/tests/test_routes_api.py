@@ -21,6 +21,13 @@ class T(unittest.TestCase):
  def test_driver_delivery(self):
   r=Mock();r.deliver.return_value={'route_completed':True};e={'requestContext':{'http':{'method':'POST','path':'/v1/companies/x/routes/'+C+'/driver-deliveries/'+C}},'pathParameters':{'company_id':C,'route_id':C,'order_id':C},'body':'{"status":"DELIVERED","evidence":{"latitude":10,"longitude":-66,"accuracy_meters":10}}'}
   self.assertEqual(_request(e,r),(200,{'route_completed':True}))
+ def test_archive_requires_reason_and_forwards_command(self):
+  r=Mock();r.archive.return_value={'id':C,'archived_at':'2026-11-23T00:00:00Z'};path='/v1/companies/x/routes/'+C+'/archive'
+  invalid={'requestContext':{'http':{'method':'POST','path':path}},'pathParameters':{'company_id':C,'route_id':C},'body':'{"version":1,"reason":""}'}
+  with self.assertRaises(HttpError):_request(invalid,r)
+  invalid['body']='{"version":1,"reason":"Limpieza operativa autorizada"}'
+  self.assertEqual(_request(invalid,r),(200,{'id':C,'archived_at':'2026-11-23T00:00:00Z'}))
+  r.archive.assert_called_once_with(C,C,{'version':1,'reason':'Limpieza operativa autorizada'})
  def test_failed_delivery_requires_reason_and_forwards_it(self):
   r=Mock();r.deliver.return_value={'route_completed':False};path='/v1/companies/x/routes/'+C+'/driver-deliveries/'+C
   missing={'requestContext':{'http':{'method':'POST','path':path}},'pathParameters':{'company_id':C,'route_id':C,'order_id':C},'body':'{"status":"FAILED","evidence":{}}'}

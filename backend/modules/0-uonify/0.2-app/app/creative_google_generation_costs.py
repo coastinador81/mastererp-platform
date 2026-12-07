@@ -1,13 +1,16 @@
 """Techos de generación Google para peticiones creativas exactas.
 
-El módulo no consulta Google, no persiste aprobaciones y no abre ejecución. Un
-servicio interno debe aportar una instantánea vigente de tarifas oficiales. La
-salida se liga al ``ExecutionBinding`` y puede combinarse con los costes de
-Storage/Transcoder mediante ``composite_quote_readiness``.
+El módulo no consulta Google, no persiste aprobaciones y no abre ejecución. Las
+tarifas salen de la tabla de precios en código (creative_price_table, S4) y el
+validador pide su versión vigente (su huella y sus cifras) dentro de la ventana
+de la cotización, no una captura de menos de 24 h. Lo que la tabla no tiene
+(hoy imagen, Omni, Lyria y voz) falla cerrado. La salida se liga al
+``ExecutionBinding`` y puede combinarse con los costes de Storage/Transcoder
+mediante ``composite_quote_readiness``.
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal, ROUND_CEILING
 import re
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -19,14 +22,15 @@ from .creative_composite_quote import (
     execution_binding_sha256)
 from .creative_image_contracts import ImageRequest
 from .creative_music_contracts import MusicRequest
+from .creative_price_table import (GENERATIVE_AI_PRICING_URL, current_price_table,
+                                   page_evidence_sha256, quote_window_ok,
+                                   table_is_current, veo_audio_720p_usd_per_second)
 from .creative_request_fingerprint import fingerprint
 from .creative_video_contracts import VideoRequest
 from .creative_voiceover_contracts import VoiceoverRequest
 
 
-PRICING_URL = (
-    "https://cloud.google.com/gemini-enterprise-agent-platform/"
-    "generative-ai/pricing")
+PRICING_URL = GENERATIVE_AI_PRICING_URL
 TTS_PRICING_URL = "https://cloud.google.com/text-to-speech/pricing"
 CENT = Decimal("0.01")
 MILLION = Decimal(1_000_000)
@@ -39,39 +43,59 @@ class GoogleMaximumUnavailable(ValueError):
 
 @dataclass(frozen=True)
 class GoogleGenerationRateSnapshot:
-    """Tarifas server-owned observadas en la documentación oficial."""
+    """Tarifas de generación de la tabla de precios vigente, cotizadas en `checked_at`.
+
+    Lo que la tabla no tiene va vacío ({} o None) y su máximo falla cerrado."""
 
     image_input_per_million_usd: dict[str, Decimal]
     image_text_output_per_million_usd: dict[str, Decimal]
     image_1k_output_usd: dict[str, Decimal]
     image_input_tokens: dict[str, int]
     veo_audio_720p_per_second_usd: dict[str, Decimal]
-    omni_input_per_million_usd: Decimal
-    omni_text_output_per_million_usd: Decimal
-    omni_video_output_per_million_usd: Decimal
-    omni_image_input_tokens: int
-    omni_video_input_tokens_per_second: int
+    omni_input_per_million_usd: Decimal | None
+    omni_text_output_per_million_usd: Decimal | None
+    omni_video_output_per_million_usd: Decimal | None
+    omni_image_input_tokens: int | None
+    omni_video_input_tokens_per_second: int | None
     omni_video_output_tokens_per_second: dict[str, int]
-    lyria_30s_clip_usd: Decimal
-    tts_input_per_million_usd: Decimal
-    tts_output_per_million_usd: Decimal
-    chirp_per_million_characters_usd: Decimal
+    lyria_30s_clip_usd: Decimal | None
+    tts_input_per_million_usd: Decimal | None
+    tts_output_per_million_usd: Decimal | None
+    chirp_per_million_characters_usd: Decimal | None
     pricing_evidence_sha256: str
     tts_evidence_sha256: str
+    price_table_sha256: str
     checked_at: datetime
     expires_at: datetime
+
+
+def _table_rates(checked_at, expires_at) -> GoogleGenerationRateSnapshot:
+    # Imagen, Omni, Lyria y voz no tienen filas en la tabla: van vacías y sus máximos fallan cerrados.
+    # Añadirlas son filas nuevas con su evidencia y este constructor, en un PR con el veto del Consultor.
+    return GoogleGenerationRateSnapshot(
+        image_input_per_million_usd={}, image_text_output_per_million_usd={},
+        image_1k_output_usd={}, image_input_tokens={},
+        veo_audio_720p_per_second_usd=veo_audio_720p_usd_per_second(),
+        omni_input_per_million_usd=None, omni_text_output_per_million_usd=None,
+        omni_video_output_per_million_usd=None, omni_image_input_tokens=None,
+        omni_video_input_tokens_per_second=None, omni_video_output_tokens_per_second={},
+        lyria_30s_clip_usd=None, tts_input_per_million_usd=None,
+        tts_output_per_million_usd=None, chirp_per_million_characters_usd=None,
+        pricing_evidence_sha256=page_evidence_sha256(GENERATIVE_AI_PRICING_URL),
+        tts_evidence_sha256="", price_table_sha256=current_price_table().sha256,
+        checked_at=checked_at, expires_at=expires_at)
+
+
+def table_generation_rates(*, now: datetime) -> GoogleGenerationRateSnapshot:
+    """Las tarifas de generación de la tabla vigente para una cotización hecha en `now`.
+
+    Vale lo que la cotización (QUOTE_TTL). Sin fichero de operador ni reinicio: la tabla viaja con el código."""
+    return _table_rates(now, now + current_price_table().quote_ttl)
 
 
 # H8: derivados de la FUENTE ÚNICA (creative_google_capabilities), no re-listados aquí.
 _IMAGE_MODELS = image_model_ids()
 _VEO_MODELS = veo_model_ids()
-_RATE_KEYS = {
-    "image_input_per_million_usd": _IMAGE_MODELS,
-    "image_text_output_per_million_usd": _IMAGE_MODELS,
-    "image_1k_output_usd": _IMAGE_MODELS,
-    "image_input_tokens": _IMAGE_MODELS,
-    "veo_audio_720p_per_second_usd": _VEO_MODELS,
-}
 _TTS_MAX_INPUT_TOKENS = 8192
 _TTS_MAX_OUTPUT_TOKENS = 16384
 _OMNI = ModelId.OMNI_11
@@ -92,51 +116,27 @@ def _cent(value: Decimal) -> Decimal:
     return value.quantize(CENT, rounding=ROUND_CEILING)
 
 
+def _priced(value, label: str):
+    """Fallo cerrado si la tabla vigente no tiene el precio que hace falta."""
+    if value is None:
+        raise GoogleMaximumUnavailable(f"{label} no tiene precio en la tabla vigente.")
+    return value
+
+
 def _validate_rates(rates: GoogleGenerationRateSnapshot,
                     now: datetime) -> None:
+    # S4: la tarifa tiene que ser la de la tabla de precios VIGENTE (su huella y todas sus cifras), dentro de
+    # la ventana de la cotización (QUOTE_TTL). Ya no se pide una captura de menos de 24 h ni el bloque completo
+    # de tarifas: lo que no está en la tabla falla cerrado en su máximo.
     if (not isinstance(rates, GoogleGenerationRateSnapshot)
-            or not isinstance(now, datetime) or not now.tzinfo
-            or not rates.checked_at.tzinfo or not rates.expires_at.tzinfo
-            or rates.checked_at > now
-            or now - rates.checked_at > timedelta(days=1)
-            or rates.expires_at <= now
-            or rates.expires_at > now + timedelta(days=1)
-            or not HASH.fullmatch(rates.pricing_evidence_sha256)
-            or not HASH.fullmatch(rates.tts_evidence_sha256)):
+            or not quote_window_ok(rates.checked_at, rates.expires_at, now)
+            or not table_is_current(rates.price_table_sha256)
+            or rates != _table_rates(rates.checked_at, rates.expires_at)):
         raise ValueError("La evidencia de tarifas Google no está vigente.")
-    for field, keys in _RATE_KEYS.items():
-        values = getattr(rates, field)
-        if not isinstance(values, dict) or set(values) != keys:
-            raise ValueError("La instantánea de tarifas Google está incompleta.")
-        for value in values.values():
-            if field == "image_input_tokens":
-                if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
-                    raise ValueError("La instantánea de tarifas Google está incompleta.")
-            else:
-                _decimal(value, "La tarifa Google")
-                if value <= 0:
-                    raise ValueError("La instantánea de tarifas Google está incompleta.")
-    if (not isinstance(rates.omni_image_input_tokens, int)
-            or isinstance(rates.omni_image_input_tokens, bool)
-            or rates.omni_image_input_tokens <= 0
-            or not isinstance(rates.omni_video_input_tokens_per_second, int)
-            or isinstance(rates.omni_video_input_tokens_per_second, bool)
-            or rates.omni_video_input_tokens_per_second <= 0
-            or not isinstance(rates.omni_video_output_tokens_per_second, dict)
-            or set(rates.omni_video_output_tokens_per_second) != _OMNI_RESOLUTIONS
-            or any(not isinstance(value, int) or isinstance(value, bool) or value <= 0
-                   for value in rates.omni_video_output_tokens_per_second.values())):
-        raise ValueError("La instantánea de tarifas Google está incompleta.")
-    for value in (rates.omni_input_per_million_usd,
-                  rates.omni_text_output_per_million_usd,
-                  rates.omni_video_output_per_million_usd,
-                  rates.lyria_30s_clip_usd,
-                  rates.tts_input_per_million_usd,
-                  rates.tts_output_per_million_usd,
-                  rates.chirp_per_million_characters_usd):
+    for value in rates.veo_audio_720p_per_second_usd.values():
         _decimal(value, "La tarifa Google")
         if value <= 0:
-            raise ValueError("La instantánea de tarifas Google está incompleta.")
+            raise ValueError("La tarifa Google no es positiva.")
 
 
 def _operation(binding: ExecutionBinding, operation_id: str, request):
@@ -169,6 +169,10 @@ def _image_maximum(request: ImageRequest,
                    rates: GoogleGenerationRateSnapshot) -> tuple[Decimal, dict]:
     if request.model not in _IMAGE_MODELS:
         raise ValueError("Modelo de imagen sin tarifa cerrada.")
+    if any(request.model not in prices for prices in (
+            rates.image_input_per_million_usd, rates.image_text_output_per_million_usd,
+            rates.image_1k_output_usd, rates.image_input_tokens)):
+        raise GoogleMaximumUnavailable("La imagen no tiene precio en la tabla vigente.")
     contents = request.body.get("contents")
     if not isinstance(contents, list) or len(contents) != 1:
         raise ValueError("Petición de imagen sin contenido cerrado.")
@@ -230,7 +234,7 @@ def _veo_maximum(request: VideoRequest,
     seconds = parameters.get("durationSeconds")
     if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds not in (4, 8):
         raise GoogleMaximumUnavailable("La duración Veo no tiene tarifa cerrada.")
-    rate = rates.veo_audio_720p_per_second_usd[request.model]
+    rate = _priced(rates.veo_audio_720p_per_second_usd.get(request.model), "La variante Veo")
     return Decimal(seconds) * rate, {
         "durationSeconds": seconds,
         "sampleCount": 1,
@@ -243,6 +247,10 @@ def _omni_maximum(request: VideoRequest,
                   rates: GoogleGenerationRateSnapshot) -> tuple[Decimal, dict]:
     if request.model != _OMNI:
         raise ValueError("Modelo Omni sin tarifa cerrada.")
+    for value in (rates.omni_input_per_million_usd, rates.omni_text_output_per_million_usd,
+                  rates.omni_video_output_per_million_usd, rates.omni_image_input_tokens,
+                  rates.omni_video_input_tokens_per_second):
+        _priced(value, "Omni")
     config = request.body.get("generation_config")
     response = request.body.get("response_format")
     inputs = request.body.get("input")
@@ -299,8 +307,8 @@ def _omni_maximum(request: VideoRequest,
     input_tokens = (text_bytes
                     + image_count * rates.omni_image_input_tokens
                     + video_seconds * rates.omni_video_input_tokens_per_second)
-    video_output_tokens = (
-        seconds * rates.omni_video_output_tokens_per_second[resolution])
+    video_output_tokens = seconds * _priced(
+        rates.omni_video_output_tokens_per_second.get(resolution), "La salida Omni")
     maximum = (
         Decimal(input_tokens) * rates.omni_input_per_million_usd / MILLION
         + Decimal(maximum_tokens)
@@ -320,8 +328,8 @@ def _omni_maximum(request: VideoRequest,
 def _voice_maximum(request: VoiceoverRequest,
                    rates: GoogleGenerationRateSnapshot) -> tuple[Decimal, dict]:
     maximum = (
-        Decimal(_TTS_MAX_INPUT_TOKENS) * rates.tts_input_per_million_usd
-        + Decimal(_TTS_MAX_OUTPUT_TOKENS) * rates.tts_output_per_million_usd
+        Decimal(_TTS_MAX_INPUT_TOKENS) * _priced(rates.tts_input_per_million_usd, "La voz")
+        + Decimal(_TTS_MAX_OUTPUT_TOKENS) * _priced(rates.tts_output_per_million_usd, "La voz")
     ) / MILLION
     return maximum, {
         "inputTokenCeiling": _TTS_MAX_INPUT_TOKENS,
@@ -344,7 +352,7 @@ def _cloud_tts_maximum(
     # español y coinciden con el límite documentado de la petición.
     character_ceiling = len(request.script.encode("utf-8"))
     maximum = (Decimal(character_ceiling)
-               * rates.chirp_per_million_characters_usd / MILLION)
+               * _priced(rates.chirp_per_million_characters_usd, "Chirp") / MILLION)
     return maximum, {
         "characterCeilingBytes": character_ceiling,
         "audioEncoding": "MP3",
@@ -369,7 +377,7 @@ def _generation_maximum(request, rates: GoogleGenerationRateSnapshot
     if isinstance(request, MusicRequest):
         if request.model != ModelId.LYRIA_3:
             raise GoogleMaximumUnavailable("La variante Lyria no tiene un máximo cerrado.")
-        return ("google_lyria", rates.lyria_30s_clip_usd,
+        return ("google_lyria", _priced(rates.lyria_30s_clip_usd, "Lyria"),
                 {"outputClips": 1, "durationSeconds": 30,
                  "inputImages": len(request.input_manifest)},
                 rates.pricing_evidence_sha256)
@@ -387,11 +395,13 @@ def google_generation_cost_ceiling(
     binding_sha, operation, exact = _operation(binding, operation_id, request)
     service, raw_maximum, usage, evidence_source = _generation_maximum(
         request, rates)
+    if not isinstance(evidence_source, str) or not HASH.fullmatch(evidence_source):
+        raise GoogleMaximumUnavailable("El precio no tiene evidencia en la tabla vigente.")
     maximum = _cent(raw_maximum)
     if maximum <= 0:
         raise ValueError("El máximo de generación debe ser positivo.")
     evidence = canonical_sha256({
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "bindingSha256": binding_sha,
         "operationId": operation.operation_id,
         "requestSha256": exact.sha256,
@@ -401,6 +411,7 @@ def google_generation_cost_ceiling(
         "rawMaximumUsd": str(raw_maximum),
         "roundedMaximumUsd": str(maximum),
         "rateEvidenceSha256": evidence_source,
+        "priceTableSha256": rates.price_table_sha256,
         "checkedAt": rates.checked_at.isoformat(),
         "pricingUrl": (TTS_PRICING_URL
                        if service in {"google_tts", "google_cloud_tts_chirp"}
@@ -412,4 +423,4 @@ def google_generation_cost_ceiling(
     return CostCeiling(
         cost_id, "generation", service, "customer_google_project",
         maximum, binding_sha, evidence, rates.checked_at, rates.expires_at,
-        operation.operation_id)
+        operation.operation_id, rates.price_table_sha256)

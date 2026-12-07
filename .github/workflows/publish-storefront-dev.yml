@@ -7,12 +7,13 @@ on:
       - 'frontend/modules/2.3-ecommerce/2.3.2-stores/storefront/**'
       - 'frontend/shared/auth/**'
       - '.github/workflows/publish-storefront-dev.yml'
+      - '.github/actions/publish-frontend/**'
 permissions:
   contents: read
   id-token: write
 concurrency:
   group: mastererp-dev-storefront-frontend
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -35,22 +36,16 @@ jobs:
           EXPO_PUBLIC_STOREFRONT_API_URL: https://btqqku792c.execute-api.us-west-1.amazonaws.com
           EXPO_PUBLIC_STOREFRONT_DOMAIN: tienda-dev.uonify.com
           EXPO_PUBLIC_TENANT_ID: 9095f990-c1f7-4ccb-953d-f84083331bd6
-          EXPO_PUBLIC_STOREFRONT_TENANT_MAP: '{"tienda-dev.uonify.com":"9095f990-c1f7-4ccb-953d-f84083331bd6","tienda-dev.tumandaito.com":"9095f990-c1f7-4ccb-953d-f84083331bd6"}'
+          EXPO_PUBLIC_STOREFRONT_TENANT_MAP: '{"tienda-dev.uonify.com":"9095f990-c1f7-4ccb-953d-f84083331bd6","tienda-dev.tumandaito.com":"9095f990-c1f7-4ccb-953d-f84083331bd6","salascorreia.pt":"672a0493-5912-4a0d-8059-476f3289d631"}'
         run: npm run build
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::277352717693:role/mastererp-dev-storefront-frontend-github-role
           aws-region: us-west-1
-      - name: Publish dist to S3 and invalidate CloudFront
-        env:
-          BUCKET: ${{ vars.STOREFRONT_UONIFY_BUCKET }}
-          DISTRIBUTION: ${{ vars.STOREFRONT_UONIFY_DISTRIBUTION_ID }}
-        run: |
-          set -euo pipefail
-          test -n "$BUCKET" && test -n "$DISTRIBUTION"
-          test "$(aws sts get-caller-identity --query Account --output text)" = 277352717693
-          aws s3 sync dist/ "s3://$BUCKET/" --exclude index.html --cache-control 'public,max-age=31536000,immutable'
-          aws s3 cp dist/index.html "s3://$BUCKET/auth/callback" --content-type 'text/html; charset=utf-8' --cache-control 'no-cache,max-age=0,must-revalidate'
-          aws s3 cp dist/index.html "s3://$BUCKET/index.html" --content-type 'text/html; charset=utf-8' --cache-control 'no-cache,max-age=0,must-revalidate'
-          invalidation=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" --paths '/*' --query Invalidation.Id --output text)
-          aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION" --id "$invalidation"
+      - uses: ./.github/actions/publish-frontend
+        with:
+          component: storefront
+          bucket: ${{ vars.STOREFRONT_UONIFY_BUCKET }}
+          distribution: ${{ vars.STOREFRONT_UONIFY_DISTRIBUTION_ID }}
+          dist-directory: frontend/modules/2.3-ecommerce/2.3.2-stores/storefront
+          entry-paths: '/*'

@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { customersApi } from '../api/adminApi';
-import type { AdjustmentCategory, CustomerDetail, SuspendReason } from '../model/types';
+import type { AdjustmentCategory, AssistedCustomerInput, CustomerAssessmentInput, CustomerDetail, SuspendReason } from '../model/types';
 import { ADMIN_KEY, ADMIN_META } from './useAdminSession';
 
 const customersKey = [ADMIN_KEY, 'customers'] as const;
@@ -65,4 +65,65 @@ export function useCustomerActions(id: string) {
     },
   });
   return { suspend, reactivate, setAiBlocked, adjust, approve, addNote };
+}
+
+export function useAssistedCustomerCreate() {
+  const client = useQueryClient();
+  return useMutation({
+    meta: ADMIN_META,
+    mutationFn: (input: AssistedCustomerInput) => customersApi.createAssisted(input),
+    onSuccess: () => void client.invalidateQueries({ queryKey: [...customersKey, 'assisted'] }),
+  });
+}
+
+export function useAssistedCustomerEvaluation(modules: string[], assessment: CustomerAssessmentInput) {
+  return useQuery({
+    queryKey: [...customersKey, 'assisted-evaluation', modules, assessment],
+    queryFn: () => customersApi.evaluateAssisted(modules, assessment),
+    enabled: modules.length > 0,
+    staleTime: 30_000,
+  });
+}
+
+export function useAssistedCustomers() {
+  return useQuery({
+    queryKey: [...customersKey, 'assisted'],
+    queryFn: customersApi.assisted,
+  });
+}
+
+export function useAssistedCustomerRetry() {
+  const client = useQueryClient();
+  return useMutation({
+    meta: ADMIN_META,
+    mutationFn: ({ id, storefrontDomain }: { id: string; storefrontDomain: string | null }) => customersApi.retryAssisted(id, storefrontDomain),
+    onSuccess: () => void client.invalidateQueries({ queryKey: [...customersKey, 'assisted'] }),
+  });
+}
+
+export function useAssistedCustomerModulesUpdate() {
+  const client = useQueryClient();
+  return useMutation({
+    meta: ADMIN_META,
+    mutationFn: ({ id, modules }: { id: string; modules: string[] }) => customersApi.updateAssistedModules(id, modules),
+    onSuccess: () => void client.invalidateQueries({ queryKey: [...customersKey, 'assisted'] }),
+  });
+}
+
+export function useAssistedCustomerOwnerAccess() {
+  const client = useQueryClient();
+  return useMutation({
+    meta: ADMIN_META,
+    mutationFn: ({ id, email }: { id: string; email: string }) => customersApi.updateOwnerAccess(id, email),
+    onSuccess: () => void client.invalidateQueries({ queryKey: [...customersKey, 'assisted'] }),
+  });
+}
+
+export function useAssistedStorefrontVerification() {
+  const client = useQueryClient();
+  return useMutation({
+    meta: ADMIN_META,
+    mutationFn: (id: string) => customersApi.verifyStorefrontDomain(id),
+    onSuccess: () => void client.invalidateQueries({ queryKey: [...customersKey, 'assisted'] }),
+  });
 }

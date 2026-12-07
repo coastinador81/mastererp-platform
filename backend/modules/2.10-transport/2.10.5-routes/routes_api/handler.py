@@ -25,6 +25,9 @@ def _request(e,r):
   if not 1<=limit<=100 or offset<0:raise HttpError(400,'limit or offset is invalid',code='invalid_request')
   return 200,r.list(company,q.get('status'),q.get('query'),limit,offset)
  b=parse_body(e)
+ if m=='POST'and path.endswith('/archive'):
+  if not isinstance(b.get('version'),int)or not isinstance(b.get('reason'),str)or not 3<=len(b['reason'].strip())<=300:raise HttpError(400,'version and archive reason are required',code='invalid_request')
+  return 200,r.archive(company,rid,b)
  if m=='POST'and not rid:
   key=_h(e,'idempotency-key')
   if not{'node_id','date','order_ids'}<=b.keys()or not key:raise HttpError(400,'node_id, date, order_ids and Idempotency-Key required',code='invalid_request')
@@ -45,7 +48,7 @@ def lambda_handler(e:dict[str,Any],context:Any):
   if not isinstance(claims,dict)or not claims.get('iss')or not claims.get('sub'):raise HttpError(401,'Verified JWT claims are required',code='unauthorized')
   try:UUID(tenant or '')
   except ValueError:raise HttpError(400,'Valid X-Tenant-Id is required',code='invalid_request')from None
-  h=e.get('requestContext',{}).get('http',{});m=h.get('method','GET').upper();path=h.get('path','');op='transport.routes.start'if path.endswith('/driver-route/start')else'transport.deliveries.execute'if path.endswith('/driver-route')or'/driver-deliveries/'in path else'operations.routes.read'if m=='GET'else'operations.routes.create'if m=='POST'and'/stops/'not in path and not path.endswith('/transitions')else'operations.routes.assign'if m=='PUT'else'operations.routes.transition'if path.endswith('/transitions')else'operations.routes.stop.complete'
+  h=e.get('requestContext',{}).get('http',{});m=h.get('method','GET').upper();path=h.get('path','');op='transport.routes.start'if path.endswith('/driver-route/start')else'transport.deliveries.execute'if path.endswith('/driver-route')or'/driver-deliveries/'in path else'operations.routes.read'if m=='GET'else'operations.routes.archive'if path.endswith('/archive')else'operations.routes.create'if m=='POST'and'/stops/'not in path and not path.endswith('/transitions')else'operations.routes.assign'if m=='PUT'else'operations.routes.transition'if path.endswith('/transitions')else'operations.routes.stop.complete'
   with db_connection(tenant_id=tenant,correlation_id=cid,operation=op)as c:a=resolve_auth(e,c,verified_claims=claims);c.execute("SELECT set_config('app.current_user_id',%s,true)",(str(a.user_id),));status,body=_request(e,RoutesRepository(c))
   return api_response(status,body)
  except HttpError as x:return api_response(x.status,{'error':{'code':x.code,'message':x.message},'correlation_id':cid})

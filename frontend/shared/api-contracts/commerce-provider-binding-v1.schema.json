@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.uonify.com/commerce-provider-binding-v1.schema.json",
+  "title": "Commerce provider binding v1",
+  "description": "Estado sin secretos que enlaza una conexión NEXUS, su habilitación operativa y su publicación por tienda.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "company_ref", "capability", "provider_code", "nexus_connection", "operational_binding", "publications"],
+  "properties": {
+    "schema_version": { "const": "commerce-provider-binding-v1" },
+    "company_ref": { "$ref": "#/$defs/opaqueRef" },
+    "capability": { "enum": ["SHIPPING", "PAYMENTS"] },
+    "provider_code": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{1,79}$" },
+    "nexus_connection": { "$ref": "#/$defs/nexusConnection" },
+    "operational_binding": { "$ref": "#/$defs/operationalBinding" },
+    "publications": {
+      "type": "array",
+      "maxItems": 100,
+      "items": { "$ref": "#/$defs/publication" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "capability": { "const": "SHIPPING" } } },
+      "then": { "properties": { "operational_binding": { "properties": { "owner_domain": { "const": "TRANSPORT" } } } } }
+    },
+    {
+      "if": { "properties": { "capability": { "const": "PAYMENTS" } } },
+      "then": { "properties": { "operational_binding": { "properties": { "owner_domain": { "const": "FINANCE" } } } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "nexus_connection": { "properties": { "status": { "enum": ["DISCONNECTED", "REAUTHORIZE", "ERROR"] } } }
+        }
+      },
+      "then": {
+        "properties": {
+          "operational_binding": { "properties": { "status": { "enum": ["DRAFT", "SUSPENDED", "ARCHIVED"] } } },
+          "publications": { "items": { "properties": { "status": { "const": "UNPUBLISHED" } } } }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operational_binding": { "properties": { "status": { "enum": ["DRAFT", "SUSPENDED", "ARCHIVED"] } } }
+        }
+      },
+      "then": {
+        "properties": {
+          "publications": { "items": { "properties": { "status": { "const": "UNPUBLISHED" } } } }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "opaqueRef": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{2,99}$"
+    },
+    "nexusConnection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "status", "version"],
+      "properties": {
+        "ref": { "$ref": "#/$defs/opaqueRef" },
+        "status": { "enum": ["CONNECTED", "DISCONNECTED", "REAUTHORIZE", "ERROR"] },
+        "verified_at": { "type": ["string", "null"], "format": "date-time" },
+        "version": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "operationalBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "connection_ref", "owner_domain", "status", "version"],
+      "properties": {
+        "ref": { "$ref": "#/$defs/opaqueRef" },
+        "connection_ref": { "$ref": "#/$defs/opaqueRef" },
+        "owner_domain": { "enum": ["TRANSPORT", "FINANCE"] },
+        "status": { "enum": ["DRAFT", "OPERATIONAL", "SUSPENDED", "ARCHIVED"] },
+        "version": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "publication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["store_ref", "status", "version"],
+      "properties": {
+        "store_ref": { "$ref": "#/$defs/opaqueRef" },
+        "status": { "enum": ["UNPUBLISHED", "PUBLISHED"] },
+        "version": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

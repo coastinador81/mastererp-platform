@@ -5,7 +5,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from psycopg.types.json import Jsonb
 from .security import SESSION_COOKIE, digest, require_origin
 
-DOCUMENTS = {'terms': '2026-09-27', 'privacy': '2026-09-27', 'ai-third-party': '2026-09-26'}
+# Las mismas que CONSENT_DOCUMENTS de la web (src/modules/auth/model/legal.ts): el paso «Condiciones» envía las tres
+# y aquí se exige el trío exacto. Lo comprueba la web en src/modules/auth/__tests__/consentVersionsContract.test.ts.
+DOCUMENTS = {'terms': '2026-12-04', 'privacy': '2026-11-09', 'ai-third-party': '2026-09-26'}
 
 
 class StrictBody(BaseModel):

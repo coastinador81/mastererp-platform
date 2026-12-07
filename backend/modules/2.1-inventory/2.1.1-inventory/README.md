@@ -19,16 +19,32 @@ Capa: backend. Dependencias: contexto autenticado, tenant y contratos del padre 
 Estado verificable: pruebas unitarias del adapter, ZIP determinista y pruebas
 SQL de stock, reserva, consumo e insuficiencia.
 
+La consulta de existencias por nodo devuelve el catálogo completo con paginación
+de hasta 200 registros por página. Incluye productos sin inventario inicializado y
+productos discontinuados, para que Inventario pueda consultar el catálogo
+compartido completo; las operaciones de stock continúan sujetas a los permisos
+y reglas actuales.
+
 ## Recepciones de órdenes de compra
 
-`mastererp-dev-inventory-receipts` añade lectura y validación de órdenes mediante
-la función controlada `administracion.purchase_read`, propiedad de Finanzas.
-Expone listado y detalle, omitiendo importes en su respuesta. Requiere la
-capacidad vigente `erp.finance / administration.purchases.read`. No registra
-recepciones ni modifica existencias. El contrato de Compras DEV entrega
-borradores sin aprobación/emisión ni producto de Catálogo por línea; por ello
-la validación los marca como no aptos para recibir hasta que Finanzas publique
-esos datos y se implemente el seguimiento de recepciones.
+`mastererp-dev-inventory-receipts` consulta órdenes mediante la función
+controlada `administracion.purchase_read`, propiedad de Finanzas. Inventario
+comparte con Finanzas un único estado por orden (`borrador`, `enviada`, `recibida`,
+`aprobada`, `transito`, `recepcion`, `completada`) en `administracion.estados_orden_compra`:
+lo lee de `purchase_read` (`estado`, `estado_version`) y lo cambia con
+`administracion.purchase_order_status_change(..., 'inventario')`, sin reglas de
+transición, con versión optimista (409 `stale_version`) e historial con
+`origen_modulo`. Requiere `administration.purchases.write` o `catalog.inventory.write`
+y la migración 135 de `mastererp-database`, que debe aplicarse antes de desplegar la
+Lambda. `inventory_receipts_api/migrations/001_receipt_order_status.sql` queda
+reemplazada (135 migra su tabla a `*_legacy`). Guardar el estado no ajusta
+existencias. El conteo ciego guarda el número de factura informado por el
+operador y las cantidades capturadas por línea. Antes de guardar no expone
+cantidad esperada ni costo; después compara cada línea. La factura se adjunta
+mediante el contrato privado de Finanzas. El cierre exige un archivo existente
+y conteo coincidente para completar; si persisten diferencias se marca
+incompleta. Migraciones 141 y 142 y rutas protegidas pendientes de aplicación y
+despliegue. Al completar una recepción coincidente, la migración 172 de Database actualiza el costo de catálogo a partir de la orden y registra la entrada de stock del nodo dentro de la misma transacción. Una recepción incompleta no afecta costos ni stock.
 
 Validaciones: estructura local mediante `scripts/validate_structure.py`, E2E
 Storefront y consistencia Pedido–Reserva. Los escritores legacy del corte están

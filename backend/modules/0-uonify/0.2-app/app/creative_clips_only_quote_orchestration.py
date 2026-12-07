@@ -9,6 +9,9 @@ viven en el módulo de ruta):
   * `clips_only_persistence_snapshots`: ensambla los 5 `ExecutionPersistenceSnapshots` cuyos
     `canonical_sha256` DEBEN casar con los shas del binding (el ledger los RECHAZA fail-closed si no).
 
+Dos composiciones: `clips_only_build_quote_inputs` (animar la foto) y `clips_only_build_text_quote_inputs`
+(vídeo desde texto, sin foto y con el manifiesto de entradas vacío; paso 2 del 28-11). La de la foto no cambia.
+
 No abren gates, no despachan, no gastan. Lectura del plan = read-only.
 """
 from __future__ import annotations
@@ -118,10 +121,11 @@ def clips_only_build_quote_inputs(
     clips_only_execution_binding → (usage + cost ceilings con rates INYECTADOS) →
     composite_quote_readiness → snapshots.
 
-    Con `generation_rates`/`infrastructure_rates` = None (aún sin fuente verificada por el Consultor) los
-    ceilings quedan vacíos → readiness INCOMPLETA (maxEur=null, «sin precio», estado defensivo APROBADO en
-    la maqueta): la ruta NO la persiste (no llama issue_clips_only_quote) y deshabilita «Crear». Con techos
-    reales → readiness COMPLETA, lista para persistir/autorizar. No abre gates, no despacha, no gasta."""
+    Las rutas inyectan las tarifas de la tabla de precios en código (`clips_only_table_rates`, S4). Con
+    `generation_rates`/`infrastructure_rates` = None los ceilings quedan vacíos → readiness INCOMPLETA
+    (maxEur=null, «sin precio», estado defensivo APROBADO en la maqueta): la ruta NO la persiste (no llama
+    issue_clips_only_quote) y deshabilita «Crear». Con techos reales → readiness COMPLETA, lista para
+    persistir/autorizar. No abre gates, no despacha, no gasta."""
     frame = resolve_clips_only_frame(c, user_id=user['id'], asset_id=asset_id)
     anchor = clips_only_plan_anchor(
         c, user_id=user['id'], google_subject=user['google_subject'],
@@ -148,10 +152,63 @@ def clips_only_build_quote_inputs(
                 generation_rates=generation_rates,
                 infrastructure_rates=infrastructure_rates, now=now)
         except ValueError:
-            # Fail-closed CONSERVADOR: si los rate snapshots no validan (gate ≤24 h de `_validate_rates`
-            # y del `_validate` de infra, completitud de tarifas, o cualquier desajuste de techo contra el
-            # binding), se deja la cotización SIN PRECIO (ceilings=()) en vez de mostrar un máximo no
-            # evidenciado. El gate corre INTACTO; solo se degrada a «sin precio» (estado defensivo aprobado).
+            # Fail-closed CONSERVADOR: si las tarifas no validan (no son la tabla de precios vigente o la
+            # ventana de la cotización no vale, en `_validate_rates` y el `_validate` de infra; un servicio
+            # sin precio en la tabla; o cualquier desajuste de techo contra el binding), se deja la
+            # cotización SIN PRECIO (ceilings=()) en vez de mostrar un máximo no evidenciado. El gate corre
+            # INTACTO; solo se degrada a «sin precio» (estado defensivo aprobado).
+            ceilings = ()
+    readiness = composite_quote_readiness(binding, ceilings, now=now)
+    snapshots = clips_only_persistence_snapshots(
+        plan_anchor=anchor,
+        execution_snapshot_json=clips_only_execution_snapshot_json(directed, pricing),
+        input_manifest=manifest, limits=limits)
+    return issue_request_id, readiness, snapshots
+
+
+def clips_only_build_text_quote_inputs(
+        c, *, user: dict, thread_id: str, brief, compile_batch,
+        issue_request_id: UUID, now: datetime,
+        generation_rates=None, infrastructure_rates=None
+        ) -> tuple[UUID, CompositeQuoteReadiness, ExecutionPersistenceSnapshots]:
+    """Variante SIN FOTO de `clips_only_build_quote_inputs`: el vídeo desde texto (paso 2 del 28-11).
+
+    Misma cadena y mismo orden que la de la foto, sin `resolve_clips_only_frame` y sin recursos propios:
+    clips_only_plan_anchor → `compile_batch(brief, project=...)` (puerto del director de texto) →
+    batch_pricing_readiness → clips_only_video_draft → video_request_operations → manifiesto VACÍO →
+    clips_only_execution_binding → techos (rates INYECTADOS) → composite_quote_readiness → snapshots.
+
+    El manifiesto de entradas es `[]` y su sha entra en el binding como el de la foto. El gate §H de la
+    emisión (`issue_clips_only_quote`) lo verifica igual sobre el manifiesto PERSISTIDO: sin entradas pasa
+    y no bloquea `creative_owned_inputs`. Fail-closed si el director devolviera una petición con entradas.
+    Si las tarifas no validan, readiness INCOMPLETA («sin precio»), igual que la foto. No abre gates, no
+    despacha, no gasta; la autorización y la confirmación del cliente no cambian."""
+    anchor = clips_only_plan_anchor(
+        c, user_id=user['id'], google_subject=user['google_subject'],
+        thread_id=thread_id)
+    directed = compile_batch(brief, project=anchor.project_id)
+    if any(request.input_manifest for request in directed.batch.requests):
+        raise ValueError('El vídeo desde texto no admite entradas.')
+    pricing = batch_pricing_readiness(directed.batch)
+    draft = clips_only_video_draft(directed, pricing)
+    operations = video_request_operations(draft, directed)
+    manifest: list = []
+    limits = clip_limits(directed.batch.requested_seconds, _CLIP_RESOLUTION)
+    binding = clips_only_execution_binding(
+        draft, operations, plan_id=anchor.plan_id,
+        plan_revision=anchor.plan_revision,
+        source_plan_sha256=anchor.source_plan_sha256,
+        input_manifest_sha256=canonical_sha256(manifest), limits=limits)
+    ceilings: tuple = ()
+    if generation_rates is not None and infrastructure_rates is not None:
+        try:
+            ceilings = clips_only_cost_ceilings(
+                binding, directed.batch.requests[0], clips_only_clip_usage_ceiling(),
+                generation_rates=generation_rates,
+                infrastructure_rates=infrastructure_rates, now=now)
+        except ValueError:
+            # Mismo fail-closed conservador que la foto: tarifas que no son la tabla vigente ⇒ «sin precio»,
+            # nunca un máximo sin evidencia. Los validadores corren intactos dentro de los techos.
             ceilings = ()
     readiness = composite_quote_readiness(binding, ceilings, now=now)
     snapshots = clips_only_persistence_snapshots(

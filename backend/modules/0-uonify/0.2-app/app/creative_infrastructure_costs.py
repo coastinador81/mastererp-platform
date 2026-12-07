@@ -1,26 +1,31 @@
 """Techos operativos conservadores para una ejecución creativa exacta.
 
-Recibe una tarifa verificada por servidor; no consulta precios ni factura. Cada
-importe positivo se redondea hacia arriba al céntimo para no aprobar por debajo
-del peor caso calculado.
+Las tarifas salen de la tabla de precios en código (creative_price_table, S4); no
+consulta precios ni factura. El validador pide la versión vigente de esa tabla (su
+huella y sus cifras) dentro de la ventana de la cotización, no una captura de menos
+de 24 h. Cada importe positivo se redondea hacia arriba al céntimo para no aprobar
+por debajo del peor caso calculado.
 """
 
 from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal, ROUND_CEILING
 from uuid import NAMESPACE_URL, uuid5
 
 from .creative_composite_quote import (CostCeiling, HASH,
                                        execution_binding_sha256,
                                        ExecutionBinding, canonical_sha256)
+from .creative_price_table import (GCS_CLASS_A, GCS_CLASS_B, GCS_LOCATION,
+                                   GCS_STORAGE, GCS_TRANSFER, STORAGE_PRICING_URL,
+                                   TRANSCODER_HD, TRANSCODER_PRICING_URL,
+                                   current_price_table, page_evidence_sha256,
+                                   quote_window_ok, table_is_current)
 
 
 GIB = Decimal(1024 ** 3)
 THOUSAND = Decimal(1000)
 MONTH_DAYS = Decimal(30)
 CENT = Decimal('0.01')
-STORAGE_PRICING_URL = 'https://cloud.google.com/storage/pricing'
-TRANSCODER_PRICING_URL = 'https://cloud.google.com/transcoder/pricing'
 
 
 @dataclass(frozen=True)
@@ -36,17 +41,43 @@ class InfrastructureUsageCeiling:
 
 @dataclass(frozen=True)
 class InfrastructureRateSnapshot:
+    """Tarifas de Storage, Transcoder y Craft de la tabla vigente, cotizadas en `checked_at`."""
     location: str
-    storage_gib_month_usd: Decimal
-    class_a_per_1000_usd: Decimal
-    class_b_per_1000_usd: Decimal
-    transfer_gib_usd: Decimal
-    transcoder_hd_minute_usd: Decimal
+    storage_gib_month_usd: Decimal | None
+    class_a_per_1000_usd: Decimal | None
+    class_b_per_1000_usd: Decimal | None
+    transfer_gib_usd: Decimal | None
+    transcoder_hd_minute_usd: Decimal | None
     storage_evidence_sha256: str
     transcoder_evidence_sha256: str
     craft_evidence_sha256: str
+    price_table_sha256: str
     checked_at: datetime
     expires_at: datetime
+
+
+def _table_rates(checked_at, expires_at) -> InfrastructureRateSnapshot:
+    table = current_price_table()
+
+    def usd(key: str) -> Decimal | None:
+        item = table.price(key)
+        return item.usd if item else None
+
+    return InfrastructureRateSnapshot(
+        location=GCS_LOCATION, storage_gib_month_usd=usd(GCS_STORAGE),
+        class_a_per_1000_usd=usd(GCS_CLASS_A), class_b_per_1000_usd=usd(GCS_CLASS_B),
+        transfer_gib_usd=usd(GCS_TRANSFER), transcoder_hd_minute_usd=usd(TRANSCODER_HD),
+        storage_evidence_sha256=page_evidence_sha256(STORAGE_PRICING_URL),
+        transcoder_evidence_sha256=page_evidence_sha256(TRANSCODER_PRICING_URL),
+        craft_evidence_sha256=table.craft.evidence_sha256,
+        price_table_sha256=table.sha256, checked_at=checked_at, expires_at=expires_at)
+
+
+def table_infrastructure_rates(*, now: datetime) -> InfrastructureRateSnapshot:
+    """Las tarifas de infraestructura de la tabla vigente para una cotización hecha en `now`.
+
+    Vale lo que la cotización (QUOTE_TTL). Sin fichero de operador ni reinicio: la tabla viaja con el código."""
+    return _table_rates(now, now + current_price_table().quote_ttl)
 
 
 def _decimal(value: object, label: str) -> Decimal:
@@ -76,16 +107,17 @@ def _validate(binding: ExecutionBinding, usage: InfrastructureUsageCeiling,
             or usage.transcoder_hd_output_seconds > 3600):
         raise ValueError('El peor caso de infraestructura no es válido.')
     _decimal(usage.craft_compute_max_usd, 'El render Craft')
+    # S4: la tarifa tiene que ser la de la tabla de precios VIGENTE (su huella y sus cifras), dentro de la
+    # ventana de la cotización (QUOTE_TTL). Ya no se pide una captura de menos de 24 h.
     if (not isinstance(rates, InfrastructureRateSnapshot)
-            or not rates.location or len(rates.location) > 80
-            or any(not HASH.fullmatch(value) for value in (
+            or not quote_window_ok(rates.checked_at, rates.expires_at, now)
+            or not table_is_current(rates.price_table_sha256)
+            or rates != _table_rates(rates.checked_at, rates.expires_at)
+            or not isinstance(rates.location, str) or not rates.location
+            or len(rates.location) > 80
+            or any(not isinstance(value, str) or not HASH.fullmatch(value) for value in (
                 rates.storage_evidence_sha256, rates.transcoder_evidence_sha256,
-                rates.craft_evidence_sha256))
-            or not rates.checked_at.tzinfo or not rates.expires_at.tzinfo
-            or not now.tzinfo or rates.checked_at > now
-            or now - rates.checked_at > timedelta(days=1)
-            or rates.expires_at <= now
-            or rates.expires_at > now + timedelta(days=1)):
+                rates.craft_evidence_sha256))):
         raise ValueError('La tarifa de infraestructura no está vigente.')
     for label, value in (
             ('Storage', rates.storage_gib_month_usd),
@@ -120,9 +152,10 @@ def infrastructure_cost_ceilings(
     def line(component: str, service: str, payer: str, amount: Decimal,
              rate_evidence: str) -> CostCeiling:
         evidence = canonical_sha256({
-            'schemaVersion': 1, 'bindingSha256': binding_sha,
+            'schemaVersion': 2, 'bindingSha256': binding_sha,
             'service': service, 'location': rates.location,
             'usage': usage_payload, 'rateEvidenceSha256': rate_evidence,
+            'priceTableSha256': rates.price_table_sha256,
             'checkedAt': rates.checked_at.isoformat(),
             'pricingUrl': (TRANSCODER_PRICING_URL if service == 'google_transcoder'
                            else STORAGE_PRICING_URL if service != 'craft_render'
@@ -130,7 +163,8 @@ def infrastructure_cost_ceilings(
         })
         cost_id = str(uuid5(NAMESPACE_URL, f'uonify:{binding_sha}:{service}'))
         return CostCeiling(cost_id, component, service, payer, _cent(amount),
-                           binding_sha, evidence, rates.checked_at, rates.expires_at)
+                           binding_sha, evidence, rates.checked_at, rates.expires_at,
+                           price_table_sha256=rates.price_table_sha256)
 
     return (
         line('storage', 'google_cloud_storage', 'customer_google_project',

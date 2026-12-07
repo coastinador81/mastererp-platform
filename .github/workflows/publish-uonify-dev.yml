@@ -34,28 +34,28 @@ on:
       - 'frontend/modules/2.10-transport/2.10.1-drivers/src/**'
       - 'frontend/modules/2.3-ecommerce/2.3.2-stores/src/**'
       - '.github/workflows/publish-uonify-dev.yml'
-      - '!frontend/modules/0-uonify/0.2-app/**'
+      - '.github/actions/publish-frontend/**'
 permissions:
   contents: read
   id-token: write
 concurrency:
   group: mastererp-dev-uonify-frontend
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   publish:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: frontend/modules/0-uonify
+        working-directory: frontend/modules/0-uonify/0.2-app
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: frontend/modules/0-uonify/package-lock.json
+          cache-dependency-path: frontend/modules/0-uonify/0.2-app/package-lock.json
       - run: npm ci
-      - run: node --test ../../shared/auth/cognito.test.mjs
+      - run: node --test ../../../shared/auth/cognito.test.mjs
       - run: npm run build
       - uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -64,17 +64,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: uonify-dev-${{ github.sha }}
-          path: frontend/modules/0-uonify/dist/
-      - name: Publish immutable assets then entry point
-        env:
-          BUCKET: ${{ vars.UONIFY_DEV_BUCKET }}
-          DISTRIBUTION: ${{ vars.UONIFY_DEV_DISTRIBUTION_ID }}
-        run: |
-          set -euo pipefail
-          test -n "$BUCKET" && test -n "$DISTRIBUTION"
-          test "$(aws sts get-caller-identity --query Account --output text)" = 277352717693
-          aws s3 sync dist/ "s3://$BUCKET/" --exclude index.html --cache-control 'public,max-age=31536000,immutable'
-          aws s3 cp dist/index.html "s3://$BUCKET/auth/callback" --content-type 'text/html; charset=utf-8' --cache-control 'no-cache,max-age=0,must-revalidate'
-          aws s3 cp dist/index.html "s3://$BUCKET/index.html" --content-type 'text/html; charset=utf-8' --cache-control 'no-cache,max-age=0,must-revalidate'
-          invalidation=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" --paths / /index.html /auth/callback --query Invalidation.Id --output text)
-          aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION" --id "$invalidation"
+          path: frontend/modules/0-uonify/0.2-app/dist/
+          retention-days: 3
+      - uses: ./.github/actions/publish-frontend
+        with:
+          component: uonify
+          bucket: ${{ vars.UONIFY_DEV_BUCKET }}
+          distribution: ${{ vars.UONIFY_DEV_DISTRIBUTION_ID }}
+          dist-directory: frontend/modules/0-uonify/0.2-app

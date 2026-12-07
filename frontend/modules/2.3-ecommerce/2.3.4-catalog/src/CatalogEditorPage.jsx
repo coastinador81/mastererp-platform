@@ -6,7 +6,6 @@ import CatalogSupplierPicker from './CatalogSupplierPicker.jsx';
 import {CatalogStatusBadge} from './CatalogListPage.jsx';
 import CatalogProductPriceSection from './CatalogProductPriceSection.jsx';
 import {catalogHref, packagingRequiresConversionFactor, productIdentificationFromRecord, productMeasureFromRecord, productPackagingUnits, productPricingFromRecord, productSaleUnits, productStorageTypes, statusLabels} from './catalogModel.mjs';
-import {mergeProductPricingDemo} from './productPricingFinance.mjs';
 
 export function CatalogFormSection({title, description, children}) {
   return <section className="cat-form-section"><h2>{title}</h2>{description && <p>{description}</p>}<div className="cat-fields">{children}</div></section>;
@@ -25,16 +24,17 @@ export function CatalogPublishPanel({record, status, setStatus, disabled, canSet
   return <div className="cat-editor-side"><section className="cat-surface"><h2 className="cat-panel-title">Publicación</h2><div className="cat-panel-body"><label className="cat-switch-row"><span>Visible / activo<small>Estado del registro en el catálogo</small></span><input type="checkbox" role="switch" checked={status === 'ACTIVE'} disabled={disabled || !canSetStatus} onChange={e => setStatus(e.target.checked ? 'ACTIVE' : 'INACTIVE')}/></label>{!canSetStatus && <p>Los nuevos registros se crean activos. Puedes cambiar su estado después de guardarlos.</p>}<dl><dt>Estado</dt><dd><CatalogStatusBadge status={status}/></dd><dt>Creado</dt><dd>{dateText(record?.created_at)}</dd><dt>Actualizado</dt><dd>{dateText(record?.updated_at)}</dd></dl></div></section></div>;
 }
 
-export default function CatalogEditorPage({definition, route, record, writable, busy, save, notify, categoryOptions = [], brandOptions = [], supplierOptions = [], attributeOptions = [], uploadProductImage, createVariantAttribute, canCreateAttributes = false, financePricingConfig = {sale_tax_rate: '', cost_tax_rate: '', usd_exchange_rate: '', eur_exchange_rate: ''}}) {
+export default function CatalogEditorPage({definition, route, record, writable, busy, save, notify, categoryOptions = [], brandOptions = [], supplierOptions = [], attributeOptions = [], uploadProductImage, createVariantAttribute, canCreateAttributes = false, companyCurrency = 'USD', financePricingConfig = {sale_tax_rate: '', cost_tax_rate: '', usd_exchange_rate: '', eur_exchange_rate: ''}}) {
   const [draft, setDraft] = useState(() => ({
     name: '', status: 'ACTIVE', description: '', type: 'TEXT', required: false, options: [], category_slugs: [], sort_order: 0, contact: {}, terms: {},
     ...record,
     ...productIdentificationFromRecord(record),
     ...productMeasureFromRecord(record),
-    ...(route === 'products' ? mergeProductPricingDemo(productPricingFromRecord(record)) : productPricingFromRecord(record)),
+    ...productPricingFromRecord(record, companyCurrency),
   }));
   const [tab, setTab] = useState('general'), [dirty, setDirty] = useState(false);
   const [variantUploading, setVariantUploading] = useState(false);
+  const [gallerySelection, setGallerySelection] = useState(null);
   const disabled = !writable || busy || variantUploading;
   const canSetStatus = Boolean(record) || route === 'products';
   const update = (key, value) => {
@@ -74,6 +74,28 @@ export default function CatalogEditorPage({definition, route, record, writable, 
   const catalogAttributes = {attribute_codes: [], variants: [], ...draft.attributes?._catalog};
   const savedVariantKeys = new Set((record?.attributes?._catalog?.variants || []).map(item => item.key));
   const gallery = draft.attributes?._media?.images || [];
+  const variantGalleries = draft.attributes?._media?.variant_images || {};
+  const galleryVariants = catalogAttributes.variants.filter(variant => variant.active !== false && variant.sku);
+  const defaultGallery = galleryVariants.find(variant => variantGalleries[variant.key]?.length);
+  const galleryVariant = gallerySelection === null ? defaultGallery : galleryVariants.find(variant => variant.key === gallerySelection);
+
+  function saveGallery(images, imageUrl) {
+    setDraft(current => {
+      const attributes = current.attributes || {};
+      const media = attributes._media || {};
+      if (!galleryVariant) return {...current, image_url: imageUrl, attributes: {...attributes, _media: {...media, images}}};
+      const catalog = attributes._catalog || {};
+      const variants = (catalog.variants || []).map(variant => variant.key === galleryVariant.key
+        ? {...variant, image_url: imageUrl, ...(imageUrl ? {image_kind: 'specific'} : {})}
+        : variant);
+      return {...current, attributes: {...attributes,
+        _catalog: {...catalog, variants},
+        _media: {...media, variant_images: {...media.variant_images, [galleryVariant.key]: images}},
+      }};
+    });
+    setDirty(true);
+  }
+
   const images = draft.image_url && !gallery.some(image => image.url === draft.image_url)
     ? [...gallery, {name: 'Portada del producto', url: draft.image_url}]
     : gallery;
@@ -205,6 +227,11 @@ export default function CatalogEditorPage({definition, route, record, writable, 
           />
         </CatalogFormSection>}
         {key === 'variants' && <CatalogFormSection title="Variantes" description="Crea las presentaciones vendibles del producto a partir de atributos como color, talla, peso o sabor.">
+          {catalogAttributes.presentation_group?.combination && <aside className="cat-full cat-info-block">
+            <strong>{catalogAttributes.presentation_group.name}</strong>
+            <p>Opciones de esta ficha: {catalogAttributes.presentation_group.combination.options.map(option =>
+              [option.value, option.secondary_value].filter(Boolean).join(' · ')).join(', ')}</p>
+          </aside>}
           <section className="cat-full cat-variant-builder"><div className="cat-variant-builder-heading"><div><span className="cat-step">1</span><div><h3>Elige los atributos</h3><p>Selecciona uno o más atributos para combinar sus valores.</p></div></div><span>{catalogAttributes.attribute_codes.length} {catalogAttributes.attribute_codes.length === 1 ? 'atributo seleccionado' : 'atributos seleccionados'}</span></div><CatalogAttributePicker attributeOptions={variantAttributeOptions} selectedCodes={catalogAttributes.attribute_codes} disabled={disabled} onToggle={toggleVariantAttribute}/><div className="cat-builder-actions"><details className="cat-preset-panel" open={!attributeOptions.length}><summary>Añadir atributos al catálogo</summary><p>Usa una plantilla y luego ajusta sus valores desde Atributos.</p><div className="cat-attribute-presets">{canCreateAttributes && variantPresets.map(preset => {const exists = attributeOptions.some(attribute => attribute.code === preset.code); return <button type="button" key={preset.code} disabled={busy || exists} onClick={() => prepareVariantAttribute(preset)}>{exists ? `${preset.name} disponible` : `Usar ${preset.name}`}</button>;})}<a className="cat-detail-link" href={catalogHref('attributes', null, 'new')}>Crear personalizado</a></div></details></div><VariantGeneration
             key={JSON.stringify([catalogAttributes.attribute_codes, catalogAttributes.variants.map(row => row.key)])}
             codes={catalogAttributes.attribute_codes} definitions={variantAttributeOptions} variants={catalogAttributes.variants}
@@ -223,8 +250,20 @@ export default function CatalogEditorPage({definition, route, record, writable, 
             onChange={changeVariant} onRemove={removeVariant} upload={record?.id && uploadProductImage ? uploadVariantImage : undefined}/>
           <aside className="cat-full cat-info-block"><span aria-hidden="true">i</span><p>Para editar o agregar variantes, utiliza esta pestaña antes de guardar el producto.</p></aside>
         </CatalogFormSection>}
-        {key === 'price' && <CatalogProductPriceSection draft={draft} disabled={disabled} update={update} applyPricingFields={applyPricingFields} financePricingConfig={financePricingConfig}/>}
-        {key === 'images' && <CatalogFormSection title="Imágenes" description="Gestiona la portada y las fotografías del producto desde una sola galería."><CatalogImageGallery saved={Boolean(record?.id)} images={draft.attributes?._media?.images || []} coverUrl={draft.image_url} upload={file => uploadProductImage(record.id, file)} onChange={(images, imageUrl) => {setDraft(current => ({...current, image_url: imageUrl, attributes: {...(current.attributes || {}), _media: {images}}})); setDirty(true);}} disabled={disabled}/></CatalogFormSection>}
+        {key === 'price' && <CatalogProductPriceSection draft={draft} disabled={disabled} update={update} applyPricingFields={applyPricingFields} notify={notify} financePricingConfig={financePricingConfig}/>}
+        {key === 'images' && <CatalogFormSection title="Imágenes">
+          {galleryVariants.length > 0 && <label>
+            Presentación
+            <select value={galleryVariant?.key || ''} onChange={event => setGallerySelection(event.target.value)} aria-label="Presentación de la galería">
+              <option value="">Portada de la ficha</option>
+              {galleryVariants.map(variant => <option key={variant.key} value={variant.key}>{variant.label || variant.sku}{variant.label ? ' · ' + variant.sku : ''}</option>)}
+            </select>
+          </label>}
+          <CatalogImageGallery key={galleryVariant?.key || 'product-cover'} saved={Boolean(record?.id)}
+            images={galleryVariant ? variantGalleries[galleryVariant.key] || [] : gallery}
+            coverUrl={galleryVariant ? (variantGalleries[galleryVariant.key] || []).find(image => image.url === galleryVariant.image_url)?.url || variantGalleries[galleryVariant.key]?.[0]?.url : draft.image_url}
+            upload={file => uploadProductImage(record.id, file)} onChange={saveGallery} disabled={disabled}/>
+        </CatalogFormSection>}
       </div>)}
       <div className="cat-editor-footer"><a href={catalogHref(route)} onClick={back}>Cancelar</a>{writable && <button className="cat-primary" disabled={busy}>Guardar {definition.singular}</button>}</div>
     </div><CatalogPublishPanel record={record} status={draft.status} setStatus={value => update('status', value)} disabled={disabled} canSetStatus={canSetStatus}/></div>

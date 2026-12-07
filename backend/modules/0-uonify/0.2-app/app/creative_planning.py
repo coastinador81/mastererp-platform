@@ -115,26 +115,21 @@ class PlanInput(StrictBody):
             raise ValueError('Solo se admite un primer fotograma.')
         return self
 
+# Paso 5 del vídeo desde texto (28-11-2026): el vídeo ya no se planifica aquí. Esta vía enseñaba USD y el selector
+# de modelos; un vídeo escrito lo prepara prepare_text_video (creative_text_video_tool), con su precio en € y la
+# tarjeta «Para crear». RECIPES conserva las recetas de vídeo: el plan ancla del clip (motor 090) las usa.
+IMAGE_RECIPES = tuple(recipe for recipe, (_, _, medium) in RECIPES.items() if medium != 'vídeo')
 DECLARATIONS = [{
     'name': 'prepare_creative_plan',
-    'description': 'Guarda en el hilo un plan creativo revisable sin generar ni gastar en medios. Antes pregunta qué pieza quiere hacer y si aporta materiales o prefiere creatividad desde cero; no requiere ficha de producto. Una pieza comercial necesita público y oferta, un vídeo libre no. Nunca inventes reseñas, resultados ni características.',
+    'description': 'Guarda en el hilo un plan creativo de imagen o anuncio, revisable y sin generar ni gastar en medios. No sirve para vídeos: un vídeo se prepara con prepare_text_video. Antes pregunta qué pieza quiere hacer y si aporta materiales o prefiere creatividad desde cero; no requiere ficha de producto. Una pieza comercial necesita público y oferta. Nunca inventes reseñas, evidencias, descuentos, resultados ni características.',
     'parameters': {'type':'OBJECT','properties': {
-        'recipe': {'type':'STRING','enum':list(RECIPES)},
+        'recipe': {'type':'STRING','enum':list(IMAGE_RECIPES)},
         'objective': {'type':'STRING'}, 'audience': {'type':'STRING'},
         'offer': {'type':'STRING'}, 'evidence': {'type':'STRING'},
         'cta': {'type':'STRING'},
         'sourceMode': {'type':'STRING','enum':['provided','uony_concept','undecided'],
                        'description':'provided: materiales del cliente; uony_concept: creatividad desde cero; undecided: aún no se ha elegido.'},
-        'modelChoice': {'type':'STRING','enum':list(VIDEO_MODELS),
-                        'description':'Motor de vídeo elegido expresamente por el cliente; omitir si solo es una recomendación.'},
         'assetNeeds': {'type':'ARRAY','items':{'type':'STRING'}},
-        'referenceNeeds': {'type':'ARRAY','description':'Referencias necesarias, aún sin archivo vinculado. Son imágenes o un primer fotograma (Veo 3.1 Fast); no se admiten clips de vídeo como referencia.',
-            'items': {'type':'OBJECT','properties':{
-                'role':{'type':'STRING','enum':['product','identity','location','first_frame','motion']},
-                'kind':{'type':'STRING','enum':['image','video']},
-                'description':{'type':'STRING'},'required':{'type':'BOOLEAN'}},
-                'required':['role','kind','description']}},
-        'durationSeconds': {'type':'INTEGER','description':'Duración total en segundos si la ha pedido el cliente; entre 3 y 120.'},
     }, 'required':['recipe','objective']},
 }, {
     'name': 'get_creative_plan',
@@ -200,6 +195,12 @@ class CreativeTools:
                 return {'error':'invalid_tool','message':'Esta consulta no recibe argumentos.'}
             with self.database.connect() as connection:
                 return {'creativePlan':latest(connection,self.user,self.thread_id)}
+        recipe = args.get('recipe') if isinstance(args, dict) else None
+        if isinstance(recipe, str) and recipe in RECIPES and RECIPES[recipe][2] == 'vídeo':
+            # Paso 5 (28-11): la vía vieja de vídeo queda retirada (USD a la vista y selector de modelos).
+            return {'error':'video_not_planned',
+                    'message':'Un vídeo no se guarda como plan: en el chat escrito se prepara con '
+                              'prepare_text_video; en una petición hablada, aún no se pueden preparar vídeos.'}
         try:
             candidate = PlanInput.model_validate(args).model_dump()
         except (ValidationError, ValueError, TypeError):

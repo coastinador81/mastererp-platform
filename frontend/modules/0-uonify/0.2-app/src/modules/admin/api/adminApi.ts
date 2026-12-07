@@ -2,6 +2,9 @@ import { api } from '@/shared/api/client';
 import type {
   AdjustmentCategory,
   AdjustmentResult,
+  AssistedCustomerInput,
+  AssistedCustomerIntake,
+  CustomerAssessmentInput,
   AdminInvoice,
   AdminMetrics,
   AdminSession,
@@ -13,6 +16,7 @@ import type {
   CustomerSummary,
   EmailChallenge,
   InternalNote,
+  InstallationEvaluation,
   MetricsRange,
   MfaChallenge,
   MfaMethod,
@@ -21,6 +25,7 @@ import type {
   SuspendReason,
   Withdrawal,
 } from '../model/types';
+import type { AssessmentInput, CapacityAssessment, CustomerControlPlane } from '../model/controlPlane';
 
 /**
  * API de administración (/api/admin/*), la única que simula este módulo. Contrato
@@ -64,6 +69,42 @@ export const customersApi = {
     api.post<AdjustmentResult>(`/admin/customers/${encodeURIComponent(id)}/balance-adjustments/${encodeURIComponent(entryId)}/approve`),
   addNote: (id: string, text: string) =>
     api.post<{ note: InternalNote }>(`/admin/customers/${encodeURIComponent(id)}/notes`, { text }).then(r => r.note),
+  createAssisted: (input: AssistedCustomerInput) =>
+    api.post<{ intake: AssistedCustomerIntake }>('/admin/customers/assisted', input).then(r => r.intake),
+  evaluateAssisted: (modules: string[], assessment: CustomerAssessmentInput) =>
+    api.post<{ evaluation: InstallationEvaluation }>('/admin/customers/assisted/evaluation', { modules, assessment }).then(r => r.evaluation),
+  assisted: () =>
+    api.get<{ intakes: AssistedCustomerIntake[] }>('/admin/customers/assisted').then(r => r.intakes),
+  updateAssistedModules: (id: string, modules: string[]) =>
+    api.patch<{ intake: AssistedCustomerIntake }>(`/admin/customers/assisted/${encodeURIComponent(id)}/modules`, { modules }).then(r => r.intake),
+  retryAssisted: (id: string, storefrontDomain: string | null) =>
+    api.post<{ intake: AssistedCustomerIntake }>(`/admin/customers/assisted/${encodeURIComponent(id)}/retry`, { storefrontDomain }).then(r => r.intake),
+  updateOwnerAccess: (id: string, email: string) =>
+    api.put<{ intake: AssistedCustomerIntake }>(`/admin/customers/assisted/${encodeURIComponent(id)}/owner-access`, { email }).then(r => r.intake),
+  verifyStorefrontDomain: (id: string) =>
+    api.post<{ intake: AssistedCustomerIntake }>(`/admin/customers/assisted/${encodeURIComponent(id)}/storefront-domain/verify`).then(r => r.intake),
+};
+
+// ── Productos MasterERP e instalaciones ────────────────────────────────────
+
+export const customerControlApi = {
+  get: (customerId: string) =>
+    api.get<CustomerControlPlane>(`/admin/customers/${encodeURIComponent(customerId)}/control-plane`),
+  assess: (customerId: string, input: AssessmentInput) =>
+    api.post<{ assessment: CapacityAssessment }>(
+      `/admin/customers/${encodeURIComponent(customerId)}/control-plane/assessments`,
+      input,
+    ),
+  decideAssessment: (customerId: string, assessmentId: string, input: { decision: 'APPROVED' | 'REJECTED'; reason: string; version: number }) =>
+    api.post<{ assessment: CapacityAssessment }>(
+      `/admin/customers/${encodeURIComponent(customerId)}/control-plane/assessments/${encodeURIComponent(assessmentId)}/decision`,
+      input,
+    ),
+  decidePlan: (customerId: string, planId: string, input: { decision: 'APPROVED' | 'REJECTED'; reason: string; version: number }) =>
+    api.post<{ ok: true }>(
+      `/admin/customers/${encodeURIComponent(customerId)}/control-plane/plans/${encodeURIComponent(planId)}/decision`,
+      input,
+    ),
 };
 
 // ── Proveedores de IA ───────────────────────────────────────────────────────

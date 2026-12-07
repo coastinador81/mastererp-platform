@@ -18,20 +18,24 @@
 //   --root: sube SOLO el index.html raíz (la portada del frontend aprobado). Exige que gate-default.js
 //   esté en modo --root-gated y que https://dev.uonify.com/ sin cookie responda ya 401 con reto Basic:
 //   el JavaScript de la app nunca queda público (D-PROTECCIÓN). Invalida «/» e «/index.html».
-// Uso: node upload_dist.mjs [--dist ruta] [--root] [--apply]
+// Uso: node upload_dist.mjs [--dist ruta] [--root] [--verify-all] [--apply]
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import https from 'node:https';
-import { spawnSync } from 'node:child_process';
+import os from 'node:os';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isNotUploaded } from './build_gate.mjs';
+import { createManifest, fileChecksum, manifestMatches, parseManifest } from './deployment_manifest.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ACCOUNT = '277352717693';
 const BUCKET = 'uonify-dev-web-277352717693';
 const REGION = 'us-east-1';
 const DIST_ID = 'E4N1UCPZZ2F0';
+const MANIFEST_KEY = '_deploy/uonify-dist-manifest-v1.json';
+const HEAD_CONCURRENCY = 8;
 const argv = process.argv.slice(2);
 const opt = (name, fallback) => {
   const i = argv.indexOf(name);
@@ -39,6 +43,7 @@ const opt = (name, fallback) => {
 };
 const APPLY = argv.includes('--apply');
 const ROOT = argv.includes('--root');
+const VERIFY_ALL = argv.includes('--verify-all');
 const DIST = path.resolve(opt('--dist', path.resolve(HERE, '../../frontend-build/src-copy/dist')));
 
 const TYPES = {
@@ -88,6 +93,55 @@ function walk(dir, base = dir, out = []) {
 }
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('base64');
 
+function awsAsync(args, attempt = 1) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('aws', [...args, '--output', 'json'], { env: { ...process.env, AWS_PAGER: '' } });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.on('error', reject);
+    child.on('close', (status) => {
+      if (status === 0) return resolve(stdout.trim() ? JSON.parse(stdout) : null);
+      const code = (/An error occurred \(([^)]+)\)/.exec(stderr) || [])[1];
+      if (['404', 'NotFound', 'NoSuchKey'].includes(code)) return resolve(null);
+      if (attempt < 4 && /429|Throttl|Rate exceeded|SlowDown/i.test(`${code || ''} ${stderr}`)) {
+        return setTimeout(() => resolve(awsAsync(args, attempt + 1)), 1000 * attempt);
+      }
+      reject(new Error(`aws ${args[0]} ${args[1]}: ${code || `exit ${status}`}`));
+    });
+  });
+}
+
+async function mapLimit(items, limit, task) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  async function worker() {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      results[index] = await task(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+function readRemoteManifest() {
+  if (ROOT || VERIFY_ALL) return null;
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'uonify-manifest-'));
+  const file = path.join(folder, 'current.json');
+  try {
+    const response = aws(['s3api', 'get-object', '--bucket', BUCKET, '--key', MANIFEST_KEY, '--checksum-mode', 'ENABLED', '--region', REGION, file]);
+    if (!response || !fs.existsSync(file)) return null;
+    return parseManifest(JSON.parse(fs.readFileSync(file, 'utf8')));
+  } catch (error) {
+    fail(`manifiesto desplegado inválido: ${error.message}`);
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+}
+
 if (!fs.existsSync(path.join(DIST, 'spa.html'))) fail(`${DIST} no parece el dist (falta spa.html)`);
 const rootGated = /var ROOT_PUBLIC = false;/.test(fs.readFileSync(path.join(HERE, 'gate-default.js'), 'utf8'));
 if (ROOT && !rootGated) fail('la raíz solo se sube con la puerta cerrada en «/»: build_gate.mjs --root-gated --write, después deploy_edge.mjs functions y publish');
@@ -126,7 +180,8 @@ for (const p of walk(DIST)) {
   }
   const type = TYPES[path.extname(p).toLowerCase()];
   if (!type) fail(`extensión desconocida, no se sube nada: ${p}`);
-  plan.push({ key: p.slice(1), file: path.join(DIST, p), type, cache: cacheControl(p), bytes: fs.statSync(path.join(DIST, p)).size });
+  const file = path.join(DIST, p);
+  plan.push({ key: p.slice(1), file, type, cache: cacheControl(p), bytes: fs.statSync(file).size, checksum: fileChecksum(file) });
 }
 const byCache = {};
 for (const item of plan) {
@@ -138,15 +193,22 @@ console.log(`\n${plan.length} ficheros para s3://${BUCKET}/ (${(plan.reduce((n, 
 for (const [cache, v] of Object.entries(byCache)) console.log(`  ${String(v.files).padStart(4)} · ${(v.bytes / 1048576).toFixed(1).padStart(6)} MB · Cache-Control: ${cache}`);
 console.log(`No se suben (${skipped.length}): ${skipped.join(' ')}`);
 
+const deployedManifest = readRemoteManifest();
+const manifestSame = plan.filter((item) => manifestMatches(item, deployedManifest));
+const candidates = plan.filter((item) => !manifestMatches(item, deployedManifest));
+console.log(`Manifiesto: ${deployedManifest ? `${manifestSame.length} coinciden · ${candidates.length} por comprobar` : `${VERIFY_ALL ? 'auditoría completa' : 'no existe aún'} · comprobación paralela (${HEAD_CONCURRENCY})`}`);
+const heads = await mapLimit(candidates, HEAD_CONCURRENCY, (item) => awsAsync([
+  's3api', 'head-object', '--bucket', BUCKET, '--key', item.key, '--checksum-mode', 'ENABLED', '--region', REGION,
+]));
+const changed = candidates.filter((item, index) => {
+  const head = heads[index];
+  return !head || head.ChecksumSHA256 !== item.checksum || head.ContentType !== item.type || head.CacheControl !== item.cache || head.ContentLength !== item.bytes;
+});
+const changedKeys = new Set(changed.map((item) => item.key));
 let uploaded = 0;
-let same = 0;
+let same = plan.length - changed.length;
 for (const [n, item] of plan.entries()) {
-  const want = sha256(item.file);
-  const head = aws(['s3api', 'head-object', '--bucket', BUCKET, '--key', item.key, '--checksum-mode', 'ENABLED', '--region', REGION]);
-  if (head && head.ChecksumSHA256 === want && head.ContentType === item.type && head.CacheControl === item.cache) {
-    same += 1;
-    continue;
-  }
+  if (!changedKeys.has(item.key)) continue;
   if (!APPLY) {
     uploaded += 1;
     continue;
@@ -154,7 +216,7 @@ for (const [n, item] of plan.entries()) {
   aws(['s3api', 'put-object', '--bucket', BUCKET, '--key', item.key, '--body', item.file, '--content-type', item.type,
     '--cache-control', item.cache, '--checksum-algorithm', 'SHA256', '--region', REGION]);
   const after = aws(['s3api', 'head-object', '--bucket', BUCKET, '--key', item.key, '--checksum-mode', 'ENABLED', '--region', REGION]);
-  if (!after || after.ChecksumSHA256 !== want || after.ContentType !== item.type || after.CacheControl !== item.cache || after.ContentLength !== item.bytes) {
+  if (!after || after.ChecksumSHA256 !== item.checksum || after.ContentType !== item.type || after.CacheControl !== item.cache || after.ContentLength !== item.bytes) {
     fail(`s3://${BUCKET}/${item.key}: la comprobación tras subir no coincide (suma, tipo, caché o tamaño)`);
   }
   uploaded += 1;
@@ -165,6 +227,20 @@ if (!APPLY) {
   process.exit(0);
 }
 console.log(`\nSubidos y comprobados: ${uploaded} · ya al día: ${same}`);
+if (!ROOT) {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'uonify-manifest-'));
+  const file = path.join(folder, 'current.json');
+  try {
+    fs.writeFileSync(file, JSON.stringify(createManifest(plan, fingerprint)) + '\n');
+    aws(['s3api', 'put-object', '--bucket', BUCKET, '--key', MANIFEST_KEY, '--body', file, '--content-type', 'application/json',
+      '--cache-control', 'no-store', '--checksum-algorithm', 'SHA256', '--region', REGION]);
+    const head = aws(['s3api', 'head-object', '--bucket', BUCKET, '--key', MANIFEST_KEY, '--checksum-mode', 'ENABLED', '--region', REGION]);
+    if (!head || head.ChecksumSHA256 !== sha256(file)) fail('la comprobación del manifiesto desplegado no coincide');
+    console.log(`Manifiesto ${MANIFEST_KEY}: publicado y comprobado.`);
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+}
 if (uploaded > 0) {
   const paths = ROOT ? ['/', '/index.html'] : ['/*'];
   const inv = aws(['cloudfront', 'create-invalidation', '--distribution-id', DIST_ID, '--paths', ...paths, '--query', 'Invalidation.Id', '--output', 'text'], { json: false });

@@ -7,6 +7,11 @@ Objetivo específico: Coordinar los dominios financieros sin mezclar ejecución 
 
 Responsabilidad: finanzas. Estado: planned.
 
+Finance será la autoridad operativa de proveedores de pago externos bajo
+`commerce-provider-binding-v1`. NEXUS conserva la conexión y E-commerce la
+publicación por tienda. El contrato compartido no acredita todavía un registro
+de bindings, adaptadores de pago, webhooks ni conciliación implementados.
+
 ## Contrato y estado de esta capa
 
 Código: 2.2. Nombre/ruta: `2.2-finance`. Objetivo y alcance: los descritos arriba; esta carpeta no amplía las responsabilidades de su módulo padre. Propietario funcional: dominio Finanzas; responsable nominal pendiente de asignación. Propietario de los datos: módulo que define sus entidades; no copiar datos de otros dominios.

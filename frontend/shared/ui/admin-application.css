@@ -1,38 +1,38 @@
 @import './design-tokens.css';
 
 @font-face {
-  font-family: Arimo;
+  font-family: Manrope;
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('../../modules/2.3-ecommerce/2.3.2-stores/storefront/public/Arimo-Regular.ttf') format('truetype');
+  src: url('../../modules/2.3-ecommerce/2.3.2-stores/storefront/public/Manrope-Regular.ttf') format('truetype');
 }
 @font-face {
-  font-family: Arimo;
+  font-family: Manrope;
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url('../../modules/2.3-ecommerce/2.3.2-stores/storefront/public/Arimo-Medium.ttf') format('truetype');
+  src: url('../../modules/2.3-ecommerce/2.3.2-stores/storefront/public/Manrope-Medium.ttf') format('truetype');
 }
 @font-face {
-  font-family: Arimo;
+  font-family: Manrope;
   font-style: normal;
-  font-weight: 600 800;
+  font-weight: 600;
   font-display: swap;
-  src: url('../../modules/2.3-ecommerce/2.3.2-stores/storefront/public/Arimo-SemiBold.ttf') format('truetype');
+  src: url('../../modules/2.3-ecommerce/2.3.2-stores/storefront/public/Manrope-SemiBold.ttf') format('truetype');
 }
 @font-face {
-  font-family: Arimo;
+  font-family: Manrope;
   font-style: normal;
-  font-weight: 900;
+  font-weight: 700 900;
   font-display: swap;
-  src: url('../../modules/2.3-ecommerce/2.3.2-stores/storefront/public/Arimo-Bold.ttf') format('truetype');
+  src: url('../../modules/2.3-ecommerce/2.3.2-stores/storefront/public/Manrope-Bold.ttf') format('truetype');
 }
 
 /* Entry-point scope: these tokens and overrides never restyle Uonify. */
 :root.finance-app {
   scrollbar-gutter: stable;
-  --finance-font: var(--mastererp-font-family, Arimo, Arial, sans-serif);
+  --finance-font: var(--mastererp-font-family, Manrope, Arial, sans-serif);
   --finance-text: var(--uon-neutral-700);
   --finance-muted: var(--uon-neutral-600);
   --finance-title: var(--uon-neutral-800);
@@ -399,7 +399,7 @@
 .finance-app .integrated-nav:not(:focus-within,.is-open) .workspace-card-body{justify-content:center;padding:6px;border-color:transparent;background:transparent}
 
 /* Contextual assistant: a reserved right column on wide screens, modal on smaller ones. */
-.finance-app .finance-assistant-toggle{width:40px;height:40px;padding:9px;display:grid;place-items:center;flex:none;border-radius:50%}
+.finance-app .finance-assistant-toggle{width:42px;height:42px;min-height:42px;padding:5px;overflow:hidden;display:grid;place-items:center;flex:none;border-radius:999px}
 .finance-app .finance-assistant-toggle[aria-expanded=true]{color:var(--finance-primary);background:var(--finance-selected);border-color:var(--finance-accent)}
 .finance-app .finance-assistant-panel{position:sticky;top:80px;height:calc(100dvh - 80px);min-width:0;display:flex;flex-direction:column;background:var(--uon-theme-surface,#fff);border-left:1px solid var(--finance-border);align-self:start;z-index:22;color:var(--finance-text)}
 .finance-app .finance-assistant-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px;border-bottom:1px solid var(--finance-border);flex:none}

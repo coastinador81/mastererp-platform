@@ -7,6 +7,7 @@ import LoadingState from "../../../../shared/loading-state/LoadingState.jsx";
 import Toast from "../../../../shared/toast/Toast.jsx";
 import { newestRoutes, nodeWorkingHours, readyOrdersForNode, routeDurationLabel, routePayload, routeProgress, routeTimeLabel, shiftRouteTime } from "./routePlanning.mjs";
 import { collectCursorPages } from "../../../2.3-ecommerce/src/operationPages.mjs";
+import RouteArchiveAction from "./RouteArchiveAction.jsx";
 
 const call = (runtime, path, options = {}) =>
   runtime.request(runtime.api + path, {
@@ -232,6 +233,7 @@ function RouteCreator({ nodes, orders, saving, onCancel, onCreate }) {
 
 function RouteActions({ route, drivers, writable, canReadDrivers, saving, onAssign, onStart }) {
   const available = drivers.filter((driver) => driver.status === "ACTIVE" && driver.availability === "AVAILABLE" && (driver.node_ids || []).includes(route.node_id));
+  const assignedToNode = drivers.filter((driver) => (driver.node_ids || []).includes(route.node_id));
   const [driverId, setDriverId] = useState(available[0]?.id || "");
   useEffect(() => setDriverId(available[0]?.id || ""), [route.id, route.version]);
   if (!writable) return <p className="route-action-note">Acceso de solo lectura.</p>;
@@ -252,7 +254,7 @@ function RouteActions({ route, drivers, writable, canReadDrivers, saving, onAssi
             <button className="primary" disabled={saving || !driverId} onClick={() => onAssign(driverId)}>
               {saving ? "Asignando…" : "Asignar repartidor"}
             </button>
-            {!available.length ? <p>No hay repartidores activos y disponibles asignados a este nodo.</p> : null}
+            {!available.length ? <div className="route-action-note"><p>No hay repartidores elegibles para esta ruta.</p>{assignedToNode.length ? <p>{assignedToNode.length === 1 ? "El repartidor asignado al nodo debe estar activo y con disponibilidad «Disponible»." : `Los ${assignedToNode.length} repartidores asignados al nodo deben estar activos y con disponibilidad «Disponible».`}</p> : <p>Primero asigna al menos un repartidor a este nodo desde Repartidores.</p>}</div> : null}
           </>
         ) : (
           <p>Necesitas `transport.drivers.read` para seleccionar un repartidor.</p>
@@ -482,6 +484,7 @@ export default function Routes({ runtime }) {
                 </span>
               </div>
               <RouteActions route={selected} drivers={drivers} writable={writable} canReadDrivers={canReadDrivers} saving={saving} onAssign={assignDriver} onStart={startRoute} />
+              <RouteArchiveAction key={selected.id} runtime={runtime} route={selected} writable={writable} onError={setError} onArchived={()=>{const remaining=items.filter((item)=>item.id!==selected.id);setItems(remaining);setTotal((value)=>Math.max(0,value-1));setSelected(remaining[0]||null);setNotice("Ruta archivada y repartidor liberado.");}} />
               {showStops ? <RouteStops runtime={runtime} route={selected} /> : null}
               <button type="button" className="primary route-stops-toggle" aria-expanded={showStops} onClick={() => setShowStops((value) => !value)}>
                 {showStops ? "Ocultar detalle" : "Ver detalle de la ruta"}

@@ -1,7 +1,9 @@
 import authConfig from '../auth-config.json';
+import { Alert, Platform } from 'react-native';
 import {
   ApiError,
   completeLogin,
+  hasStoredSession,
   identityToken,
   login,
   logout,
@@ -10,16 +12,36 @@ import {
 } from '../../../../../shared/auth/cognito.mjs';
 import { assertStorefrontContext, storefrontConfig, storefrontScope } from './config';
 import { fetchWithTimeout } from './request-timeout.mjs';
+import { currentAuthReturnPath, safeAuthReturnPath } from './auth-return.mjs';
 
-const localOrigin = typeof window !== 'undefined' && ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
+const browserAuthOrigin = typeof window !== 'undefined'
+  && storefrontConfig.tenant
+  && window.location.hostname.toLocaleLowerCase('en-US') === storefrontConfig.hostDomain
   ? window.location.origin
   : '';
-const effectiveAuthConfig = localOrigin ? {
+const effectiveAuthConfig = browserAuthOrigin ? {
   ...authConfig,
-  callbackUrl: `${localOrigin}/auth/callback`,
-  logoutUrl: `${localOrigin}/`,
+  callbackUrl: `${browserAuthOrigin}/auth/callback`,
+  logoutUrl: `${browserAuthOrigin}/`,
 } : authConfig;
 const invitationKey = () => `mastererp.storefront.invitation:${storefrontScope()}`;
+const returnKey = () => `mastererp.storefront.auth-return:${storefrontScope()}`;
+let consumedReturnPath = '';
+
+function rememberAuthReturn() {
+  if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') return;
+  consumedReturnPath = '';
+  sessionStorage.setItem(returnKey(), currentAuthReturnPath(window.location));
+}
+
+export function consumeAuthReturnPath() {
+  if (consumedReturnPath) return consumedReturnPath;
+  if (typeof sessionStorage === 'undefined') return '/';
+  const path = safeAuthReturnPath(sessionStorage.getItem(returnKey()));
+  sessionStorage.removeItem(returnKey());
+  consumedReturnPath = path;
+  return consumedReturnPath;
+}
 
 async function postStorefrontIdentity(path: string, body: Record<string, unknown>) {
   const token = identityToken();
@@ -49,9 +71,19 @@ export function sessionEmail() {
     return typeof claims.email === 'string' ? claims.email : '';
   } catch { return ''; }
 }
-export const startLogin = (provider?: 'Google') => login(effectiveAuthConfig, provider ? { identityProvider: provider } : {});
-export const startRegistration = () => login(effectiveAuthConfig, { screen: 'signup' });
-export const signOut = () => logout(effectiveAuthConfig);
+const nativeAuthPending = () => {
+  Alert.alert('Acceso desde la app', 'El acceso seguro de la app todavía requiere configurar el retorno de Cognito. Mientras tanto, inicia sesión desde tienda-dev.uonify.com.');
+};
+export const startLogin = (provider?: 'Google') => Platform.OS === 'web'
+  ? (rememberAuthReturn(), login(effectiveAuthConfig, {
+    ...(provider ? { identityProvider: provider } : {}),
+    prompt: 'login',
+  }))
+  : Promise.resolve(nativeAuthPending());
+export const startRegistration = () => Platform.OS === 'web'
+  ? (rememberAuthReturn(), login(effectiveAuthConfig, { screen: 'signup' }))
+  : Promise.resolve(nativeAuthPending());
+export const signOut = () => Platform.OS === 'web' ? logout(effectiveAuthConfig) : undefined;
 
 export async function completeLoginIfNeeded() {
   if (typeof window === 'undefined') return false;
@@ -73,7 +105,13 @@ export async function completeLoginIfNeeded() {
   if (window.location.pathname === '/auth/callback') {
     await completeLogin(effectiveAuthConfig);
   } else if (!isAuthenticated()) {
-    await restoreSession(effectiveAuthConfig);
+    const hadStoredSession = hasStoredSession(effectiveAuthConfig);
+    const restored = await restoreSession(effectiveAuthConfig);
+    if ((hadStoredSession && !restored) || (restored && !identityToken())) {
+      rememberAuthReturn();
+      await login(effectiveAuthConfig, { prompt: 'none' });
+      return false;
+    }
   }
   const authenticated = isAuthenticated();
   const pendingInvitation = sessionStorage.getItem(invitationKey());

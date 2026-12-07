@@ -5,6 +5,7 @@ class RoutesRepository:
  def create(self,company,p,key):return self.c.execute("SELECT operaciones.ruta_crear(%s,%s,%s,%s,%s,%s)value",(company,p['node_id'],p['date'],p.get('delivery_window_ref'),p['order_ids'],key)).fetchone()['value']
  def assign(self,company,id,p):return self.c.execute("SELECT operaciones.ruta_asignar(%s,%s,%s,%s)value",(company,id,p['version'],p['driver_id'])).fetchone()['value']
  def transition(self,company,id,p):return self.c.execute("SELECT operaciones.ruta_transicionar(%s,%s,%s,%s)value",(company,id,p['version'],p['status'])).fetchone()['value']
+ def archive(self,company,id,p):return self.c.execute("SELECT operaciones.ruta_archivar(%s,%s,%s,%s)value",(company,id,p['version'],p['reason'])).fetchone()['value']
  def stop(self,company,id,order,p):return self.c.execute("SELECT operaciones.ruta_parada_finalizar(%s,%s,%s,%s,%s)value",(company,id,order,p['status'],p.get('evidence',{}))).fetchone()['value']
  def driver_route(self,company):return self.c.execute("SELECT operaciones.ruta_repartidor_actual(%s)value",(company,)).fetchone()['value']
  def start_driver_route(self,company):return self.c.execute("SELECT operaciones.ruta_repartidor_iniciar(%s)value",(company,)).fetchone()['value']

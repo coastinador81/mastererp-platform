@@ -1,67 +1,172 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ImageBackground, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Screen } from '@/components/Screen';
-import { ShoppingAssistant } from '@/components/ShoppingAssistant';
+import { useMemo, useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Screen, useScreenAssistant } from '@/components/Screen';
+import { ComposedHome } from '@/components/ComposedHome';
+import { ComposedStoreFrame } from '@/components/ComposedStoreFrame';
+import { resolveStorefrontLayout } from '@/storefront-layout';
 import { ProductCard } from '@/components/ProductCard';
+import { ProductImage } from '@/components/ProductImage';
+import { SmartSearch } from '@/components/SmartSearch';
 import { AppLoading } from '@/components/AppLoading';
 import { useStore } from '@/store/StoreProvider';
-import { useLayoutWidth } from '@/useLayoutWidth';
-import { loadProfile } from '@/api';
-import { colors, radii, spacing } from '@/theme';
-import type { Category, Product } from '@/types';
+import { spacing } from '@/theme';
+import { uniqueProductPresentations } from '@/presentation-groups';
+import { useBrand } from '@/brand';
+import { populatedRootCategories, productsInCategory } from '@/catalog-groups';
 
-const greeting = (hour = new Date().getHours()) => hour < 12 ? 'Buenos días' : hour < 19 ? 'Buenas tardes' : 'Buenas noches';
+const marketFallback = require('../public/storefront/hero-market.jpg');
+const localCategoryImages = {
+  fresh: require('../public/storefront/cat-frutas.jpg'),
+};
+
+type StoryItem = {
+  key: string;
+  label: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  image?: string;
+  fallback?: number;
+  prompt?: string;
+  onPress?: () => void;
+};
 
 export default function HomePage() {
   const router = useRouter();
-  const width = useLayoutWidth();
-  const { catalog, loading, error, authenticated, refreshCatalog } = useStore();
-  const [profileName, setFirstName] = useState('');
+  const brand = useBrand();
+  const { width } = useWindowDimensions();
+  const { catalog, loading, error, refreshCatalog } = useStore();
+  const previewLayout = resolveStorefrontLayout(catalog?.store.configuration?.storefrontLayout);
   const [query, setQuery] = useState('');
-  const firstName = authenticated ? profileName : '';
-  useEffect(() => {
-    if (!authenticated) return;
-    let active = true;
-    void loadProfile()
-      .then(profile => { if (active) setFirstName(profile.name?.trim().split(/\s+/)[0] || ''); })
-      .catch(() => { if (active) setFirstName(''); });
-    return () => { active = false; };
-  }, [authenticated]);
-  const cardWidth = width < 520 ? 270 : 300;
-  const offers = catalog?.products.filter(product => product.offer_price != null && product.offer_price < product.price) || [];
-  const showcase = offers.length ? offers.slice(0, 4) : catalog?.products.slice(0, 4) || [];
-  const search = () => router.push({ pathname: '/catalog', params: query.trim() ? { q: query.trim() } : undefined });
-  if (loading) return <Screen><AppLoading title="Cargando productos…" detail="Consultando precios y disponibilidad." /></Screen>;
-  if (!catalog) return <Screen><View style={styles.loadError}><Ionicons name="cloud-offline-outline" size={34} color={colors.danger} /><Text style={styles.error}>{error || 'No se pudo abrir la tienda.'}</Text><Pressable style={styles.retry} onPress={() => void refreshCatalog()}><Text style={styles.retryText}>Reintentar</Text></Pressable></View></Screen>;
+  const [activeBanner, setActiveBanner] = useState(0);
+  const categories = useMemo(() => populatedRootCategories(catalog).slice(0, 5), [catalog]);
+  const available = useMemo(() => uniqueProductPresentations((catalog?.products ?? []).filter(product => product.available > 0)), [catalog?.products]);
+  const offers = useMemo(() => uniqueProductPresentations((catalog?.products ?? []).filter(product => product.available > 0 && product.offer_price != null && product.offer_price < product.price)), [catalog?.products]);
+  const highlighted = (offers.length ? offers : available).slice(0, 6);
+  const highlightedIds = new Set(highlighted.map(product => product.id));
+  const secondaryProducts = [...highlighted.slice(1), ...available.filter(product => !highlightedIds.has(product.id))].slice(0, 3);
+  const selectedNode = catalog?.store.nodes.find(node => node.id === catalog.store.node_id)?.name || catalog?.store.name || '';
+  const storeName = catalog?.store.name || 'Tu Mandaito';
+  const freshCategory = categories.find(category => /frut|verdur|vegetal|fresc/i.test(`${category.slug} ${category.name}`));
+  const primaryCategory = freshCategory || categories[0];
+  const categoryImage = (slug: string) => productsInCategory(catalog, slug).find(product => product.available > 0 && product.image_url)?.image_url;
+  const recipePhoto = available.find(product => product.image_url && /frut|verd|veget|fresc|carne|pollo|huevo|l[aá]ct|queso|leche|arroz|pasta/i.test(product.name))?.image_url || available.find(product => product.image_url)?.image_url;
+  const categoryPhoto = primaryCategory?.image_url || (primaryCategory ? categoryImage(primaryCategory.slug) : undefined) || available.find(product => product.image_url)?.image_url;
+  const storyItems: StoryItem[] = [
+    { key: 'offers', label: 'Ofertas', icon: 'pricetag-outline' as const, image: offers.find(product => product.available > 0 && product.image_url)?.image_url, fallback: marketFallback, onPress: () => router.push('/offers') },
+    { key: 'fresh', label: 'Frescos', icon: 'leaf-outline' as const, image: freshCategory ? freshCategory.image_url || categoryImage(freshCategory.slug) : undefined, fallback: localCategoryImages.fresh, onPress: () => freshCategory ? categorySearch(freshCategory.slug) : router.push({ pathname: '/catalog', params: { q: 'frescos' } }) },
+    { key: 'recipes', label: 'Recetas', icon: 'restaurant-outline', image: recipePhoto, prompt: 'Quiero ideas para una receta con productos de la tienda' },
+    { key: 'categories', label: 'Categorías', icon: 'grid-outline' as const, image: categoryPhoto, onPress: () => router.push('/catalog') },
+  ];
+  const bannerWidth = Math.max(264, Math.min(520, (Math.min(width, 440) - 32) * 0.84));
+  const banners = [
+    {
+      key: 'store', title: catalog?.store.configuration?.headline || 'Compra lo que necesitas',
+      detail: `Productos y precios disponibles en ${selectedNode}.`, image: available.find(product => product.image_url)?.image_url,
+      action: 'Ver productos', onPress: () => router.push('/catalog'),
+    },
+    ...(primaryCategory ? [{
+      key: `category-${primaryCategory.slug}`, title: `Explora ${primaryCategory.name}`,
+      detail: `Productos de ${primaryCategory.name} disponibles en ${selectedNode}.`, image: primaryCategory.image_url || categoryImage(primaryCategory.slug),
+      action: 'Ver categoría', onPress: () => categorySearch(primaryCategory.slug),
+    }] : [{
+      key: 'catalog', title: 'Explora el catálogo',
+      detail: `Consulta los productos disponibles en ${selectedNode}.`, image: available.find(product => product.image_url)?.image_url,
+      action: 'Ver catálogo', onPress: () => router.push('/catalog'),
+    }]),
+    ...(offers.length ? [{
+      key: 'offers', title: 'Ofertas disponibles', detail: `Precios publicados por ${storeName}.`,
+      image: offers.find(product => product.image_url)?.image_url, action: 'Ver ofertas', onPress: () => router.push('/offers'),
+    }] : []),
+  ];
+
+  const search = () => {
+    const term = query.trim();
+    router.push(term ? { pathname: '/catalog', params: { q: term } } : '/catalog');
+  };
+  const categorySearch = (slug: string) => router.push({ pathname: '/catalog', params: { category: slug } });
+  if (loading && !catalog) return <Screen><AppLoading title="Cargando productos…" detail="Consultando precios y disponibilidad." /></Screen>;
+  if (!catalog) return <Screen><View style={styles.loadError}><Ionicons name="cloud-offline-outline" size={34} color="#b42318" /><Text style={styles.error}>{error || 'No se pudo abrir la tienda.'}</Text><Pressable style={[styles.retry, { backgroundColor: brand.primary }]} onPress={() => void refreshCatalog()}><Text style={[styles.retryText, { color: brand.primaryInk }]}>Reintentar</Text></Pressable></View></Screen>;
+
+  if (previewLayout) return <ComposedStoreFrame layout={previewLayout}><ComposedHome catalog={catalog} layout={previewLayout}/></ComposedStoreFrame>;
   return <Screen>
-    <ImageBackground source={{ uri: '/storefront/hero-market.jpg' }} style={styles.hero} imageStyle={styles.heroImage}>
-      <View style={styles.heroOverlay} />
-      <View style={styles.heroCopy}><Text style={styles.eyebrow}>{firstName ? `${greeting()}, ${firstName}` : greeting()}</Text><Text style={styles.title}>Lo fresco llega a tu mesa.</Text><Text style={styles.subtitle}>Compra fácil. Recibe productos de tu tienda y nodo seleccionados.</Text><Pressable style={styles.heroAction} onPress={() => router.push('/catalog')}><Text style={styles.heroActionText}>Explorar productos</Text><Ionicons name="arrow-forward" size={16} color={colors.surface} /></Pressable></View>
-    </ImageBackground>
-    <View style={styles.search}><Ionicons name="search-outline" size={20} color={colors.primaryDark} /><TextInput value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" placeholder="Busca productos, categorías u ofertas" placeholderTextColor={colors.muted} style={styles.searchInput} /><Pressable style={styles.searchButton} onPress={search} accessibilityLabel="Buscar"><Ionicons name="arrow-forward" size={17} color={colors.surface} /></Pressable></View>
-    <View style={styles.heading}><Text style={styles.sectionTitle}>Explora por categoría</Text><Pressable onPress={() => router.push('/catalog')}><Text style={styles.seeAll}>Ver todas</Text></Pressable></View>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categories}>{catalog.categories.map(category => <CategoryTile key={category.slug} category={category} products={catalog.products} onPress={() => router.push({ pathname: '/catalog', params: { category: category.slug } })} />)}</ScrollView>
-    <ShoppingAssistant />
-    <View style={styles.heading}><View><Text style={styles.sectionTitle}>{offers.length ? 'Ofertas de la semana' : 'Descubre productos'}</Text><Text style={styles.sectionHint}>{offers.length ? 'Precios especiales disponibles ahora.' : 'Disponibles en el nodo seleccionado.'}</Text></View><Pressable onPress={() => router.push(offers.length ? '/offers' : '/catalog')}><Text style={styles.seeAll}>Ver todos</Text></Pressable></View>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={cardWidth + 12} decelerationRate="fast" contentContainerStyle={styles.products}>{showcase.map(product => <ProductCard key={product.id} product={product} width={cardWidth} featured />)}</ScrollView>
+    <ScrollView horizontal snapToInterval={bannerWidth + 12} decelerationRate="fast" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bannerRow} onMomentumScrollEnd={event => setActiveBanner(Math.round(event.nativeEvent.contentOffset.x / (bannerWidth + 12)))}>
+      {banners.map((banner, index) => <Pressable key={banner.key} style={[styles.banner, { width: bannerWidth, backgroundColor: brand.primary }]} onPress={banner.onPress} accessibilityRole="button" accessibilityLabel={`${banner.action}: ${banner.title}`}>
+        {banner.image ? <ProductImage uri={banner.image} style={styles.bannerImage} resizeMode="cover" iconSize={40} /> : <Image source={marketFallback} style={styles.bannerImage} resizeMode="cover" />}
+        <View style={[styles.bannerCopy, { backgroundColor: brand.primary }]}>
+          <Text style={[styles.bannerTitle, { color: brand.onPrimary }]} numberOfLines={2}>{banner.title}</Text>
+          <Text style={[styles.bannerDetail, { color: brand.onPrimary }]} numberOfLines={2}>{banner.detail}</Text>
+          <View style={[styles.bannerAction, { backgroundColor: brand.primarySoft }]}><Text style={[styles.bannerActionText, { color: brand.primaryInk }]}>{banner.action}</Text><Ionicons name="arrow-forward" size={15} color={brand.primaryInk} /></View>
+        </View>
+        <Text style={styles.bannerIndex}>{index + 1}/{banners.length}</Text>
+      </Pressable>)}
+    </ScrollView>
+    {banners.length > 1 ? <View style={styles.bannerDots} accessibilityLabel={`Banner ${activeBanner + 1} de ${banners.length}`}>
+      {banners.map((banner, index) => <View key={banner.key} style={[styles.bannerDot, index === activeBanner && { backgroundColor: brand.primary }]} />)}
+    </View> : null}
+
+    <View style={styles.searchBox}><SmartSearch value={query} onChangeText={setQuery} onSearch={search} placeholder={`Buscar en ${storeName}…`} /></View>
+
+    <View style={styles.storyRow} accessibilityLabel="Accesos rápidos">
+      {storyItems.map(item => <StoryShortcut key={item.key} item={item} />)}
+    </View>
+
+    {secondaryProducts.length ? <>
+      <SectionHeading title="Más productos" action="Ver catálogo" onAction={() => router.push('/catalog')} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.productRow}>
+        {secondaryProducts.map(product => <ProductCard key={product.id} product={product} width={140} compact />)}
+      </ScrollView>
+    </> : null}
+
+    <SectionHeading title="Destacados para ti" action={offers.length ? 'Ver ofertas' : 'Ver todos'} onAction={() => router.push(offers.length ? '/offers' : '/catalog')} />
+    {highlighted[0] ? <ProductCard product={highlighted[0]} width="100%" featured /> : <Text style={styles.emptyProducts}>No hay productos disponibles por ahora.</Text>}
   </Screen>;
 }
 
-function CategoryTile({ category, products, onPress }: { category: Category; products: Product[]; onPress: () => void }) {
-  const imageUrl = category.image_url || products.find(product => product.category_ref === category.slug && product.image_url)?.image_url;
-  return <Pressable style={styles.category} onPress={onPress}>
-    {imageUrl ? <ImageBackground source={{ uri: imageUrl }} style={styles.categoryImage} imageStyle={styles.categoryRadius}><View style={styles.categoryShade} /></ImageBackground> : <View style={styles.categoryFallback}><Ionicons name="basket-outline" size={28} color={colors.primaryDark} /></View>}
-    <View style={styles.categoryFooter}><Text style={styles.categoryName} numberOfLines={1}>{category.name}</Text><Ionicons name="arrow-forward" size={14} color={colors.primaryDark} /></View>
+function SectionHeading({ title, subtitle, action, onAction }: { title: string; subtitle?: string; action?: string; onAction?: () => void }) {
+  const brand = useBrand();
+  return <View style={styles.sectionHeading}><View style={{ flex: 1 }}><Text style={[styles.sectionTitle, { color: brand.primaryInk }]}>{title}</Text>{subtitle ? <Text style={styles.sectionSubtitle}>{subtitle}</Text> : null}</View>{action && onAction ? <Pressable onPress={onAction} hitSlop={8} accessibilityRole="link"><Text style={[styles.sectionAction, { color: brand.primaryInk }]}>{action} →</Text></Pressable> : null}</View>;
+}
+
+function StoryShortcut({ item }: { item: StoryItem }) {
+  const brand = useBrand();
+  const openAssistant = useScreenAssistant();
+  const onPress = () => item.prompt ? openAssistant(item.prompt) : item.onPress?.();
+  return <Pressable style={styles.story} onPress={onPress} accessibilityRole="button" accessibilityLabel={item.label}>
+    <View style={[styles.storyRing, { borderColor: brand.primary }]}><View style={[styles.storyCircle, { backgroundColor: brand.primarySoft }]}>
+      {item.image ? <ProductImage uri={item.image} style={styles.storyImage} resizeMode="cover" iconSize={24} /> : item.fallback ? <Image source={item.fallback} style={styles.storyImage} resizeMode="cover" /> : <Ionicons name={item.icon} size={24} color={brand.primaryInk} />}
+    </View></View>
+    <Text style={[styles.storyLabel, { color: brand.primaryInk }]} numberOfLines={1}>{item.label}</Text>
   </Pressable>;
 }
 
 const styles = StyleSheet.create({
-  loadError: { minHeight: 320, alignItems: 'center', justifyContent: 'center', padding: spacing.xl }, error: { maxWidth: 300, marginTop: spacing.sm, color: colors.danger, textAlign: 'center' }, retry: { marginTop: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 12, borderRadius: radii.pill, backgroundColor: colors.primary }, retryText: { color: colors.surface, fontWeight: '900' },
-  hero: { minHeight: 268, marginTop: 16, overflow: 'hidden', justifyContent: 'center', borderRadius: 28 }, heroImage: { borderRadius: 28 }, heroOverlay: { position: 'absolute', inset: 0, backgroundColor: '#092118a8' }, heroCopy: { width: '78%', padding: 24 }, eyebrow: { color: '#a7efc6', fontSize: 10, fontWeight: '800', letterSpacing: 1.2, textTransform: 'uppercase' }, title: { marginTop: 7, color: colors.surface, fontSize: 34, lineHeight: 36, fontWeight: '800', letterSpacing: -1.4 }, subtitle: { marginTop: 10, color: '#e1ece5', fontSize: 12, lineHeight: 19 }, heroAction: { minHeight: 43, alignSelf: 'flex-start', marginTop: 18, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 16, borderRadius: 14, backgroundColor: colors.primary }, heroActionText: { color: colors.surface, fontSize: 12, fontWeight: '800' },
-  search: { zIndex: 2, minHeight: 56, marginTop: -28, marginHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 11, paddingLeft: 16, paddingRight: 6, borderWidth: 1, borderColor: '#e8ede9', borderRadius: 18, backgroundColor: colors.surface, shadowColor: '#132a1c', shadowOpacity: .1, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } }, searchInput: { flex: 1, color: colors.ink, fontSize: 12, outlineStyle: 'none' } as never, searchButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary },
-  heading: { marginTop: 30, marginBottom: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, sectionTitle: { color: '#17201b', fontSize: 20, fontWeight: '800', letterSpacing: -0.5 }, sectionHint: { marginTop: 3, color: '#717b75', fontSize: 10 }, seeAll: { minHeight: 42, paddingHorizontal: 4, textAlignVertical: 'center', color: colors.primaryDark, fontSize: 11, fontWeight: '800' },
-  categories: { gap: 10, paddingRight: spacing.md }, category: { width: 122, height: 128, overflow: 'hidden', borderWidth: 1, borderColor: '#e9edea', borderRadius: 20, backgroundColor: colors.surface }, categoryImage: { height: 88 }, categoryRadius: { borderTopLeftRadius: 20, borderTopRightRadius: 20 }, categoryShade: { position: 'absolute', inset: 0, backgroundColor: '#0b1f330d' }, categoryFallback: { height: 88, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft }, categoryFooter: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, paddingHorizontal: 11, backgroundColor: colors.surface }, categoryName: { flex: 1, color: '#17201b', fontSize: 11, fontWeight: '800' },
-  products: { gap: 12, paddingRight: spacing.md, paddingBottom: 8 },
+  bannerRow: { gap: 12, paddingTop: 10, paddingRight: 4 },
+  banner: { height: 174, overflow: 'hidden', justifyContent: 'center', borderRadius: 22 },
+  bannerImage: { position: 'absolute', right: 0, top: 0, width: '40%', height: '100%' },
+  bannerCopy: { width: '60%', zIndex: 1, paddingLeft: 18, paddingRight: 8, paddingVertical: 14 },
+  bannerTitle: { fontSize: 22, lineHeight: 25, fontWeight: '900', letterSpacing: -.5 },
+  bannerDetail: { marginTop: 5, fontSize: 11, lineHeight: 15 },
+  bannerAction: { minHeight: 34, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 10, paddingHorizontal: 12, borderRadius: 999 },
+  bannerActionText: { fontSize: 11, fontWeight: '900' },
+  bannerIndex: { position: 'absolute', right: 12, bottom: 10, zIndex: 2, color: '#fff', backgroundColor: '#000b', borderRadius: 8, paddingHorizontal: 5, paddingVertical: 2, fontSize: 10, fontWeight: '800' },
+  bannerDots: { minHeight: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  bannerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#cbd5c4' },
+  searchBox: { marginTop: 8 },
+  sectionHeading: { marginTop: 19, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sectionTitle: { fontSize: 18, fontWeight: '900', letterSpacing: -.4 },
+  sectionSubtitle: { marginTop: 3, color: '#67766c', fontSize: 10 },
+  sectionAction: { fontSize: 11, fontWeight: '800' },
+  storyRow: { marginTop: 14, flexDirection: 'row', justifyContent: 'space-between' },
+  story: { flex: 1, alignItems: 'center', gap: 5, paddingVertical: 3 },
+  storyRing: { width: 68, height: 68, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderRadius: 34 },
+  storyCircle: { width: 60, height: 60, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: 30 },
+  storyImage: { width: '100%', height: '100%' },
+  storyLabel: { fontSize: 10, lineHeight: 14, fontWeight: '800', textAlign: 'center' },
+  productRow: { gap: 9, paddingHorizontal: 10, paddingTop: 10, paddingBottom: 12 },
+  emptyProducts: { padding: 14, color: '#68766d', fontSize: 11 },
+  loadError: { minHeight: 320, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
+  error: { maxWidth: 300, marginTop: spacing.sm, color: '#b42318', textAlign: 'center' },
+  retry: { marginTop: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 12, borderRadius: 12 },
+  retryText: { fontWeight: '800' },
 });

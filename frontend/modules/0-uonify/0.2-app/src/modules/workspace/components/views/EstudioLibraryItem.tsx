@@ -1,0 +1,58 @@
+import { useEffect } from 'react';
+import clsx from 'clsx';
+import { Icon } from '@/shared/ui';
+import type { EstudioClipClient } from '../../api/estudioClip';
+import { useChatClip } from '../../hooks/chatClip';
+import type { ChatClipPhase } from '../../model/chatClip';
+import type { EstudioCard } from '../../model/estudioCard';
+import { estudioVideoDetail, inEstudioLibrary, type EstudioLibraryEntry } from '../../model/estudioLibrary';
+
+/** Lo que la pantalla sabe de un vídeo: su fase, su tarjeta (creándose o lista) y cómo volver a comprobarlo. */
+export interface EstudioClipView {
+  phase: ChatClipPhase;
+  card: EstudioCard | null;
+  message: string | null;
+  recheck: () => void;
+}
+
+/** Rótulo del estado mientras el vídeo no está listo para verse (los de las tarjetas del chat). */
+export function estudioPhaseLabel(phase: ChatClipPhase): string | null {
+  if (phase === 'creating') return 'Creándose';
+  if (phase === 'delivering') return 'Guardándose en tu Drive';
+  if (phase === 'deliveryFailed') return 'Guardado pendiente';
+  return null;
+}
+
+/**
+ * Un vídeo de la Biblioteca. Lee su estado por la cotización con el mismo hook que la tarjeta del chat (useChatClip):
+ * al montar solo lee; aquí nunca se llama a `create`, así que no se crea ni se cobra nada. Si la tarjeta no llegó a
+ * crear un vídeo (sin pulsar «Crear», caducada o fallida), no se pinta.
+ */
+export function EstudioLibraryItem({ entry, client, selected, hidden = false, onSelect, onState }: {
+  entry: EstudioLibraryEntry;
+  client?: EstudioClipClient;
+  selected: boolean;
+  /** Fuera de la búsqueda: sigue comprobando su estado, pero no se pinta. */
+  hidden?: boolean;
+  onSelect: (key: string) => void;
+  onState: (key: string, view: EstudioClipView) => void;
+}) {
+  const { phase, card, message, recheck } = useChatClip({ plan: entry.plan, quoteId: entry.quoteId, client });
+  useEffect(() => { onState(entry.key, { phase, card, message, recheck }); }, [entry.key, phase, card, message, recheck, onState]);
+  if (hidden || !inEstudioLibrary(phase)) return null;
+  const label = estudioPhaseLabel(phase);
+  const detail = [estudioVideoDetail(entry.plan), label].filter(Boolean).join(' · ');
+  return (
+    <li>
+      <button type="button" className={clsx('estudio-library-item', selected && 'is-selected')}
+        aria-current={selected ? 'true' : undefined} onClick={() => onSelect(entry.key)}>
+        <span className="estudio-library-icon" aria-hidden="true"><Icon name="video" size={18} /></span>
+        <span className="estudio-library-text">
+          <strong>{entry.plan.title}</strong>
+          {detail ? <small>{detail}</small> : null}
+        </span>
+        <span className={clsx('estudio-library-dot', phase === 'ready' ? 'is-ready' : 'is-busy')} aria-hidden="true" />
+      </button>
+    </li>
+  );
+}

@@ -1,0 +1,479 @@
+# Uonify · motor de montaje FilmCraft en Lambda (F2, pasos 4 a 9 del plan magro; D-MONTAJE-F2-ARRANQUE-20261124).
+# En cada PR a dev y cada push a dev que tocan lambdas/uonify-dev-montaje/ de 0.2-app, el Dockerfile de la API (su
+# base es la del motor), ci/comprobaciones.py o este fichero: pruebas sin AWS en arm64 e imagen arm64 con FilmCraft
+# 0.9.0 comprobado por huella (decisión 4), con las comprobaciones automáticas que sustituyen a la radiografía de
+# REA (manifiesto, binario, arranque sin red, humo, ensayo e inventario), el catálogo de FilmCraft y su ficha. Solo en
+# un push a dev de la cuenta uonify sube git-<sha> a uonify-dev-montaje/motor con el rol uonify-dev-gha-montaje. Ese
+# push registra además el workflow: GitHub solo admite el disparo a mano con el fichero en main o tras un primer run.
+# A mano (solo la cuenta uonify y en dev): «configurar» pone un digest y la memoria en la función de pruebas
+# uonify-dev-montaje-medida, «ping» la invoca, «humo» le pide su primer montaje sintético y «caso» (uno del catálogo
+# cerrado de medida/casos.py) le da un montaje de S3 a S3 (medida/caso.py) que después pasa el criterio CI-1…CI-13 en la
+# herramienta de medida, sin red (I1a; uonify-montaje-herramienta.yml la prueba y la deja en caché); el recibo queda
+# como artefacto. Nada toca la api, la base ni el producto. Reglas como en uonify-backend-ci.yml: acciones fijadas por
+# SHA, persist-credentials: false, timeouts, datos del evento solo por env:, permissions: {} e id-token solo en
+# los jobs que asumen el rol (imagen y medida). La lógica vive en lambdas/uonify-dev-montaje/ci/ y medida/; detalle
+# en el README de backend 0.2-app.
+# ⚠ El nombre de este fichero es parte de la confianza de uonify-dev-gha-montaje (job_workflow_ref exacto).
+name: Uonify · motor de montaje
+
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'backend/modules/0-uonify/0.2-app/lambdas/uonify-dev-montaje/**'
+      - 'backend/modules/0-uonify/0.2-app/Dockerfile'
+      - 'backend/modules/0-uonify/0.2-app/ci/comprobaciones.py'
+      - '.github/workflows/uonify-montaje-medida.yml'
+  push:
+    branches: [dev]
+    paths:
+      - 'backend/modules/0-uonify/0.2-app/lambdas/uonify-dev-montaje/**'
+      - 'backend/modules/0-uonify/0.2-app/Dockerfile'
+      - 'backend/modules/0-uonify/0.2-app/ci/comprobaciones.py'
+      - '.github/workflows/uonify-montaje-medida.yml'
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: 'ping (invoca la función de pruebas), humo (su montaje sintético), configurar (digest y memoria) o caso (de S3 a S3)'
+        required: true
+        type: choice
+        options: [ping, humo, configurar, caso]
+      digest:
+        description: 'Solo con configurar: sha256:<64 hex> de uonify-dev-montaje/motor (resumen de un push a dev)'
+        required: false
+        type: string
+        default: ''
+      memoria:
+        description: 'Solo con configurar: MB, de 3008 a 10240 (si la cuenta no la admite, se queda en 3008)'
+        required: false
+        type: string
+        default: '10240'
+      caso:
+        description: 'Solo con caso: C0 (4 s, un PNG en V1 y un WAV en A1), A1 (3×8 s como el adaptador), A2 (3×8 s, vídeo y audio en V1), R1 (A2 a 1920×1080), R1n2 (R1 con 2 núcleos), K1 (A2 a 3840×2160) o R2c (18×4 s a 1920×1080, solo vídeo: la prueba previa de B1 y R2)'
+        required: false
+        type: string
+        default: ''
+
+permissions: {}
+
+# PR: un push nuevo cancela el anterior. Push y disparo a mano: un grupo por run; el job medida se pone en fila
+# con su propio grupo, porque todos tocan la misma función.
+concurrency:
+  group: uonify-montaje-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pruebas:
+    name: Pruebas sin AWS (arm64) y reglas de la carpeta y de este workflow
+    # Un PR desde un fork no corre (minutos de pago del equipo); a mano solo corre el job medida.
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      B0: backend/modules/0-uonify/0.2-app
+      MOTOR: backend/modules/0-uonify/0.2-app/lambdas/uonify-dev-montaje
+    steps:
+      - name: Guarda · solo en un runner alojado por GitHub
+        timeout-minutes: 1
+        run: '[ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || { echo "::error::Este workflow solo corre en runners alojados por GitHub."; exit 1; }'
+
+      - name: Código del commit, sin credenciales guardadas
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+
+      # En arm64 corren también las que necesitan Linux aarch64: el filtro seccomp en el kernel y el execve.
+      - name: Pruebas del handler, de la descarga, de medida/ y de ci/ (biblioteca estándar, sin red ni AWS)
+        timeout-minutes: 5
+        run: python3 -I -B -m unittest discover -s "$MOTOR/tests" -t "$MOTOR/tests" -v
+
+      # test_firma.py firma con botocore de verdad y credenciales falsas (sin AWS): aquí, en el venv de
+      # medida/requirements.txt fijado por hash; arriba, sin botocore, se salta.
+      - name: Firma de las URL con botocore fijado por hash (venv, credenciales falsas, sin AWS)
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          bash "$MOTOR/medida/venv.sh" "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -I -B -m unittest discover -s "$MOTOR/tests" -t "$MOTOR/tests" -p test_firma.py -v
+
+      # ci/comprobaciones.py (CI del backend) ya revisa lambdas/, que está dentro de 0.2-app, pero no este fichero:
+      # ci/reglas.py le aplica sus funciones (500 líneas, ninguna expresión dentro de run y su disciplina).
+      - name: 500 líneas y disciplina de este workflow (funciones de ci/comprobaciones.py)
+        if: success() || failure()
+        timeout-minutes: 2
+        run: python3 -I -B "$MOTOR/ci/reglas.py" "$B0/ci" "$MOTOR" .github/workflows/uonify-montaje-medida.yml
+
+  imagen:
+    name: Imagen arm64 del motor · comprobaciones automáticas y ficha; en un push a dev, a ECR
+    needs: pruebas
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      B0: backend/modules/0-uonify/0.2-app
+      MOTOR: backend/modules/0-uonify/0.2-app/lambdas/uonify-dev-montaje
+      # El motor con el que la CI del backend probó Id = Digest (sonda F1.0); si el runner cambia, se avisa.
+      DOCKER_ESPERADO: 28.0.4
+      BUILDKIT_ESPERADO: v0.20.2
+      DOCKERD_SHA256_ESPERADO: 524473882841c0f62e6d19ff0abf9e7ad11829d0c466fbe042cae01b78c31146
+    steps:
+      - name: Guarda · solo en un runner alojado por GitHub (más abajo hay sudo)
+        timeout-minutes: 1
+        run: '[ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || { echo "::error::Este workflow solo corre en runners alojados por GitHub."; exit 1; }'
+
+      - name: Código del commit, sin credenciales guardadas
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+
+      # El contexto sale de los objetos de git, nunca del árbol de trabajo, y la base tiene que ser la de la API.
+      - name: Contexto del build desde git (el Dockerfile y los 12 ficheros que copia) y misma base que la API
+        id: contexto
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] || { echo "::error::HEAD no es el commit del evento"; exit 1; }
+          umask 022
+          ctx="$RUNNER_TEMP/contexto"
+          mkdir -p "$ctx" "$RUNNER_TEMP/ficha"
+          git -c tar.umask=0022 archive --format=tar "HEAD:$MOTOR" Dockerfile NOTICE descargar_filmcraft.py handler.py \
+            exec_guard.py driver.py mp4_check.py sonda.py montaje.py contrato.py transporte.py tapa.py requirements.txt \
+            | tar -x -C "$ctx"
+          raros=$(find "$ctx" -mindepth 1 \( -type f ! -perm 0644 \) -o \( -type d ! -perm 0755 \) -o \( ! -type f ! -type d \))
+          [ -z "$raros" ] || { echo "$raros"; echo "::error::El contexto tiene entradas que no son ficheros 0644 ni carpetas 0755"; exit 1; }
+          [ "$(find "$ctx" -type f | wc -l)" -eq 13 ] || { echo "::error::El contexto no tiene exactamente 13 ficheros"; exit 1; }
+          base=$(sed -n 's/^FROM \([^ ]*\).*$/\1/p' "$ctx/Dockerfile" | sort -u)
+          api=$(git show "HEAD:$B0/Dockerfile" | sed -n 's/^FROM \([^ ]*\).*$/\1/p')
+          [[ "$base" =~ ^docker\.io/library/python:3\.12-slim@sha256:[0-9a-f]{64}$ && "$base" == "$api" ]] \
+            || { echo "::error::La base del motor no es la de la API por digest ($base frente a $api)"; exit 1; }
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+      # Va antes de cualquier pull o build: con el almacén containerd, el Id es el sha256 del manifiesto.
+      - name: Motor de Docker y almacén containerd (como la CI del backend, para que Id = Digest)
+        timeout-minutes: 3
+        run: bash "$MOTOR/ci/docker_containerd.sh"
+
+      # Docker Hub puede dar un 429 o un 503 pasajero: 3 intentos. Con la base ya fijada por digest, sin --pull.
+      - name: Imagen base por digest (3 intentos)
+        timeout-minutes: 10
+        env:
+          BASE: ${{ steps.contexto.outputs.base }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE" =~ ^docker\.io/library/python:3\.12-slim@sha256:[0-9a-f]{64}$ ]] || { echo "::error::Base no válida"; exit 1; }
+          for intento in 1 2 3; do
+            docker pull --quiet "$BASE" >/dev/null && break
+            [ "$intento" != 3 ] || { echo "::error::No se pudo bajar la base en 3 intentos"; exit 1; }
+            sleep $((30 * intento))
+          done
+
+      # La primera etapa baja FilmCraft 0.9.0 (decisión 4). Con una huella distinta o sin la release (un 4xx), el
+      # build para y no se relanza: descargar_filmcraft.py pone su marca al principio de una línea del log.
+      - name: Build arm64 en containerd, sin provenance ni sbom, sin caché y sin push
+        id: build
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/ficha/build.log"
+          if ! docker buildx build --builder default --platform linux/arm64 --provenance=false --sbom=false --no-cache \
+              --progress=plain -f "$RUNNER_TEMP/contexto/Dockerfile" -t "uonify-ci/motor:$GITHUB_SHA" \
+              "$RUNNER_TEMP/contexto" 2>&1 | tee "$log"; then
+            if grep -Eq '^#[0-9]+ [0-9.]+ HUELLA DISTINTA: ' "$log"; then
+              echo "::error::HUELLA DISTINTA: FilmCraft 0.9.0 no casa con las huellas fijadas en git. No relanzar: preguntar al dueño (decisión 4)."
+            elif grep -Eq '^#[0-9]+ [0-9.]+ RELEASE NO DISPONIBLE: ' "$log"; then
+              echo "::error::RELEASE NO DISPONIBLE: GitHub no sirve FilmCraft 0.9.0 (un 4xx). No relanzar: preguntar al dueño (decisión 4)."
+            else
+              echo "::error::El build del motor falló (log arriba y en la ficha). Si fue la red, se relanza una vez como mucho."
+            fi
+            exit 1
+          fi
+          id=$(docker image inspect --format '{{.Id}}' "uonify-ci/motor:$GITHUB_SHA")
+          [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Id no válido: $id"; exit 1; }
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          { echo "- Huellas de FilmCraft 0.9.0 (decisión 4), del log del build:"
+            grep -E '(Paquete|bin/filmcraft-cli|licencias/[A-Za-z.-]+): ' "$log" | sed -E 's/^#[0-9]+ [0-9.]+ /  - /' | head -n 8 || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Desde aquí cada comprobación corre aunque falle la anterior; la subida a ECR exige todas en verde menos el
+      # humo y el ensayo, que son datos de la ficha (continue-on-error).
+      - name: Un solo manifiesto arm64 con Id = Digest, menos de 25.400 bytes y la config de arranque (ctr)
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        timeout-minutes: 3
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+        run: |
+          set -euo pipefail
+          f="$RUNNER_TEMP/ficha"
+          sudo ctr -n moby content get "$IMAGEN" > "$f/manifiesto.json"
+          config=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["config"]["digest"])' "$f/manifiesto.json")
+          [[ "$config" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Config no válida: $config"; exit 1; }
+          sudo ctr -n moby content get "$config" > "$f/config.json"
+          python3 -I "$MOTOR/ci/comprobar_imagen.py" manifiesto "$IMAGEN" "$f/manifiesto.json" "$f/config.json" >> "$GITHUB_STEP_SUMMARY"
+
+      # Como en Lambda: sin red, raíz de solo lectura, sin capacidades y sin root (la imagen corre como 10001).
+      # ci/en_imagen.py entra por stdin: awslambdaric con su runtime_client nativo, /work y el ping del handler.
+      - name: Arranque sin red · --version, --help, LD_DEBUG=libs, awslambdaric, /work y ping del handler
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        timeout-minutes: 5
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+        run: bash "$MOTOR/ci/arranque.sh" "$IMAGEN" "$RUNNER_TEMP/ficha/arranque" >> "$GITHUB_STEP_SUMMARY"
+
+      # El humo real (paso 8): con el FilmCraft de la imagen, el handler monta 4 s sintéticos, guarda, reabre y
+      # exporta, en un docker parecido a Lambda (sin red ni /dev/shm, 2 CPU, 3.008 MB y un perfil seccomp que no
+      # deja poner el filtro del hijo, como Lambda). Si el driver no casa, el paso sale en rojo con su recibo en la
+      # ficha, pero no frena la subida: una incógnita de FilmCraft (salir con 0 al cerrar su entrada, rutas /work,
+      # /dev/shm) no impide probar en Lambda el ping con el guardián nuevo. El humo que decide es el de Lambda.
+      - name: Humo sin red · montaje sintético de 4 s (1280×720, 24 fps) con el FilmCraft de la imagen (dato)
+        id: humo
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+        run: bash "$MOTOR/ci/humo.sh" "$IMAGEN" "$RUNNER_TEMP/ficha/humo" >> "$GITHUB_STEP_SUMMARY"
+
+      # El ensayo del evento «montaje» (paso 9, I3b), en el mismo docker que el humo: ci/ensayo.py entra por stdin y
+      # monta 4 s (1280×720, 24 fps) de un PNG y un WAV que sirve desde ficheros un cubo local (HTTP por loopback);
+      # ese cubo solo lo inyecta el script, nunca el evento ni el entorno. Como el humo, es un dato que no frena ECR.
+      - name: Ensayo sin red · evento «montaje» de 4 s con el FilmCraft de la imagen y un cubo de ficheros (dato)
+        id: ensayo
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+        run: bash "$MOTOR/ci/ensayo.sh" "$IMAGEN" "$RUNNER_TEMP/ficha/ensayo" >> "$GITHUB_STEP_SUMMARY"
+
+      # I1a, 0 USD: comandos, formatos y presets de exportación, file.exportMedia y tools/list, y si hay unión o copia
+      # sin recodificar propias. Un dato de la ficha: ci/catalogo.sh sale con 0 aunque no lo lea (no frena ECR).
+      - name: Catálogo de FilmCraft sin red · comandos, formatos y presets de exportación y herramientas MCP (dato)
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        timeout-minutes: 10
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+        run: bash "$MOTOR/ci/catalogo.sh" "$IMAGEN" "$RUNNER_TEMP/ficha/catalogo" >> "$GITHUB_STEP_SUMMARY"
+
+      # Sin arrancar nada: docker cp saca el binario y lo leen readelf y objdump del runner (F0.4, A1).
+      - name: Binario fuera de la imagen · readelf -d, objdump -T y -d (GLIBC_ más alto, SVE, i8mm, bf16 y HWCAP)
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        timeout-minutes: 15
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+        run: bash "$MOTOR/ci/binario.sh" "$IMAGEN" "$RUNNER_TEMP/binario" "$RUNNER_TEMP/ficha/binario" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Inventario de dpkg y pip de la imagen, sin red
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        timeout-minutes: 5
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+        run: bash "$MOTOR/ci/inventario.sh" "$IMAGEN" "$RUNNER_TEMP/ficha" >> "$GITHUB_STEP_SUMMARY"
+
+      # Solo en un push a dev de la cuenta uonify y con todo lo anterior en verde; la confianza del rol exige además
+      # este fichero en refs/heads/dev. Un PR nunca pide credenciales.
+      - name: Credenciales de AWS por OIDC (uonify-dev-gha-montaje, 15 min)
+        id: credenciales
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.repository_id == '1434968316' && github.actor_id == '201381683' && github.triggering_actor == 'uonify'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        timeout-minutes: 3
+        with:
+          role-to-assume: arn:aws:iam::277352717693:role/uonify/uonify-dev-gha-montaje
+          aws-region: eu-west-1
+          role-session-name: uonify-montaje-${{ github.run_id }}-${{ github.run_attempt }}
+          role-duration-seconds: 900
+          allowed-account-ids: '277352717693'
+          retry-max-attempts: 3
+
+      # Etiquetas inmutables: si git-<sha> ya está (un re-run), no se cambia y vale el digest de ECR, que subió un
+      # run anterior con todo en verde. Si se sube, ECR tiene que dar el mismo digest que la imagen probada.
+      - name: Subir git-<sha> a uonify-dev-montaje/motor con el digest probado
+        id: ecr
+        if: success() && steps.credenciales.outcome == 'success'
+        timeout-minutes: 15
+        env:
+          IMAGEN: ${{ steps.build.outputs.id }}
+          REG: 277352717693.dkr.ecr.eu-west-1.amazonaws.com
+          REPO: uonify-dev-montaje/motor
+          AWS_PAGER: ''
+        run: bash "$MOTOR/ci/subir_ecr.sh"
+
+      # Copia de conveniencia, nunca autoridad: build.log, manifiesto y config, arranque/, binario/ e inventario.
+      - name: Subir la ficha uonify-montaje-ficha (90 días)
+        id: ficha
+        if: always() && steps.build.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 5
+        with:
+          name: uonify-montaje-ficha
+          path: ${{ runner.temp }}/ficha/
+          retention-days: 90
+          if-no-files-found: error
+
+      # El humo y el ensayo de docker no frenan ECR (continue-on-error), así que su resultado (outcome, antes de
+      # dejarlo pasar) queda aquí a la vista, y más si la imagen subió: antes de «configurar» ese digest, mirar su ficha.
+      - name: Resumen (ECR, humo, ensayo y ficha)
+        if: always() && steps.build.outcome != 'skipped'
+        timeout-minutes: 1
+        env:
+          ECR: ${{ steps.ecr.outputs.digest }}
+          FICHA: ${{ steps.ficha.outputs.artifact-digest }}
+          HUMO: ${{ steps.humo.outcome }}
+          ENSAYO: ${{ steps.ensayo.outcome }}
+        run: |
+          {
+            [ -n "${ECR:-}" ] || echo "- ECR: nada subido (solo en un push a dev de la cuenta uonify, con todo en verde menos el humo y el ensayo, que son datos)."
+            echo "- Humo de docker (dato que no frena ECR): ${HUMO:-sin correr}${ECR:+; la imagen subida a ECR es $ECR}"
+            echo "- Ensayo del evento «montaje» en docker (dato que no frena ECR): ${ENSAYO:-sin correr}"
+            [ -z "${ECR:-}" ] || [ "${HUMO:-}" = success ] || echo "- ⚠ La imagen subió a ECR sin el humo de docker en verde: mirar su ficha antes de «configurar» ese digest."
+            [ -z "${ECR:-}" ] || [ "${ENSAYO:-}" = success ] || echo "- ⚠ La imagen subió a ECR sin el ensayo de docker en verde: mirar su ficha antes de «configurar» ese digest."
+            echo "- Ficha uonify-montaje-ficha (90 días), sha256 del zip: ${FICHA:-sin subir}. Se baja con: gh run download $GITHUB_RUN_ID -n uonify-montaje-ficha"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  medida:
+    name: Función de pruebas uonify-dev-montaje-medida · configurar, ping, humo o caso (a mano, cuenta uonify)
+    # Solo a mano, en dev, desde este repo y con la cuenta uonify (actor y quien lo lanza); la confianza del rol
+    # exige además este fichero en refs/heads/dev.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && github.repository_id == '1434968316' && github.actor_id == '201381683' && github.triggering_actor == 'uonify'
+    runs-on: ubuntu-24.04
+    # Un caso: hasta 10 min de despertar, 30 de invocación (Timeout de la función) y la espera de recibo.json.
+    timeout-minutes: 75
+    # Todos los runs tocan la misma función: uno detrás de otro. Se lanza uno y se espera a que acabe.
+    concurrency:
+      group: uonify-dev-montaje-medida
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MOTOR: backend/modules/0-uonify/0.2-app/lambdas/uonify-dev-montaje
+      ACCION: ${{ inputs.accion }}
+      DIGEST: ${{ inputs.digest }}
+      MEMORIA: ${{ inputs.memoria }}
+      CASO: ${{ inputs.caso }}
+      AWS_PAGER: ''
+    steps:
+      - name: Guarda · solo en un runner alojado por GitHub (más abajo hay sudo)
+        timeout-minutes: 1
+        run: '[ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || { echo "::error::Este workflow solo corre en runners alojados por GitHub."; exit 1; }'
+
+      # allowedPattern en bash: nada que no case llega a AWS (y sin repetir el valor en el log).
+      - name: Entradas acotadas (regex en bash)
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          case "$ACCION" in
+            ping|humo) [ -z "$DIGEST$CASO" ] || { echo "::error::«ping» y «humo» no llevan digest ni caso"; exit 1; } ;;
+            configurar)
+              [ -z "$CASO" ] || { echo "::error::«configurar» no lleva caso"; exit 1; }
+              [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::digest: sha256:<64 hex>"; exit 1; }
+              [[ "$MEMORIA" =~ ^[0-9]{4,5}$ ]] && (( 10#$MEMORIA >= 3008 && 10#$MEMORIA <= 10240 )) \
+                || { echo "::error::memoria: MB de 3008 a 10240"; exit 1; } ;;
+            caso) [ -z "$DIGEST" ] && [[ "$CASO" =~ ^(C0|A1|A2|R1|R1n2|K1|R2c)$ ]] || { echo "::error::caso: C0, A1, A2, R1, R1n2, K1 o R2c, sin digest"; exit 1; } ;;
+            *) echo "::error::accion: ping, humo, configurar o caso"; exit 1 ;;
+          esac
+          echo "Acción: $ACCION${CASO:+ $CASO}"
+
+      - name: Código del commit, sin credenciales guardadas
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+
+      # boto3 y su cierre, fijados por hash en medida/requirements.txt, en un entorno aparte y antes de pedir las
+      # credenciales: solo ruedas (pip no ejecuta nada al instalar) y pip check (medida/venv.sh).
+      - name: boto3 fijado por hash, en un entorno aparte
+        timeout-minutes: 5
+        run: bash "$MOTOR/medida/venv.sh" "$RUNNER_TEMP/venv"
+
+      # I1a: la herramienta de x64, de la caché de uonify-montaje-herramienta.yml (misma clave literal) o construida.
+      - name: Herramienta de medida desde la caché de x64
+        id: herramienta
+        if: env.ACCION == 'caso'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 10
+        with:
+          path: ${{ runner.temp }}/herramienta
+          key: uonify-herramienta-x64-5c434aded474bf64
+
+      # Antes de las credenciales: la herramienta (3 intentos), los vectores del caso (sin red) y el plan del caso.
+      - name: Entradas del caso, antes de las credenciales
+        if: env.ACCION == 'caso'
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          bash "$MOTOR/medida/herramienta.sh" construir "$RUNNER_TEMP/herramienta" >> "$GITHUB_STEP_SUMMARY"
+          bash "$MOTOR/medida/herramienta.sh" vectores "$CASO" "$RUNNER_TEMP/caso"
+          "$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/caso.py" preparar "$CASO" "$RUNNER_TEMP/caso"
+
+      - name: Herramienta de medida a la caché de x64 (si no estaba)
+        if: env.ACCION == 'caso' && steps.herramienta.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 10
+        with:
+          path: ${{ runner.temp }}/herramienta
+          key: uonify-herramienta-x64-5c434aded474bf64
+
+      # Keepalive TCP real (medida/keepalive.sh): primera sonda a los 60 s, para que un NAT no corte una invocación larga.
+      - name: Keepalive TCP del runner a 60 s
+        timeout-minutes: 1
+        run: bash "$MOTOR/medida/keepalive.sh"
+
+      - name: Credenciales de AWS por OIDC (uonify-dev-gha-montaje, 1 h)
+        id: credenciales
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        timeout-minutes: 3
+        with:
+          role-to-assume: arn:aws:iam::277352717693:role/uonify/uonify-dev-gha-montaje
+          aws-region: eu-west-1
+          role-session-name: uonify-montaje-${{ github.run_id }}-${{ github.run_attempt }}
+          role-duration-seconds: 3600
+          allowed-account-ids: '277352717693'
+          retry-max-attempts: 3
+
+      # medida/funcion.py: configurar (update-function-code, espera y memoria, Timeout 1.800 y /tmp 10.240; si la
+      # memoria falla, el texto del error y 3.008), ping o humo (síncronos, LogType Tail, un intento). caso:
+      # medida/caso.py con exec, para que SIGINT y SIGTERM (cancelar el run) le lleguen y escriba la marca. Recibo en
+      # el resumen (estado, fases, MB/s, mp4_check, criterio por CI y REPORT, sin URL) y en RECIBO (el paso de abajo).
+      - name: Acción sobre uonify-dev-montaje-medida
+        id: accion
+        timeout-minutes: 50
+        env:
+          RECIBO: ${{ runner.temp }}/medida/recibo.json
+        run: |
+          set -euo pipefail
+          arn=$(aws sts get-caller-identity --query Arn --output text)
+          case "$arn" in
+            arn:aws:sts::277352717693:assumed-role/uonify-dev-gha-montaje/*) echo "Identidad: $arn" ;;
+            *) echo "::error::Identidad inesperada: $arn"; exit 1 ;;
+          esac
+          case "$ACCION" in
+            configurar) "$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/funcion.py" configurar "$DIGEST" "$MEMORIA" ;;
+            caso) exec "$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/caso.py" correr "$CASO" "$RUNNER_TEMP/caso" ;;
+            *) "$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/funcion.py" "$ACCION" ;;
+          esac
+
+      # Al cancelar el run, también aquí: la marca «cancelar» del caso (la Lambda la mira cada 2 s y para).
+      - name: Marca «cancelar» del caso (solo si se cancela el run)
+        if: cancelled() && env.ACCION == 'caso' && steps.credenciales.outcome == 'success'
+        timeout-minutes: 2
+        run: '"$RUNNER_TEMP/venv/bin/python" -I "$MOTOR/medida/caso.py" cancelar "$CASO"'
+
+      - name: Recibo al artefacto uonify-montaje-medida-recibo (90 días)
+        if: always() && steps.accion.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 5
+        with:
+          name: uonify-montaje-medida-recibo
+          path: ${{ runner.temp }}/medida/
+          retention-days: 90
+          if-no-files-found: warn

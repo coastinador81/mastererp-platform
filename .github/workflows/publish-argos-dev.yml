@@ -1,0 +1,67 @@
+name: Build and publish Argos frontend DEV
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - 'frontend/modules/2.5-services/2.5.5-argos/index.html'
+      - 'frontend/modules/2.5-services/2.5.5-argos/src/**'
+      - 'frontend/modules/2.5-services/2.5.5-argos/scripts/**'
+      - 'frontend/modules/2.5-services/2.5.5-argos/package*.json'
+      - 'frontend/shared/module-launcher/**'
+      - 'frontend/shared/ui/design-tokens.css'
+      - '.github/workflows/publish-argos-dev.yml'
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+concurrency:
+  group: mastererp-dev-argos-frontend
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend/modules/2.5-services/2.5.5-argos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/modules/2.5-services/2.5.5-argos/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: argos-dev-${{ github.sha }}
+          path: frontend/modules/2.5-services/2.5.5-argos/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: argos-dev-${{ github.sha }}
+          path: dist/
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::277352717693:role/mastererp-dev-argos-frontend-github-role
+          aws-region: us-west-1
+      - name: Publish assets and invalidate CloudFront
+        env:
+          BUCKET: ${{ vars.ARGOS_DEV_BUCKET }}
+          DISTRIBUTION: ${{ vars.ARGOS_DEV_DISTRIBUTION_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$BUCKET" && test -n "$DISTRIBUTION"
+          test "$(aws sts get-caller-identity --query Account --output text)" = 277352717693
+          test -s dist/index.html
+          aws s3 sync dist/ "s3://$BUCKET/" --exclude index.html --cache-control 'public,max-age=0,must-revalidate'
+          aws s3 cp dist/index.html "s3://$BUCKET/index.html" --content-type 'text/html; charset=utf-8' --cache-control 'no-cache,max-age=0,must-revalidate'
+          invalidation=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" --paths '/*' --query Invalidation.Id --output text)
+          aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION" --id "$invalidation"

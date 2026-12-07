@@ -13,6 +13,19 @@ class EcommerceRepository:
         store = self.connection.execute("SELECT ventas_digitales.tiendas_leer(%s,%s,1) value", (company_id, store_id)).fetchone()["value"]
         return {**store, "company_profile": self.company_profile(company_id)}
 
+    def selected_store(self, company_id):
+        row = self.connection.execute(
+            "SELECT ventas_digitales.tienda_preferencia_actual(%s::uuid) value", (company_id,)
+        ).fetchone()
+        return row["value"]
+
+    def select_store(self, company_id, store_id):
+        row = self.connection.execute(
+            "SELECT ventas_digitales.tienda_preferencia_guardar(%s::uuid,%s::uuid) value",
+            (company_id, store_id),
+        ).fetchone()
+        return row["value"]
+
     def company_profile(self, company_id):
         return self.connection.execute(
             "SELECT organizacion.company_fiscal_profile_read(%s) value", (company_id,)
@@ -30,12 +43,56 @@ class EcommerceRepository:
         ).fetchone()["value"]
         return {**store, "company_profile": self.company_profile(company_id)}
 
-    def public_catalog(self, domain, limit, node_id=None):
-        catalog = self.connection.execute("SELECT ventas_digitales.catalogo_publico(%s,%s,%s) value", (domain, limit, node_id)).fetchone()["value"]
-        rate = self.current_exchange_rate()
+    def delete_draft(self, company_id, store_id, version, confirmation):
+        return self.connection.execute(
+            "SELECT ventas_digitales.tienda_borrador_eliminar(%s::uuid,%s::uuid,%s,%s) value",
+            (company_id, store_id, version, confirmation),
+        ).fetchone()["value"]
+
+    def domains(self, company_id, store_id):
+        return self.connection.execute(
+            "SELECT ventas_digitales.tienda_dominios_leer(%s::uuid,%s::uuid) value",
+            (company_id, store_id),
+        ).fetchone()["value"]
+
+    def request_domain(self, company_id, store_id, domain, domain_type, version):
+        return self.connection.execute(
+            "SELECT ventas_digitales.tienda_dominio_solicitar(%s::uuid,%s::uuid,%s,%s,%s) value",
+            (company_id, store_id, domain, domain_type, version),
+        ).fetchone()["value"]
+
+    def payment_providers(self, company_id):
+        return self.connection.execute(
+            "SELECT ventas_digitales.proveedores_pago_publicables(%s) value", (company_id,)
+        ).fetchone()["value"]
+
+    def public_catalog(self, domain, limit, node_id=None, offset=0):
+        catalog = self.connection.execute("SELECT ventas_digitales.catalogo_publico(%s,%s,%s,%s) value", (domain, limit, node_id, offset)).fetchone()["value"]
+        configuration = (catalog.get("store") or {}).get("configuration") or {}
+        if configuration.get("paymentProviders", {}).get("paypal", {}).get("enabled") is True:
+            enabled = self.connection.execute("SELECT ventas_digitales.paypal_publico(%s) value", (domain,)).fetchone()["value"]
+            configuration["paymentProviders"]["paypal"] = {"enabled": enabled is True, "methods": {"paypal": enabled is True}}
+        currency = ((catalog.get("store") or {}).get("configuration") or {}).get("currency")
+        payments = configuration.get("payments") or {}
+        needs_ves_rate = currency == "VES" or (currency == "USD" and (
+            payments.get("pago-movil") is True or payments.get("transferencia") is True
+        ))
+        rate = self.current_exchange_rate() if needs_ves_rate else None
         if rate:
             catalog.setdefault("store", {}).setdefault("configuration", {})["exchangeRate"] = rate
         return catalog
+
+    def public_delivery_methods(self, domain, node_id):
+        return self.connection.execute(
+            "SELECT ventas_digitales.metodos_entrega_publicos(%s,%s::uuid) value",
+            (domain, node_id),
+        ).fetchone()["value"]
+
+    def delivery_quote(self, domain, node_id, method_id, subtotal, delivery):
+        return self.connection.execute(
+            "SELECT ventas_digitales.metodo_entrega_cotizar(%s::text,%s::uuid,%s::uuid,%s::numeric,%s::jsonb) value",
+            (domain, node_id, method_id, subtotal, delivery),
+        ).fetchone()["value"]
 
     def current_exchange_rate(self):
         return self.connection.execute("SELECT catalogo.tasa_cambio_actual('USD','VES') value").fetchone()["value"]
@@ -77,9 +134,9 @@ class EcommerceRepository:
         if payload["payment_method"] == "custom":
             payment["methodId"] = payload.get("payment_method_id")
         result = self.connection.execute(
-            "SELECT ventas_digitales.checkout_crear(%s,%s,%s,%s,%s,%s,%s,%s,%s) value",
-            (claims["iss"], claims["sub"], payload["domain"], payload["items"],
-             payload["delivery"], payload["delivery_method"], payment, idempotency_key, payload["node_id"]),
+            "SELECT ventas_digitales.checkout_metodo_entrega_crear(%s,%s,%s,%s,%s,%s::uuid,%s,%s,%s::uuid) value",
+            (claims["iss"], claims["sub"], payload["domain"], payload["items"], payload["delivery"],
+             payload["delivery_method_id"], payment, idempotency_key, payload["node_id"]),
         ).fetchone()["value"]
         if payload["payment_method"] in ("mobile", "transfer") and payload.get("_exchange_rate"):
             rate = payload["_exchange_rate"]

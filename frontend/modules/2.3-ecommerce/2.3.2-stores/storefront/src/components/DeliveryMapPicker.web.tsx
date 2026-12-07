@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { createElement, type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radii, spacing } from '../theme';
+import { useBrand } from '../brand';
 
 type Props = {
   latitude: string;
@@ -13,6 +14,7 @@ type Props = {
 const CARACAS = { latitude: 10.4806, longitude: -66.9036 };
 
 export function DeliveryMapPicker({ latitude, longitude, onChange, onAddressChange }: Props) {
+  const brand=useBrand();
   const iframe = useRef<HTMLIFrameElement | null>(null);
   const request = useRef(0);
   const [message, setMessage] = useState('');
@@ -68,18 +70,18 @@ export function DeliveryMapPicker({ latitude, longitude, onChange, onAddressChan
   };
 
   return <View style={styles.wrapper}>
-    {createElement('iframe', { ref: iframe, title: 'Punto de entrega', srcDoc: mapHtml(coordinate.latitude, coordinate.longitude), style: iframeStyle, sandbox: 'allow-scripts allow-same-origin' })}
-    <Pressable style={[styles.locationButton, locating && styles.disabled]} onPress={useCurrentLocation} disabled={locating} accessibilityRole="button">
-      <Ionicons name="locate-outline" size={20} color={colors.primaryDark} />
-      <Text style={styles.locationText}>{locating ? 'Ubicando…' : 'Usar mi ubicación'}</Text>
+    {createElement('iframe', { ref: iframe, title: 'Punto de entrega', srcDoc: mapHtml(coordinate.latitude, coordinate.longitude,brand.primary), style: iframeStyle, sandbox: 'allow-scripts allow-same-origin' })}
+    <Pressable style={[styles.locationButton,{borderColor:brand.primary},locating&&styles.disabled]} onPress={useCurrentLocation} disabled={locating} accessibilityRole="button">
+      <Ionicons name="locate-outline" size={20} color={brand.primaryDark} />
+      <Text style={[styles.locationText,{color:brand.primaryDark}]}>{locating ? 'Ubicando…' : 'Usar mi ubicación'}</Text>
     </Pressable>
     <Text style={styles.hint}>Toca el mapa o arrastra el pin hasta la entrada.</Text>
     {message ? <Text style={styles.message} accessibilityLiveRegion="polite">{message}</Text> : null}
   </View>;
 }
 
-function mapHtml(latitude: number, longitude: number) {
-  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;margin:0;background:#eef2f0}.leaflet-control-attribution{font-size:9px}.pin{width:34px;height:34px;border-radius:50% 50% 50% 0;background:#159a83;border:4px solid white;box-shadow:0 2px 8px #0005;transform:rotate(-45deg)}</style></head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>const map=L.map('map').setView([${latitude},${longitude}],17);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);const icon=L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[42,42],iconAnchor:[17,38]});const marker=L.marker([${latitude},${longitude}],{draggable:true,icon}).addTo(map);function send(point){marker.setLatLng(point);parent.postMessage({type:'mastererp-map-point',latitude:point.lat,longitude:point.lng},'*')}addEventListener('message',event=>{if(event.data?.type!=='mastererp-set-map-point')return;const next=L.latLng(event.data.latitude,event.data.longitude);marker.setLatLng(next);map.panTo(next)});map.on('click',event=>send(event.latlng));marker.on('dragend',()=>send(marker.getLatLng()));</script></body></html>`;
+function mapHtml(latitude: number, longitude: number, primary: string) {
+  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;margin:0;background:#eef2f0}.leaflet-control-attribution{font-size:9px}.pin{width:34px;height:34px;border-radius:50% 50% 50% 0;background:${primary};border:4px solid white;box-shadow:0 2px 8px #0005;transform:rotate(-45deg)}</style></head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>const map=L.map('map').setView([${latitude},${longitude}],17);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);const icon=L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[42,42],iconAnchor:[17,38]});const marker=L.marker([${latitude},${longitude}],{draggable:true,icon}).addTo(map);function send(point){marker.setLatLng(point);parent.postMessage({type:'mastererp-map-point',latitude:point.lat,longitude:point.lng},'*')}addEventListener('message',event=>{if(event.data?.type!=='mastererp-set-map-point')return;const next=L.latLng(event.data.latitude,event.data.longitude);marker.setLatLng(next);map.panTo(next)});map.on('click',event=>send(event.latlng));marker.on('dragend',()=>send(marker.getLatLng()));</script></body></html>`;
 }
 
 const iframeStyle: CSSProperties = { width: '100%', height: 240, border: 0, borderRadius: radii.md };

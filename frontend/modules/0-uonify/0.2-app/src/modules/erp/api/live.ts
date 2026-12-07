@@ -20,6 +20,12 @@ export interface LiveStatus {
   companies?: Space[];
   companyId?: string | null;
   modules?: string[];
+  moduleCatalog?: Array<{
+    code: string;
+    name: string;
+    kind: 'core' | 'module' | 'addon' | 'integration' | 'agent';
+    status: 'available' | 'not_acquired' | 'provisioning' | 'suspended';
+  }>;
   permissions?: string[];
   /** Solo en la web: falta una prueba o suscripción vigente. */
   subscriptionRequired?: boolean;

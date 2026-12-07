@@ -10,6 +10,7 @@ import pytest
 from app.creative_composite_quote import (COMPONENTS, CostCeiling,
     ExecutionBinding, RequestOperationBinding, composite_quote_readiness,
     execution_binding_sha256, canonical_json, canonical_sha256)
+from app.creative_price_table import QUOTE_TTL, price_table_sha256
 
 
 NOW = datetime(2026, 10, 18, 18, tzinfo=timezone.utc)
@@ -45,7 +46,8 @@ def cost(component, amount, payer='customer_google_project', *, execution=None,
                        NOW - timedelta(hours=1),
                        expires_at or NOW + timedelta(hours=1),
                        (exact.request_operations[0].operation_id
-                        if component == 'generation' else None))
+                        if component == 'generation' else None),
+                       price_table_sha256())
 
 
 def test_incomplete_cost_names_missing_components_and_cannot_be_approved():
@@ -92,10 +94,27 @@ def test_complete_quote_separates_payers_and_binds_recipe_engine_and_limits():
     cost('processing', '0.001', 'uonify_platform'),
     replace(cost('processing', '0.40', 'uonify_platform'),
             expires_at=NOW - timedelta(seconds=1)),
+    # S4: la línea calculada con otra versión de la tabla de precios, o sin huella, no vale.
+    replace(cost('processing', '0.40', 'uonify_platform'), price_table_sha256='f' * 64),
+    replace(cost('processing', '0.40', 'uonify_platform'), price_table_sha256=None),
+    # La ventana de la cotización no pasa de QUOTE_TTL (ni empieza en el futuro).
+    replace(cost('processing', '0.40', 'uonify_platform'),
+            expires_at=NOW - timedelta(hours=1) + QUOTE_TTL + timedelta(seconds=1)),
+    replace(cost('processing', '0.40', 'uonify_platform'),
+            checked_at=NOW + timedelta(seconds=1)),
 ])
 def test_invalid_or_expired_ceiling_is_rejected(ceiling):
     with pytest.raises(ValueError, match='Techo'):
         composite_quote_readiness(binding(), (ceiling,), now=NOW)
+
+
+def test_every_persisted_cost_line_carries_the_price_table_version():
+    # Es lo que la aprobación revalida después contra la tabla vigente (creative_execution_ledger).
+    exact = binding()
+    ceilings = tuple(cost(name, '0.01' if name != 'generation' else '1.00', execution=exact,
+                          index=index) for index, name in enumerate(COMPONENTS))
+    persisted = json.loads(composite_quote_readiness(exact, ceilings, now=NOW).quote_snapshot_json)
+    assert {item['priceTableSha256'] for item in persisted['costs']} == {price_table_sha256()}
 
 
 def test_binding_rejects_a_plan_identifier_that_cannot_be_persisted_exactly():

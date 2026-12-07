@@ -4,7 +4,7 @@ import os
 import re
 import secrets
 from decimal import Decimal, InvalidOperation
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -12,6 +12,20 @@ from tenant_security.auth import resolve_auth
 from tenant_security.http import HttpError, api_response, parse_body
 
 from .repository import EcommerceRepository
+from .media import StoreMedia
+from .discovery import validate_discovery_configuration as _validate_discovery_configuration
+
+
+def _database_failure(error):
+    sqlstate = getattr(error, "sqlstate", None)
+    constraint = getattr(getattr(error, "diag", None), "constraint_name", None)
+    status, code = ((409, "duplicate_payment_reference")
+                    if sqlstate == "23505" and constraint == "referencias_pago_reportadas_pkey"
+                    else {"22023": (400, "invalid_request"), "23505": (409, "conflict"), "23514": (409, "delivery_method_unavailable"), "40001": (409, "stale_version"), "42501": (403, "forbidden"), "55000": (409, "store_not_empty"), "P0002": (404, "not_found")}.get(sqlstate, (500, "internal_error")))
+    detail = ("Esta referencia de pago ya fue utilizada en otro pedido."
+              if code == "duplicate_payment_reference"
+              else str(error).split("\n", 1)[0] if status != 500 else "E-commerce request failed")
+    return status, code, detail
 
 
 def _validate_payment_configuration(changes):
@@ -20,6 +34,9 @@ def _validate_payment_configuration(changes):
     configuration = changes["configuration"]
     if not isinstance(configuration, dict):
         raise HttpError(400, "Invalid store configuration", code="invalid_request")
+    _validate_discovery_configuration(configuration.get("discovery"))
+    if configuration.get("storefrontLayout", "standard") not in ("standard", "salas-correia"):
+        raise HttpError(400, "Invalid Storefront layout", code="invalid_request")
     payments = configuration.get("payments", {})
     details = configuration.get("paymentDetails", {})
     if not isinstance(payments, dict) or not isinstance(details, dict):
@@ -27,6 +44,19 @@ def _validate_payment_configuration(changes):
     for key in ("efectivo", "al-recibir", "pago-movil", "transferencia", "punto-venta-entrega", "punto-venta-retiro"):
         if key in payments and not isinstance(payments[key], bool):
             raise HttpError(400, "Payment flags must be boolean", code="invalid_request")
+    providers = configuration.get("paymentProviders", {})
+    if not isinstance(providers, dict) or set(providers) - {"stripe", "paypal"}:
+        raise HttpError(400, "Invalid payment provider configuration", code="invalid_request")
+    for code, item in providers.items():
+        methods = item.get("methods") if isinstance(item, dict) else None
+        if (not isinstance(item, dict) or set(item) != {"enabled", "methods"} or not isinstance(item["enabled"], bool)
+                or not isinstance(methods, dict) or len(methods) > 32
+                or any(not isinstance(method_code, str)
+                       or not re.fullmatch(r"[a-z0-9_]{1,40}", method_code)
+                       for method_code in methods)
+                or any(not isinstance(enabled, bool) for enabled in methods.values())
+                or item["enabled"] and not any(methods.values())):
+            raise HttpError(400, "Invalid payment provider methods", code="invalid_request")
     _validate_custom_methods(details.get("customMethods", []))
     mobile = details.get("mobilePayment")
     transfer = details.get("bankTransfer")
@@ -42,6 +72,22 @@ def _validate_payment_configuration(changes):
             or not re.fullmatch(r"\d{4}", str(transfer.get("bankCode", "")))
             or not re.fullmatch(r"\d{10,30}", str(transfer.get("accountNumber", "")))):
         raise HttpError(400, "Invalid bank transfer recipient", code="invalid_request")
+
+
+def _validate_store_branding(changes):
+    if not isinstance(changes, dict) or "branding" not in changes:
+        return
+    branding = changes["branding"]
+    allowed = {"primaryColor", "secondaryColor", "logoUrl"}
+    if not isinstance(branding, dict) or set(branding) - allowed:
+        raise HttpError(400, "Invalid store branding", code="invalid_request")
+    for key in ("primaryColor", "secondaryColor"):
+        value = branding.get(key)
+        if not isinstance(value, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
+            raise HttpError(400, "Invalid store color", code="invalid_request")
+    logo = branding.get("logoUrl", "")
+    if not isinstance(logo, str) or len(logo) > 1000 or (logo and not re.fullmatch(r"https://[^\s]+", logo)):
+        raise HttpError(400, "Invalid store logo URL", code="invalid_request")
 
 
 def _validate_custom_methods(methods):
@@ -77,6 +123,32 @@ def _validate_company_profile(profile):
         raise HttpError(400, "Invalid company color", code="invalid_request")
 
 
+def _validate_customer_profile(payload):
+    if not isinstance(payload, dict) or not all(isinstance(payload.get(field), str) for field in ("name", "phone", "birthDate")):
+        raise HttpError(400, "Profile fields are required", code="invalid_request")
+    photo_url = payload.get("photoUrl")
+    if photo_url is not None and not isinstance(photo_url, str):
+        raise HttpError(400, "La foto del perfil no es válida.", code="invalid_profile_photo")
+    name, phone, birth_date = payload["name"].strip(), payload["phone"].replace(" ", "") , payload["birthDate"].strip()
+    photo_url = photo_url.strip() if photo_url else None
+    if not 1 <= len(name) <= 200:
+        raise HttpError(400, "El nombre es obligatorio.", code="invalid_profile_name")
+    if not re.fullmatch(r"\+58(412|414|416|424|426)[0-9]{7}", phone):
+        raise HttpError(400, "Indica un teléfono venezolano válido, por ejemplo +584121234567.", code="invalid_profile_phone")
+    if birth_date:
+        try:
+            parsed = date.fromisoformat(birth_date)
+        except ValueError:
+            raise HttpError(400, "Selecciona una fecha de nacimiento válida.", code="invalid_profile_birth_date") from None
+        today = datetime.now(timezone.utc).date()
+        oldest_minor = today.replace(year=today.year - 13)
+        if parsed > oldest_minor:
+            raise HttpError(400, "Debes tener al menos 13 años para usar la tienda.", code="invalid_profile_birth_date")
+    if photo_url and not re.fullmatch(r"https://[^\s]+", photo_url):
+        raise HttpError(400, "La foto del perfil no es válida.", code="invalid_profile_photo")
+    return {**payload, "name": name, "phone": phone, "birthDate": birth_date or None, "photoUrl": photo_url}
+
+
 def _header(event, name):
     return {k.lower(): v for k, v in (event.get("headers") or {}).items()}.get(name.lower())
 
@@ -98,9 +170,10 @@ def _verified_profile(claims):
     return claims
 
 
-def _request(event, repository, public=False):
+def _request(event, repository, public=False, media=None):
     request = event.get("requestContext", {}).get("http", {})
     method = request.get("method", "GET").upper()
+    path = request.get("path", "")
     params = event.get("pathParameters") or {}
     company_id, store_id = params.get("company_id"), params.get("store_id")
     if public:
@@ -111,16 +184,54 @@ def _request(event, repository, public=False):
         node_id = query.get("node_id")
         if node_id:
             UUID(node_id)
-        return 200, repository.public_catalog(domain, int(query.get("limit", 100)), node_id)
+        limit = int(query.get("limit", 100))
+        if "offset" in query:
+            return 200, repository.public_catalog(domain, limit, node_id, int(query["offset"]))
+        return 200, repository.public_catalog(domain, limit, node_id)
     UUID(company_id or "")
+    if path.endswith("/stores/selection"):
+        if method == "GET":
+            return 200, {"store_id": repository.selected_store(company_id)}
+        if method == "PUT":
+            payload = parse_body(event)
+            try:
+                store_id = str(UUID(str(payload.get("store_id", ""))))
+            except ValueError:
+                raise HttpError(400, "Valid store is required", code="invalid_request") from None
+            return 200, {"store_id": str(repository.select_store(company_id, store_id))}
+        raise HttpError(404, "Route not found", code="not_found")
+    if method == "GET" and path.endswith("/payment-providers"):
+        return 200, {"schema_version": "commerce-provider-publication-v1",
+                     "items": repository.payment_providers(company_id)}
     if store_id:
         UUID(store_id)
+    if path.endswith("/domains") and store_id:
+        if method == "GET":
+            return 200, {"items": repository.domains(company_id, store_id)}
+        if method == "PUT":
+            payload = parse_body(event)
+            domain, domain_type, version = (payload.get("domain"), payload.get("type"),
+                                             payload.get("version"))
+            if (not isinstance(domain, str) or not 4 <= len(domain) <= 253
+                    or domain != domain.lower() or not re.fullmatch(r"[a-z0-9.-]+", domain)
+                    or domain_type not in ("MANAGED_SUBDOMAIN", "CUSTOM")
+                    or not isinstance(version, int) or version < 1):
+                raise HttpError(400, "Invalid store domain request", code="invalid_request")
+            return 200, repository.request_domain(
+                company_id, store_id, domain, domain_type, version)
+        raise HttpError(404, "Route not found", code="not_found")
     if method == "GET" and store_id:
         return 200, repository.get(company_id, store_id)
     if method == "GET":
         query = event.get("queryStringParameters") or {}
         return 200, {"items": repository.list(company_id, int(query.get("limit", 50)))}
     payload = parse_body(event)
+    if method == "POST" and store_id and path.endswith("/logo/upload-request"):
+        repository.get(company_id, store_id)
+        try:
+            return 201, media.logo_upload_request(company_id, store_id, payload)
+        except (KeyError, ValueError):
+            raise HttpError(400, "Logo must be JPG, PNG or WEBP and no larger than 2 MB", code="invalid_logo") from None
     customer_id = params.get("customer_id")
     if method == "POST" and store_id and customer_id:
         UUID(customer_id)
@@ -140,8 +251,17 @@ def _request(event, repository, public=False):
         if "version" not in payload or "changes" not in payload:
             raise HttpError(400, "version and changes are required", code="invalid_request")
         _validate_payment_configuration(payload["changes"])
+        _validate_store_branding(payload["changes"])
         _validate_company_profile(payload.get("company_profile"))
         return 200, repository.configure(company_id, store_id, payload)
+    if method == "DELETE" and store_id:
+        if (not isinstance(payload.get("version"), int) or payload["version"] < 1
+                or not isinstance(payload.get("confirmation"), str)
+                or not payload["confirmation"]):
+            raise HttpError(400, "Version and store name confirmation are required",
+                            code="invalid_request")
+        return 200, repository.delete_draft(
+            company_id, store_id, payload["version"], payload["confirmation"])
     raise HttpError(404, "Route not found", code="not_found")
 
 
@@ -161,6 +281,15 @@ def _register(event, repository, claims):
     return 200, repository.register_identity(_verified_profile(claims), domain)
 
 
+def _public_delivery_quote(repository, domain, node_id, method_id, subtotal, delivery):
+    quote = repository.delivery_quote(domain, node_id, method_id, subtotal, delivery)
+    if quote["method_type"] == "PICKUP":
+        return {**quote, "rule": {"kind": "FREE", "currency": quote["currency"]}}
+    if quote["rule"].get("kind") in ("DISTANCE", "MIXED") and quote.get("distance_km") is None:
+        raise HttpError(400, "Geocoded delivery locations are required", code="invalid_delivery_address")
+    return quote
+
+
 def _checkout(event, repository, claims):
     payload = parse_body(event)
     key = _header(event, "idempotency-key")
@@ -174,14 +303,20 @@ def _checkout(event, repository, claims):
         UUID(str(payload.get("node_id", "")))
     except ValueError:
         raise HttpError(400, "Valid store node is required", code="invalid_request") from None
-    latitude, longitude = delivery.get("latitude"), delivery.get("longitude")
-    if (not isinstance(delivery.get("address"), str) or not 5 <= len(delivery["address"].strip()) <= 500
-            or isinstance(latitude, bool) or not isinstance(latitude, (int, float)) or not -90 <= latitude <= 90
-            or isinstance(longitude, bool) or not isinstance(longitude, (int, float)) or not -180 <= longitude <= 180):
-        raise HttpError(400, "A geocoded delivery address is required", code="invalid_delivery_address")
+    delivery_method = payload.get("delivery_method_id")
+    try:
+        UUID(str(delivery_method or ""))
+    except ValueError:
+        raise HttpError(400, "Valid delivery method is required", code="invalid_delivery_method") from None
+    if payload.get("delivery_method") != "pickup":
+        latitude, longitude = delivery.get("latitude"), delivery.get("longitude")
+        if (not isinstance(delivery.get("address"), str) or not 5 <= len(delivery["address"].strip()) <= 500
+                or isinstance(latitude, bool) or not isinstance(latitude, (int, float)) or not -90 <= latitude <= 90
+                or isinstance(longitude, bool) or not isinstance(longitude, (int, float)) or not -180 <= longitude <= 180):
+            raise HttpError(400, "A geocoded delivery address is required", code="invalid_delivery_address")
     method = payload.get("payment_method")
     reference = payload.get("payment_reference")
-    if method not in ("cash", "pos", "mobile", "transfer", "custom") or (method not in ("cash", "pos") and (
+    if method not in ("cash", "pos", "mobile", "transfer", "custom", "stripe", "paypal") or (method not in ("cash", "pos", "stripe", "paypal") and (
             not isinstance(reference, str) or not reference.isdigit() or not 4 <= len(reference) <= 40)):
         raise HttpError(400, "Valid payment method and reference are required", code="invalid_request")
     if method == "custom" and not re.fullmatch(r"[a-z0-9-]{1,40}", str(payload.get("payment_method_id", ""))):
@@ -241,10 +376,7 @@ def _customer_portal(event, repository, claims, path):
             return 200, repository.customer_read(profile, domain, "profile")
         if method != "PATCH":
             raise HttpError(404, "Route not found", code="not_found")
-        payload = parse_body(event)
-        if not all(isinstance(payload.get(field), str) for field in ("name", "phone", "birthDate")):
-            raise HttpError(400, "Profile fields are required", code="invalid_request")
-        return 200, repository.update_profile(profile, domain, payload)
+        return 200, repository.update_profile(profile, domain, _validate_customer_profile(parse_body(event)))
     if path == "/v1/storefront/me/addresses":
         if method == "GET":
             return 200, {"items": repository.customer_read(profile, domain, "addresses")}
@@ -286,11 +418,13 @@ def lambda_handler(event: dict[str, Any], context: Any):
         except HttpError as error:
             return api_response(error.status, {"error": {"code": error.code, "message": error.message}, "correlation_id": correlation_id})
     path = event.get("requestContext", {}).get("http", {}).get("path", "")
-    public = path == "/v1/storefront/catalog"
+    public = path in ("/v1/storefront/catalog", "/v1/storefront/delivery-methods", "/v1/storefront/delivery-quotes")
     claim = path == "/v1/storefront/identity/claim"
     registration = path == "/v1/storefront/identity/register"
     checkout = path == "/v1/storefront/checkout"
-    portal = path == "/v1/storefront/me" or path.startswith("/v1/storefront/me/") or path.startswith("/v1/storefront/orders")
+    portal = (path == "/v1/storefront/me"
+              or path.startswith("/v1/storefront/me/")
+              or path.startswith("/v1/storefront/orders"))
     try:
         tenant = _header(event, "x-tenant-id")
         claims = None if public else _claims(event)
@@ -321,7 +455,32 @@ def lambda_handler(event: dict[str, Any], context: Any):
                 auth = resolve_auth(event, connection, verified_claims=claims)
                 connection.execute("SELECT set_config('app.current_user_id',%s,true)", (str(auth.user_id),))
             repository = EcommerceRepository(connection)
-            if exchange_rate_read:
+            if path == "/v1/storefront/delivery-methods":
+                query = event.get("queryStringParameters") or {}
+                domain, node_id = query.get("domain"), query.get("node_id")
+                try:
+                    UUID(node_id or "")
+                except ValueError:
+                    raise HttpError(400, "Store domain and valid node are required", code="invalid_request") from None
+                if not isinstance(domain, str) or not domain:
+                    raise HttpError(400, "Store domain and valid node are required", code="invalid_request")
+                status, body = 200, {"items": repository.public_delivery_methods(domain, node_id)}
+            elif path == "/v1/storefront/delivery-quotes":
+                if method != "POST":
+                    raise HttpError(404, "Route not found", code="not_found")
+                payload = parse_body(event)
+                domain, node_id, method_id = payload.get("domain"), payload.get("node_id"), payload.get("method_id")
+                delivery, subtotal = payload.get("delivery"), payload.get("subtotal")
+                try:
+                    UUID(str(node_id or "")); UUID(str(method_id or ""))
+                    subtotal = float(subtotal)
+                except (ValueError, TypeError):
+                    raise HttpError(400, "Valid delivery quote fields are required", code="invalid_request") from None
+                if (not isinstance(domain, str) or not domain or not isinstance(delivery, dict)
+                        or isinstance(subtotal, bool) or subtotal < 0):
+                    raise HttpError(400, "Valid delivery quote fields are required", code="invalid_request")
+                status, body = 200, _public_delivery_quote(repository, domain, node_id, method_id, subtotal, delivery)
+            elif exchange_rate_read:
                 status, body = 200, repository.current_exchange_rate()
                 if body is None:
                     raise HttpError(503, "Exchange rate is unavailable", code="exchange_rate_unavailable")
@@ -334,15 +493,15 @@ def lambda_handler(event: dict[str, Any], context: Any):
             elif portal:
                 status, body = _customer_portal(event, repository, claims, path)
             else:
-                status, body = _request(event, repository, public=public)
+                media = StoreMedia(tenant) if method == "POST" and path.endswith("/logo/upload-request") else None
+                status, body = _request(event, repository, public=public, media=media)
         return api_response(status, body)
     except HttpError as error:
         return api_response(error.status, {"error": {"code": error.code, "message": error.message}, "correlation_id": correlation_id})
     except Exception as error:
-        status, code = {"22023": (400, "invalid_request"), "23505": (409, "conflict"), "40001": (409, "stale_version"), "42501": (403, "forbidden"), "P0002": (404, "not_found")}.get(getattr(error, "sqlstate", None), (500, "internal_error"))
+        status, code, detail = _database_failure(error)
         if status in (403, 500):
             print(json.dumps({"level": "error", "correlation_id": correlation_id, "path": path,
                               "error_type": type(error).__name__, "sqlstate": getattr(error, "sqlstate", None),
                               "message": getattr(getattr(error, "diag", None), "message_primary", None)}))
-        detail = str(error).split("\n", 1)[0] if status != 500 else "E-commerce request failed"
         return api_response(status, {"error": {"code": code, "message": detail}, "correlation_id": correlation_id})

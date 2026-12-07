@@ -30,6 +30,14 @@ from typing import Protocol, runtime_checkable
 
 import requests
 
+from .creative_adoption_reasons import (
+    ADOPTION_BUCKET_UNKNOWN, ADOPTION_DESTINATION_CONFLICT,
+    ADOPTION_FINALIZE_INVALID, ADOPTION_INPUT_INVALID, ADOPTION_REJECTED,
+    ADOPTION_REQUEST_INVALID, ADOPTION_REVISION_CONFLICT, ADOPTION_UNKNOWN,
+    ADOPTION_UNVERIFIABLE, IMPORT_BUCKET_UNKNOWN, IMPORT_INPUT_INVALID,
+    PROVIDER_IMPORT_UNKNOWN, PROVIDER_OBJECT_INVALID,
+    STAGING_ABSENT_PAST_DEADLINE, STAGING_AMBIGUOUS, VEO_POLL_OUTPUT_INVALID,
+    VEO_RESULT_FAILED)
 from .creative_envelope_journal import (AdoptionRevisionConflict,
                                         CreativeExecutionEnvelopeJournal,
                                         EnvelopeJournalError)
@@ -152,8 +160,11 @@ def run_google_adoption_once(
                 1 if getattr(error, 'done_present', False) else 0)
         elif branch == 'bad_json':
             reason = 'veo_poll_json'
-        elif branch in ('network', 'output_invalid'):
-            reason = 'veo_poll_%s' % branch
+        elif branch == 'output_invalid':
+            # Terminó sin un vídeo utilizable: la tarjeta lo lee como google_no_video (creative_adoption_reasons).
+            reason = VEO_POLL_OUTPUT_INVALID
+        elif branch == 'network':
+            reason = 'veo_poll_network'
         else:
             reason = 'veo_poll_unknown'
         journal.record_unknown(authority, fence, reason=reason)
@@ -169,9 +180,10 @@ def run_google_adoption_once(
     if not poll.done:
         return AdoptionOutcome('pending')
     if poll.status != 'completed' or not poll.outputs:
-        # done + failed / RAI / sin medios: rechazo determinista (ficha veo §2.4, U7).
-        reasons = poll.reasons or ('veo_result_failed',)
-        journal.record_failed(authority, fence, reason='veo_result_failed',
+        # done + failed / RAI / sin medios: rechazo determinista (ficha veo §2.4, U7). El motivo es el que lee el
+        # estado del clip como google_no_video (creative_adoption_reasons, una sola fuente).
+        reasons = poll.reasons or (VEO_RESULT_FAILED,)
+        journal.record_failed(authority, fence, reason=VEO_RESULT_FAILED,
                              detail=';'.join(reasons)[:120])
         return AdoptionOutcome('failed', reasons)
 
@@ -186,17 +198,18 @@ def _import_adopt_record(journal, authority, fence, ctx: AdoptionContext,
     (poll_veo_once) y la recuperación por staging (adopt_from_staging): misma taxonomía F7/F7.2/F9e, misma
     integridad auto-consistente (bytes/md5/crc32c/MP4 que verifica import_generated_video_once + rewrite
     create-only), SIN oráculo de sha del ledger (outputSha256 ausente/vacío en clips-only = NORMAL). El
-    `output` ya quedó acotado al prefijo autorizado por el llamador; aquí se fija la integridad real."""
+    `output` ya quedó acotado al prefijo autorizado por el llamador; aquí se fija la integridad real.
+    Cada motivo de aquí es la prueba de que el vídeo existe (creative_adoption_reasons.VIDEO_LOCATED_REASONS)."""
     journal.record_adopting(authority, fence)
     try:
         imported = import_generated_video_once(
             output, ctx.token, session, expected_location=ctx.expected_location)
     except ProviderStorageImportUnknown:
-        journal.record_unknown(authority, fence, reason='provider_import_unknown')
-        return AdoptionOutcome('unknown', ('provider_import_unknown',))
+        journal.record_unknown(authority, fence, reason=PROVIDER_IMPORT_UNKNOWN)
+        return AdoptionOutcome('unknown', (PROVIDER_IMPORT_UNKNOWN,))
     except ProviderStorageImportError:
-        journal.record_failed(authority, fence, reason='provider_object_invalid')
-        return AdoptionOutcome('failed', ('provider_object_invalid',))
+        journal.record_failed(authority, fence, reason=PROVIDER_OBJECT_INVALID)
+        return AdoptionOutcome('failed', (PROVIDER_OBJECT_INVALID,))
     # F7 (import): require_private_bucket (storage_transport) lanza StorageTransportError (NO subclase de
     # ProviderStorageImportError; storage_import:65 ANTES del try interno) y los guards de input lanzan
     # ValueError crudo (storage_import:48/54/64) — ambos ESCAPABAN este try → crudo → UNCLASSIFIED ciego
@@ -207,11 +220,11 @@ def _import_adopt_record(journal, authority, fence, ctx: AdoptionContext,
     # ValueError (input determinista: UUID/URI malformada) → record_failed (no se arregla reintentando).
     # Ambos LIMPIO+NOMBRADO (090-safe), no crudo. F7 NO garantiza la entrega; la hace limpia/nombrada.
     except StorageTransportError:
-        journal.record_unknown(authority, fence, reason='import_bucket_unknown')
-        return AdoptionOutcome('unknown', ('import_bucket_unknown',))
+        journal.record_unknown(authority, fence, reason=IMPORT_BUCKET_UNKNOWN)
+        return AdoptionOutcome('unknown', (IMPORT_BUCKET_UNKNOWN,))
     except ValueError:
-        journal.record_failed(authority, fence, reason='import_input_invalid')
-        return AdoptionOutcome('failed', ('import_input_invalid',))
+        journal.record_failed(authority, fence, reason=IMPORT_INPUT_INVALID)
+        return AdoptionOutcome('failed', (IMPORT_INPUT_INVALID,))
 
     # F7 (must-fix REA): provider_video_adoption_request lanza ValueError (asset_adoption:50/52/73:
     # owner_user_id/asset_id UUID inválido, o vídeo GCS importado no válido) y estaba SIN ENVOLVER entre
@@ -220,18 +233,18 @@ def _import_adopt_record(journal, authority, fence, ctx: AdoptionContext,
         request = provider_video_adoption_request(
             imported, owner_user_id=authority.owner_user_id, asset_id=ctx.asset_id)
     except ValueError:
-        journal.record_failed(authority, fence, reason='adoption_request_invalid')
-        return AdoptionOutcome('failed', ('adoption_request_invalid',))
+        journal.record_failed(authority, fence, reason=ADOPTION_REQUEST_INVALID)
+        return AdoptionOutcome('failed', (ADOPTION_REQUEST_INVALID,))
     try:
         result = adopt_provider_video_once(
             request, ctx.token, session, expected_location=ctx.expected_location)
     except ProviderAdoptionTransportConflict:
         # Destino canónico existente que NO coincide con el asset: no sobrescribir.
-        journal.record_failed(authority, fence, reason='adoption_destination_conflict')
-        return AdoptionOutcome('failed', ('adoption_destination_conflict',))
+        journal.record_failed(authority, fence, reason=ADOPTION_DESTINATION_CONFLICT)
+        return AdoptionOutcome('failed', (ADOPTION_DESTINATION_CONFLICT,))
     except ProviderAdoptionTransportUnknown:
-        journal.record_unknown(authority, fence, reason='adoption_unknown')
-        return AdoptionOutcome('unknown', ('adoption_unknown',))
+        journal.record_unknown(authority, fence, reason=ADOPTION_UNKNOWN)
+        return AdoptionOutcome('unknown', (ADOPTION_UNKNOWN,))
     except ProviderAdoptionTransportError as error:
         # F9(e): discriminador CARD-SAFE en el REASON del journal:
         # `adoption_rejected:http_<code>:<reason>[:<location>]` con `reason`=errors[0].reason (enum) y
@@ -242,7 +255,7 @@ def _import_adopt_record(journal, authority, fence, ctx: AdoptionContext,
         reason = getattr(error, 'gcs_reason', None)
         location = getattr(error, 'gcs_location', None)
         location_type = getattr(error, 'gcs_location_type', None)
-        label = 'adoption_rejected'
+        label = ADOPTION_REJECTED
         if isinstance(code, int):
             label += ':http_%d' % code
         label += ':' + (reason or 'unparseable')
@@ -257,18 +270,18 @@ def _import_adopt_record(journal, authority, fence, ctx: AdoptionContext,
     # recupera transitorios del clip PAGADO, 0 cargo extra, acotado). ValueError del guard de input (:108)
     # → record_failed (determinista). Ambos LIMPIO+NOMBRADO, no crudo→UNCLASSIFIED. NO garantiza entrega.
     except StorageTransportError:
-        journal.record_unknown(authority, fence, reason='adoption_bucket_unknown')
-        return AdoptionOutcome('unknown', ('adoption_bucket_unknown',))
+        journal.record_unknown(authority, fence, reason=ADOPTION_BUCKET_UNKNOWN)
+        return AdoptionOutcome('unknown', (ADOPTION_BUCKET_UNKNOWN,))
     except ValueError:
-        journal.record_failed(authority, fence, reason='adoption_input_invalid')
-        return AdoptionOutcome('failed', ('adoption_input_invalid',))
+        journal.record_failed(authority, fence, reason=ADOPTION_INPUT_INVALID)
+        return AdoptionOutcome('failed', (ADOPTION_INPUT_INVALID,))
 
     if isinstance(result, ProviderAdoptionRequest):
         # Rewrite no terminado en un POST: la continuación requiere otro claim.
         return AdoptionOutcome('adopting_continuation')
     if not isinstance(result, StorageReceipt):
-        journal.record_unknown(authority, fence, reason='adoption_unverifiable')
-        return AdoptionOutcome('unknown', ('adoption_unverifiable',))
+        journal.record_unknown(authority, fence, reason=ADOPTION_UNVERIFIABLE)
+        return AdoptionOutcome('unknown', (ADOPTION_UNVERIFIABLE,))
 
     # 3) Éxito: 089 create-only vía el resolver (draft recién adoptado) + cierre del paso.
     journal.asset_draft_resolver = _draft_resolver(
@@ -286,11 +299,11 @@ def _import_adopt_record(journal, authority, fence, ctx: AdoptionContext,
         # cap. record_succeeded hizo rollback del INSERT y NO escribió terminal, así que este es el
         # ÚNICO mark_failed del attempt (sin choque con el trigger 090). Determinista → no reintentar.
         # DEBE ir antes del except genérico (es subclase de EnvelopeJournalError).
-        journal.record_failed(authority, fence, reason='adoption_revision_conflict')
-        return AdoptionOutcome('failed', ('adoption_revision_conflict',))
+        journal.record_failed(authority, fence, reason=ADOPTION_REVISION_CONFLICT)
+        return AdoptionOutcome('failed', (ADOPTION_REVISION_CONFLICT,))
     except (ValueError, EnvelopeJournalError):
-        journal.record_failed(authority, fence, reason='adoption_finalize_invalid')
-        return AdoptionOutcome('failed', ('adoption_finalize_invalid',))
+        journal.record_failed(authority, fence, reason=ADOPTION_FINALIZE_INVALID)
+        return AdoptionOutcome('failed', (ADOPTION_FINALIZE_INVALID,))
     return AdoptionOutcome('adopted', storage_receipt=result)
 
 
@@ -349,8 +362,8 @@ def adopt_from_staging(database, settings, claim: CreativeAttemptClaim, *,
         journal.record_unknown(authority, fence, reason='staging_list_unknown')
         return AdoptionOutcome('unknown', ('staging_list_unknown',))
     except StagingListAmbiguous:
-        journal.record_failed(authority, fence, reason='staging_ambiguous')
-        return AdoptionOutcome('failed', ('staging_ambiguous',))
+        journal.record_failed(authority, fence, reason=STAGING_AMBIGUOUS)
+        return AdoptionOutcome('failed', (STAGING_AMBIGUOUS,))
     except StagingListInvalid:
         journal.record_failed(authority, fence, reason='staging_list_invalid')
         return AdoptionOutcome('failed', ('staging_list_invalid',))
@@ -360,8 +373,8 @@ def adopt_from_staging(database, settings, claim: CreativeAttemptClaim, *,
         if (started is not None and getattr(started, 'tzinfo', None) is not None
                 and now >= started + timedelta(seconds=_RENDER_WINDOW_SECONDS)):
             journal.record_failed(
-                authority, fence, reason='staging_absent_past_deadline')
-            return AdoptionOutcome('failed', ('staging_absent_past_deadline',))
+                authority, fence, reason=STAGING_ABSENT_PAST_DEADLINE)
+            return AdoptionOutcome('failed', (STAGING_ABSENT_PAST_DEADLINE,))
         return AdoptionOutcome('pending')
 
     # 2) Adoptar el único clip — MISMO camino endurecido que la adopción normal.

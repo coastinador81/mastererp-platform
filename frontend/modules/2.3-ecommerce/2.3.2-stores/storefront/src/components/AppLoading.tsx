@@ -1,9 +1,11 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { colors, radii, spacing } from '../theme';
+import { useBrand } from '../brand';
 
 export function AppLoading({ title = 'Cargando…', detail }: { title?: string; detail?: string }) {
+  const brand=useBrand();
   return <View style={styles.wrap} accessibilityRole="progressbar" accessibilityLiveRegion="polite">
-    <View style={styles.spinner}><ActivityIndicator size="large" color={colors.primary} /></View>
+    <View style={[styles.spinner,{backgroundColor:brand.primarySoft}]}><ActivityIndicator size="large" color={brand.primary} /></View>
     <Text style={styles.title}>{title}</Text>
     {detail ? <Text style={styles.detail}>{detail}</Text> : null}
   </View>;

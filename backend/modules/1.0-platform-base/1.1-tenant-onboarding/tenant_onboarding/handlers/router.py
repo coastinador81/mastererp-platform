@@ -7,6 +7,11 @@ from tenant_security.db import db_connection
 from tenant_security.http import HttpError, api_response, match_route, parse_body
 from tenant_security.foundation_access import audit_result
 from tenant_onboarding.services import sessions, progress
+from tenant_onboarding.handlers import deployment_routes
+from tenant_onboarding.service_auth import (validate_iam_request, resolve_global_service_auth,
+                                            resolve_service_auth)
+from tenant_onboarding.services.customer_creation import create_customer
+from tenant_onboarding.services.owner_access import assign_owner
 LOGGER = logging.getLogger(__name__)
 LOGGER.setLevel(logging.INFO)
 
@@ -18,20 +23,42 @@ def handle_admin_request(event, *, invoke_provisioner=False):
     path = event.get("rawPath") or event.get("path") or "/"
     result = "failed"
     try:
-        claims = validate_request(event)  # 401 never needs database/secrets access.
         body = parse_body(event) if method in ("POST","PATCH","PUT") else {}
         headers = {k.lower():v for k,v in (event.get("headers") or {}).items()}
         selected = headers.get("x-mastererp-tenant-id") or body.get("tenant_id")
         tenant = str(UUID(selected)) if selected else None
-        operation = "onboarding.session." + method.lower()
+        customer_creation = method == "POST" and path == "/v1/tenants"
+        owner_route = match_route(method,path,"/v1/tenants/{id}/owner") if method == "PUT" else None
+        owner_assignment = owner_route is not None
+        control_request = customer_creation or owner_assignment or path.startswith(("/v1/installations", "/v1/assessments", "/v1/deployment-plans"))
+        claims = None
+        service_identity = validate_iam_request(event) if control_request else None
+        if not control_request:
+            claims = validate_request(event)  # 401 never needs database/secrets access.
+        operation = ("deployment.control." if control_request else "onboarding.session.") + method.lower()
         with db_connection(tenant_id=tenant, correlation_id=correlation, operation=operation) as conn:
-            auth = resolve_auth(event, conn, verified_claims=claims)
+            if control_request:
+                if not tenant and not customer_creation:
+                    raise HttpError(400,"Tenant context is required",code="tenant_context_required")
+                if owner_assignment and str(UUID(owner_route['id'])) != tenant:
+                    raise HttpError(403,"Tenant context mismatch",code="tenant_context_mismatch")
+                role_arn, delegated_admin = service_identity
+                if customer_creation:
+                    auth, principal_id = resolve_global_service_auth(conn,role_arn,delegated_admin)
+                else:
+                    auth, principal_id = resolve_service_auth(conn,role_arn,UUID(tenant),delegated_admin)
+                conn.execute("SELECT set_config('app.control_plane_principal_id',%s,true)",(str(principal_id),))
+            else:
+                auth = resolve_auth(event, conn, verified_claims=claims)
             actor = auth.user_id
             conn.execute("SELECT set_config('app.current_user_id',%s,true)",(str(actor),))
             if tenant:
                 resolve_tenant_for_request(auth,conn,UUID(tenant))
+            deployment = (create_customer(conn,auth,principal_id,body),201) if customer_creation else ((assign_owner(conn,tenant,body),200) if owner_assignment else deployment_routes.dispatch(conn,auth,tenant,method,path,body))
             match = match_route(method,path,"/v1/onboarding/sessions/{id}")
-            if method=="POST" and path=="/v1/onboarding/sessions":
+            if deployment:
+                payload,code=deployment
+            elif method=="POST" and path=="/v1/onboarding/sessions":
                 payload = sessions.create_session(conn,auth,body); code=201
             elif match and method=="GET":
                 payload = sessions.get_session(conn,auth,UUID(match['id'])); code=200
@@ -58,10 +85,17 @@ def handle_admin_request(event, *, invoke_provisioner=False):
         result="denied" if error.status in (401,403) else "failed"
         return api_response(error.status,{"error":error.message,"code":error.code})
     except psycopg.Error as error:
-        code=403 if error.sqlstate=='42501' else 409 if error.sqlstate in ('23505','23503') else 503
+        LOGGER.warning(
+            "database operation failed sqlstate=%s constraint=%s table=%s",
+            error.sqlstate, error.diag.constraint_name, error.diag.table_name,
+            exc_info=True,
+        )
+        code=403 if error.sqlstate=='42501' else 409 if error.sqlstate in ('23505','23503','23514','40001') else 503
         result="denied" if code==403 else "failed"
         return api_response(code,{"error":"Operation denied" if code==403 else "Operation unavailable","code":"onboarding_operation_failed"})
-    except (ValueError,TypeError):
+    except (ValueError,TypeError) as error:
+        # Traceback only: never include the request body, parameters, tokens or SQL values.
+        LOGGER.warning("invalid request exception type=%s", type(error).__name__, exc_info=True)
         return api_response(400,{"error":"Invalid request","code":"invalid_request"})
     except Exception:
         # Never log tokens, parameters, SQL text, connection strings or bodies.

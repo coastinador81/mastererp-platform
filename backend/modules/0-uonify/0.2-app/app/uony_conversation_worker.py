@@ -1,29 +1,28 @@
 """Execute one reserved conversation in the owning Google account."""
 import logging
-from uuid import UUID
 from cryptography.fernet import Fernet
 from fastapi import HTTPException
-from psycopg.types.json import Jsonb
 from .access import workspace_access
 from .google_cloud_provider import CloudError
 from .products import find
 from .uony_context import cloud_selection, conversation_context
-from .uony_assignments import _assignment, focus_snapshot
+from .uony_assignments import focus_snapshot
 from .uony_projects import check_thread
 from .product_memory import project as product_memory
-from .uony_conversation_queue import ConversationQueue, LeaseLost, safe_usage
+from .uony_conversation_queue import ConversationQueue, LeaseLost
+from .uony_conversation_finish import finish as finish_turn
 from .uony_engine import ADK, CLASSIC, EngineProviders, EngineUnavailable, enabled_engines, selected_engine, supports_streaming
-from .uony_voice_truth import accurate_voice_reply, voice_status
+from .uony_voice_truth import voice_status
 from .uony_semantic_decision import restore_decision
-from .uony_semantic_worker import resolve_request, validate_drive_result, _drive_token
+from .uony_semantic_worker import resolve_request, _drive_token
 from .uony_call_accounting import CallAccounting
 from .uony_call_policy import CallPolicy, typed_reason
 from .uony_live_provenance import voice_action_allowed
-from .uony_drive_scope import attach_to_job, settle_turn
+from .uony_drive_scope import attach_to_job
 from .uony_read_intent import ReadIntentCheck, counted
 from .uony_written_failure import written_failure
 from .uony_drive_focus import focus_instruction
-from .uony_erp_focus import attach_erp, erp_instruction, validate_erp_result
+from .uony_erp_focus import attach_erp, erp_instruction
 from .uony_live_text import ProvisionalText
 
 logger = logging.getLogger(__name__)
@@ -57,6 +56,8 @@ ADK_ALLOWED_TOOLS = frozenset({
     'show_connection', 'show_product_intake', 'show_product_materials',
     'start_product_guide', 'update_product', 'prepare_creative_plan', 'get_creative_plan',
     'get_creative_preparation',
+    # Vídeo desde texto (paso 5, 28-11): valida el brief en memoria; la cotización va en finish(), bajo el lease.
+    'prepare_text_video',
     'request_drive_scope', 'list_drive_folders', 'list_drive_files', 'get_drive_item',
     'count_drive_folders', 'read_drive_document',
     'get_finance_context', 'list_finance_documents', 'get_finance_document',  # ERP: GET, nunca en voz (C5).
@@ -229,6 +230,7 @@ class ConversationWorker:
                         context.spoken_forms(body.text)  # Voice keeps its form opt-in until F1.
                     else:  # C5: la credencial del ERP, solo en encargos escritos de este worker.
                         attach_erp(self,user,job,body,context)
+                        context.text_video.enable(self.settings,user)  # Vídeo desde texto: solo por escrito.
                     # A written Drive order reaches the agent, which asks the server
                     # for its scope (request_drive_scope); no regex answers it and
                     # no second click is required («Consultor google», F0).
@@ -373,122 +375,6 @@ class ConversationWorker:
             except LeaseLost:return
 
     def finish(self, job, body, context, reply, usage, agent_model=None, agent_effort=None):
-        from .product_guide import finalise_tools, introduction
-        from .product_proposals import prepare as prepare_product_proposal
-        usage={**(usage or {}),**counted(context)}  # Plan B's calls, in the job's usage.
-        with self.database.connect() as c:
-            user,_,_,status=self.validate(c,job,body)
-            # Only a turn actually answered by the conversational agent is relabeled
-            # to the capable model it ran on. Fixed-instruction Drive turns and
-            # recovery/direct replies keep the model resolved at enqueue, because the
-            # agent never generated for them.
-            if agent_model:
-                reason=('El agente de Uony respondió por voz con el modelo rápido.' if agent_model==VOICE_AGENT_MODEL
-                        else 'El agente de Uony respondió con el modelo más capaz.')
-                c.execute('''UPDATE uony_requests SET model=%s,effort=%s,selection_reason=%s
-                    WHERE user_id=%s AND request_id=%s''',(agent_model,agent_effort,reason,user['id'],job['request_id']))
-            validate_drive_result(self,c,user,job,context)
-            validate_erp_result(c,user,context)  # C4: la huella del ERP del turno, como la de Drive.
-            if context.assignment_action_conflict:
-                raise HTTPException(409,detail={'error':'assignment_action_conflict',
-                    'message':'Uony ha mezclado un encargo nuevo con otra acción. No se ha aplicado ningún cambio; vuelve a indicar cuál quieres iniciar.'})
-            if context.get('productMemory') and product_memory(c,user,body.threadId)!=context['productMemory']:
-                raise HTTPException(409,detail={'error':'product_memory_conflict',
-                    'message':'La ficha cambió mientras Uony respondía. Consulta su estado actual.'})
-            assignment_result=context.assignment.commit(c,user)
-            creative_plan=context.creative.commit(c,user)
-            # A model-produced create/update is only a proposal. A separate
-            # owner-bound typed decision may apply it after customer review.
-            proposal=prepare_product_proposal(c,user,body.threadId,body.requestId,context.pending)
-            changes=[]
-            product_intake=context.intake.commit(c,user)
-            if product_intake and context.get('assignmentFocus'):
-                assignment=_assignment(c,user,UUID(context['assignmentFocus']['id']))
-                intake_id=UUID(product_intake['id'])
-                if assignment['intake_id'] and assignment['intake_id']!=intake_id:
-                    raise HTTPException(409,detail={'error':'assignment_product_conflict',
-                        'message':'La selección de materiales corresponde a otro encargo.'})
-                if not assignment['intake_id']:
-                    c.execute('''UPDATE uony_assignments SET intake_id=%s,version=version+1,
-                        updated_at=now() WHERE user_id=%s AND id=%s AND google_subject=%s
-                        AND intake_id IS NULL''', (intake_id,user['id'],assignment['id'],
-                                                user['google_subject']))
-            product_link=context.product_link.commit(c,user)
-            actions=context.connection_actions.present()
-            material_analysis=None
-            if context.materials.sku:
-                product=find(c,user,context.materials.sku)
-                material_analysis={'sku':product['sku'],'revision':product['revision']}
-            form=None if assignment_result or proposal or material_analysis or product_intake or product_link else finalise_tools(
-                context,c,user,changes,body.requestId,requirements=self.requirements)
-            if form:reply=introduction(form)
-            elif proposal:
-                verb='crear' if proposal['action']=='create' else 'editar'
-                reply=f"He preparado una propuesta para {verb} {proposal['targetSku']}. La ficha sigue sin cambios; revísala y confirma la acción para guardarla."
-            elif context.guide_sku and self.requirements is not None:
-                evaluation=self.requirements.get_for(c,user,context.guide_sku)['evaluation']
-                reply=('Los datos necesarios están completos según los requisitos consultados. La ficha está guardada.'
-                    if evaluation['state']=='locally_valid' else
-                    'La ficha está guardada. Hay requisitos de Amazon que todavía necesitan comprobarse; tus datos se conservan.')
-            elif not material_analysis and not product_intake:
-                form=context.conversation_forms.present()
-            if product_intake:reply='Elige la carpeta con los materiales de tu producto. Primero identificaremos la carpeta y te propondremos un nombre; el análisis solo empieza cuando tú lo indiques.'
-            if product_link:reply=f"Continuaremos con {product_link['name']}. Consultaré los datos guardados de esta ficha sin volver a pedir los ya confirmados."
-            if material_analysis:reply='Elige la carpeta de Drive que contiene los recursos de este producto. Al pulsar Analizar, Uony utilizará los datos de tus archivos para preparar la ficha y te preguntará solo lo que falte para Amazon.'
-            if context.incidents.result:reply,form=context.incidents.result
-            if assignment_result:
-                if assignment_result.get('ambiguous'):
-                    reply='¿Quieres continuar el encargo que ya tienes guardado o iniciar otro producto distinto?'
-                elif assignment_result['created']:
-                    source=context.assignment.prepared['startingPoint']
-                    next_question={
-                        'unknown':'¿Tienes fotos o documentos del producto, o partimos de cero?',
-                        'materials':'Podemos elegir la carpeta de Drive cuando quieras. ¿La tienes preparada?',
-                        'from_scratch':'¿Qué producto vamos a preparar?',
-                    }[source]
-                    reply=f"He guardado el encargo «{assignment_result['label']}». {next_question}"
-                else:
-                    reply=f"Ese encargo ya estaba guardado como «{assignment_result['label']}». Continuamos con él."
-            if context.assignment.rejected:
-                reply='¿Quieres que guardemos ahora un encargo nuevo para preparar un producto en Amazon?'
-            if creative_plan:
-                from .creative_planning import response as creative_response, model_choice_form
-                choice_form=model_choice_form(creative_plan) if not form else None
-                if choice_form:
-                    result=context.conversation_forms.ask(choice_form)
-                    if result.get('prepared'):
-                        form=context.conversation_forms.present()
-                reply=creative_response(creative_plan,
-                                        model_question_visible=not bool(choice_form and form))
-            if context.creative_preparation_requested:
-                from .creative_preparation_reply import preparation_reply
-                from .creative_preparation_service import get_creative_preparation
-                # This owner transaction holds the live job lease. Re-read even
-                # when the model read earlier; a same-turn plan now exists here.
-                preparation=get_creative_preparation(c,user,body.threadId)
-                if creative_plan and (not preparation or preparation['planId']!=creative_plan['id']):
-                    raise HTTPException(409,detail={'error':'creative_plan_conflict',
-                        'message':'El plan creativo cambió antes de responder. Consulta su estado actual.'})
-                summary=preparation_reply(preparation,ask_next=not bool(form))
-                has_effect=bool(creative_plan or assignment_result or proposal or product_intake or
-                    product_link or material_analysis or context.guide_sku or context.incidents.result or form)
-                reply=f'{reply}\n\n{summary}' if has_effect else summary
-            if self.requirements is not None and form and form.get('context',{}).get('kind')=='product_guide' and form['context'].get('step')=='reasoning':
-                followup=self.requirements.get_for(c,user,form['context']['sku'])['evaluation'].get('connectionActions',[])
-                actions=list({action['provider']:action for action in actions+followup}.values())
-            drive=getattr(context,'drive_read',None)
-            reply=accurate_voice_reply(reply,status['liveVoice'])
-            c.execute("""UPDATE uony_requests SET status='success',reply=%s,usage=%s,
-                product_changes=%s,connection_actions=%s,conversation_form=%s,
-                material_analysis=%s,product_intake=%s,product_proposal=%s
-                WHERE user_id=%s AND request_id=%s""",
-                (reply,Jsonb(safe_usage(usage)),Jsonb(changes),Jsonb(actions),Jsonb(form) if form else None,
-                 Jsonb(material_analysis) if material_analysis else None,
-                 Jsonb(product_intake) if product_intake else None,
-                 Jsonb(proposal) if proposal else None,job['user_id'],job['request_id']))
-            settle_turn(c,user['id'],job['request_id'],drive,reply)  # Lote 5: the offer, if the reply names it.
-            # Lote 8, 1b: closed with its card after a failed last call; that call stays uncertain.
-            card_failure=getattr(context,'closed_with_card',None)
-            if card_failure:usage,_=self.queue.settled_usage(c,job,usage)
-            self.queue.terminal(c,job,'success',usage=usage,
-                provider_code=card_failure and typed_reason(f'closed_with_card:{card_failure}'[:40]))
+        """Aplica lo preparado y guarda la respuesta del turno (uony_conversation_finish)."""
+        finish_turn(self, job, body, context, reply, usage, agent_model, agent_effort,
+                    voice_model=VOICE_AGENT_MODEL)

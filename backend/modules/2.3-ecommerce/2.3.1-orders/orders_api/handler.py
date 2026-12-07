@@ -79,12 +79,15 @@ def _request(event: dict[str, Any], repository: OrdersRepository) -> tuple[int, 
             raise HttpError(400, "after and after_id must be provided together", code="invalid_request")
         if after_id:
             UUID(after_id)
+        node_id = query.get("node_id")
+        if node_id:
+            UUID(node_id)
         if query.get("sort", "newest") not in ("newest", "oldest"):
             raise HttpError(400, "sort must be newest or oldest", code="invalid_request")
         filters = {"status": query.get("status"), "query": query.get("q"),
                    "payment": query.get("payment"), "date_from": query.get("date_from"),
                    "date_to": query.get("date_to"), "ascending": query.get("sort") == "oldest",
-                   "after": after, "after_id": after_id}
+                   "after": after, "after_id": after_id, "node_id": node_id}
         return 200, repository.list(company_id, filters, limit)
     if method == "POST" and request.get("path", "").endswith("/bulk-transitions"):
         payload = parse_body(event)
@@ -123,6 +126,19 @@ def _request(event: dict[str, Any], repository: OrdersRepository) -> tuple[int, 
                 or type(payload["longitude"]) not in (int, float) or not -180 <= payload["longitude"] <= 180):
             raise HttpError(400, "Invalid address correction", code="invalid_request")
         return 200, repository.correct_address(company_id, order_id, payload)
+    if method == "POST" and order_id and request.get("path", "").endswith("/pickup-completion"):
+        UUID(order_id)
+        payload = parse_body(event)
+        if (set(payload) != {"version", "received_by", "document_hint"}
+                or type(payload["version"]) is not int or payload["version"] < 1
+                or not isinstance(payload["received_by"], str)
+                or not 2 <= len(payload["received_by"].strip()) <= 120
+                or not isinstance(payload["document_hint"], str)
+                or len(payload["document_hint"].strip()) > 40):
+            raise HttpError(400, "Valid pickup recipient evidence is required", code="invalid_request")
+        evidence = {"received_by": payload["received_by"].strip(),
+                    "document_hint": payload["document_hint"].strip() or None}
+        return 200, repository.complete_pickup(company_id, order_id, payload["version"], evidence)
     if method == "POST" and order_id and request.get("path", "").endswith("/transitions"):
         UUID(order_id)
         payload = parse_body(event)
@@ -151,6 +167,10 @@ def _request(event: dict[str, Any], repository: OrdersRepository) -> tuple[int, 
 
 def _sql_error(error: Exception) -> HttpError:
     state = getattr(error, "sqlstate", None)
+    message = getattr(getattr(error, "diag", None), "message_primary", None)
+    if state == "22023" and message == "Explicit exchange rate, date and source required":
+        return HttpError(400, "Para confirmar este pedido se requiere una tasa de cambio, su fecha y su fuente.",
+                         code="exchange_rate_required")
     mapping = {"22023": (400, "invalid_request"), "22P02": (400, "invalid_request"),
                "22007": (400, "invalid_request"), "22008": (400, "invalid_request"), "23514": (409, "invalid_transition"),
                "23505": (409, "idempotency_conflict"), "40001": (409, "stale_version"),
@@ -168,6 +188,8 @@ def _operation(event: dict[str, Any]) -> str:
         return "operations.orders.notes.create"
     if path.endswith("/address-corrections"):
         return "operations.orders.address.correct"
+    if path.endswith("/pickup-completion"):
+        return "operations.orders.pickup.complete"
     if path.endswith("/returns"):
         return "operations.returns.request"
     if path.endswith("/decision"):

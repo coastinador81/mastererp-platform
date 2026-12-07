@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.uonify.com/mastererp-installation-v1.schema.json",
+  "title": "MasterERP installation manifest v1",
+  "description": "Plan inmutable y sin secretos que vincula empresas a resource sets versionados.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "installation", "companies", "resource_sets"],
+  "properties": {
+    "schema_version": { "const": "mastererp-installation-v1" },
+    "installation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "environment", "region", "foundation_version", "source_release"],
+      "properties": {
+        "ref": { "$ref": "#/$defs/opaqueRef" },
+        "environment": { "enum": ["DEV", "STAGING", "PRODUCTION"] },
+        "region": { "type": "string", "pattern": "^[a-z]{2}(?:-gov)?-[a-z]+-[0-9]+$" },
+        "foundation_version": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "source_release": { "type": "string", "minLength": 1, "maxLength": 100 }
+      }
+    },
+    "companies": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "resource_set_ref", "entitlements"],
+        "properties": {
+          "ref": { "$ref": "#/$defs/opaqueRef" },
+          "resource_set_ref": { "$ref": "#/$defs/opaqueRef" },
+          "entitlements": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[a-z0-9]+(?:[._-][a-z0-9]+)*@[1-9][0-9]*$" }
+          }
+        }
+      }
+    },
+    "resource_sets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "profile", "isolation", "contract_version"],
+        "properties": {
+          "ref": { "$ref": "#/$defs/opaqueRef" },
+          "profile": { "enum": ["STANDARD_SERVERLESS", "SCALE_RELATIONAL"] },
+          "isolation": { "enum": ["POOLED", "DEDICATED"] },
+          "contract_version": { "type": "integer", "minimum": 1 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "opaqueRef": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{2,99}$"
+    }
+  }
+}

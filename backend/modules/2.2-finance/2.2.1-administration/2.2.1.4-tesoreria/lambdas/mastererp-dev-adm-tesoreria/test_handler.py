@@ -17,6 +17,10 @@ class PaymentReviewApiTests(unittest.TestCase):
     def test_invalid_exchange_rate_is_not_internal_error(self):
         error=Exception("sensitive");error.sqlstate="22023";error.diag=Mock(constraint_name=None)
         self.assertEqual(database_error(error,"correlation"),(422,"invalid_exchange_rate"))
+    def test_duplicate_validated_reference_is_a_specific_conflict(self):
+        error=Exception("sensitive");error.sqlstate="23505"
+        error.diag=Mock(constraint_name="revisiones_pago_referencia_validada_guard")
+        self.assertEqual(database_error(error,"correlation"),(409,"duplicate_payment_reference"))
     def test_lists_refund_accounts(self):
         connection=Mock();connection.execute.return_value.fetchone.return_value={"value":[{"id":"account"}]}
         event={"requestContext":{"http":{"method":"GET","path":"/v1/companies/c/finance/refund-accounts"}},"pathParameters":{"company_id":"10000000-0000-0000-0000-000000000001"}}

@@ -1,8 +1,95 @@
 // Access tokens live only in memory. PKCE transaction data is one-use session storage.
 const transactionKey = 'mastererp.dev.pkce';
+const transactionBackupPrefix = 'mastererp.dev.pkce.';
 const refreshKey = 'mastererp.dev.refresh';
 let session = null;
 let refreshing = null;
+let completingLogin = null;
+
+function authError(code, message, status = null) {
+  const error = new Error(message);
+  error.code = code;
+  if (Number.isInteger(status)) error.status = status;
+  return error;
+}
+
+function transactionBackupKey(state) { return transactionBackupPrefix + state; }
+
+const cookiePrefix = 'mastererp_pkce_';
+
+function saveCookie(state, value) {
+  try {
+    const maxAge = 300;
+    document.cookie = `${cookiePrefix}${state}=${encodeURIComponent(value)}; max-age=${maxAge}; path=/; SameSite=Lax; Secure`;
+  } catch {}
+}
+
+function readCookie(state) {
+  if (!state) return null;
+  try {
+    const prefix = `${cookiePrefix}${state}=`;
+    const entry = document.cookie.split('; ').find(c => c.startsWith(prefix));
+    if (!entry) return null;
+    return decodeURIComponent(entry.slice(prefix.length));
+  } catch { return null; }
+}
+
+function consumeCookie(state) {
+  const value=readCookie(state);
+  if(value)document.cookie=`${cookiePrefix}${state}=; max-age=0; path=/; SameSite=Lax; Secure`;
+  return value;
+}
+
+function clearTransactionCookies() {
+  try {
+    document.cookie.split('; ').forEach(c => {
+      if (c.startsWith(cookiePrefix)) {
+        const name = c.split('=')[0];
+        document.cookie = `${name}=; max-age=0; path=/; SameSite=Lax; Secure`;
+      }
+    });
+  } catch {}
+}
+
+function saveTransaction(transaction) {
+  const value=JSON.stringify(transaction);
+  sessionStorage.setItem(transactionKey,value);
+  try { localStorage.setItem(transactionBackupKey(transaction.state),value); } catch {}
+  saveCookie(transaction.state, value);
+}
+
+function readTransaction(state) {
+  const raw=sessionStorage.getItem(transactionKey);
+  let sessionTransaction=null;
+  try { sessionTransaction=raw?JSON.parse(raw):null; } catch {}
+  let backup=null;
+  try {
+    const key=transactionBackupKey(state||'');
+    backup=localStorage.getItem(key);
+  } catch {}
+  const cookieRaw = readCookie(state);
+  let cookieTransaction=null;
+  try { cookieTransaction=cookieRaw?JSON.parse(cookieRaw):null; } catch {}
+  if(sessionTransaction?.state===state)return sessionTransaction;
+  if(backup){ try { const t=JSON.parse(backup); if(t?.state===state)return t; } catch {} }
+  return cookieTransaction;
+}
+
+function removeTransaction(state) {
+  sessionStorage.removeItem(transactionKey);
+  try { localStorage.removeItem(transactionBackupKey(state||'')); } catch {}
+  consumeCookie(state);
+}
+
+function clearTransactionBackups() {
+  try {
+    for(let index=localStorage.length-1;index>=0;index--){
+      const key=localStorage.key(index);
+      if(key?.startsWith(transactionBackupPrefix))localStorage.removeItem(key);
+    }
+  } catch {}
+  clearTransactionCookies();
+}
 
 async function authFetch(config, url, options) {
   const timeoutMs = Number(config.requestTimeoutMs || 0);
@@ -30,15 +117,18 @@ export async function pkceChallenge(verifier) {
 export async function authorizationRequest(config, options = {}) {
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
-  const url = new URL('/oauth2/authorize', config.loginBaseUrl);
+  const url = new URL(options.screen === 'signup' ? '/signup' : '/oauth2/authorize', config.loginBaseUrl);
   const params = {client_id: config.clientId, response_type: 'code',
     redirect_uri: config.callbackUrl, scope: config.scopes.join(' '), state,
     code_challenge: await pkceChallenge(verifier), code_challenge_method: 'S256'};
   if (options.identityProvider) params.identity_provider = options.identityProvider;
-  if (options.screen === 'signup') params.lang = 'es';
+  if (options.screen === 'signup') {
+    params.lang = 'es';
+    params.screen_hint = 'signup';
+  }
   if (options.prompt === 'none' || options.prompt === 'login') params.prompt = options.prompt;
   url.search = new URLSearchParams(params).toString();
-  return {url: url.href, verifier, state, createdAt: Date.now()};
+  return {url: url.href, verifier, state, createdAt: Date.now(), prompt: options.prompt || null};
 }
 
 export async function login(config, options = {}) {
@@ -46,44 +136,75 @@ export async function login(config, options = {}) {
   clearSession();
   if (selection) sessionStorage.setItem('mastererp.dev.selection', selection);
   const transaction = await authorizationRequest(config, options);
-  sessionStorage.setItem(transactionKey, JSON.stringify({...transaction,
-    clientId: config.clientId, callbackUrl: config.callbackUrl, returnHash: window.location.hash?.startsWith('#/') ? window.location.hash : '#/'}));
+  saveTransaction({...transaction,clientId:config.clientId,callbackUrl:config.callbackUrl,
+    returnHash:window.location.hash?.startsWith('#/')?window.location.hash:'#/'});
   window.location.assign(transaction.url);
 }
 
-export async function completeLogin(config, href = window.location.href) {
+async function exchangeLogin(config, href) {
   const callback = new URL(href);
-  const raw = sessionStorage.getItem(transactionKey);
-  sessionStorage.removeItem(transactionKey);
+  const callbackState=callback.searchParams.get('state');
+  const transaction = readTransaction(callbackState);
   // Remove the authorization code even on failure. Tokens never enter URLs.
   window.history.replaceState(null, '', '/');
-  const transaction = raw ? JSON.parse(raw) : null;
-  if (!transaction || callback.origin + callback.pathname !== config.callbackUrl ||
-      callback.searchParams.get('state') !== transaction.state ||
-      transaction.clientId !== config.clientId || transaction.callbackUrl !== config.callbackUrl ||
-      Date.now() - transaction.createdAt > 300000 || transaction.createdAt > Date.now()) {
+  let invalidReason=null;
+  if(!transaction)invalidReason='pkce_transaction_missing';
+  else if(callback.origin+callback.pathname!==config.callbackUrl)invalidReason='pkce_callback_mismatch';
+  else if(callbackState!==transaction.state)invalidReason='pkce_state_mismatch';
+  else if(transaction.clientId!==config.clientId)invalidReason='pkce_client_mismatch';
+  else if(transaction.callbackUrl!==config.callbackUrl)invalidReason='pkce_redirect_mismatch';
+  else if(!Number.isFinite(transaction.createdAt)||Date.now()-transaction.createdAt>300000||transaction.createdAt>Date.now())invalidReason='pkce_transaction_expired';
+  if (invalidReason) {
+    removeTransaction(callbackState);
     clearSession();
-    throw new Error('No se pudo validar el inicio de sesión. Vuelve a intentarlo.');
+    throw authError(invalidReason, 'No se pudo validar el inicio de sesión. Vuelve a intentarlo.');
+  }
+  const providerError = callback.searchParams.get('error');
+  if (providerError) {
+    removeTransaction(callbackState);
+    const error = new Error('El acceso no se completó.');
+    error.code = providerError === 'login_required' && transaction.prompt === 'none'
+      ? 'silent_login_required' : 'oauth_access_failed';
+    throw error;
   }
   const code = callback.searchParams.get('code');
-  if (!code || callback.searchParams.has('error')) throw new Error('El acceso no se completó.');
+  if (!code) {
+    removeTransaction(callbackState);
+    throw authError('authorization_code_missing', 'El acceso no se completó.');
+  }
   const result = await authFetch(config, new URL('/oauth2/token', config.loginBaseUrl), {
     method: 'POST', credentials: 'omit', cache: 'no-store',
     headers: {'Content-Type': 'application/x-www-form-urlencoded'},
     body: new URLSearchParams({grant_type: 'authorization_code', client_id: config.clientId,
       redirect_uri: config.callbackUrl, code, code_verifier: transaction.verifier})});
-  if (!result.ok) throw new Error('No se pudo completar el acceso.');
-  const body = await result.json();
+  if (!result.ok) {
+    removeTransaction(callbackState);
+    throw authError('token_exchange_rejected', 'No se pudo completar el acceso.', result.status);
+  }
+  let body;
+  try { body = await result.json(); }
+  catch {
+    removeTransaction(callbackState);
+    throw authError('token_response_invalid', 'Respuesta de acceso no válida.');
+  }
   if (body.token_type !== 'Bearer' || typeof body.access_token !== 'string' || typeof body.id_token !== 'string' || typeof body.refresh_token !== 'string' ||
       !Number.isFinite(body.expires_in) || body.expires_in <= 0 || body.expires_in > 3600) {
-    throw new Error('Respuesta de acceso no válida.');
+    removeTransaction(callbackState);
+    throw authError('token_response_invalid', 'Respuesta de acceso no válida.');
   }
+  removeTransaction(callbackState);
   session = {accessToken: body.access_token, idToken: body.id_token,
     expiresAt: Date.now() + body.expires_in * 1000};
   sessionStorage.setItem(refreshKey, JSON.stringify({refreshToken:body.refresh_token,
     clientId:config.clientId,callbackUrl:config.callbackUrl,createdAt:Date.now()}));
   if (transaction.returnHash?.startsWith('#/')) window.history.replaceState(null, '', '/' + transaction.returnHash);
   sessionStorage.setItem('mastererp.dev.returning', 'true');
+}
+
+export function completeLogin(config, href = window.location.href) {
+  if(completingLogin)return completingLogin;
+  completingLogin=exchangeLogin(config,href).finally(()=>{completingLogin=null;});
+  return completingLogin;
 }
 
 export async function restoreSession(config) {
@@ -103,9 +224,17 @@ export async function restoreSession(config) {
   return refreshing;
 }
 
+export function hasStoredSession(config) {
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(refreshKey)||'null');
+    return typeof saved?.refreshToken==='string'&&saved.clientId===config.clientId&&saved.callbackUrl===config.callbackUrl;
+  } catch { return false; }
+}
+
 export function clearSession() {
   session = null;
   sessionStorage.removeItem(transactionKey);
+  clearTransactionBackups();
   sessionStorage.removeItem(refreshKey);
   sessionStorage.removeItem('mastererp.dev.returning');
   sessionStorage.removeItem('mastererp.dev.selection');
@@ -139,7 +268,7 @@ export async function loadSpaces(config) {
 
 
 export class ApiError extends Error {
-  constructor(status, code) { super(code); this.status = status; this.code = code; }
+  constructor(status, code, message = code) { super(message); this.status = status; this.code = code; }
 }
 
 export function sessionExpiresAt() { return session?.expiresAt || 0; }
@@ -159,7 +288,7 @@ export async function authorizedFetch(url, options = {}) {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401) clearSession();
-    throw new ApiError(response.status, body.error?.code || body.error || 'request_failed');
+    throw new ApiError(response.status, body.error?.code || body.error || 'request_failed', body.error?.message);
   }
   return body;
 }
@@ -174,7 +303,7 @@ export async function authorizedIdentityFetch(url, options = {}) {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401) clearSession();
-    throw new ApiError(response.status, body.error?.code || body.error || 'request_failed');
+    throw new ApiError(response.status, body.error?.code || body.error || 'request_failed', body.error?.message);
   }
   return body;
 }

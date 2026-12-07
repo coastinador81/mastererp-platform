@@ -73,15 +73,16 @@ class PartiesTests(unittest.TestCase):
         event = self.event('POST')
         event['rawPath'] = '/v1/administration/proveedores'
         event['headers']['idempotency-key'] = 'supplier-create'
-        event['body'] = json.dumps({'company_id': COMPANY, 'nombre': 'Proveedor QA'})
+        event['body'] = json.dumps({'company_id': COMPANY, 'nombre': 'Proveedor QA','nodo_ids':[ACTOR],'dias_visita':{ACTOR:1}})
         for replayed, status in [(False, 201), (True, 200)]:
             with patch.object(parties, 'application_connection') as connect, patch.object(parties, '_set_actor', return_value=ACTOR):
                 conn = connect.return_value.__enter__.return_value
-                conn.run.side_effect = [[], [[{'id': ACTOR, 'codigo': 'PROV-0001', 'replayed': replayed}]]]
+                conn.run.side_effect = [[], [[{'id': ACTOR, 'codigo': 'PROV-0001', 'replayed': replayed}]],[[{'nodo_ids':[ACTOR],'nodos_version':1}]]]
                 result = parties.handle(event, None, role='proveedor', capability='proveedores')
                 self.assertEqual(result['statusCode'], status)
                 self.assertEqual(json.loads(result['body'])['data']['codigo'], 'PROV-0001')
-                self.assertIn('crear_proveedor_codigo_automatico', conn.run.call_args.args[0])
+                self.assertIn('crear_proveedor_codigo_automatico', conn.run.call_args_list[-2].args[0])
+                self.assertIn('proveedor_nodos_guardar',conn.run.call_args.args[0])
                 connect.assert_called_once_with(write=True)
 
     def test_full_supplier_details_are_forwarded_atomically(self):
@@ -90,16 +91,28 @@ class PartiesTests(unittest.TestCase):
         details={'datos_generales':{'email':'qa@example.invalid','pais_fiscal':'VE'},
                  'contactos':[{'nombre':'QA','principal':True}],
                  'condiciones':{'plazo_pago_dias':'30','descuento_pronto_pago':'3','plazo_pronto_pago_dias':'5'}}
-        event['body']=json.dumps({'company_id':COMPANY,'codigo':'QA','nombre':'QA',**details})
-        conn=MagicMock();conn.run.side_effect=[[],[[{'id':ACTOR,'replayed':False}]]]
+        event['body']=json.dumps({'company_id':COMPANY,'codigo':'QA','nombre':'QA',**details,**({'nodo_ids':[ACTOR],'dias_visita':{ACTOR:4}} if event['rawPath']=='/v1/administration/proveedores' else {})})
+        conn=MagicMock();conn.run.side_effect=[[],[[{'id':ACTOR,'replayed':False}]],[[{'nodo_ids':[ACTOR],'nodos_version':1}]]]
         with patch.object(parties,'application_connection') as connect,patch.object(parties,'_set_actor',return_value=ACTOR):
             connect.return_value.__enter__.return_value=conn
             response=parties.handle(event,None,role='proveedor',capability='proveedores')
             self.assertEqual(response['statusCode'],201)
-            command=conn.run.call_args
+            command=conn.run.call_args_list[-2]
             self.assertIn('party_write_v2',command.args[0])
             self.assertEqual(json.loads(command.kwargs['details']),details)
             connect.assert_called_once_with(write=True)
+
+    def test_supplier_requires_nodes_and_one_valid_visit_day_per_node(self):
+        invalid=[{}, {'nodo_ids':[],'dias_visita':{}}, {'nodo_ids':[ACTOR],'dias_visita':{}},
+                 {'nodo_ids':[ACTOR],'dias_visita':{ACTOR:8}}, {'nodo_ids':[ACTOR],'dias_visita':{ACTOR:True}},
+                 {'nodo_ids':[ACTOR,ACTOR],'dias_visita':{ACTOR:1}}]
+        for fields in invalid:
+            event=self.event('POST');event['rawPath']='/v1/administration/proveedores';event['queryStringParameters']={}
+            event['headers']['idempotency-key']='node-validation'
+            event['body']=json.dumps({'company_id':COMPANY,'nombre':'QA supplier',**fields})
+            with self.subTest(fields=fields),patch.object(parties,'application_connection') as connect:
+                self.assertEqual(parties.handle(event,None,role='proveedor',capability='proveedores')['statusCode'],400)
+                connect.assert_not_called()
 
     def test_invalid_extended_fields_are_rejected_before_connecting(self):
         examples=[{'datos_generales':{'tenant_id':TENANT}}, {'datos_generales':{'email':'invalid'}},
@@ -108,7 +121,7 @@ class PartiesTests(unittest.TestCase):
                   {'datos_generales':{'sitio_web':'javascript:alert(1)'}}]
         for details in examples:
             event=self.event('POST');event['headers']['idempotency-key']='qa-validation'
-            event['body']=json.dumps({'company_id':COMPANY,'codigo':'QA','nombre':'QA',**details})
+            event['body']=json.dumps({'company_id':COMPANY,'codigo':'QA','nombre':'QA',**details,**({'nodo_ids':[ACTOR],'dias_visita':{ACTOR:4}} if event['rawPath']=='/v1/administration/proveedores' else {})})
             with self.subTest(details=details),patch.object(parties,'application_connection') as connect:
                 self.assertEqual(self.call(event)['statusCode'],400);connect.assert_not_called()
 

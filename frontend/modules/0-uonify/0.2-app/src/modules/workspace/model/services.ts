@@ -14,7 +14,8 @@ export type ServiceId =
   | 'academy'
   | 'logistica'
   | 'fabrica'
-  | 'nexus';
+  | 'nexus'
+  | 'estudio';
 
 export interface ServiceInfo {
   name: string;
@@ -37,6 +38,8 @@ export const SERVICES: Record<ServiceId, ServiceInfo> = {
   logistica: { name: 'Logística', icon: 'logistica.png', description: 'Coordina preparación, envíos y seguimiento.', title: 'Conecta tus operaciones logísticas', detail: 'Reúne tus flujos de entrega y consulta su estado en un solo lugar.', capabilities: ['Preparación de pedidos', 'Envíos y transportistas', 'Seguimiento de entregas', 'Incidencias y devoluciones'] },
   fabrica: { name: 'Fábrica y proveedores', icon: 'fabrica.png', description: 'Trabaja con proveedores y datos de fabricación.', title: 'Organiza tu red de proveedores', detail: 'Centraliza la información que necesitas para colaborar con ellos.', capabilities: ['Fichas de proveedores y fabricantes', 'Datos técnicos y de fabricación', 'Pedidos y plazos de producción', 'Documentación compartida'] },
   nexus: { name: 'Nexus', icon: 'nexus.png', description: 'Conecta canales y herramientas con tu espacio Uonify.' },
+  // Pantalla propia en /espacio/estudio (boceto v3, paso 1 del 04-12-2026); no entra en SERVICE_ORDER.
+  estudio: { name: 'Estudio', icon: 'estudio.png', description: 'Tus vídeos creados con Uony, a mano para verlos.' },
 };
 
 /** Orden de la rejilla del menú de servicios (plantilla #view-espacio). */
@@ -69,9 +72,9 @@ export function serviceIcon(service: ServiceId): string {
 }
 
 /** Estado de un servicio en el catálogo: disponible o «Próximamente». */
-export type ServiceCatalogStatus = 'active' | 'soon';
-/** Id del catálogo: un servicio del espacio o «estudio» (acceso directo al chat, sin vista de módulo). */
-export type CatalogServiceId = ServiceId | 'estudio';
+export type ServiceCatalogStatus = 'active' | 'soon' | 'unavailable' | 'provisioning' | 'suspended';
+/** Id del catálogo: un servicio del espacio (el Estudio incluido, con su pantalla desde el 04-12-2026). */
+export type CatalogServiceId = ServiceId;
 
 export interface ServiceCatalogEntry {
   id: CatalogServiceId;
@@ -81,28 +84,74 @@ export interface ServiceCatalogEntry {
   status: ServiceCatalogStatus;
 }
 
-/** Icono de una entrada del catálogo (Estudio tiene icono propio y no es un ServiceId del espacio). */
-export function catalogIconSrc(id: CatalogServiceId): string {
-  return id === 'estudio' ? '/assets/product-icons/estudio.png' : serviceIcon(id);
+export interface EffectiveModuleEntry {
+  code: string;
+  status: 'available' | 'not_acquired' | 'provisioning' | 'suspended';
 }
 
-const ACTIVE_CATALOG: CatalogServiceId[] = ['producto', 'estudio', 'erp', 'nexus', 'analitica', 'auditoria', 'agentes', 'academy', 'logistica', 'fabrica'];
-const SOON_CATALOG: CatalogServiceId[] = [];
+/** Icono de una entrada del catálogo. */
+export function catalogIconSrc(id: CatalogServiceId): string {
+  return serviceIcon(id);
+}
+
+const ACTIVE_CATALOG: CatalogServiceId[] = ['producto', 'estudio', 'erp', 'nexus', 'agentes'];
+const SOON_CATALOG: CatalogServiceId[] = ['analitica', 'auditoria', 'academy', 'logistica', 'fabrica'];
 
 /**
  * Fuente única de los servicios que muestran el lanzador del espacio (ServicesMenu)
  * y el panel de la Home (ToolsPanel), con su estado. Orden: Producto, Estudio, ERP,
- * Nexus y el resto. Desde el 10-11-2026 todos están activos (orden del dueño: ningún
- * «Próximamente»); para volver a marcar uno como próximo, basta con pasarlo a
- * SOON_CATALOG y los dos paneles lo pintan igual. Nombre e icono salen de SERVICES;
- * Estudio es un acceso directo al chat, con icono propio y sin vista de módulo.
+ * Nexus, Agentes y el resto. Orden del dueño (04-12-2026): activos los servicios que
+ * funcionan y en «Próximamente», deshabilitados, los que todavía no; para cambiar uno,
+ * basta con moverlo de lista y los dos paneles lo pintan igual. Nombre e icono salen de SERVICES;
+ * el Estudio abre su pantalla (/espacio/estudio) desde el 04-12-2026.
  */
 export const SERVICE_CATALOG: ServiceCatalogEntry[] = [...ACTIVE_CATALOG, ...SOON_CATALOG].map(id => ({
   id,
-  name: id === 'estudio' ? 'Estudio' : SERVICES[id].name,
+  name: SERVICES[id].name,
   iconSrc: catalogIconSrc(id),
   status: ACTIVE_CATALOG.includes(id) ? 'active' : 'soon',
 }));
+
+/** Aplicaciones del equipo que el menú de servicios abre en su propio dominio. */
+export interface ExternalAppEntry {
+  id: 'sistemas' | 'ecommerce';
+  name: string;
+  href: string;
+  iconSrc: string;
+  /** Nombre accesible del enlace. */
+  label: string;
+}
+
+export const EXTERNAL_APPS: readonly ExternalAppEntry[] = [
+  { id: 'sistemas', name: 'Sistemas', href: 'https://argos-dev.uonify.com/', iconSrc: '/assets/product-icons/sistemas.png', label: 'Abrir Sistemas, gestión de infraestructura' },
+  { id: 'ecommerce', name: 'Ecommerce', href: 'https://ecom-dev.uonify.com/', iconSrc: '/assets/product-icons/ecommerce.png', label: 'Abrir Ecommerce, tu tienda online' },
+];
+
+const SERVICE_MODULES: Partial<Record<CatalogServiceId, readonly string[]>> = {
+  producto: ['erp.catalog', 'digital_sales.product_content', 'digital_sales.marketplaces', 'digital_sales.ecommerce'],
+  erp: ['erp.'],
+  logistica: ['erp.transport', 'erp.operations', 'digital_sales.ecommerce'],
+  estudio: ['video.creation'],
+};
+
+/**
+ * Adapta el catálogo comercial de Plataforma Base a los servicios existentes de
+ * Uonify. Sin contexto conserva el catálogo heredado; con contexto nunca inventa
+ * una adquisición. Los servicios nativos de Uonify no dependen de un módulo ERP.
+ */
+export function serviceCatalogForModules(modules?: readonly EffectiveModuleEntry[]): ServiceCatalogEntry[] {
+  if (!modules) return SERVICE_CATALOG;
+  return SERVICE_CATALOG.map(entry => {
+    const codes = SERVICE_MODULES[entry.id];
+    // Un servicio en «Próximamente» no se activa por tener contratado su módulo: aún no existe.
+    if (!codes || entry.status === 'soon') return entry;
+    const matches = modules.filter(module => codes.some(code => code.endsWith('.') ? module.code.startsWith(code) : module.code === code));
+    const status: ServiceCatalogStatus = matches.some(module => module.status === 'available') ? 'active'
+      : matches.some(module => module.status === 'provisioning') ? 'provisioning'
+        : matches.some(module => module.status === 'suspended') ? 'suspended' : 'unavailable';
+    return { ...entry, status };
+  });
+}
 
 /** Ruta de un servicio y su vista (equivale a `selectService(service, view)` del PROTO). */
 export function servicePath(service: ServiceId | null, view: string = DEFAULT_VIEW): string {

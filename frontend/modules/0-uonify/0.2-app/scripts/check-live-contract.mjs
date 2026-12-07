@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
-const decision = read('../../backend/app/uony_semantic_decision.py');
+const decision = read('../../../../../backend/modules/0-uonify/0.2-app/app/uony_semantic_decision.py');
 const transport = read('../src/modules/workspace/api/liveTransport.ts');
 const quoted = text => [...text.matchAll(/'([a-z_]+)'/g)].map(match => match[1]);
 

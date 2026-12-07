@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildQueue, canComplete, progressOf } from './preparationQueue.mjs';
+
+test('pickup from the order list points to counter collection rather than routes', () => {
+  const entry = { order: { delivery_snapshot: { kind: 'PICKUP' } }, stage: 'READY' };
+  assert.equal(readyStep(entry).route, 'orders');
+  assert.equal(readyStep(entry).title, 'Listo para retirar');
+});
+import { buildQueue, canComplete, progressOf, readyStep, stageLabelFor } from './preparationQueue.mjs';
 
 const order = (id, status, created_at) => ({ id, status, created_at, items: [{ id: `${id}-l1` }, { id: `${id}-l2` }] });
 
@@ -19,4 +25,26 @@ test('started preparation drives progress and completion', () => {
   assert.equal(canComplete(entry), false);
   entry.items[1].status = 'DONE';
   assert.equal(canComplete(entry), true);
+});
+
+test('ready pickup returns to order completion and never routes', () => {
+  const entry = {stage: 'READY', order: {id: 'pickup-order', delivery_method_snapshot: {type: 'PICKUP'}}};
+  assert.equal(readyStep(entry).route, 'orders');
+  assert.equal(readyStep(entry).detail, true);
+  assert.deepEqual(stageLabelFor(entry), ['Listo para retirar', 'success']);
+});
+
+test('ready delivery continues to routes', () => {
+  const entry = {stage: 'READY', order: {id: 'delivery-order', delivery_method_snapshot: {type: 'OWN_DELIVERY'}}};
+  assert.equal(readyStep(entry).route, 'routes');
+  assert.equal(readyStep(entry).detail, false);
+  assert.equal(readyStep(entry).label, 'Enviar a despacho');
+});
+
+test('ready external carrier waits for NEXUS and never routes internally', () => {
+  const entry = {stage: 'READY', order: {id: 'carrier-order', delivery_method_snapshot: {type: 'EXTERNAL_CARRIER'}}};
+  assert.equal(readyStep(entry).route, null);
+  assert.equal(readyStep(entry).label, null);
+  assert.match(readyStep(entry).description, /NEXUS/);
+  assert.deepEqual(stageLabelFor(entry), ['Listo para transportista', 'success']);
 });

@@ -16,6 +16,7 @@ class Settings:
     origin: str
     database: dict
     encryption_key: bytes
+    storefront_api_url: str = ''
     google_client_id: str = ''
     google_client_secret: str = ''
     secrets_directory: str = '/run/uonify'
@@ -68,16 +69,15 @@ class Settings:
     creative_provider_dispatch_pilot_user_ids: tuple[str, ...] = ()
     # Candado c2 (REA): allowlist por-usuario de la ruta de subida clips-only; fail-closed por ausencia.
     creative_upload_pilot_user_ids: tuple[str, ...] = ()
-    # Puerto de los RATE SNAPSHOTS del clip (config de OPERADOR, veredicto Consultor 28-10 ORIGEN-RATE-
-    # SNAPSHOTS + PRICING-WIRING). Dict con la forma que parsea `clips_only_operator_rate_snapshots`
-    # (checkedAt/expiresAt + generation + infrastructure). NUNCA del cliente ni del modelo. Por defecto
-    # None → el puerto devuelve (None,None) → readiness incompleta → «sin precio» → 0 persistencia → 0 gasto
-    # (C-MOUNT-2: la ruta quote puede ir montada mientras ESTO siga None hasta la re-x-ray VIVA). Lo puebla
-    # el operador, en el go-live, con el snapshot fresco (≤24 h) BENDECIDO por el dueño; poblarlo = paso
-    # go-live → vuelve a Consultor+REA. La frescura/completitud la valida `_validate_rates`/infra aguas abajo.
-    creative_clips_only_rate_snapshots: dict | None = None
+    # S4: las tarifas del clip ya no son configuración. Salen de la tabla de precios en código
+    # (creative_price_table); el fichero de operador creative-clips-only-rate-snapshots.json no se lee.
     # Login simple de admin (correo+contraseña) SOLO local/desarrollo, detrás de flag; por defecto 2FA (prod).
     admin_dev_simple_login: bool = False
+    admin_email_transport: str = 'mailpit'
+    admin_email_from: str = 'Uonify <acceso@uonify.test>'
+    admin_email_region: str = ''
+    admin_email_access_key_file: str = ''
+    admin_email_secret_key_file: str = ''
 
     @property
     def callback(self):
@@ -96,10 +96,21 @@ def load_settings():
     directory = Path(os.environ.get('UONIFY_SECRETS_DIR', '/run/uonify'))
     client = json.loads((directory / 'google-oauth.json').read_text()).get('web', {})
     origin = os.environ.get('UONIFY_ORIGIN', 'http://127.0.0.1:5173').rstrip('/')
+    storefront_api_url = os.environ.get('UONIFY_STOREFRONT_API_URL', '').rstrip('/')
+    if storefront_api_url and storefront_api_url != 'https://btqqku792c.execute-api.us-west-1.amazonaws.com':
+        raise RuntimeError('UONIFY_STOREFRONT_API_URL no permitido')
     # Orígenes permitidos de forma explícita: el local y DEV (D-DEV-HOSTING-20261107).
     # Producción necesita otra configuración.
     if origin not in ('http://127.0.0.1:5173', 'https://dev.uonify.com'):
         raise RuntimeError('Origen no permitido')
+    email_transport = os.environ.get('UONIFY_ADMIN_EMAIL_TRANSPORT', 'mailpit').strip().lower()
+    email_from = os.environ.get('UONIFY_ADMIN_EMAIL_FROM', 'Uonify <acceso@uonify.test>').strip()
+    email_region = os.environ.get('UONIFY_ADMIN_EMAIL_REGION', '').strip()
+    if email_transport not in ('mailpit', 'ses'):
+        raise RuntimeError('UONIFY_ADMIN_EMAIL_TRANSPORT no permitido')
+    if email_transport == 'ses' and (email_from != 'Uonify <acceso-dev@uonify.com>'
+                                     or email_region != 'eu-west-1'):
+        raise RuntimeError('El correo SES de DEV necesita remitente y región autorizados')
     try:
         active_limit = int(os.environ.get('UONIFY_CONVERSATION_ACTIVE_LIMIT', '256'))
     except ValueError as exc:
@@ -140,23 +151,6 @@ def load_settings():
         except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
             raise RuntimeError(f'La lista local del piloto {name} no es válida') from exc
         return (pilot_user_ids, limit) if live else pilot_user_ids
-    def rate_snapshots(name):
-        # Puerto de tarifas del clip: lee SOLO un fichero local de OPERADOR del directorio de secretos
-        # (server-side; jamás del cliente/modelo). AUSENTE → None (fail-closed → «sin precio» → 0 gasto;
-        # C-MOUNT-2). A diferencia de `pilot_users`, un fichero malformado NO levanta (no tumba el API por
-        # una tarifa): degrada a None y el sistema queda «sin precio» (la vía defensiva aprobada). La forma,
-        # frescura (≤24 h) y completitud las valida `clips_only_operator_rate_snapshots` + `_validate_rates`
-        # /infra aguas abajo; aquí solo se entrega el dict crudo (o None) para que el puerto lo valide.
-        snapshot_file = directory / name
-        if not snapshot_file.exists():
-            return None
-        try:
-            if snapshot_file.stat().st_size > 64 * 1024:
-                return None
-            data = json.loads(snapshot_file.read_text())
-        except (OSError, ValueError, json.JSONDecodeError):
-            return None
-        return data if isinstance(data, dict) else None
     pilot_user_ids = pilot_users('adk-pilot-users.json')
     material_pilot_user_ids = pilot_users('material-adk-pilot-users.json')
     live_pilot_user_ids, live_pilot_session_limit = pilot_users('live-pilot-users.json', live=True)
@@ -167,7 +161,6 @@ def load_settings():
     creative_execution_pilot_user_ids = pilot_users('creative-execution-pilot-users.json')
     creative_provider_dispatch_pilot_user_ids = pilot_users('creative-provider-dispatch-pilot-users.json')
     creative_upload_pilot_user_ids = pilot_users('creative-upload-pilot-users.json')
-    creative_clips_only_rate_snapshots = rate_snapshots('creative-clips-only-rate-snapshots.json')
     from .uony_semantic_model import load_semantic_model_pilot
     semantic_pilot = load_semantic_model_pilot(directory, pilot_user_ids, test_projects)
     return Settings(
@@ -176,6 +169,7 @@ def load_settings():
         database={'host': os.environ.get('PGHOST', 'db'), 'dbname': 'uonify',
                   'user': 'uonify', 'password': (directory / 'postgres-password').read_text().strip()},
         encryption_key=(directory / 'encryption-key').read_bytes().strip(),
+        storefront_api_url=storefront_api_url,
         google_client_id=client.get('client_id', ''),
         google_client_secret=client.get('client_secret', ''),
         conversation_active_limit=active_limit,
@@ -198,8 +192,12 @@ def load_settings():
         creative_execution_pilot_user_ids=creative_execution_pilot_user_ids,
         creative_provider_dispatch_pilot_user_ids=creative_provider_dispatch_pilot_user_ids,
         creative_upload_pilot_user_ids=creative_upload_pilot_user_ids,
-        creative_clips_only_rate_snapshots=creative_clips_only_rate_snapshots,
         admin_dev_simple_login=(os.environ.get('UONIFY_ADMIN_DEV_SIMPLE_LOGIN', '') == '1'
                                 and urlsplit(origin).scheme == 'http'
                                 and urlsplit(origin).hostname in ('127.0.0.1', 'localhost', '::1')),
+        admin_email_transport=email_transport,
+        admin_email_from=email_from,
+        admin_email_region=email_region,
+        admin_email_access_key_file=str(directory / 'ses-access-key-id'),
+        admin_email_secret_key_file=str(directory / 'ses-secret-access-key'),
     )

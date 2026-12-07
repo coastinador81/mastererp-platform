@@ -28,3 +28,7 @@ Esta sección orienta el diseño; no acredita implementación ni añade requisit
 ## Creación guiada en Administración
 
 Desarrolladores e IA deben consultar el [patrón común de tres pasos](../../../../../../docs/ADMINISTRATION_FORM_UX.md). Clientes/Proveedores: Datos básicos → Dirección y contactos → Condiciones. Órdenes: Datos de la orden → Detalles → Revisión. Reutilizar componentes y conservar contratos, permisos y datos. Candidato local; publicación pendiente.
+
+## Órdenes aprobadas por sugerencias
+
+Las órdenes generadas al aprobar una sugerencia aparecen en el listado real. La lectura las proyecta como estado nviada; el filtro inicial del listado selecciona Enviada. Los documentos que siguen siendo borradores conservan el estado Borrador. Las órdenes de sugerencias aprobadas se administran desde su ficha de sugerencia, no como borradores independientes.

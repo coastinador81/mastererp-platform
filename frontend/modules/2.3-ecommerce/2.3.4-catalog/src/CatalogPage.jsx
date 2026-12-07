@@ -6,7 +6,6 @@ import Toast from '../../../../shared/toast/Toast.jsx';
 import ActionDialog from '../../../../shared/dialog/ActionDialog.jsx';
 import {catalogHref, catalogRequest, legacyCatalogRoutes, definitions, exportCsv, payloadFor} from './catalogModel.mjs';
 import {financeTaxConfigEvent, loadFinanceConfig, readFinanceConfig} from '../../../../shared/finance-tax-config.mjs';
-import {catalogFinancePricingConfig} from './productPricingFinance.mjs';
 import './catalog.css';
 
 function locationFor(route) {
@@ -27,6 +26,26 @@ async function loadCatalogOptions(runtime, path, signal) {
     if (items.length >= Number(data.total ?? data.items.length) || data.items.length < 100) return items;
   }
 }
+function productSearchResults(products, terms) {
+  if (!terms.length) return products;
+  const matches = value => {
+    const tokens = String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/);
+    return terms.every(term => tokens.some(token => token.includes(term)));
+  };
+  return products.flatMap(product => {
+    const identity = [product.name, product.code, product.external_reference, product.attributes?.sku].join(' ');
+    const matchingVariants = (product.attributes?._catalog?.variants || []).filter(variant =>
+      variant.active !== false && matches([identity, variant.label, variant.sku, variant.barcode, ...Object.values(variant.values || {})].join(' ')));
+    const productMatch = matches(identity);
+    if (!productMatch && !matchingVariants.length) return [];
+    return [{
+      ...product,
+      matchingVariants: matchingVariants.length === 1 ? matchingVariants : [],
+      ambiguousVariantPrice: !productMatch && matchingVariants.length > 1,
+    }];
+  }).sort((left, right) => Number(right.status === 'ACTIVE') - Number(left.status === 'ACTIVE'));
+}
+
 export default function CatalogPage({runtime, route}) {
   // Context changes unmount all drafts, pending responses and local previews.
   return <CatalogSession key={`${route}:${runtime.api}:${runtime.tenant}:${runtime.company}:${(runtime.permissions || []).join(',')}`} runtime={runtime} route={route}/>;
@@ -39,7 +58,10 @@ function CatalogSession({runtime, route}) {
   const [categoryOptions, setCategoryOptions] = useState([]), [brandOptions, setBrandOptions] = useState([]), [supplierOptions, setSupplierOptions] = useState([]), [attributeOptions, setAttributeOptions] = useState([]), [allAttributeOptions, setAllAttributeOptions] = useState([]);
   const [confirmation, setConfirmation] = useState(null);
   const [financePricingConfig, setFinancePricingConfig] = useState(() => readFinanceConfig(runtime.tenant));
-  const [query, setQuery] = useState({search: '', status: '', offset: 0}), [revision, setRevision] = useState(0);
+  const [stockByProduct, setStockByProduct] = useState({});
+  const [stockLoading, setStockLoading] = useState(false);
+  const [stockError, setStockError] = useState(false);
+  const [query, setQuery] = useState({search: '', status: '', category: '', subcategory: '', offset: 0}), [revision, setRevision] = useState(0);
   const alive = useRef(true), lock = useRef(false), idempotency = useRef(null), runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
   useEffect(() => {alive.current = true; return () => {alive.current = false;};}, []);
@@ -64,18 +86,67 @@ function CatalogSession({runtime, route}) {
     const params = new URLSearchParams({limit: '15', offset: String(query.offset)});
     if (query.search) params.set('search', query.search); if (query.status) params.set('status', query.status);
     const path = location.mode === 'view' ? `${definition.path}/${encodeURIComponent(location.id)}` : `${definition.path}?${params}`;
-    catalogRequest(runtimeRef.current, path, {signal: controller.signal}).then(data => {
+    async function loadPage() {
+      const terms = query.search.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z0-9]+/g) || [];
+      if (location.mode !== 'list' || route !== 'products' || (!query.category && !terms.length)) {
+        return catalogRequest(runtimeRef.current, path, {signal: controller.signal});
+      }
+      const categories = new Set(query.category ? [query.subcategory || query.category] : []);
+      for (const parent of categories) {
+        for (const item of categoryOptions) {
+          if (item.parent_slug === parent) categories.add(item.slug);
+        }
+      }
+      params.delete('limit');
+      params.delete('offset');
+      if (terms.length) params.delete('search');
+      const search = params.toString();
+      const matchingPath = search ? definition.path + '?' + search : definition.path;
+      const products = await loadCatalogOptions(runtimeRef.current, matchingPath, controller.signal);
+      const scoped = categories.size ? products.filter(product => categories.has(product.category_ref)) : products;
+      const matches = productSearchResults(scoped, terms);
+      return {items: matches.slice(query.offset, query.offset + 15), total: matches.length};
+    }
+    loadPage().then(data => {
       if (!active) return;
       if (location.mode === 'view') {if (!data || !data[definition.key]) throw new Error('Registro no disponible.'); setRecord(data);}
       else {if (!Array.isArray(data.items)) throw new Error('Respuesta no válida.'); setItems(data.items); setTotal(Number(data.total ?? data.items.length));}
     }).catch(() => {if (active) {setError('No se pudo cargar la información. Verifica tu acceso o intenta actualizar.'); setItems([]); setTotal(0); setRecord(null);}}).finally(() => {if (active) setLoading(false);});
     return () => {active = false; controller.abort();};
-  }, [definition, location, query, revision, route]);
+  }, [categoryOptions, definition, location, query, revision, route]);
   useEffect(() => {
-    if (!['products', 'categories'].includes(route) || location.mode === 'list') return;
+    if (route !== 'products' || location.mode !== 'list' || !runtime.company || !items.length) {
+      setStockByProduct({}); setStockError(false); setStockLoading(false);
+      return undefined;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setStockLoading(true); setStockError(false); setStockByProduct({});
+    const inventoryRequest = (path) => catalogRequest(runtimeRef.current, path, {signal: controller.signal});
+    (async () => {
+      const company = encodeURIComponent(runtime.company);
+      const nodeResponse = await inventoryRequest(`/v1/companies/${company}/nodes?limit=100`);
+      if (!Array.isArray(nodeResponse.items)) throw new Error('invalid_inventory_nodes');
+      const nodeInventory = await Promise.all(nodeResponse.items.map(async node => {
+        const response = await inventoryRequest(`/v1/companies/${company}/nodes/${encodeURIComponent(node.id)}/inventory?limit=200`);
+        if (!Array.isArray(response.items)) throw new Error('invalid_inventory');
+        return response.items;
+      }));
+      const stock = {};
+      for (const rows of nodeInventory) for (const row of rows) {
+        stock[row.product_id] = (stock[row.product_id] || 0) + Number(row.stock || 0);
+      }
+      if (active) setStockByProduct(stock);
+    })().catch(error => {
+      if (active && error?.name !== 'AbortError') { setStockByProduct({}); setStockError(true); }
+    }).finally(() => { if (active) setStockLoading(false); });
+    return () => { active = false; controller.abort(); };
+  }, [route, location.mode, runtime.company, runtime.tenant, runtime.api, items]);
+  useEffect(() => {
+    if (route !== 'products' && (route !== 'categories' || location.mode === 'list')) return;
     const controller = new AbortController();
     loadCatalogOptions(runtimeRef.current, '/v1/catalog/categories', controller.signal)
-      .then(setCategoryOptions)
+      .then(options => {if (!controller.signal.aborted) setCategoryOptions(options);})
       .catch(() => {if (!controller.signal.aborted) setNotice('No se pudieron cargar las categorías disponibles.');});
     return () => controller.abort();
   }, [location.mode, route, revision]);
@@ -163,13 +234,17 @@ function CatalogSession({runtime, route}) {
   }
   return <section className="catalog-ui" aria-label={definition.title}>
     <Toast message={error} tone="error" onClose={() => setError('')}/><Toast message={!error && notice} tone="success" onClose={() => setNotice('')}/>
-    {location.mode === 'list' ? <CatalogListPage {...{definition, route, items, total, loading, busy, writable, refresh, publish, download, error, onPublishRow: item => publish([item]), onDeleteRow: item => setConfirmation({kind: 'delete', item})}} serverOffset={query.offset} searchRemote={(search, status, page = 1) => setQuery({search, status, offset: (page - 1) * 15})}/>
+    {location.mode === 'list' ? <CatalogListPage {...{runtime, definition, route, items, total, loading, busy, writable, refresh, publish, download, error, stockByProduct, stockLoading, stockError, onPublishRow: item => publish([item]), onDeleteRow: item => setConfirmation({kind: 'delete', item})}} serverOffset={query.offset} category={query.category} subcategory={query.subcategory} categoryOptions={categoryOptions}
+      onCategory={category => setQuery(current => ({...current, category, subcategory: '', offset: 0}))}
+      onSubcategory={subcategory => setQuery(current => ({...current, subcategory, offset: 0}))}
+      searchRemote={(search, status, page = 1) => setQuery(current => ({...current, search, status, offset: (page - 1) * 15}))}/>
       : loading ? <LoadingState label="Cargando ficha…"/>
       : location.mode === 'invalid' || (location.mode === 'view' && !record) ? <a href={catalogHref(route)}>Volver a {definition.title.toLowerCase()}</a>
       : <CatalogEditorPage
           key={`${location.mode}:${record?.[definition.key] || 'new'}:${record?.version || ''}`}
-          {...{definition, route, record, writable, busy, save, categoryOptions, brandOptions, supplierOptions, attributeOptions, uploadProductImage, createVariantAttribute, canCreateAttributes, financePricingConfig: route === 'products' ? catalogFinancePricingConfig(financePricingConfig) : undefined}}
+          {...{definition, route, record, writable, busy, save, categoryOptions, brandOptions, supplierOptions, attributeOptions, uploadProductImage, createVariantAttribute, canCreateAttributes, financePricingConfig: route === 'products' ? financePricingConfig : undefined}}
           notify={setNotice}
+          companyCurrency={runtime.companyProfile?.base_currency_code || 'USD'}
         />}
     <ActionDialog open={confirmation?.kind === 'publish'} title="Publicar selección" description={`Se activarán ${confirmation?.selected?.length || 0} registros en el catálogo.`} confirmLabel="Publicar" busy={busy} onCancel={() => setConfirmation(null)} onConfirm={() => confirmPublish(confirmation?.selected)}/>
     <ActionDialog open={confirmation?.kind === 'delete'} title="Eliminar producto" description={`${confirmation?.item?.name || 'Este producto'} no se puede eliminar de forma permanente: el catálogo DEV no expone DELETE. Puedes inactivarlo o descontinuarlo desde Editar.`} confirmLabel="Ir a editar" busy={busy} onCancel={() => setConfirmation(null)} onConfirm={() => {const item = confirmation?.item; setConfirmation(null); if (item) window.location.hash = catalogHref(route, item[definition.key]);}}/>

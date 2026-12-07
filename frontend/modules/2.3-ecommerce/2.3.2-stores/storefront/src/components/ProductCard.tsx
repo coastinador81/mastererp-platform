@@ -1,90 +1,148 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { activePresentations, hasBasePresentation, presentationName } from '../standalone-presentations';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { colors, radii } from '../theme';
-import { cartLinePrice, variantImageUrl, type Product, type ProductVariant } from '../types';
+import { cartLineKey, cartLinePrice, saleAvailability, variantImageUrl, type Product, type ProductVariant } from '../types';
 import { useStore } from '../store/StoreProvider';
+import { useBrand } from '../brand';
+import { formatStoreMoney, storeCurrency } from '../money';
+import { ProductImage } from './ProductImage';
+import { useCartFeedback } from './CartFeedback';
 
-const money = (value: number) => new Intl.NumberFormat('es-VE', { style: 'currency', currency: 'USD' }).format(value);
-const variantLabel = (variant: ProductVariant) => variant.label || Object.values(variant.values || {}).join(' / ') || variant.sku || 'Combinación';
-
-export function ProductCard({ product, width, featured = false }: { product: Product; width: number | string; featured?: boolean }) {
+export function ProductCard({ product, standaloneVariant, width, featured = false, compact = false, row = false, rowAccent, alternate = false }: { product: Product; standaloneVariant?: ProductVariant; width: number | string; featured?: boolean; compact?: boolean; row?: boolean; rowAccent?: string; alternate?: boolean }) {
   const router = useRouter();
-  const { add } = useStore();
-  const [variantsOpen, setVariantsOpen] = useState(false);
-  const [selectedKey, setSelectedKey] = useState('');
-  const catalogVariants = product.attributes?._catalog?.variants || [];
-  const variants = catalogVariants.filter(variant => variant.active !== false);
-  const available = product.available > 0 && (!catalogVariants.length || variants.length > 0);
-  const price = cartLinePrice({product});
-  const onOffer = price < product.price;
+  const { catalog, add } = useStore();
+  const feedback = useCartFeedback();
+  const money = (value: number) => formatStoreMoney(value, storeCurrency(catalog));
+  const brand = useBrand();
+  const variant = standaloneVariant ?? (hasBasePresentation(product) ? undefined : activePresentations(product)[0]);
+  const name = presentationName(product, variant);
+  const image = variantImageUrl({ product, variant });
+  const addButtonRef = useRef<ComponentRef<typeof View>>(null);
+  const addLock = useRef(false);
+  const [adding, setAdding] = useState(false);
+  const openProduct = () => router.push({ pathname: '/product/[id]', params: { id: product.id, ...(variant ? { presentation: variant.key } : {}) } });
+  const available = Boolean((variant || hasBasePresentation(product)) && saleAvailability(product, variant) > 0);
+  const price = cartLinePrice({ product, variant });
+  const onOffer = !variant && price < product.price;
   const discount = onOffer ? Math.round((1 - price / product.price) * 100) : 0;
-  const selectedVariant = variants.find(variant => variant.key === selectedKey);
-  const selectedImage = variantImageUrl({product, variant: selectedVariant});
-  const quickAdd = () => variants.length ? setVariantsOpen(true) : add(product);
-  const addVariant = () => {
-    if (!available || !selectedVariant) return;
-    add(product, 1, selectedVariant);
-    setVariantsOpen(false);
-    setSelectedKey('');
+  const lineKey = cartLineKey({ product, variant });
+
+  const addOne = (event: GestureResponderEvent) => {
+    event.stopPropagation();
+    if (!available || addLock.current || !feedback.claimAdd(lineKey)) return;
+    addLock.current = true;
+    setAdding(true);
+    addButtonRef.current?.measureInWindow((x, y, buttonWidth, buttonHeight) => feedback.animateToCart({ x, y, width: buttonWidth, height: buttonHeight }, image || undefined));
+    try {
+      add(product, 1, variant);
+      feedback.showToast('Agregado al carrito');
+      setTimeout(() => {
+        feedback.releaseAdd(lineKey);
+        addLock.current = false;
+        setAdding(false);
+      }, 560);
+    } catch {
+      feedback.releaseAdd(lineKey);
+      addLock.current = false;
+      setAdding(false);
+      feedback.showToast('No se pudo agregar el producto. Inténtalo de nuevo.', 'error');
+    }
   };
-  return <>
-    <Pressable style={[styles.card, featured && styles.featuredCard, { width }]} onPress={() => router.push(`/product/${product.id}`)}>
-      <View style={[styles.imageWrap, featured && styles.featuredImage]}>
-        {product.image_url ? <Image source={{ uri: product.image_url }} style={styles.image} /> : <Ionicons name="basket-outline" size={48} color={colors.primary} />}
-        {onOffer ? <View style={styles.offer}><Text style={styles.offerText}>{discount > 0 ? `-${discount}%` : 'Oferta'}</Text></View> : null}
-        <Pressable
-          style={[styles.add, !available && styles.disabled]}
-          disabled={!available}
-          onPress={event => { event.stopPropagation(); quickAdd(); }}
-          accessibilityLabel={variants.length ? `Elegir combinación de ${product.name}` : `Agregar ${product.name}`}
-        ><Ionicons name={variants.length ? 'options-outline' : 'add'} size={21} color={colors.surface} /></Pressable>
-      </View>
-      <View style={[styles.copy, featured && styles.featuredCopy]}>
-        <View style={styles.meta}><View style={styles.availability}><View style={[styles.dot, !available && styles.dotUnavailable]} /><Text style={[styles.availabilityText, !available && styles.unavailableText]}>{available ? 'Disponible' : 'Agotado'}</Text></View>{product.brand_ref ? <Text style={styles.brand} numberOfLines={1}>{product.brand_ref}</Text> : null}</View>
-        <Text style={[styles.name, featured && styles.featuredName]} numberOfLines={2}>{product.name}</Text>
-        <View style={styles.bottom}>
-          <Text style={styles.price}>{money(price)}</Text>
-          {onOffer ? <Text style={styles.oldPrice}>{money(product.price)}</Text> : null}
-        </View>
-      </View>
+
+  if (row) return <View style={[styles.card, styles.listCard, alternate && styles.listCardAlternate, { width }]}>
+    <Pressable style={styles.listImage} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver foto de ${name}`}>
+      <ProductImage uri={image} style={styles.image} iconSize={32} />
     </Pressable>
-    <Modal visible={variantsOpen} transparent animationType="fade" onRequestClose={() => setVariantsOpen(false)}>
-      <Pressable style={styles.backdrop} onPress={() => setVariantsOpen(false)}>
-        <Pressable style={styles.sheet} onPress={event => event.stopPropagation()}>
-          <View style={styles.handle} />
-          <View style={styles.sheetHeading}><View style={styles.sheetHeadingCopy}><Text style={styles.sheetEyebrow}>ELIGE UNA COMBINACIÓN</Text><Text style={styles.sheetTitle}>{product.name}</Text></View><Pressable style={styles.close} onPress={() => setVariantsOpen(false)} accessibilityLabel="Cerrar selector"><Ionicons name="close" size={20} color={colors.ink} /></Pressable></View>
-          {selectedVariant && <View style={styles.variantPreview}>
-            {selectedImage ? <Image source={{uri: selectedImage}} style={styles.image} /> : <Ionicons name="basket-outline" size={36} color={colors.primary} />}
-          </View>}
-          <View style={styles.variantList}>{variants.map(variant => {
-            const selected = variant.key === selectedKey;
-            const variantPrice = cartLinePrice({product, variant});
-            return <Pressable key={variant.key} style={[styles.variant, selected && styles.variantSelected]} onPress={() => setSelectedKey(variant.key)} accessibilityRole="radio" accessibilityState={{ selected }}><View style={[styles.radio, selected && styles.radioSelected]}>{selected ? <View style={styles.radioDot} /> : null}</View><View style={styles.variantCopy}><Text style={[styles.variantName, selected && styles.variantNameSelected]}>{variantLabel(variant)}</Text>{variant.sku ? <Text style={styles.variantSku}>SKU {variant.sku}</Text> : null}</View><Text style={styles.variantPrice}>{money(variantPrice)}</Text></Pressable>;
-          })}</View>
-          <Pressable style={[styles.confirm, !selectedVariant && styles.confirmDisabled]} disabled={!selectedVariant} onPress={addVariant}><Text style={styles.confirmText}>{selectedVariant ? `Agregar · ${money(cartLinePrice({product, variant: selectedVariant}))}` : 'Selecciona una combinación'}</Text></Pressable>
+    <View style={styles.listContent}>
+      <View style={styles.listHeading}>
+        <Text style={styles.listName} numberOfLines={2}>{name}</Text>
+        <Pressable onPress={openProduct} accessibilityRole="link" accessibilityLabel={`Ver mais sobre ${name}`} style={styles.listMore}>
+          <Text style={styles.listMoreLabel}>Ver mais</Text>
         </Pressable>
+      </View>
+      <View style={styles.listDetails}>
+        {product.description?.trim() ? <Text style={styles.listDescription} numberOfLines={3}>{product.description.trim()}</Text> : null}
+        <Pressable ref={addButtonRef} onPress={addOne} disabled={!available || adding}
+          accessibilityRole="button" accessibilityLabel={available ? `Adicionar ${name} ao carrinho por ${money(price)}` : `${name} indisponível`}
+          accessibilityState={{ disabled: !available || adding, busy: adding }} style={styles.listBuy}>
+          <View style={[styles.listPill, { backgroundColor: available ? (rowAccent ?? brand.secondary) : '#526170' }]}>
+            <Text style={styles.listPrice}>{available ? money(price) : 'Esgotado'}</Text>
+            {adding ? <ActivityIndicator size="small" color="#fff" /> : available ? <Ionicons name="cart-outline" size={14} color="#fff" /> : null}
+          </View>
+        </Pressable>
+      </View>
+    </View>
+  </View>;
+
+  return <View style={[styles.card, featured && styles.featuredCard, { width }]}>
+    <View style={[styles.cardMain, featured && styles.featuredMain]}>
+      <View style={[styles.imageWrap, featured && styles.featuredImage, compact && styles.compactImage]}>
+        <Pressable style={styles.imageTapArea} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver foto de ${name}`}>
+          <ProductImage uri={image} style={styles.image} iconSize={48} />
+          {onOffer ? <View style={styles.offer}><Text style={[styles.offerText, { color: brand.primaryDark }]}>{discount > 0 ? `-${discount}%` : 'Oferta'}</Text></View> : null}
+        </Pressable>
+        <Pressable ref={addButtonRef} style={[styles.addButton, adding && styles.adding]} onPress={addOne} disabled={!available || adding} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${name} al carrito` : `${name} no disponible`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
+          <View style={[styles.addButtonFace, { backgroundColor: available ? brand.primary : '#e6e9e5' }]}>
+            {adding ? <ActivityIndicator size="small" color={brand.primaryDark} /> : <Ionicons name="add" size={16} color={available ? brand.primaryDark : colors.muted} />}
+          </View>
+        </Pressable>
+      </View>
+      <Pressable style={[styles.copy, featured && styles.featuredCopy, compact && styles.compactCopy]} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver ${name}, ${available ? 'disponible' : 'agotado'}, ${money(price)}`}>
+        <View style={styles.meta}><View style={styles.availability}><View style={[styles.dot, { backgroundColor: available ? brand.primaryDark : colors.muted }]} /><Text style={[styles.availabilityText, { color: available ? brand.primaryDark : colors.muted }]}>{available ? 'Disponible' : 'Agotado'}</Text></View>{product.brand_ref ? <Text style={[styles.brand, { color: brand.primaryDark }]} numberOfLines={1}>{product.brand_ref}</Text> : null}</View>
+        <Text style={[styles.name, featured && styles.featuredName, compact && styles.compactName]} numberOfLines={2}>{name}</Text>
+        <View style={styles.bottom}>
+          <Text style={[styles.price, compact && styles.compactPrice]} numberOfLines={1}>{money(price)}</Text>
+          {onOffer ? <Text style={styles.oldPrice} numberOfLines={1}>{money(product.price)}</Text> : null}
+        </View>
       </Pressable>
-    </Modal>
-  </>;
+    </View>
+  </View>;
 }
 
 const styles = StyleSheet.create({
-  variantPreview: {width: 100, height: 100, alignSelf: 'center', alignItems: 'center', justifyContent: 'center'},
-  card: { backgroundColor: colors.surface, borderRadius: 18 }, featuredCard: { borderWidth: 1, borderColor: '#e9edea', shadowColor: '#132a1c', shadowOpacity: .06, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
-  imageWrap: { height: 158, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#f4f6f4' }, featuredImage: { height: 176, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
-  image: { width: '100%', height: '100%', resizeMode: 'cover' },
-  offer: { position: 'absolute', left: 10, top: 10, paddingHorizontal: 9, paddingVertical: 5, borderRadius: radii.pill, backgroundColor: colors.surface }, offerText: { color: colors.primaryDark, fontSize: 10, fontWeight: '900' },
-  add: { position: 'absolute', right: 10, bottom: 10, width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.surface, borderRadius: 20, backgroundColor: colors.primary }, disabled: { opacity: 0.45 },
-  copy: { paddingTop: 8, paddingHorizontal: 3, paddingBottom: 10 }, featuredCopy: { paddingHorizontal: 14, paddingBottom: 14 },
+  card: { position: 'relative', overflow: 'hidden', backgroundColor: colors.surface, borderRadius: 18 },
+  listCard: { flexDirection: 'row', minHeight: 96, borderRadius: 12, backgroundColor: '#fff' },
+  listCardAlternate: { backgroundColor: '#effafd' },
+  listImage: { width: '28.5%', minHeight: 96, borderRadius: 11, overflow: 'hidden' },
+  listContent: { flex: 1, minWidth: 0, paddingHorizontal: 10, paddingVertical: 5, justifyContent: 'center' },
+  listHeading: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  listName: { flex: 1, color: '#171d30', fontSize: 16, lineHeight: 19, fontWeight: '900' },
+  listMore: { minHeight: 28, justifyContent: 'center', paddingLeft: 4 },
+  listMoreLabel: { color: '#0d174c', fontSize: 10, fontWeight: '900' },
+  listDetails: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 4 },
+  listDescription: { flex: 1, minWidth: 90, backgroundColor: '#ecf0f1', borderRadius: 24, paddingHorizontal: 10, paddingVertical: 5, color: '#202435', fontSize: 10, lineHeight: 13 },
+  listBuy: { minHeight: 44, justifyContent: 'center' },
+  listPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 20, paddingHorizontal: 7, paddingVertical: 4 },
+  listPrice: { color: '#fff', fontSize: 10, fontWeight: '900' },
+  featuredCard: { minHeight: 164, flexDirection: 'row', borderWidth: 1, borderColor: '#e9edea', shadowColor: '#132a1c', shadowOpacity: .06, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
+  cardMain: { flex: 1 },
+  featuredMain: { flexDirection: 'row' },
+  imageWrap: { position: 'relative', height: 158, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#f4f6f4' },
+  featuredImage: { width: '42%', height: 164, borderTopRightRadius: 0, borderBottomRightRadius: 0 },
+  compactImage: { height: 104, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+  imageTapArea: { width: '100%', height: '100%' },
+  image: { width: '100%', height: '100%' },
+  offer: { position: 'absolute', left: 10, top: 10, paddingHorizontal: 9, paddingVertical: 5, borderRadius: radii.pill, backgroundColor: colors.surface },
+  offerText: { color: colors.primaryDark, fontSize: 10, fontWeight: '900' },
+  copy: { paddingTop: 8, paddingHorizontal: 3, paddingBottom: 12 },
+  featuredCopy: { flex: 1, justifyContent: 'center', paddingHorizontal: 12, paddingTop: 14, paddingBottom: 14 },
+  compactCopy: { paddingHorizontal: 9, paddingTop: 7, paddingBottom: 12 },
   meta: { minHeight: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
-  availability: { flexDirection: 'row', alignItems: 'center', gap: 5 }, dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.success }, dotUnavailable: { backgroundColor: colors.muted }, availabilityText: { color: colors.success, fontSize: 9, fontWeight: '800' }, unavailableText: { color: colors.muted },
-  brand: { flexShrink: 1, color: colors.primaryDark, fontSize: 8, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, textAlign: 'right' },
-  name: { marginTop: 4, color: '#17201b', fontSize: 13, lineHeight: 18, fontWeight: '800' }, featuredName: { fontSize: 16, lineHeight: 21 },
-  bottom: { marginTop: 6, flexDirection: 'row', alignItems: 'baseline', gap: 8 }, price: { color: '#17201b', fontSize: 16, fontWeight: '900' }, oldPrice: { color: colors.muted, fontSize: 10, textDecorationLine: 'line-through' },
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#08160e75' }, sheet: { width: '100%', paddingHorizontal: 18, paddingTop: 8, paddingBottom: 28, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: colors.surface }, handle: { width: 38, height: 4, alignSelf: 'center', marginTop: 2, marginBottom: 14, borderRadius: 2, backgroundColor: '#dce2de' },
-  sheetHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 18 }, sheetHeadingCopy: { flex: 1 }, sheetEyebrow: { color: colors.primaryDark, fontSize: 9, fontWeight: '900', letterSpacing: 1.1 }, sheetTitle: { marginTop: 4, color: colors.ink, fontSize: 21, lineHeight: 26, fontWeight: '800' }, close: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#f2f5f3' },
-  variantList: { gap: 9 }, variant: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 13, paddingVertical: 10, borderWidth: 1, borderColor: '#e4e9e5', borderRadius: 16 }, variantSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft }, radio: { width: 19, height: 19, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.line, borderRadius: 10 }, radioSelected: { borderColor: colors.primary }, radioDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.primary }, variantCopy: { flex: 1 }, variantName: { color: colors.ink, fontSize: 13, fontWeight: '800' }, variantNameSelected: { color: colors.primaryDark }, variantSku: { marginTop: 3, color: colors.muted, fontSize: 9 }, variantPrice: { color: colors.ink, fontSize: 13, fontWeight: '900' },
-  confirm: { minHeight: 50, marginTop: 18, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.primary }, confirmDisabled: { opacity: .45 }, confirmText: { color: colors.surface, fontSize: 13, fontWeight: '900' },
+  availability: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  availabilityText: { fontSize: 9, fontWeight: '800' },
+  brand: { flexShrink: 1, fontSize: 8, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, textAlign: 'right' },
+  name: { marginTop: 4, color: '#17201b', fontSize: 13, lineHeight: 18, fontWeight: '800' },
+  featuredName: { fontSize: 16, lineHeight: 21 },
+  compactName: { fontSize: 12, lineHeight: 15 },
+  bottom: { marginTop: 6, flexDirection: 'row', alignItems: 'baseline', gap: 5 },
+  price: { flexShrink: 1, color: '#17201b', fontSize: 16, fontWeight: '900' },
+  compactPrice: { fontSize: 14 },
+  oldPrice: { flexShrink: 1, color: colors.muted, fontSize: 9, textDecorationLine: 'line-through' },
+  addButton: { position: 'absolute', zIndex: 2, right: 0, bottom: 0, width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  addButtonFace: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
+  adding: { opacity: .8 },
 });

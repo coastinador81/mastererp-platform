@@ -15,7 +15,10 @@ Capa: frontend. Dependencias: contexto autenticado, tenant y contratos del padre
 
 Estado verificable: lectura utilizada por Pedidos, Preparación y Rutas en DEV;
 build Vite y sesión runtime sin token embebido. El candidato local elimina el
-límite de 100 al calcular métricas y centraliza sus notificaciones.
+límite de 100 al calcular métricas y centraliza sus notificaciones. El listado
+normal oculta archivados; la acción accesible «Archivados» abre su vista y, con
+permiso de escritura, permite desarchivar como borrador para revisar y activar
+de forma explícita.
 
 Validaciones: estructura local mediante scripts/validate_structure.py. Pendientes: contratos específicos, responsable nominal y pruebas funcionales antes de habilitar esta capacidad.
 

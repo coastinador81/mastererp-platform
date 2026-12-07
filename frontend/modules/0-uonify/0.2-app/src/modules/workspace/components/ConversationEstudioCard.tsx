@@ -85,23 +85,36 @@ function ItemThumb({ item }: { item: EstudioItem }) {
   return <span className="estudio-thumb"><Icon name="clock" size={16} /></span>;
 }
 
-/** Acciones inyectables de la tarjeta. Si no se pasan, los botones usan la vía conversacional de siempre
- *  (sin cambio visual ni de comportamiento). El cableado del clip simple (motor 090) inyecta `onCreate` para
- *  que «Crear/Generar» llame a las rutas HTTP (authorize→confirmations) en vez de a la conversación. */
+/** Acciones inyectables de la tarjeta. «Crear» solo existe con `onCreate`, que cablea el clip del motor 090
+ *  (authorize→confirmations, el clic del cliente): ya no hay vía por la conversación («Sí, crea la pieza.»), porque
+ *  el 090 solo acepta la confirmación del cliente. Sin `onCreate`, «Crear» queda desactivado. «Cambiar» y
+ *  «Publicar» siguen con su vía de siempre si no se pasan. */
 export interface EstudioCardHandlers {
   onCreate?: () => void;
   onChange?: () => void;
   onPublish?: () => void;
 }
 
+/** Estado de la tarjeta «Para crear» que pinta quien la cablea: `busy` desactiva «Crear» mientras se comprueba la
+ *  cotización o se autoriza (sin dobles clics); `note` sustituye la línea del precio (p. ej., una cotización
+ *  caducada) y quita «Crear»: la nota guía a pedir el precio de nuevo, sin un botón que no hace nada (decisión del
+ *  dueño del 02-12-2026). */
+export interface EstudioPlanState { busy?: boolean; note?: string }
+
+/** Opciones de la tarjeta de resultado que pinta quien la cablea. Hoy solo las usa la del vídeo del chat
+ *  (ConversationClipCard), por decisión del dueño del 02-12-2026: `publish: false` quita «Publicar» de la tarjeta y de
+ *  su vista ampliada, porque ahí no haría nada (ese vídeo aún no tiene forma de publicarse), y `note` añade una línea
+ *  bajo los metadatos. Sin ellas, la tarjeta de resultado es la de siempre. */
+export interface EstudioResultState { publish?: boolean; note?: string }
+
 /** Tarjeta del Estudio en el chat. Los datos vienen del backend (card-safe); las
- *  acciones usan la conversación (sendPrompt) o abren el visor; nada se simula. */
-export function ConversationEstudioCard({ card, active, handlers }: { card: EstudioCard; active: boolean; handlers?: EstudioCardHandlers }) {
+ *  acciones usan las rutas del clip, la conversación (sendPrompt) o abren el visor; nada se simula. */
+export function ConversationEstudioCard({ card, active, handlers, planState, resultState }: { card: EstudioCard; active: boolean; handlers?: EstudioCardHandlers; planState?: EstudioPlanState; resultState?: EstudioResultState }) {
   const [viewer, setViewer] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const canCreate = active && typeof card.maxEur === 'string';
+  const onCreate = handlers?.onCreate;
+  const canCreate = active && !!onCreate && typeof card.maxEur === 'string' && !planState?.busy && !planState?.note;
   const openViewer = () => setViewer(true);
-  const onCreate = handlers?.onCreate ?? (() => sendPrompt('Sí, crea la pieza.'));
   const onChange = handlers?.onChange ?? focusComposer;
   const onPublish = handlers?.onPublish;
 
@@ -113,15 +126,19 @@ export function ConversationEstudioCard({ card, active, handlers }: { card: Estu
         {card.meta ? <p className="estudio-meta">{metaLine(card)}</p> : null}
         <div className="estudio-scenes">{card.scenes?.map(scene => <SceneRow key={scene.index} scene={scene} />)}</div>
         <p className="estudio-cost">
-          {typeof card.maxEur === 'string'
-            ? <><strong>Como máximo ≈ {formatEur(card.maxEur)} €</strong> · lo paga tu proyecto de Google</>
-            : <span className="estudio-cost-pending">Te digo el precio exacto antes de empezar.</span>}
+          {planState?.note
+            ? <span className="estudio-cost-pending">{planState.note}</span>
+            : typeof card.maxEur === 'string'
+              ? <><strong>Como máximo ≈ {formatEur(card.maxEur)} €</strong> · lo paga tu proyecto de Google</>
+              : <span className="estudio-cost-pending">Te digo el precio exacto antes de empezar.</span>}
         </p>
+        {/* Sin «o contesta «sí»»: solo el clic en «Crear» crea el vídeo y gasta. Lo decidió el dueño el 02-12-2026
+            («Sí, solo el clic») y lo recogen el apartado 3.2 del Estudio y el 8.3 de las Condiciones, en /terminos. */}
         {active ? (
           <div className="estudio-actions">
-            <button type="button" className="estudio-primary" disabled={!canCreate} onClick={onCreate}>Crear</button>
+            {planState?.note ? null
+              : <button type="button" className="estudio-primary" disabled={!canCreate} onClick={onCreate}>Crear</button>}
             <button type="button" className="estudio-secondary" onClick={onChange}>Cambiar</button>
-            <span className="estudio-hint">o contesta «sí»</span>
           </div>
         ) : null}
       </section>
@@ -231,9 +248,11 @@ export function ConversationEstudioCard({ card, active, handlers }: { card: Estu
         </div>
       ) : null}
       {card.meta ? <p className="estudio-meta">{card.version ? `Versión ${card.version} · ` : ''}{metaLine(card)}</p> : null}
+      {resultState?.note ? <p className="estudio-foot">{resultState.note}</p> : null}
       {active ? (
         <div className="estudio-actions">
-          <button type="button" className="estudio-primary" onClick={onPublish ?? (() => sendPrompt('Sí, publícalo.'))}>Publicar</button>
+          {resultState?.publish === false ? null
+            : <button type="button" className="estudio-primary" onClick={onPublish ?? (() => sendPrompt('Sí, publícalo.'))}>Publicar</button>}
           <button type="button" className="estudio-secondary" disabled={!downloadHref} onClick={() => { if (downloadHref) window.open(downloadHref, '_blank', 'noopener'); }}><Icon name="download" size={14} /> Descargar</button>
           <button type="button" className="estudio-secondary" onClick={onChange}><Icon name="refresh-cw" size={14} /> Cambiar una escena</button>
           {/* «Abrir en Estudio» RETIRADO (29-10, decisión del dueño): el Estudio vive en el chat (no hay vista de módulo
@@ -241,7 +260,7 @@ export function ConversationEstudioCard({ card, active, handlers }: { card: Estu
               Reactivar como navegación al módulo Estudio cuando exista una vista de la pieza. */}
         </div>
       ) : null}
-      {viewer ? <EstudioViewer card={card} onClose={() => setViewer(false)} /> : null}
+      {viewer ? <EstudioViewer card={card} publish={resultState?.publish !== false} onClose={() => setViewer(false)} /> : null}
     </section>
   );
 }

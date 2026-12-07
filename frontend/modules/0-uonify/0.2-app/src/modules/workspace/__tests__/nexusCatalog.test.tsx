@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '@/shared/api/client';
 import { LiveNexus } from '../components/LiveNexus';
 import { useGoogleOptions, useGooglePreferences } from '../hooks/googlePreferences';
+import { useMastererp } from '@/modules/erp';
 vi.mock('@/shared/api/config', () => ({ USE_MOCKS: false, API_BASE: '/api' }));
 vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => 'owner@example.test', useSession: () => ({ user: { email: 'owner@example.test' } }) }));
 afterEach(() => vi.restoreAllMocks());
@@ -29,13 +30,15 @@ it('filtra por búsqueda y conexión real, y Amazon sin configurar se solicita s
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
-it('muestra los 22 conectores por plataforma y registra la solicitud de activación', async () => {
+it('muestra el catálogo por plataforma, incluidos envíos y pagos, y registra la solicitud de activación', async () => {
   window.localStorage.clear();
   vi.spyOn(api, 'get').mockResolvedValue({ googleCloud: 'disconnected', drive: 'disconnected', projectReady: false });
   mount();
   await screen.findByText('Google Cloud');
-  for (const platform of ['Meta', 'Microsoft', 'Google', 'OpenAI', 'AWS', 'Integraciones personalizadas']) expect(screen.getByRole('heading', { name: platform })).toBeInTheDocument();
-  expect(screen.getAllByRole('button', { name: /^Activar / })).toHaveLength(24);
+  for (const platform of ['Meta', 'Microsoft', 'Google', 'OpenAI', 'AWS', 'Métodos de envío', 'Proveedores de pago', 'Integraciones personalizadas']) expect(screen.getByRole('heading', { name: platform })).toBeInTheDocument();
+  for (const connector of ['CTT Expresso', 'DHL Express', 'DPD', 'MRW', 'GLS', 'Stripe', 'PayPal']) expect(screen.getByRole('button', { name: `Activar ${connector}` })).toBeInTheDocument();
+  for (const method of ['Klarna', 'MB WAY', 'Payshop']) expect(screen.queryByRole('button', { name: `Activar ${method}` })).not.toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /^Activar / })).toHaveLength(31);
   fireEvent.click(screen.getByRole('button', { name: 'Activar WhatsApp Business' }));
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByText('Qué podrá hacer Uony')).toBeInTheDocument();
@@ -46,6 +49,25 @@ it('muestra los 22 conectores por plataforma y registra la solicitud de activaci
   expect(screen.getByText('Activación solicitada')).toBeInTheDocument();
   expect(screen.queryByText('Conectado')).not.toBeInTheDocument();
   expect(window.localStorage.getItem('uonify.nexus.requested')).toContain('meta-whatsapp');
+});
+
+it.each(['Stripe', 'PayPal'])('abre el flujo existente de %s sin solicitar una activación ficticia', async name => {
+  useMastererp.setState(state => ({ ...state, context: { permissions: ['uonify.connections.manage'] } as never }));
+  vi.spyOn(api, 'get').mockResolvedValue({ googleCloud: 'disconnected', drive: 'disconnected', projectReady: false });
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: `Activar ${name}` }));
+  const dialog = screen.getByRole('dialog');
+  expect(within(dialog).getByRole('link', { name: `Gestionar ${name} en NEXUS` })).toHaveAttribute('href', 'https://nexus-dev.uonify.com/#/payments');
+  expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+  expect(within(dialog).queryByRole('button', { name: /Solicitar activación/ })).not.toBeInTheDocument();
+});
+
+it('no ofrece administrar PayPal cuando el rol no lo permite', async () => {
+  useMastererp.setState(state => ({ ...state, context: { permissions: [] } as never }));
+  vi.spyOn(api, 'get').mockResolvedValue({ googleCloud: 'disconnected', drive: 'disconnected', projectReady: false });
+  mount();
+  fireEvent.click(await screen.findByRole('button', {name: 'Activar PayPal'}));
+  expect(within(screen.getByRole('dialog')).queryByRole('link')).not.toBeInTheDocument();
 });
 
 it('abre la gestión real de Drive y exige confirmar para desconectar', async () => {

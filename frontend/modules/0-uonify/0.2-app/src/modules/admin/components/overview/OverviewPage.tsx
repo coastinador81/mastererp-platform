@@ -4,6 +4,7 @@ import { useMetrics } from '../../hooks/useOperations';
 import { formatDelta, formatEuro, formatInteger, formatPercent } from '../../model/format';
 import type { AdminMetrics, MetricsRange } from '../../model/types';
 import { Meter, PageHeader, QueryState, StatTile } from '../common/PageParts';
+import { DeployedVersions } from './DeployedVersions';
 
 const RANGES: { value: MetricsRange; label: string }[] = [
   { value: '7d', label: '7 días' },
@@ -25,6 +26,7 @@ export function OverviewPage() {
       <QueryState isPending={metrics.isPending} error={metrics.error} onRetry={() => void metrics.refetch()}>
         {metrics.data ? <Dashboard metrics={metrics.data} /> : null}
       </QueryState>
+      <DeployedVersions />
     </div>
   );
 }

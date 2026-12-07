@@ -1,0 +1,162 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { api } from '@/shared/api/client';
+import { ConversationConnectionRequest } from '../components/ConversationConnectionRequest';
+import { useComposerStore } from '../hooks/composerStore';
+import { closeGoogleConnection, openGoogleConnection, useConnectionRequest } from '../hooks/connectionRequest';
+import { ConversationShown } from '../hooks/conversationShown';
+
+const READY_TEXT = 'Listo: conexión con Google actualizada. Ya puedes seguir.';
+const identity = vi.hoisted(() => ({ account: 'owner@example.test', status: 'ready' }));
+vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => identity.account,
+  useSession: () => ({ status: identity.status, user: { email: identity.account } }), AccountDeletionControl: () => null }));
+vi.mock('@/modules/amazon', () => ({ AmazonConversationConnection: () => null }));
+vi.mock('@/modules/drive', () => ({ DriveConnectionSettings: () => null }));
+vi.mock('@/modules/blender', () => ({ BlenderConnectionSettings: () => null }));
+vi.mock('@/modules/cloud', () => ({ CONNECTION_READY: 'Listo: conexión con Google actualizada. Ya puedes seguir.',
+  GoogleCloudConnection: ({ onReady, checkPermission, onUnconfirmed, onBusyChange, visible }: { onReady?: () => void; checkPermission?: boolean; onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void; onBusyChange?: (busy: boolean) => void; visible?: boolean }) =>
+    <section aria-label="Permisos Cloud" data-confirma-permiso={String(!!checkPermission)} data-a-la-vista={String(visible)}><button type="button" onClick={onReady}>Reautorizar y comprobar</button>
+      <button type="button" onClick={() => onBusyChange?.(true)}>Comprobando el proyecto</button><button type="button" onClick={() => onBusyChange?.(false)}>Proyecto comprobado</button>
+      <button type="button" onClick={() => onUnconfirmed?.('checking')}>Confirmando</button><button type="button" onClick={() => onUnconfirmed?.('failed')}>Google no responde</button><button type="button" onClick={() => onUnconfirmed?.(null)}>Confirmado</button></section> }));
+
+beforeEach(() => { identity.account = 'owner@example.test'; identity.status = 'ready'; closeGoogleConnection(); });
+afterEach(() => vi.restoreAllMocks());
+function mount() {
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(<QueryClientProvider client={cache}><ConversationConnectionRequest /></QueryClientProvider>);
+  return { ...view, cache };
+}
+
+it('«Configurar IA» abre la tarjeta de Google ya desplegada sobre la caja, nunca el alta', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'reauthorize', projectId: 'customer-project', checks: { ready: true } } });
+  mount();
+  expect(screen.queryByRole('region', { name: 'Permisos Cloud' })).not.toBeInTheDocument();
+  act(openGoogleConnection);
+  const panel = await screen.findByRole('region', { name: 'Permisos Cloud' });
+  expect(panel).toBeVisible();
+  expect(panel).toHaveAttribute('data-confirma-permiso', 'true');
+  expect(await screen.findByText('Requiere autorización')).toBeVisible();
+  expect(screen.queryByLabelText('Preparar tu cuenta con Uony')).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Condiciones de Uonify' })).not.toBeInTheDocument();
+  expect(useConnectionRequest.getState()).toMatchObject({ account: 'owner@example.test', settled: false });
+});
+
+it('cuando la conexión queda lista lo dice, se recoge, refresca la IA y se puede retirar', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  const { cache } = mount();
+  act(openGoogleConnection);
+  await screen.findByText('Conectado');
+  const invalidate = vi.spyOn(cache, 'invalidateQueries');
+  fireEvent.click(screen.getByRole('button', { name: 'Reautorizar y comprobar' }));
+  expect(await screen.findByText(READY_TEXT)).toBeVisible();
+  expect(screen.queryByRole('region', { name: 'Permisos Cloud' })).not.toBeInTheDocument();
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['uony-options', 'owner@example.test'] });
+  expect(useConnectionRequest.getState().settled).toBe(true);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Gestionar Google Cloud' })).toHaveFocus());
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar conexión con Google Cloud' }));
+  expect(screen.queryByText(READY_TEXT)).not.toBeInTheDocument();
+  expect(useConnectionRequest.getState().account).toBeNull();
+});
+
+it('volver a abrirla no arrastra el «Listo» anterior y un cambio de sesión la retira', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  mount();
+  act(openGoogleConnection);
+  fireEvent.click(await screen.findByRole('button', { name: 'Reautorizar y comprobar' }));
+  await screen.findByText(READY_TEXT);
+  fireEvent.click(screen.getByRole('button', { name: 'Gestionar Google Cloud' }));
+  expect(screen.queryByText(READY_TEXT)).not.toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Permisos Cloud' })).toBeVisible();
+  act(() => { window.dispatchEvent(new Event('uonify:identity-changed')); });
+  expect(screen.queryByRole('region', { name: 'Permisos Cloud' })).not.toBeInTheDocument();
+});
+
+it('no se abre mientras la cuenta no ha terminado su alta ni para otra sesión', () => {
+  identity.status = 'onboarding';
+  const view = mount();
+  act(openGoogleConnection);
+  expect(view.container).toBeEmptyDOMElement();
+  identity.status = 'ready'; identity.account = 'other@example.test';
+  view.rerender(<QueryClientProvider client={new QueryClient()}><ConversationConnectionRequest /></QueryClientProvider>);
+  expect(view.container).toBeEmptyDOMElement();
+});
+
+it('cada clic en «Configurar IA» la despliega, también si ya estaba lista y recogida', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  mount();
+  act(openGoogleConnection);
+  fireEvent.click(await screen.findByRole('button', { name: 'Reautorizar y comprobar' }));
+  expect(await screen.findByText(READY_TEXT)).toBeVisible();
+  expect(screen.queryByRole('region', { name: 'Permisos Cloud' })).not.toBeInTheDocument();
+  act(openGoogleConnection);
+  expect(screen.getByRole('region', { name: 'Permisos Cloud' })).toBeVisible();
+  expect(screen.queryByText(READY_TEXT)).not.toBeInTheDocument();
+  expect(useConnectionRequest.getState().settled).toBe(false);
+  // Con la tarjeta ya desplegada, otro clic la deja desplegada.
+  act(openGoogleConnection);
+  expect(screen.getByRole('region', { name: 'Permisos Cloud' })).toBeVisible();
+});
+
+it('Escape la retira entera, como su aspa, y devuelve el foco a la caja de escribir', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  mount();
+  act(openGoogleConnection);
+  const focus = useComposerStore.getState().focusTick;
+  fireEvent.keyDown(await screen.findByRole('region', { name: 'Permisos Cloud' }), { key: 'Escape' });
+  expect(screen.queryByRole('region', { name: 'Conexión con Google Cloud en esta conversación' })).not.toBeInTheDocument();
+  expect(useConnectionRequest.getState().account).toBeNull();
+  expect(useComposerStore.getState().focusTick).toBe(focus + 1);
+  // Al no quedar recogida a medias, el siguiente clic la abre de nuevo desplegada.
+  act(openGoogleConnection);
+  expect(await screen.findByRole('region', { name: 'Permisos Cloud' })).toBeVisible();
+});
+
+it('la cabecera no dice «Conectado» mientras Google no ha confirmado el permiso', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  mount();
+  act(openGoogleConnection);
+  expect(await screen.findByText('Conectado')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmando' }));
+  expect(screen.getByText('Comprobando conexión')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Google no responde' }));
+  expect(screen.getByText('No se pudo comprobar')).toBeVisible();
+  expect(screen.queryByText('Conectado')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmado' }));
+  expect(screen.getByText('Conectado')).toBeVisible();
+});
+
+it('mientras comprueba el proyecto no se puede retirar, ni con Escape ni con el aspa', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  mount();
+  act(openGoogleConnection);
+  const panel = await screen.findByRole('region', { name: 'Permisos Cloud' });
+  fireEvent.click(screen.getByRole('button', { name: 'Comprobando el proyecto' }));
+  expect(screen.getByRole('button', { name: 'Cerrar conexión con Google Cloud' })).toBeDisabled();
+  fireEvent.keyDown(panel, { key: 'Escape' });
+  expect(screen.getByRole('region', { name: 'Permisos Cloud' })).toBeVisible();
+  expect(useConnectionRequest.getState().account).toBe('owner@example.test');
+  fireEvent.click(screen.getByRole('button', { name: 'Proyecto comprobado' }));
+  fireEvent.keyDown(panel, { key: 'Escape' });
+  expect(screen.queryByRole('region', { name: 'Permisos Cloud' })).not.toBeInTheDocument();
+});
+
+it('solo la tarjeta desplegada pregunta a Google: recogida, deja de estar a la vista', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  mount();
+  act(openGoogleConnection);
+  expect(await screen.findByRole('region', { name: 'Permisos Cloud' })).toHaveAttribute('data-a-la-vista', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Reautorizar y comprobar' }));
+  expect(await screen.findByText(READY_TEXT)).toBeVisible();
+  expect(screen.getByRole('region', { name: 'Permisos Cloud', hidden: true })).toHaveAttribute('data-a-la-vista', 'false');
+});
+
+it('desplegada dentro de una conversación oculta no está a la vista hasta que la conversación se ve', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const card = (shown: boolean) => <QueryClientProvider client={cache}><ConversationShown value={shown}><ConversationConnectionRequest /></ConversationShown></QueryClientProvider>;
+  const view = render(card(false));
+  act(openGoogleConnection);
+  expect(await screen.findByRole('region', { name: 'Permisos Cloud' })).toHaveAttribute('data-a-la-vista', 'false');
+  view.rerender(card(true));
+  expect(screen.getByRole('region', { name: 'Permisos Cloud' })).toHaveAttribute('data-a-la-vista', 'true');
+});

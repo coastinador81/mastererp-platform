@@ -8,6 +8,7 @@ import { conversationFormOf } from '../model/conversationForm';
 import { instructionMaterialAnalysisOf, materialAnalysisOf } from '../model/materialAnalysis';
 import { productIntakeOf } from '../model/productIntake';
 import { productProposalForThread } from '../model/productProposal';
+import { estudioCardOf } from '../model/estudioCard';
 import { emitAssistantReply } from '../model/events';
 import type { DurableRequest, LiveReply } from '../api/durableRequests';
 import { useWorkspaceStore } from './workspaceStore';
@@ -105,6 +106,8 @@ export function applyDurableReply(account: string, epoch: number, requestId: str
     materialAnalysis: materialAnalysisOf(result.materialAnalysis, 'assistant'),
     productIntake: productIntakeOf(result.productIntake, 'assistant'),
     productProposal: productProposalForThread(result.productProposal, 'assistant', threadId),
+    // La tarjeta «Para crear» llega con el turno, sin esperar al historial.
+    estudioCard: estudioCardOf(result.estudioCard, 'assistant'),
     conversationFormFresh: store.activeThreadId === threadId };
   // Lote 6: la respuesta real sustituye el aviso de su misma petición (p. ej., un reintento manual).
   const replaced = !!thread && replaceNoticeWithReply(threadId, requestId, reply);

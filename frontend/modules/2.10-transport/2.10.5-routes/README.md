@@ -21,6 +21,9 @@ paradas resueltas incluyendo entregas y no entregas.
 Al iniciar una ruta, Rutas registra para cada pedido el evento operativo
 `ROUTE_STARTED`; Pedidos lo consulta para mostrar «En ruta» sin duplicar la
 propiedad del proceso.
+El administrador puede cancelar y archivar una ruta con motivo obligatorio.
+La operación conserva el historial, libera al repartidor y devuelve a `READY`
+solo los pedidos pendientes que continúen vinculados a esa ruta.
 
 
 ## Contrato y estado de esta capa

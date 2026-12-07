@@ -1,3 +1,5 @@
+import {formatPricingMoney} from './productPricingFinance.mjs';
+
 export const statusLabels = {ACTIVE: 'Activo', INACTIVE: 'Inactivo', DRAFT: 'Borrador', DISCONTINUED: 'Descontinuado', BLOCKED: 'Bloqueado'};
 const common = {statuses: ['ACTIVE', 'INACTIVE']};
 export const legacyCatalogRoutes = {products: 'productos', categories: 'categorias', attributes: 'atributos', brands: 'marcas', suppliers: 'proveedores'};
@@ -6,7 +8,7 @@ export function catalogHref(route, id, mode = 'view', hash = globalThis.location
   return '#' + base + (mode === 'new' ? '/new' : id == null ? '' : `/${encodeURIComponent(id)}/view`);
 }
 export const definitions = {
-  products: {...common, title: 'Productos', singular: 'producto', key: 'id', reference: 'code', path: '/v1/products', icon: 'order', description: 'Gestiona la ficha comercial, el precio y la clasificación de tus productos.', statuses: ['ACTIVE', 'INACTIVE', 'DRAFT', 'DISCONTINUED'], fields: ['name', 'description', 'price', 'category_ref', 'brand_ref', 'suppliers', 'image_url', 'attributes'], columns: [['category_ref', 'Categoría'], ['price', 'Precio']]},
+  products: {...common, title: 'Productos', singular: 'producto', key: 'id', reference: 'code', path: '/v1/products', icon: 'order', description: 'Gestiona la ficha comercial, el precio y la clasificación de tus productos.', statuses: ['ACTIVE', 'INACTIVE', 'DRAFT', 'DISCONTINUED'], fields: ['name', 'description', 'price', 'category_ref', 'brand_ref', 'suppliers', 'image_url', 'attributes'], columns: [['category_ref', 'Categoría'], ['price', 'Precio'], ['preferred_supplier_name', 'Proveedor']]},
   categories: {...common, title: 'Categorías', singular: 'categoría', key: 'slug', reference: 'slug', path: '/v1/catalog/categories', icon: 'order', description: 'Organiza la navegación y clasificación del catálogo.', fields: ['name', 'description', 'parent_slug', 'sort_order', 'image_url'], columns: [['parent_slug', 'Categoría padre'], ['product_count', 'Productos']]},
   attributes: {...common, title: 'Atributos', singular: 'atributo', key: 'code', reference: 'code', path: '/v1/catalog/attributes', icon: 'quote', description: 'Define características y valores reutilizables para tus productos.', fields: ['name', 'required', 'options', 'unit', 'sort_order', 'category_slugs'], columns: [['options', 'Valores']]},
   brands: {...common, title: 'Marcas', singular: 'marca', key: 'slug', reference: 'slug', path: '/v1/catalog/brands', icon: 'sales', description: 'Administra la identidad comercial de las marcas de tu catálogo.', fields: ['name', 'description', 'logo_url', 'website_url'], columns: [['product_count', 'Productos']]},
@@ -62,10 +64,10 @@ export function productMeasureFromRecord(record) {
     storage_type: String(attributes.storage_type || '').trim(),
   };
 }
-export function productPricingFromRecord(record) {
+export function productPricingFromRecord(record, fallbackCurrency = 'USD') {
   const attributes = record?.attributes || {};
   const numberOrEmpty = value => value == null || value === '' ? '' : Number(value);
-  const currency = String(attributes.pricing_currency || 'USD').trim().toUpperCase();
+  const currency = String(attributes.pricing_currency || fallbackCurrency).trim().toUpperCase();
   return {
     cost_price: numberOrEmpty(attributes.cost_price),
     cost_price_vat_exempt: attributes.cost_price_vat_exempt === true,
@@ -203,7 +205,7 @@ export function cellText(record, field) {
   if (field === 'parent_slug') return value || 'Principal';
   if (field === 'options') return Array.isArray(value) ? String(value.length) : '—';
   if (field === 'terms') return value?.payment_days == null ? 'Sin plazo registrado' : `${value.payment_days} días de pago`;
-  if (field === 'price') return value == null ? 'Sin precio' : Number(value).toLocaleString('es', {minimumFractionDigits: 2, maximumFractionDigits: 6});
+  if (field === 'price') return value == null ? 'Sin precio' : formatPricingMoney(value, record.attributes?.pricing_currency || 'USD');
   return value == null || value === '' ? '—' : String(value);
 }
 export function csvCell(value) {

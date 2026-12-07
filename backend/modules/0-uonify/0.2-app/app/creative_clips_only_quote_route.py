@@ -3,11 +3,17 @@
 Dos fronteras de petición (admission.py:13-17: emitir → el cliente revisa → el cliente autoriza):
   * `POST /api/uony/threads/{thread_id}/creative-clips/quote`: compone la cotización (composer) y, SOLO si
     la readiness es COMPLETA (hay techos de coste), la persiste (issue_clips_only_quote). Devuelve un
-    `estudioCard` kind='plan' card-safe. Sin rate snapshots verificados ⇒ readiness INCOMPLETA ⇒ `maxEur=null`
-    («sin precio», estado defensivo APROBADO en la maqueta) y NO se persiste (sin quoteId, «Crear» deshabilitado).
+    `estudioCard` kind='plan' card-safe. Las tarifas salen de la tabla de precios en código (S4,
+    creative_price_table); si los techos no validan ⇒ readiness INCOMPLETA ⇒ `maxEur=null` («sin precio»,
+    estado defensivo APROBADO en la maqueta) y NO se persiste (sin quoteId, «Crear» deshabilitado). Sin tarifa
+    de Veo en la tabla, 400.
   * `POST .../creative-clips/quotes/{quote_id}/authorize` (body VACÍO): recarga la cotización por quote_id del
     path (deriva el resto server-side), autoriza (gate seam = el POST autenticado del cliente), RETIENE el grafo
     (crea el job 090) y lo ADMITE (raíces queued). Devuelve {jobId, requestSha256} para la confirmación de gasto.
+    La aprobación revalida la cotización: caducada o hecha con otra versión de la tabla de precios ⇒ 400.
+  * `GET .../creative-clips/quotes/{quote_id}/job` (paso 5 del vídeo desde texto): solo lectura. El estado de la
+    cotización y de su trabajo, para que la tarjeta «Para crear» del chat lo recupere al recargar
+    (creative_clips_only_clip_status.quote_job_status).
 
 SEGURIDAD (como la confirmación, ya verde): `require_user` saca el usuario de la SESIÓN (nunca del cuerpo);
 `require_origin` cierra CSRF; `StrictBody` rechaza campos extra. El gasto NO ocurre aquí: authorize CREA el job
@@ -17,8 +23,7 @@ con `dispatch_authorized=false`; el despacho real lo cierran, aguas abajo, la co
 MONTADA, INERTE DE GASTO: `routes(...)` SÍ se incluye en main.create_app (main:107, incondicional ≥29e);
 «inerte» = sin gasto (flag maestro False + confirmación client_explicit + WIF), NUNCA «no montada».
 """
-from datetime import datetime, timedelta, timezone
-from decimal import ROUND_CEILING, Decimal
+from datetime import datetime, timezone
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from fastapi import APIRouter, HTTPException, Request
@@ -29,6 +34,8 @@ from .creative_clips_only_admission import (ClipsOnlyAuthorizationError,
                                             authorize_clips_only_quote,
                                             hold_clips_only_graph)
 from .creative_clips_only_binding import ClipsOnlyBindingError
+from .creative_clips_only_clip_status import (_clip_status, _delivery_reason,
+                                              quote_job_status)
 from .creative_clips_only_direction import compile_clips_only_animation_batch
 from .creative_clips_only_draft import ClipsOnlyDraftError
 from .creative_clips_only_frame_resolver import ClipsOnlyFrameResolverError
@@ -38,10 +45,11 @@ from .creative_clips_only_plan_bootstrap import (ClipsOnlyCloudNotReadyError,
                                                  ClipsOnlyPlanBootstrapError,
                                                  clips_only_ensure_plan_anchor,
                                                  is_estudio_clip_thread)
+from .creative_clips_only_pricing import clips_only_table_rates
 from .creative_clips_only_quote_orchestration import (ClipsOnlyPlanAnchorError,
                                                       clips_only_build_quote_inputs)
-from .creative_clips_only_rate_snapshots import clips_only_operator_rate_snapshots
 from .creative_composite_quote import CompositeQuoteReadiness, canonical_json
+from .creative_price_table import usd_to_eur
 from .onboarding import StrictBody, require_user
 from .security import require_origin
 
@@ -69,16 +77,11 @@ def _require_pilot(settings, user) -> None:
     if str(user['id']) not in getattr(settings, 'creative_upload_pilot_user_ids', ()):
         raise HTTPException(403, detail=_PILOT_ONLY)
 
-# Tipo de cambio PINADO y CONSERVADOR (€ por USD) para mostrar el MÁXIMO en € (D-PROTECCIÓN: la card
-# muestra € SOLO, nunca USD). 1.00 sobreestima el € (el EUR suele valer < USD) → el máximo mostrado nunca
-# queda por debajo del real; el redondeo del máximo es HACIA ARRIBA (ROUND_CEILING). Ajustable por el dueño.
-_EUR_PER_USD = Decimal('1.00')
-
-
 def _max_eur(max_total_usd: str) -> str:
-    """Convierte el máximo USD a € server-side, conservador (FX pinado + redondeo al alza a céntimo)."""
-    return str((Decimal(max_total_usd) * _EUR_PER_USD).quantize(
-        Decimal('0.01'), rounding=ROUND_CEILING))
+    """El máximo USD en €, en el servidor: el cambio explícito de la tabla de precios
+    (creative_price_table.EUR_PER_USD, fijo y conservador) con redondeo al alza al céntimo. D-PROTECCIÓN: la
+    card muestra € SOLO, nunca USD."""
+    return str(usd_to_eur(max_total_usd))
 
 
 class QuoteClip(StrictBody):
@@ -121,89 +124,8 @@ def _readiness_from_quote_row(row: dict) -> CompositeQuoteReadiness:
         execution_authorized=False)
 
 
-# Estado del clip para el sondeo del front (contrato v1.1-FINAL de Frontend-app): enum EXACTO de 5 cadenas.
-# El front corta en ready/failed/unconfirmed y reprograma en queued/creating; cualquier otro valor → 502.
+# El estado del clip (enum de la tarjeta y lectura por cotización) vive en creative_clips_only_clip_status.
 _STATUS_NOT_FOUND = {'error': 'status_not_found', 'message': 'No se encontró el clip.'}
-# Misma ventana de vigencia que el gate_decider (clips_only_gate._DEFAULT_MAX_AGE): una confirmación vieja
-# no cuenta (el precio pudo cambiar; re-confirmar) → el clip queda «unconfirmed», no «queued».
-_CONFIRMATION_MAX_AGE = timedelta(hours=1)
-
-
-def _clip_status(c, user, job_id: str, now: datetime) -> str:
-    """Mapea el job 090 al enum de 6 del front (card-safe: NO expone ids/coste/url/hashes). F10 (estado
-    HONESTO): si hubo un POST real (google_generation 'succeeded' con un intento succeeded que fijó
-    provider_started_at) el estado JAMÁS es 'failed'/«sin coste» aunque el job haya fallado — es
-    `generated_delivery_pending` (adopción en curso) o `generated_delivery_failed` (adopción terminal
-    fallida). succeeded→ready; (SIN POST) failed/cancelled→failed [pre-POST, 0€]; running/unknown→creating;
-    held/queued→queued si confirmación client_explicit vigente, si no unconfirmed. Fail-closed: desconocido
-    →queued (ni termina el sondeo ni declara un fallo falso)."""
-    row = c.execute(
-        '''SELECT status FROM creative_execution_jobs
-           WHERE user_id=%s AND id=%s''', (str(user['id']), job_id)).fetchone()
-    status = row['status'] if row else None
-    if status == 'succeeded':
-        return 'ready'
-    # F10: ¿hubo POST real (clip generado y COBRADO)? google_generation 'succeeded' con un intento
-    # 'succeeded' que fijó provider_started_at. Si sí, el estado honesto depende de la ADOPCIÓN; NUNCA
-    # 'failed'/«sin coste» tras un POST (regla dura).
-    generated = c.execute(
-        '''SELECT 1 FROM creative_execution_steps g
-           JOIN creative_execution_attempts a ON a.user_id=g.user_id
-             AND a.job_id=g.job_id AND a.step_id=g.step_id
-           WHERE g.user_id=%s AND g.job_id=%s AND g.kind='google_generation'
-             AND g.status='succeeded' AND a.status='succeeded'
-             AND a.provider_started_at IS NOT NULL LIMIT 1''',
-        (str(user['id']), job_id)).fetchone()
-    if generated:
-        adopt = c.execute(
-            '''SELECT status FROM creative_execution_steps
-               WHERE user_id=%s AND job_id=%s AND kind='storage_adopt' ''',
-            (str(user['id']), job_id)).fetchone()
-        adopt_status = adopt['status'] if adopt else None
-        if adopt_status == 'succeeded':
-            return 'ready'
-        if adopt_status in ('failed', 'unknown', 'cancelled'):
-            return 'generated_delivery_failed'
-        return 'generated_delivery_pending'
-    if status in ('failed', 'cancelled'):
-        return 'failed'
-    if status in ('running', 'unknown'):
-        return 'creating'
-    if status in ('held', 'queued'):
-        confirmation = c.execute(
-            '''SELECT source, confirmed_at FROM creative_execution_confirmations
-               WHERE user_id=%s AND job_id=%s
-               ORDER BY confirmed_at DESC LIMIT 1''',
-            (str(user['id']), job_id)).fetchone()
-        if (confirmation and confirmation['source'] == 'client_explicit'
-                and isinstance(confirmation['confirmed_at'], datetime)
-                and confirmation['confirmed_at'].tzinfo is not None
-                and confirmation['confirmed_at'] <= now
-                and now - confirmation['confirmed_at'] <= _CONFIRMATION_MAX_AGE):
-            return 'queued'
-        return 'unconfirmed'
-    return 'queued'
-
-
-# F10: compuerta D-PROTECCIÓN del deliveryReason — solo [a-z0-9_:] (identificadores del discriminador:
-# adoption_rejected:http_400:invalid:name, claim_limit_reached, veo_poll_*…). RECHAZA '/', '-', mayúsculas,
-# espacios, símbolos → ni gs://, ni uuid/project-id (llevan '-'), ni USD/hash pueden filtrarse.
-_SAFE_REASON_CHARS = frozenset('abcdefghijklmnopqrstuvwxyz0123456789_:')
-
-
-def _delivery_reason(c, user, job_id: str) -> str | None:
-    """F10: error_code card-safe del storage_adopt para `generated_delivery_failed` (lo usa F11a; la UI NO
-    lo muestra). Solo se devuelve si pasa la compuerta _SAFE_REASON_CHARS (≤80, [a-z0-9_:]); si no, None
-    (fail-safe: nunca filtra ruta/uuid)."""
-    adopt = c.execute(
-        '''SELECT error_code FROM creative_execution_steps
-           WHERE user_id=%s AND job_id=%s AND kind='storage_adopt' ''',
-        (str(user['id']), job_id)).fetchone()
-    code = adopt['error_code'] if adopt else None
-    if (isinstance(code, str) and 0 < len(code) <= 80
-            and all(ch in _SAFE_REASON_CHARS for ch in code)):
-        return code
-    return None
 
 
 def _plan_card(thread_id: str, aspect_ratio: str, quote_id, max_eur) -> dict:
@@ -233,10 +155,10 @@ def routes(settings, database):
             raise HTTPException(400, detail=_QUOTE_FAILED)
         issue_request_id = uuid4()
         now = datetime.now(timezone.utc)
-        # Rate snapshots por CONFIG DE OPERADOR (veredicto Consultor): si faltan/malformados ⇒ (None, None)
-        # ⇒ composer deja ceilings=() ⇒ readiness incompleta ⇒ «sin precio». El gate ≤24 h (_validate_rates
-        # / infra) corre dentro de los ceilings contra `now`; si no valida, el composer degrada a «sin precio».
-        generation_rates, infrastructure_rates = clips_only_operator_rate_snapshots(settings, now=now)
+        # Tarifas de la tabla de precios en código (S4): sin fichero de operador ni reinicio. Los validadores de
+        # los techos piden la versión vigente de la tabla y la ventana de la cotización contra `now`; si no
+        # validan, el composer degrada a «sin precio».
+        generation_rates, infrastructure_rates = clips_only_table_rates(now=now)
         with database.connect() as c:
             user = require_user(c, request)
             _require_pilot(settings, user)  # C1: gate piloto ANTES de cualquier escritura de `ensure`.
@@ -274,8 +196,8 @@ def routes(settings, database):
                 except ValueError:
                     raise HTTPException(400, detail=_QUOTE_FAILED) from None
                 quote_id = view['quoteId']
-        # maxEur en € SOLO (D-PROTECCIÓN), conservador (FX pinado + redondeo al alza), server-side. Con
-        # readiness incompleta (sin rates vigentes) ⇒ max_total_usd=None ⇒ maxEur=null («sin precio»).
+        # maxEur en € SOLO (D-PROTECCIÓN), con el cambio de la tabla y redondeo al alza, server-side. Con
+        # readiness incompleta (los techos no validaron) ⇒ max_total_usd=None ⇒ maxEur=null («sin precio»).
         max_eur = _max_eur(readiness.max_total_usd) if readiness.complete else None
         return _plan_card(thread_id, body.aspectRatio, quote_id, max_eur)
 
@@ -348,6 +270,31 @@ def routes(settings, database):
         # Clip simple = 1 escena; el estado de la escena = el del job (card-safe: index/title/state).
         return {'jobId': job_uuid, 'status': status,
                 'scenes': [{'index': 1, 'title': 'Clip', 'state': status}]}
+
+    @router.get('/quotes/{quote_id}/job')
+    def quote_job(thread_id: str, quote_id: str, request: Request):
+        # Paso 5 del vídeo desde texto (28-11): la tarjeta «Para crear» del chat recupera su estado al recargar
+        # con el quoteId que guardó el turno. Solo lectura: NO muta, NO despacha, NO gasta. Mismo gate piloto C1
+        # e hilo Estudio DEDICADO que las otras lecturas; sin `require_origin` (GET del mismo origen). Card-safe:
+        # solo quoteId, el estado y, si ya hay trabajo, su jobId (para confirmar, sondear y entregar); `quoted` y
+        # `expired` nunca lo llevan (QUOTE_JOB_STATES).
+        if not is_estudio_clip_thread(thread_id):
+            raise HTTPException(404, detail=_STATUS_NOT_FOUND)
+        try:
+            quote_uuid = str(UUID(quote_id))
+        except (ValueError, TypeError):
+            raise HTTPException(404, detail=_STATUS_NOT_FOUND) from None
+        now = datetime.now(timezone.utc)
+        with database.connect() as c:
+            user = require_user(c, request)
+            _require_pilot(settings, user)
+            row = c.execute(
+                '''SELECT id, expires_at, quote_snapshot FROM creative_execution_quotes
+                   WHERE user_id=%s AND id=%s AND thread_id=%s''',
+                (str(user['id']), quote_uuid, thread_id)).fetchone()
+            if not row:
+                raise HTTPException(404, detail=_STATUS_NOT_FOUND)
+            return quote_job_status(c, user, row, now)
 
     @router.get('/jobs/latest')
     def jobs_latest(thread_id: str, request: Request, include: str = ''):

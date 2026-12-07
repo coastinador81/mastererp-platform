@@ -337,6 +337,11 @@ _UUID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 _FLOW_PREFIXES = {
     'google': {'source': 'creative/staging/google/{owner}/',
                'dest': 'creative/users/{owner}/assets/'},
+    # Alargar (04-12, opción A del Consultor): promoción del clip YA adoptado del dueño a su espacio de inputs
+    # propios. Origen y destino dentro de creative/users/{owner}/assets/ del MISMO dueño; la escribe
+    # creative_clips_only_clip_promotion (inerte hasta su cableado). Vuelve al Consultor + REA.
+    'clip_promotion': {'source': 'creative/users/{owner}/assets/',
+                       'dest': 'creative/users/{owner}/assets/'},
 }
 
 

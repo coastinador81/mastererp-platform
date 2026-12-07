@@ -10,6 +10,18 @@ configuración y módulos opcionales. Expone configuración administrativa con J
 y catálogo público de solo lectura limitado a una tienda `ACTIVE` cuyo dominio y
 tenant coinciden. Catálogo e Inventario conservan sus datos propietarios.
 
+El descubrimiento del catálogo es configuración versionada por tienda dentro de
+`configuration.discovery`. El perfil comercial solo aporta vocabulario de
+búsqueda y una plantilla de portada; nunca crea productos ni comparte
+recomendaciones entre tenants. Una tienda sin configuración usa `GENERAL` y la
+portada neutral. La experiencia de supermercado requiere explícitamente
+`GROCERY` junto con `GROCERY_QUICK_SHOPPING`.
+
+Para proveedores externos, E-commerce solo es autoridad de publicación por
+tienda. Consume `commerce-provider-binding-v1` y no conecta proveedores ni los
+declara operativos: NEXUS acredita la conexión y Transporte o Finance aprueban
+la operación. Publicar nunca es un efecto automático de conectar o habilitar.
+
 La tasa USD/VES es canónica y persistida: el backend recibe exclusivamente la
 captura validada del recolector AWS programado, la guarda mediante
 `catalogo.tasa_cambio_guardar` y publica la lectura autenticada
@@ -23,6 +35,12 @@ token se almacena únicamente como SHA-256 y la reclamación exige un ID token
 validado por API Gateway para el cliente Cognito exclusivo del Storefront. El
 enlace es `issuer + sub`; el correo es solo perfil y no otorga membresía del
 tenant.
+
+Una invitación puede reemplazar el cliente provisional `WEB-*` creado por el
+autorregistro únicamente si sigue vacío. El contrato rechaza la reclamación si
+ese cliente tiene pedidos, direcciones, métodos de pago, perfil modificado o
+referencias administrativas; la auditoría conserva el cliente anterior y el
+histórico reclamado.
 
 
 ## Contrato y estado de esta capa

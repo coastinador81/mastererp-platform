@@ -24,6 +24,10 @@ Copia exacta del árbol aprobado del que sale el dist publicado: React 19, TypeS
 
 - Configuración: `package.json`, `package-lock.json`, `index.html`, `vite.config.ts`, `tsconfig.json`, `tsconfig.app.json`, `tsconfig.node.json` y `eslint.config.js`.
 - `src/`: 1448 ficheros (741 `.ts`, 583 `.tsx`, 122 `.css` y 2 `.json`); los 5 `README.md` internos del árbol local no se subieron. `scripts/`: `check-lines.mjs`, `check-live-contract.mjs`, `prerender.mjs` y `export-uony-mark.mjs`.
+- NEXUS reutiliza un único catálogo y patrón de tarjetas. Sus secciones «Métodos de envío» y «Métodos de pago» muestran proveedores externos y registran solicitudes de activación; no acreditan todavía adaptadores, credenciales ni transacciones reales.
+- El Admin admite el dominio corporativo y excepciones externas nominativas; no abre dominios
+  completos. El backend sigue autorizando únicamente filas activas de `admin_users` y exige
+  código por correo más 2FA.
 - `public/`: 104 ficheros, todos por debajo de 1 MiB salvo `assets/vendor/model-viewer-4.3.1.min.js`, que es código: está en git con su licencia (`model-viewer-LICENSE.txt`) y figura en la lista de excepción. Vite copia `public/` tal cual al dist, así que todo lo que esté ahí se publica: ni previews ni maquetas.
 - La media de más de 1 MiB (37 ficheros: 30 PNG, 6 GLB y 1 MP4; 139 MiB) no está en git: vive en el bucket de la web y `media-fuera-de-git.sha256` guarda su sha256. Para un build completo, se restaura en su ruta y se comprueba con `shasum -a 256 -c media-fuera-de-git.sha256`. Esos 37 ficheros nunca se añaden a git.
 - `edge/`: la puerta (`gate-default.js`, `gate-api.js` y su generador `build_gate.mjs`), las páginas legales sin JS (`edge/public-pages/`), la publicación (`upload_dist.mjs`, `deploy_edge.mjs`, `run_test_function.mjs` y `set_gate_credentials.sh`) y sus pruebas (`test_gate.mjs` y `test/`).
@@ -69,6 +73,7 @@ Paso F1.3 del plan F1. `.github/workflows/uonify-web-ci.yml` comprueba, compila 
 Normas del dueño para su frontend, que se suman a las Reglas comunes.
 
 - Conversación primero: todo se inicia, completa y revisa desde el chat de Uony. Las preguntas ordinarias van en texto; un formulario, solo si el cliente lo pide o hace falta una selección estructurada. Conexiones, revisiones y aprobaciones, con tarjetas o diálogos en ese contexto; las autorizaciones externas vuelven al hilo. Los módulos son una vista manual opcional sobre los mismos datos: ningún flujo obliga a ir a un módulo ni presenta como real lo simulado.
+- La consola interna reutiliza `/admin/clientes`: el alta asistida registra contacto, módulos y evaluación, muestra la recomendación de perfil y no crea una identidad, una instalación ni recursos AWS antes de las aprobaciones correspondientes.
 - Preguntas y progreso de Uony: un solo indicador activo sobre el compositor; una pregunta guardada se reabre tras comprobar su vigencia por GET; una ejecución nunca se repite sola, y un resultado desconocido exige aceptar el posible consumo adicional antes de repetir.
 - Aspecto: además de la sección 9 de las Reglas comunes, una aprobación funcional no autoriza a rediseñar, y volver a un aspecto anterior no autoriza a crear otro.
 - Marca: la IA se llama Uony; sus acciones dicen «… con Uony» y llevan `<Icon name="uony">`; aqua solo para lo que hace Uony; un solo botón sólido por vista; colores solo con los tokens de `src/shared/styles/tokens.css`, sin hex sueltos en CSS nuevo.
@@ -84,6 +89,7 @@ Normas del dueño para su frontend, que se suman a las Reglas comunes.
 - 500 líneas: `npm run check:lines` comprueba los `.ts`, `.tsx` y `.css` de `src/`, y ESLint `max-lines`, el TypeScript. `scripts/`, `edge/` y `public/` se comprueban con la orden de la sección 10 de las Reglas comunes.
 - Contrato de voz: `npm run check:contract` exige que cada acción de `Action` en el backend (`app/uony_semantic_decision.py`) esté en `LIVE_WORK_INTENTS` (`src/modules/workspace/api/liveTransport.ts`); si falta una, el navegador toma el aviso por un error de protocolo y corta la voz. Un cambio en cualquiera de los dos lados pasa este check en el mismo PR.
 - Aceptación: el recorrido completo se demuestra desde el chat de Uony, sin exigir ir al módulo; el modo manual comparte datos y permisos, volver o recargar conserva el trabajo, y los errores o reintentos no duplican operaciones.
+- Tarjeta del vídeo desde texto (decisión del dueño del 02-12-2026, «Sí, solo el clic»): solo el clic del cliente en «Crear» crea el vídeo y gasta; si escribe «sí», no se crea nada y Uony le recuerda que pulse «Crear». «Crear» se queda en la tarjeta de vídeo más reciente del hilo (la última «Para crear», tenga precio o no) mientras su precio siga valiendo, aunque el cliente escriba después, y con él su «Reintentar» si el clic falla sin coste; las anteriores conservan su precio, sin «Crear». Si el precio caduca, la tarjeta pide uno nuevo en vez de dejar un «Crear» que no hace nada. La tarjeta del vídeo terminado no ofrece «Publicar» (hoy no haría nada), tampoco en su vista ampliada, y avisa de que Drive puede tardar unos minutos en dejar el vídeo listo para verse. Las demás acciones de la tarjeta de vídeo y las del resto de tarjetas del Estudio solo van en el último mensaje.
 
 ## Identidad visual: excepción del dueño
 
@@ -100,29 +106,30 @@ Normas del dueño para su frontend, que se suman a las Reglas comunes.
 | `VITE_SITE_URL` | URL canónica del prerender, `robots.txt` y `sitemap.xml` | `https://dev.uonify.com` |
 | `VITE_INDEXING` | `true` abre la indexación | Quitada del entorno |
 | `VITE_USE_MOCKS` | `true` activa MSW en el navegador | Quitada del entorno |
-| `VITE_ESTUDIO_CLIP_WIRING` | `true` enciende en el chat el cableado del clip simple del Estudio | Quitada del entorno |
 | `VITE_API_BASE` | Base de la API; por defecto, `/api` | No la fija |
 | `VITE_REVIEW_MODE` | `true` solo en la versión de revisión de OpenAI: etiqueta «Simulado» | No la fija |
 
-El dist aprobado se compiló con `VITE_SITE_URL=https://dev.uonify.com npm run build` y esas tres variables quitadas del entorno (40 páginas prerenderizadas, noindex). Vite lee además los `.env*` de la carpeta, que no están en git y pueden fijar cualquiera de ellas; un clon de `dev` no tiene ninguno, y la orden del paso 2 de «Publicación» las fija de forma explícita.
+El dist aprobado se compiló con `VITE_SITE_URL=https://dev.uonify.com npm run build` y sin `VITE_INDEXING`, `VITE_USE_MOCKS` ni `VITE_ESTUDIO_CLIP_WIRING` en el entorno (40 páginas prerenderizadas, noindex). Desde el 01-12-2026 la web ya no lee `VITE_ESTUDIO_CLIP_WIRING` ni `?estudio=clip`: la tarjeta «Para crear» del vídeo llega con el turno escrito de Uony y no queda ninguna entrada escondida. Vite lee además los `.env*` de la carpeta, que no están en git y pueden fijar cualquiera de ellas; un clon de `dev` no tiene ninguno, y la orden del paso 2 de «Publicación» las fija de forma explícita.
 
 ## Publicación en dev.uonify.com
 
 Decisión del dueño (08-11-2026, `b555b94`): se publica a mano, con su usuario de AWS, desde un clon de este repo en `dev`, nunca desde un árbol local suelto, y solo tras su OK visual. GitHub no publica: no hay workflow ni rol de CI, y crearlos lo decide el dueño. Desde esta carpeta:
 
 1. Media: restaurar los ficheros de `media-fuera-de-git.sha256` desde el bucket `uonify-dev-web-277352717693` (clave = ruta sin `public/`) y comprobarlos con `shasum -a 256 -c media-fuera-de-git.sha256`.
-2. `npm ci` y, sin `VITE_USE_MOCKS`, `VITE_INDEXING` ni `VITE_ESTUDIO_CLIP_WIRING` en el entorno, `VITE_SITE_URL=https://dev.uonify.com npm run build`.
+2. `npm ci` y, sin `VITE_USE_MOCKS` ni `VITE_INDEXING` en el entorno, `VITE_SITE_URL=https://dev.uonify.com npm run build`.
 3. Puerta: `node edge/build_gate.mjs --dist dist --root-gated --write`; si cambian `edge/gate-default.js` o `edge/public-pages/`, van por PR. Después, `node edge/test_gate.mjs`, con `GATE_DIST`, `GATE_FRONT_SRC`, `GATE_BACKEND_SRC` y `GATE_ACORN` apuntando a `dist`, `src`, `backend/modules/0-uonify/0.2-app/app` y `node_modules/acorn`: tiene que dar 82/82.
 4. Ensayo, sin `--apply`: `node edge/upload_dist.mjs --dist dist`, lo mismo con `--root`, y `node edge/deploy_edge.mjs legal`.
 5. Publicar: `node edge/upload_dist.mjs --dist dist --apply`; si cambió la puerta, `node edge/deploy_edge.mjs functions --apply` y `publish --apply`; después, `upload_dist.mjs --dist dist --root --apply` y `deploy_edge.mjs legal --apply`.
 6. Verificar: `node edge/deploy_edge.mjs verify` y prueba por la UI real, con evidencia (Reglas comunes, sección 9).
 
 - Solo en `https://dev.uonify.com`, detrás de la puerta de acceso de DEV: el JavaScript de la app nunca queda público. Nunca con el workflow ni el hosting del equipo.
+- Orden con el backend del vídeo desde texto (pieza 5, rama `uonify/paso-video-uony`): esta web se publica antes que ese backend, o en la misma ventana. La web publicada hoy copia del historial el mensaje entero y, al recargar, pintaría la tarjeta de ese backend con la suya antigua: un «Crear» que manda «Sí, crea la pieza.» al chat y el «o contesta «sí»».
 - Excepción del dueño del 10-11-2026, ya cerrada:
   - Para un demo abrió DEV a cualquiera: la puerta de la web en vivo dejaba pasar todas las páginas (un cambio a mano del equipo) y `API_OPEN = true`.
   - El 11-11-2026 ordenó volver a cerrarlo: «devuelve el candado que tenía». Se desplegaron las dos funciones de este repo (`deploy_edge.mjs functions` y `publish`), con `API_OPEN = false` y la puerta de la web de git.
   - Si se vuelve a abrir, ver el historial de este apartado.
 - `upload_dist.mjs` comprueba cada objeto que sube (sha256, tipo y caché) e invalida la caché de CloudFront. No sube el chunk de MSW (`assets/browser-*.js`), `mockServiceWorker.js`, los `.md` ni `.DS_Store`.
+- `upload_dist.mjs` publica `_deploy/uonify-dist-manifest-v1.json` solo después de comprobar todas las escrituras. Los despliegues siguientes comparan ese contrato en una lectura y revisan en paralelo únicamente diferencias; la primera ejecución y `--verify-all` auditan todos los objetos con concurrencia limitada. El manifiesto no autoriza borrados y la comprobación posterior a cada subida sigue siendo obligatoria.
 - Se niega a subir si la puerta no se generó para ese dist (`build_gate.mjs --check`): si cambian las rutas prerenderizadas o lo que piden las páginas públicas, primero se regenera y se publica la puerta.
 - La portada (`index.html` raíz) solo se sube con `--root` y con la puerta cerrando ya «/».
 - Las credenciales de la puerta las pone solo el dueño, con `edge/set_gate_credentials.sh`; los cambios de la distribución se hacen con `edge/deploy_edge.mjs`.
@@ -149,3 +156,4 @@ La librería no se edita: para cambiar de versión no entra otro fichero de más
 - Los 5 `README.md` internos de `src/` y los 5 `.md` de `public/` del árbol aprobado no se subieron: decide el dueño si entran.
 - Acceso: hoy se entra con Google directo y sesión en cookie del backend; el contrato del equipo pide Cognito (`docs/FRONTEND_ARCHITECTURE.md:17` y `:23`). Sigue como excepción D6 (Reglas comunes, sección 3).
 - El lanzador del equipo enlaza su «Chat principal» a `https://dev.uonify.com/` (`frontend/shared/module-launcher/module-launcher.mjs:3` y `2.2-finance/src/UonifyChatLink.jsx:5`): qué ve ese usuario al llegar a la puerta de DEV lo decide el dueño con el arquitecto.
+- La fecha de vigor de los textos legales (`FECHA_VIGOR`, `src/modules/public-site/components/legal/legalData.ts`) es la del día en que se publica la web con el apartado 3.2 del Estudio y el 8.3 de las Condiciones: la decisión del dueño del 02-12-2026, solo su clic en «Crear» crea y gasta (ver «Reglas de la web»). Es global y re-data todos los textos legales (decisión de Legal del 03-12-2026). Con ella sube la versión de consentimiento `terms` en la web (`src/modules/auth/model/legal.ts`) y en el servidor (`backend/modules/0-uonify/0.2-app/app/onboarding.py`, `DOCUMENTS`). Las tres versiones del paso «Condiciones» tienen que ser idénticas en los dos sitios o el alta da 409, y lo comprueba `src/modules/auth/__tests__/consentVersionsContract.test.ts`. `privacy` se queda en la del 09-11-2026. Publicar y borrar siguen con la regla del 22-10-2026 (el botón, o un «sí» claro mientras la tarjeta está a la vista, según el apartado 8.3). Por eso la tarjeta «Para publicar» (`src/modules/workspace/components/ConversationEstudioCard.tsx:203`) conserva su «o contesta «sí»».

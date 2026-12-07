@@ -10,3 +10,7 @@ Dependencias: contexto autorizado de tenant y contratos del padre; reglas y crit
 ## Entrega básica de compras
 
 Listado paginado, detalle, creación y edición de borradores conectados a documentos existentes. Secuencia solicitud → orden → factura, sin aprobación ni efectos financieros automáticos. Lambda Compras existente; recursos exclusivos en el YAML raíz propietario. Ver [contrato y validación](../../../../../../docs/PURCHASE_DRAFTS_DEV.md).
+
+## Reconocimiento y revisión
+
+Textract Forms/Tables propone datos de los archivos para revisión humana; no hay escrituras SQL ni operaciones financieras automáticas. Ver [contrato, límites y despliegue](../../../../../../docs/INVOICE_RECOGNITION_DEV.md).

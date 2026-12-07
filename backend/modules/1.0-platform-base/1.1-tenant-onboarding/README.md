@@ -10,6 +10,45 @@ Responsabilidad: alta de tenant, sesiones, módulos y aprovisionamiento idempote
 - `lambdas/*/` — puntos de entrada Lambda (`lambda_handler`).
 - `tests/` — unitarias + integración (`MASTERERP_TEST_DATABASE_URL`).
 
+El contrato `mastererp-installation-v1` vincula empresas a resource sets sin
+guardar secretos. `installation_manifest.py` valida referencias, perfiles,
+aislamiento y entitlements, y produce el SHA-256 canónico que debe ligarse a la
+aprobación antes de provisionar. Las fixtures Portugal/TuMandadito son pilotos
+de conformidad; no son constantes de runtime ni acreditan despliegue.
+
+La API de control permite crear y consultar instalaciones, registrar/decidir
+assessments, generar un plan canónico y aprobar o rechazar su hash exacto. Una
+aprobación materializa resource sets y bindings en estado `PLANNED`; nunca
+ejecuta CloudFormation ni marca la instalación como activa.
+El estado agregado avanza `DRAFT → PLANNING → AWAITING_APPROVAL → PLANNING`;
+`PROVISIONING` queda reservado para un deployment run real. Repetir una
+aprobación ya aplicada reconcilia el estado sin crear recursos adicionales.
+
+La Lambda interna `onboarding-provisioner` acepta `operation=deployment.prepare`
+para crear un `deployment_run` idempotente ligado al hash aprobado. Los modos
+son `ADOPT_EXISTING` y `CREATE_NEW`; el target solo conserva cuenta, región,
+referencia opaca NEXUS y nombre de stack. Preparar deja el run en `QUEUED`: no
+ejecuta CloudFormation, no asume roles y no marca recursos como activos.
+El detalle de instalación incluye `plans` y `deployment_runs` para que Uonify
+presente el historial real sin inferir estados desde resource sets o bindings.
+
+Cada run conserva además un `deployment-intent-v1` determinista ligado al hash
+aprobado. La intención valida que la región coincida con el manifiesto y enumera
+foundation, resource sets, entitlements y etapas permitidas. No contiene
+credenciales, no resuelve conexiones NEXUS y no ejecuta AWS; Infrastructure la
+consume para inventariar y preparar un change set revisable.
+
+`operation=deployment.supersede` reemplaza de forma explícita un plan aprobado
+solo cuando sus runs siguen en cola y sus bindings continúan planificados.
+Conserva aprobaciones y recibos históricos, marca el plan/run/binding anterior
+como supersedido y nunca toca recursos activos ni infraestructura AWS.
+
+`operation=deployment.complete_adoption` cierra exclusivamente runs
+`ADOPT_EXISTING` en cola. Exige hashes SHA-256 del inventario y comparación,
+el mismo plan/intent aprobado y una decisión sin bloqueos con estrategia
+`NO_MUTATION`. En una sola transacción registra el recibo, activa plan, resource
+set y binding, y marca el run `SUCCEEDED`; nunca crea ni modifica recursos AWS.
+
 Empaquetado SAM: incluir dependencia editable `backend/shared/tenant-security` en el artefacto o capa Lambda.
 
 ## Contrato y estado de esta capa

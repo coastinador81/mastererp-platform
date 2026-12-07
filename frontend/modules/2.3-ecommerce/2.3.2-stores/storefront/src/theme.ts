@@ -10,7 +10,7 @@ export const colors = {
   canvas: '#f3f5f3',
   surface: '#ffffff',
   danger: '#dc2626',
-  success: '#157a3a',
+  success: '#1c7032',
   offer: '#e11d48',
   navy: '#0f1f17',
 } as const;

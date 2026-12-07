@@ -28,6 +28,17 @@ export function stageOf(order, preparation) {
 
 export const stageLabel = stage => STAGES[stage] || STAGES.NOT_STARTED;
 
+export const isPickup = entry => (entry?.order?.delivery_method_snapshot?.type ?? entry?.order?.delivery_snapshot?.kind) === 'PICKUP';
+export const isExternalCarrier = entry => entry?.order?.delivery_method_snapshot?.type === 'EXTERNAL_CARRIER';
+
+export function readyStep(entry) {
+  if(isPickup(entry))return { title: 'Listo para retirar', description: 'El pedido espera al cliente en el punto de retiro. Confirma la entrega desde el pedido; no requiere ruta ni repartidor.', route: 'orders', label: 'Confirmar retiro', detail: true };
+  if(isExternalCarrier(entry))return { title: 'Listo para entregar al transportista', description: 'La conexión y el seguimiento del transportista externo se gestionarán mediante NEXUS. No crees una ruta propia para este pedido.', route: null, label: null, detail: false };
+  return { title: 'Pedido listo para despacho', description: 'Envíalo a Despacho para organizar la ruta y asignar el repartidor.', route: 'routes', label: 'Enviar a despacho', detail: false };
+}
+
+export const stageLabelFor = entry => entry?.stage === 'READY' && isPickup(entry) ? ['Listo para retirar', 'success'] : entry?.stage === 'READY' && isExternalCarrier(entry) ? ['Listo para transportista', 'success'] : stageLabel(entry?.stage);
+
 export function progressOf(entry) {
   if (entry.stage === 'READY') return 100;
   if (!entry.preparation || !entry.items.length) return 0;

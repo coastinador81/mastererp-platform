@@ -16,6 +16,9 @@ def database_error(error, correlation_id):
     LOG.error(json.dumps({"event": "payment_review_failure", "correlation_id": correlation_id,
         "sqlstate": sqlstate or "unknown", "constraint": getattr(diagnostic, "constraint_name", None),
         "exception": type(error).__name__}, sort_keys=True))
+    if getattr(diagnostic, "constraint_name", None) in (
+            "revisiones_pago_referencia_validada_guard", "referencias_pago_validadas_pkey"):
+        return 409, "duplicate_payment_reference"
     return {"40001": (409, "stale_version"), "23514": (409, "invalid_transition"),
         "23505": (409, "idempotency_conflict"), "42501": (403, "forbidden"),
         "22023": (422, "invalid_exchange_rate"), "22P02": (422, "invalid_exchange_rate"),
@@ -116,4 +119,5 @@ def lambda_handler(event, context):
         return api_response(400, {"error": {"code": "invalid_request", "message": "Invalid request values"}, "correlation_id": correlation_id})
     except Exception as error:
         status, code = database_error(error, correlation_id)
-        return api_response(status, {"error": {"code": code, "message": "Payment review could not be completed"}, "correlation_id": correlation_id})
+        message = "La referencia ya fue validada para otro pedido" if code == "duplicate_payment_reference" else "Payment review could not be completed"
+        return api_response(status, {"error": {"code": code, "message": message}, "correlation_id": correlation_id})

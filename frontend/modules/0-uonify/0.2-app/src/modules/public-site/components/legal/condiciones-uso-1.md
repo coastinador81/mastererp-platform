@@ -213,7 +213,8 @@ Comprueba siempre la información importante.
 
 8.3. **Tú decides.** Uony propone y prepara, y tú apruebas.
 - Las acciones con efectos fuera de Uonify que suponen un gasto, una publicación o un borrado requieren tu aprobación expresa en ese momento.
-- Puedes aprobar en la tarjeta que te mostramos o, mientras está a la vista, escribiendo un «sí» claro dirigido a ella. Si tu respuesta no es clara, Uony te preguntará antes de actuar.
+- **Para crear una pieza que gasta,** solo cuenta tu clic en el botón «Crear» de la tarjeta: escribir «sí» no crea nada, y Uony te recuerda que pulses «Crear» (Condiciones del Estudio, apartado 3.2).
+- **Para publicar o borrar,** apruebas en la tarjeta que te mostramos: pulsando su botón o, mientras está a la vista, escribiendo un «sí» claro dirigido a ella. Si tu respuesta no es clara, Uony te preguntará antes de actuar.
 
 8.4. Revisa lo que crea Uony antes de usarlo o publicarlo. Respondes de lo que publicas y de cómo lo usas.
 

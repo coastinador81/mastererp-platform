@@ -46,7 +46,7 @@ export function EmailStep({ initialEmail, onSent }: { initialEmail: string; onSe
   return (
     <form className="adm-auth-form" onSubmit={submit} noValidate>
       <p className="adm-auth-intro">Escribe tu correo de empresa. Te enviaremos un código para entrar.</p>
-      <Field label="Correo de empresa" hint={`Solo correos @${COMPANY_DOMAIN}.`} error={error ?? undefined}>
+      <Field label="Correo de acceso" hint="Usa el correo autorizado para tu cuenta." error={error ?? undefined}>
         <Input
           ref={inputRef}
           type="email"
