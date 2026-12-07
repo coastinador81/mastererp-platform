@@ -59,9 +59,9 @@ export default function CatalogPage() {
   const rootCategories = useMemo(() => populatedRootCategories(catalog), [catalog]);
   const products = useMemo(() => {
     const term = query.trim().toLocaleLowerCase('es');
-    const filtered = catalogPresentations(catalog?.products || []).filter(({details: product}) => {
+    const filtered = catalogPresentations(catalog?.products || []).filter(({details: product, product: parent, variant}) => {
       const matchesCategory = !category || Boolean(product.category_ref && selectedCategorySlugs.has(product.category_ref));
-      const matchesQuery = !term || matchesSmartSearch(product, term, categories || [], discovery);
+      const matchesQuery = !term || matchesSmartSearch(product, term, categories || [], discovery, variant, parent.name);
       const matchesOffers = params.offers !== '1' || effectivePrice(product) < product.price;
       const matchesBrand = !brand || product.brand_ref === brand;
       const matchesPrice = !maxPrice || effectivePrice(product) <= Number(maxPrice);
