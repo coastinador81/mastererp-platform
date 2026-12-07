@@ -84,13 +84,12 @@ export default function HomePage() {
 
   return <Screen>
     <ScrollView horizontal snapToInterval={bannerWidth + 12} decelerationRate="fast" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bannerRow} onMomentumScrollEnd={event => setActiveBanner(Math.round(event.nativeEvent.contentOffset.x / (bannerWidth + 12)))}>
-      {banners.map((banner, index) => <Pressable key={banner.key} style={[styles.banner, { width: bannerWidth, backgroundColor: brand.primaryInk }]} onPress={banner.onPress} accessibilityRole="button" accessibilityLabel={`${banner.action}: ${banner.title}`}>
+      {banners.map((banner, index) => <Pressable key={banner.key} style={[styles.banner, { width: bannerWidth, backgroundColor: brand.primary }]} onPress={banner.onPress} accessibilityRole="button" accessibilityLabel={`${banner.action}: ${banner.title}`}>
         {banner.image ? <ProductImage uri={banner.image} style={styles.bannerImage} resizeMode="cover" iconSize={40} /> : <Image source={marketFallback} style={styles.bannerImage} resizeMode="cover" />}
-        <View style={[styles.bannerShade, { backgroundColor: `${brand.primaryInk}a6` }]} />
-        <View style={styles.bannerCopy}>
-          <Text style={styles.bannerTitle} numberOfLines={2}>{banner.title}</Text>
-          <Text style={styles.bannerDetail} numberOfLines={2}>{banner.detail}</Text>
-          <View style={[styles.bannerAction, { backgroundColor: brand.primary }]}><Text style={[styles.bannerActionText, { color: brand.primaryInk }]}>{banner.action}</Text><Ionicons name="arrow-forward" size={15} color={brand.primaryInk} /></View>
+        <View style={[styles.bannerCopy, { backgroundColor: brand.primary }]}>
+          <Text style={[styles.bannerTitle, { color: brand.onPrimary }]} numberOfLines={2}>{banner.title}</Text>
+          <Text style={[styles.bannerDetail, { color: brand.onPrimary }]} numberOfLines={2}>{banner.detail}</Text>
+          <View style={[styles.bannerAction, { backgroundColor: brand.primarySoft }]}><Text style={[styles.bannerActionText, { color: brand.primaryInk }]}>{banner.action}</Text><Ionicons name="arrow-forward" size={15} color={brand.primaryInk} /></View>
         </View>
         <Text style={styles.bannerIndex}>{index + 1}/{banners.length}</Text>
       </Pressable>)}
@@ -137,14 +136,13 @@ function StoryShortcut({ item }: { item: StoryItem }) {
 const styles = StyleSheet.create({
   bannerRow: { gap: 12, paddingTop: 10, paddingRight: 4 },
   banner: { height: 174, overflow: 'hidden', justifyContent: 'center', borderRadius: 22 },
-  bannerImage: { position: 'absolute', right: 0, top: 0, width: '68%', height: '100%' },
-  bannerShade: { ...StyleSheet.absoluteFill },
-  bannerCopy: { width: '73%', zIndex: 1, paddingLeft: 18, paddingVertical: 14 },
-  bannerTitle: { color: '#fff', fontSize: 22, lineHeight: 25, fontWeight: '900', letterSpacing: -.5 },
-  bannerDetail: { marginTop: 5, color: '#f4f8ec', fontSize: 11, lineHeight: 15 },
+  bannerImage: { position: 'absolute', right: 0, top: 0, width: '40%', height: '100%' },
+  bannerCopy: { width: '60%', zIndex: 1, paddingLeft: 18, paddingRight: 8, paddingVertical: 14 },
+  bannerTitle: { fontSize: 22, lineHeight: 25, fontWeight: '900', letterSpacing: -.5 },
+  bannerDetail: { marginTop: 5, fontSize: 11, lineHeight: 15 },
   bannerAction: { minHeight: 34, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 10, paddingHorizontal: 12, borderRadius: 999 },
   bannerActionText: { fontSize: 11, fontWeight: '900' },
-  bannerIndex: { position: 'absolute', right: 12, bottom: 10, zIndex: 2, color: '#fff', fontSize: 10, fontWeight: '800' },
+  bannerIndex: { position: 'absolute', right: 12, bottom: 10, zIndex: 2, color: '#fff', backgroundColor: '#000b', borderRadius: 8, paddingHorizontal: 5, paddingVertical: 2, fontSize: 10, fontWeight: '800' },
   bannerDots: { minHeight: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
   bannerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#cbd5c4' },
   searchBox: { marginTop: 8 },

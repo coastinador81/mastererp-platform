@@ -2,6 +2,13 @@ import { useStore } from './store/StoreProvider';
 import { colors } from './theme';
 
 const valid = (value?: string) => /^#[0-9a-f]{6}$/i.test(value || '');
+const foreground = (hex: string) => {
+  const [red, green, blue] = [1, 3, 5].map(index => {
+    const channel = Number.parseInt(hex.slice(index, index + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.179 ? '#000000' : '#ffffff';
+};
 const mix = (source: string, target: string, ratio: number) => {
   const channel = (color: string, index: number) => Number.parseInt(color.slice(index, index + 2), 16);
   const value = [1, 3, 5].map(index => Math.round(channel(source, index) * (1 - ratio) + channel(target, index) * ratio));
@@ -15,6 +22,7 @@ export function useBrand() {
   const secondary = valid(configured?.secondaryColor) ? configured!.secondaryColor! : colors.accent;
   return {
     primary,
+    onPrimary: foreground(primary),
     secondary,
     primaryDark: mix(primary, '#000000', 0.22),
     primarySoft: mix(primary, '#ffffff', 0.9),
