@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, ApiError } from '@/shared/api/client';
@@ -10,20 +10,23 @@ vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => 'owner@example.tes
 const READY: ProjectChecks = { billing: 'enabled', vertex: 'enabled', permissions: 'enabled', credits: 'unverified', ready: true };
 const flowId = 'a'.repeat(64);
 /** Lo que guarda el servidor: el estado puede quedarse antiguo aunque el permiso ya no valga. */
-let google: { status: string; projectId: string | null; checks: ProjectChecks | null; permission: boolean; nextChecks: ProjectChecks; saved: unknown[]; listed: number };
+let google: { status: string; projectId: string | null; checks: ProjectChecks | null; permission: boolean; nextChecks: ProjectChecks; saved: unknown[]; listed: number;
+  access: boolean; outage: unknown; projects: { id: string; name: string }[] };
 const expired = () => new ApiError(409, { error: 'reauthorize', message: 'Google necesita que vuelvas a autorizar esta conexión.' });
 const refuse = () => { google.status = 'reauthorize'; return expired(); };
 
 beforeEach(() => {
-  google = { status: 'connected', projectId: 'customer-project', checks: READY, permission: true, nextChecks: READY, saved: [], listed: 0 };
+  google = { status: 'connected', projectId: 'customer-project', checks: READY, permission: true, nextChecks: READY, saved: [], listed: 0,
+    access: true, outage: null, projects: [{ id: 'customer-project', name: 'Mi proyecto' }] };
   vi.spyOn(window, 'focus').mockImplementation(() => undefined);
   vi.spyOn(window, 'open').mockReturnValue({ opener: window, document: { title: '', body: { textContent: '' } }, location: { replace: vi.fn() }, focus: vi.fn(), close: vi.fn(), closed: false } as unknown as Window);
   vi.spyOn(api, 'get').mockImplementation(async path => {
-    if (path === '/connections/google-cloud') return { connection: { status: google.status, email: 'owner@example.test', projectId: google.projectId, projectName: google.projectId ? 'Mi proyecto' : null, checks: google.checks }, available: true, accessAllowed: true } as never;
+    if (path === '/connections/google-cloud') return { connection: { status: google.status, email: 'owner@example.test', projectId: google.projectId, projectName: google.projectId ? 'Mi proyecto' : null, checks: google.checks }, available: true, accessAllowed: google.access } as never;
     if (path === '/connections/google-cloud/projects') {
       google.listed += 1;
+      if (google.outage) throw google.outage;
       if (!google.permission) throw refuse();
-      return { projects: [{ id: 'customer-project', name: 'Mi proyecto' }] } as never;
+      return { projects: google.projects } as never;
     }
     if (path === `/connections/google-cloud/flows/${flowId}`) { google.status = 'connected'; google.permission = true; return { status: 'success' } as never; }
     throw new Error(`Consulta inesperada: ${path}`);
@@ -38,9 +41,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-function mount(props: { onReady?: () => void; checkPermission?: boolean } = {}) {
+type CardProps = { onReady?: () => void; checkPermission?: boolean };
+/** Varias tarjetas a la vez comparten la misma consulta de la conexión, como en la conversación. */
+function mount(props: CardProps = {}, ...others: CardProps[]) {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={cache}><GoogleCloudConnection account="owner@example.test" {...props} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={cache}>{[props, ...others].map((card, index) => <GoogleCloudConnection key={index} account="owner@example.test" {...card} />)}</QueryClientProvider>);
 }
 const nothingVerified = () => {
   expect(screen.queryByText('Proyecto comprobado')).not.toBeInTheDocument();
@@ -122,4 +127,62 @@ it('guardar un proyecto que queda listo lo anuncia, avisa y recoge el selector',
   expect(await screen.findByText(CONNECTION_READY)).toBeVisible();
   expect(ready).toHaveBeenCalledOnce();
   expect(screen.queryByLabelText('Proyecto de Google Cloud')).not.toBeInTheDocument();
+});
+
+it('con dos tarjetas a la vez, reautorizar en una no deja la otra en «Comprobando tu conexión»', async () => {
+  google.status = 'reauthorize'; google.permission = false;
+  const used = vi.fn(), other = vi.fn();
+  mount({ onReady: used, checkPermission: true }, { onReady: other, checkPermission: true });
+  const [authorize] = await screen.findAllByRole('button', { name: 'Volver a autorizar Google' });
+  expect(screen.getAllByText('El permiso de Google ha caducado')).toHaveLength(2);
+  await userEvent.click(authorize);
+  expect(await screen.findByText(CONNECTION_READY, undefined, { timeout: 4000 })).toBeVisible();
+  await waitFor(() => expect(screen.getAllByRole('heading', { name: 'Proyecto comprobado' })).toHaveLength(2));
+  expect(screen.queryByText('Comprobando tu conexión')).not.toBeInTheDocument();
+  for (const button of screen.getAllByRole('button', { name: 'Revisar proyectos' })) expect(button).toBeEnabled();
+  expect(screen.getAllByText('Conectada')).toHaveLength(2);
+  // La otra confirma el permiso con Google por su cuenta; no guarda nada ni se da por gestionada.
+  expect(google.listed).toBe(1);
+  expect(google.saved).toEqual([{ projectId: 'customer-project' }]);
+  expect(used).toHaveBeenCalledOnce();
+  expect(other).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['Google no está disponible', () => new ApiError(503, { error: 'google_unavailable', message: 'Google no responde.' })],
+  ['falla la red', () => new TypeError('Failed to fetch')],
+])('si al abrir %s, no da nada por comprobado y deja volver a comprobar', async (_case, failure) => {
+  google.outage = failure();
+  mount({ checkPermission: true });
+  expect(await screen.findByRole('heading', { name: 'No he podido comprobar tu conexión' })).toBeVisible();
+  expect(screen.getByText('Google no ha respondido, así que no doy nada por comprobado. Tu cuenta y tu proyecto se conservan.')).toBeVisible();
+  nothingVerified();
+  expect(screen.queryByRole('button', { name: 'Revisar proyectos' })).not.toBeInTheDocument();
+  google.outage = null;
+  await userEvent.click(screen.getByRole('button', { name: 'Volver a comprobar' }));
+  expect(await screen.findByText('Proyecto comprobado')).toBeVisible();
+  expect(screen.getByText('Conectada')).toBeVisible();
+  // Volver a comprobar pregunta a Google; no reescribe el proyecto guardado.
+  expect(google.listed).toBe(2);
+  expect(google.saved).toEqual([]);
+});
+
+it('sin acceso vigente a Uonify no enseña lo guardado como comprobado ni pregunta a Google', async () => {
+  google.access = false;
+  mount({ checkPermission: true });
+  expect(await screen.findByText('Necesitas una prueba o suscripción vigente de Uonify para utilizar esta conexión.')).toBeVisible();
+  nothingVerified();
+  expect(screen.queryByText('Comprobando tu conexión')).not.toBeInTheDocument();
+  expect(google.listed).toBe(0);
+});
+
+it('enseña el nombre del proyecto y nunca su identificador, salvo para distinguir dos que se llaman igual', async () => {
+  google.projects = [{ id: 'customer-project', name: 'Mi proyecto' }, { id: 'tienda-1', name: 'Tienda' }, { id: 'tienda-2', name: 'Tienda' }];
+  mount({ checkPermission: true });
+  expect(await screen.findByText('Proyecto comprobado')).toBeVisible();
+  expect(screen.getByText('Mi proyecto')).toBeVisible();
+  expect(screen.queryByText(/customer-project/)).not.toBeInTheDocument();
+  await userEvent.click(await screen.findByRole('button', { name: 'Revisar proyectos' }));
+  const options = within(await screen.findByLabelText('Proyecto de Google Cloud')).getAllByRole('option').map(option => option.textContent);
+  expect(options).toEqual(['Elige un proyecto', 'Mi proyecto', 'Tienda · tienda-1', 'Tienda · tienda-2']);
 });

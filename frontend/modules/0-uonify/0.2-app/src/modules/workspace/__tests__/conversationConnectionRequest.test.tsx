@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '@/shared/api/client';
 import { ConversationConnectionRequest } from '../components/ConversationConnectionRequest';
+import { useComposerStore } from '../hooks/composerStore';
 import { closeGoogleConnection, openGoogleConnection, useConnectionRequest } from '../hooks/connectionRequest';
 
 const READY_TEXT = 'Listo: conexión con Google actualizada. Ya puedes seguir.';
@@ -34,7 +35,7 @@ it('«Configurar IA» abre la tarjeta de Google ya desplegada sobre la caja, nun
   expect(await screen.findByText('Requiere autorización')).toBeVisible();
   expect(screen.queryByLabelText('Preparar tu cuenta con Uony')).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Condiciones de Uonify' })).not.toBeInTheDocument();
-  expect(useConnectionRequest.getState()).toEqual({ account: 'owner@example.test', settled: false });
+  expect(useConnectionRequest.getState()).toMatchObject({ account: 'owner@example.test', settled: false });
 });
 
 it('cuando la conexión queda lista lo dice, se recoge, refresca la IA y se puede retirar', async () => {
@@ -75,4 +76,34 @@ it('no se abre mientras la cuenta no ha terminado su alta ni para otra sesión',
   identity.status = 'ready'; identity.account = 'other@example.test';
   view.rerender(<QueryClientProvider client={new QueryClient()}><ConversationConnectionRequest /></QueryClientProvider>);
   expect(view.container).toBeEmptyDOMElement();
+});
+
+it('cada clic en «Configurar IA» la despliega, también si ya estaba lista y recogida', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  mount();
+  act(openGoogleConnection);
+  fireEvent.click(await screen.findByRole('button', { name: 'Reautorizar y comprobar' }));
+  expect(await screen.findByText(READY_TEXT)).toBeVisible();
+  expect(screen.queryByRole('region', { name: 'Permisos Cloud' })).not.toBeInTheDocument();
+  act(openGoogleConnection);
+  expect(screen.getByRole('region', { name: 'Permisos Cloud' })).toBeVisible();
+  expect(screen.queryByText(READY_TEXT)).not.toBeInTheDocument();
+  expect(useConnectionRequest.getState().settled).toBe(false);
+  // Con la tarjeta ya desplegada, otro clic la deja desplegada.
+  act(openGoogleConnection);
+  expect(screen.getByRole('region', { name: 'Permisos Cloud' })).toBeVisible();
+});
+
+it('Escape la retira entera, como su aspa, y devuelve el foco a la caja de escribir', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  mount();
+  act(openGoogleConnection);
+  const focus = useComposerStore.getState().focusTick;
+  fireEvent.keyDown(await screen.findByRole('region', { name: 'Permisos Cloud' }), { key: 'Escape' });
+  expect(screen.queryByRole('region', { name: 'Conexión con Google Cloud en esta conversación' })).not.toBeInTheDocument();
+  expect(useConnectionRequest.getState().account).toBeNull();
+  expect(useComposerStore.getState().focusTick).toBe(focus + 1);
+  // Al no quedar recogida a medias, el siguiente clic la abre de nuevo desplegada.
+  act(openGoogleConnection);
+  expect(await screen.findByRole('region', { name: 'Permisos Cloud' })).toBeVisible();
 });

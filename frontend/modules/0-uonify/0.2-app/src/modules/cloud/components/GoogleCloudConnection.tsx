@@ -17,6 +17,8 @@ interface Connection {
 }
 interface State { connection: Connection; available: boolean; accessAllowed: boolean }
 interface Project { id: string; name: string }
+/** Lo que Google ha dicho del permiso en esta apertura: sin confirmar, confirmado o sin respuesta. */
+type Permission = 'unknown' | 'confirmed' | 'failed';
 
 interface Props {
   account: string;
@@ -43,8 +45,7 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPer
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [verifying, setVerifying] = useState(false);
   // Con `checkPermission`, el «conectado» guardado no vale hasta que Google confirma el permiso.
-  const [confirmed, setConfirmed] = useState(!checkPermission);
-  const probed = useRef(false);
+  const [permission, setPermission] = useState<Permission>(checkPermission ? 'unknown' : 'confirmed');
   const feedback = useRef<HTMLParagraphElement>(null);
   type Task = NonNullable<ReturnType<typeof owner.begin>>;
   /** Un permiso caducado no se reintenta: la tarjeta pasa a pedir la autorización. */
@@ -65,7 +66,7 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPer
   };
   const settle = (connection: Connection | undefined) => {
     const outcome = projectOutcome(connection?.status === 'connected' ? connection.checks : null);
-    setUnconfirmed(false); setConfirmed(true); setMessage(outcome.message);
+    setUnconfirmed(false); setPermission('confirmed'); setMessage(outcome.message);
     if (outcome.ready) onReady?.();
     return outcome.ready;
   };
@@ -91,7 +92,7 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPer
         setProjects(result.projects); setLoaded(true);
       } else {
         // Google acaba de renovar el permiso: ya no hay nada antiguo que confirmar al abrir.
-        setConfirmed(true);
+        setPermission('confirmed');
         if (next.connection.projectId) await verify(task, next.connection.projectId);
       }
     } catch (error) {
@@ -99,18 +100,33 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPer
       await fail(task, error);
     } finally { task.finish(); }
   });
-  const snapshot = state.data;
+  const usable = state.data?.connection.status === 'connected' && state.data.accessAllowed;
+  // Lo confirmado solo vale mientras la conexión siga vigente: si deja de estarlo, se vuelve a confirmar.
+  if (checkPermission && !usable && permission !== 'unknown') setPermission('unknown');
+  const unconfirmedPermission = usable && permission === 'unknown' && !googleWindow.pending;
   useEffect(() => {
-    if (!checkPermission || probed.current || !snapshot) return;
-    probed.current = true;
-    if (snapshot.connection.status !== 'connected' || !snapshot.accessAllowed) return;
-    const task = owner.begin(); if (!task) return;
-    void api.get('/connections/google-cloud/projects', { signal: task.signal })
-      .catch(async error => { if (task.valid() && authorizationExpired(error)) await state.refetch(); })
-      .finally(() => { if (task.valid()) setConfirmed(true); task.finish(); });
-    // Una sola vez por apertura, ligada a la cuenta que abrió la tarjeta.
+    if (!unconfirmedPermission) return;
+    const controller = new AbortController();
+    const task = owner.begin(controller.signal); if (!task) return;
+    let stale = false;
+    const current = () => !stale && task.valid();
+    void api.get('/connections/google-cloud/projects', { signal: task.signal }).then(
+      () => { if (current()) setPermission('confirmed'); },
+      async error => {
+        if (!current()) return;
+        if (authorizationExpired(error)) {
+          // Permiso caducado: la tarjeta pasa a pedir la autorización.
+          const fresh = await state.refetch();
+          if (!current() || fresh.data?.connection.status !== 'connected') return;
+        }
+        // Google no ha respondido: nada se da por comprobado.
+        setPermission('failed');
+      },
+    ).finally(task.finish);
+    return () => { stale = true; controller.abort(); };
+    // Sigue al estado compartido de la conexión: se confirma cada vez que pasa a estar vigente sin confirmar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [checkPermission, snapshot]);
+  }, [unconfirmedPermission]);
   useEffect(() => { onBusyChange?.(busy || !!googleWindow.pending); }, [busy, googleWindow.pending, onBusyChange]);
   // El resultado se lee sin buscarlo, también cuando la tarjeta tiene desplazamiento propio.
   useEffect(() => { if (message) feedback.current?.scrollIntoView?.({ block: 'nearest' }); }, [message]);
@@ -120,7 +136,8 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPer
   const { connection, accessAllowed, available } = state.data;
   const load = () => run(async task => {
     const result = await api.get<{ projects: Project[] }>('/connections/google-cloud/projects', { signal: task.signal }); task.check();
-    setProjects(result.projects); setLoaded(true); setSelected(connection.projectId ?? '');
+    // Google ha respondido con el permiso vigente.
+    setPermission('confirmed'); setProjects(result.projects); setLoaded(true); setSelected(connection.projectId ?? '');
   });
   const save = () => run(async task => {
     await api.put('/connections/google-cloud/project', { projectId: selected }, { signal: task.signal }); task.check();
@@ -137,22 +154,27 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPer
   const returned = new URLSearchParams(window.location.search).get('cloud');
   const connected = connection.status === 'connected';
   const expired = connection.status === 'reauthorize';
-  const probing = !confirmed && connected && accessAllowed;
-  // Solo se enseña como comprobado lo que Google acaba de confirmar con un permiso vigente.
-  const checks = connected && !unconfirmed && !probing ? connection.checks ?? null : null;
-  const pending = !!connection.projectId && !probing && !checks?.ready;
+  const probing = connected && accessAllowed && permission === 'unknown';
+  const unreachable = connected && accessAllowed && permission === 'failed';
+  // Solo se enseña como conectado y comprobado lo que Google acaba de confirmar con un permiso vigente.
+  const trusted = connected && permission === 'confirmed';
+  const checks = trusted && !unconfirmed ? connection.checks ?? null : null;
+  const pending = !!connection.projectId && trusted && !checks?.ready;
   const disabled = !!googleWindow.pending || busy || probing || !accessAllowed;
   const empty = loaded && projects.length === 0;
+  // El identificador solo se enseña cuando dos proyectos se llaman igual y hace falta para elegir.
+  const names = projects.map(project => project.name);
+  const label = (project: Project) => names.indexOf(project.name) === names.lastIndexOf(project.name) ? project.name : `${project.name} · ${project.id}`;
   return <section className="cld-connect" aria-label="Conexión con Google Cloud">
     {!expired && <p className="cld-intro">Conecta Google para preparar tus imágenes y contenido con Gemini y Vertex AI.</p>}
     {!expired && <GoogleAccountRule account={account} />}
     {!accessAllowed && <p role="status">Necesitas una prueba o suscripción vigente de Uonify para utilizar esta conexión.</p>}
     {returned && returned !== 'return' && !connected && <p role="status">{returned === 'account_mismatch' ? 'La cuenta elegida no coincide con tu sesión de Uonify. Autoriza la cuenta indicada arriba.' : 'La autorización no se ha completado. Puedes volver a conectar tu cuenta.'}</p>}
     <div className="cld-account-row">
-      <span className="cld-step" aria-hidden="true">{connected ? '✓' : expired ? '!' : '1'}</span>
-      <div><strong>{connected ? 'Cuenta de Google conectada' : expired ? 'El permiso de Google ha caducado' : 'Conecta tu cuenta de Google'}</strong>
+      <span className="cld-step" aria-hidden="true">{trusted ? '✓' : expired || unreachable ? '!' : '1'}</span>
+      <div><strong>{trusted ? 'Cuenta de Google conectada' : connected ? 'Cuenta de Google' : expired ? 'El permiso de Google ha caducado' : 'Conecta tu cuenta de Google'}</strong>
         <p>{connected ? connection.email : expired ? `Vuelve a autorizarlo con ${account}.${connection.projectName ? ` Tu proyecto «${connection.projectName}» se conserva.` : ''}` : account}</p></div>
-      {connected && <span className="cld-badge">Conectada</span>}
+      {trusted && <span className="cld-badge">Conectada</span>}
     </div>
     {verifying ? <div className="cld-window" role="region" aria-label="Comprobando tu proyecto">
       <h3>Comprobando tu proyecto</h3>
@@ -167,13 +189,13 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPer
       <button className="uon-profile-submit" disabled={disabled || !available} onClick={() => void googleWindow.open('authorization')}>{expired ? 'Volver a autorizar Google' : 'Conectar Google Cloud'}</button>
       <small>Google se abrirá en una ventana. Tu progreso permanece aquí.</small>
     </div> : <div className="cld-project-card">
-      <header><span className="cld-step" aria-hidden="true">2</span><div><h3>{probing ? 'Comprobando tu conexión' : checks?.ready ? 'Proyecto comprobado' : empty ? 'Prepara Google Cloud' : connection.projectId ? 'Revisa tu proyecto' : 'Elige tu proyecto'}</h3><p>{empty ? 'Todavía no encontramos un proyecto. Completa el alta en Google y después lo comprobaremos aquí.' : probing ? 'Confirmo con Google que el permiso sigue vigente.' : connection.projectId ? 'Este proyecto se utilizará para los servicios de Google.' : 'Es el espacio de Google donde se gestionarán tus recursos y su consumo.'}</p></div></header>
-      {connection.projectId && <p className="cld-project-name"><strong>{connection.projectName}</strong><span>{connection.projectId}</span></p>}
+      <header><span className="cld-step" aria-hidden="true">2</span><div><h3>{probing ? 'Comprobando tu conexión' : unreachable ? 'No he podido comprobar tu conexión' : checks?.ready ? 'Proyecto comprobado' : empty ? 'Prepara Google Cloud' : connection.projectId ? 'Revisa tu proyecto' : 'Elige tu proyecto'}</h3><p>{empty ? 'Todavía no encontramos un proyecto. Completa el alta en Google y después lo comprobaremos aquí.' : probing ? 'Confirmo con Google que el permiso sigue vigente.' : unreachable ? 'Google no ha respondido, así que no doy nada por comprobado. Tu cuenta y tu proyecto se conservan.' : connection.projectId ? 'Este proyecto se utilizará para los servicios de Google.' : 'Es el espacio de Google donde se gestionarán tus recursos y su consumo.'}</p></div></header>
+      {connection.projectId && <p className="cld-project-name"><strong>{connection.projectName || 'Tu proyecto de Google'}</strong></p>}
       {checks && <dl className="cld-checks">{CHECK_KEYS.map(key => <div key={key}><dt>{CHECK_NAMES[key]}</dt><dd>{CHECK_LABELS[checks[key]]}</dd></div>)}</dl>}
       {loaded && projects.length > 0 && <><label className="cld-project-label" htmlFor="cld-project">Proyecto de Google Cloud</label>
-        <select id="cld-project" value={selected} disabled={disabled} onChange={event => setSelected(event.target.value)}><option value="">Elige un proyecto</option>{projects.map(project => <option key={project.id} value={project.id}>{project.name} · {project.id}</option>)}</select></>}
+        <select id="cld-project" value={selected} disabled={disabled} onChange={event => setSelected(event.target.value)}><option value="">Elige un proyecto</option>{projects.map(project => <option key={project.id} value={project.id}>{label(project)}</option>)}</select></>}
       <div className="cld-actions">
-        {empty ? <button className="uon-profile-submit" disabled={disabled} onClick={() => void googleWindow.open('billing', account)}>Configurar Google Cloud ↗</button> : loaded ? <button className="uon-profile-submit" disabled={disabled || !selected} onClick={() => void save()}>{busy ? 'Comprobando…' : 'Guardar y comprobar proyecto'}</button> : pending ? <button className="uon-profile-submit" disabled={disabled} onClick={() => void recheck()}>{busy ? 'Comprobando…' : 'Volver a comprobar'}</button> : <button className="uon-profile-submit" disabled={disabled} onClick={() => void load()}>{busy ? 'Consultando…' : connection.projectId ? 'Revisar proyectos' : 'Ver mis proyectos'}</button>}
+        {unreachable && !loaded ? <button className="uon-profile-submit" disabled={disabled} onClick={() => setPermission('unknown')}>Volver a comprobar</button> : empty ? <button className="uon-profile-submit" disabled={disabled} onClick={() => void googleWindow.open('billing', account)}>Configurar Google Cloud ↗</button> : loaded ? <button className="uon-profile-submit" disabled={disabled || !selected} onClick={() => void save()}>{busy ? 'Comprobando…' : 'Guardar y comprobar proyecto'}</button> : pending ? <button className="uon-profile-submit" disabled={disabled} onClick={() => void recheck()}>{busy ? 'Comprobando…' : 'Volver a comprobar'}</button> : <button className="uon-profile-submit" disabled={disabled} onClick={() => void load()}>{busy ? 'Consultando…' : connection.projectId ? 'Revisar proyectos' : 'Ver mis proyectos'}</button>}
         {loaded ? <button className="uon-onboard-back" disabled={disabled} onClick={() => void load()}>{busy ? 'Consultando…' : 'Actualizar proyectos'}</button>
           : pending && <button className="uon-onboard-back" disabled={disabled} onClick={() => void load()}>Cambiar de proyecto</button>}
       </div>

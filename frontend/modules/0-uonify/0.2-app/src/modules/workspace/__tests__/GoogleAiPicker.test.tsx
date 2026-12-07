@@ -57,7 +57,7 @@ it('sin modelos pide la conexión de Google en el chat, nunca el alta, sin modal
   expect(screen.queryByText('Modelos por comprobar')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Ajustar IA/ })).not.toBeInTheDocument();
   await userEvent.click(setup);
-  expect(useConnectionRequest.getState()).toEqual({ account: 'picker@example.test', settled: false });
+  expect(useConnectionRequest.getState()).toMatchObject({ account: 'picker@example.test', settled: false });
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(navigate).not.toHaveBeenCalled();
   expect(post).not.toHaveBeenCalled();

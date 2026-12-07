@@ -16,6 +16,8 @@ import '../styles/universal-conversation-connection.css';
 interface CardOptions {
   /** Pedida por el cliente desde el compositor: nace desplegada. */
   initiallyExpanded?: boolean;
+  /** Cambia con cada petición del cliente: la tarjeta se despliega aunque estuviera recogida. */
+  expandRequest?: number;
   /** La conexión ha quedado lista y la tarjeta se ha recogido. */
   onSettled?: () => void;
   /** Retira la tarjeta entera; solo la que el propio cliente abrió. */
@@ -49,7 +51,7 @@ function AccountConnection({ provider, account, ...options }: Props) {
   return provider === 'amazon' ? <AmazonConversationConnection account={account} /> : <ConnectionCard provider={provider} account={account} {...options} />;
 }
 
-function ConnectionCard({ provider, account, initiallyExpanded = false, onSettled, onDismiss }: CardOptions & { provider: LocalProvider; account: string }) {
+function ConnectionCard({ provider, account, initiallyExpanded = false, expandRequest, onSettled, onDismiss }: CardOptions & { provider: LocalProvider; account: string }) {
   const app = NEXUS_APPS.find(item => item.id === provider)!;
   const resource = RESOURCES[provider];
   const cache = useQueryClient();
@@ -65,8 +67,18 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, onSettle
   const [opened, setOpened] = useState(initiallyExpanded);
   const [settled, setSettled] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [request, setRequest] = useState(expandRequest);
+  if (request !== expandRequest) {
+    setRequest(expandRequest); setOpened(true); setExpanded(true); setSettled(false);
+  }
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const shown = useRef(expandRequest);
+  useEffect(() => {
+    if (shown.current === expandRequest) return;
+    shown.current = expandRequest;
+    requestAnimationFrame(() => panel.current?.focus());
+  }, [expandRequest]);
   const previous = useRef<string | null>(null);
   const id = useId();
   const status = state.data?.connection?.status ?? state.data?.status;
@@ -120,7 +132,10 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, onSettle
       <button type="button" ref={trigger} className="conversation-connection-manage" aria-controls={id} aria-expanded={false} onClick={toggle}>Gestionar {app.name}</button>
     </>}
     {opened && <div id={id} ref={panel} className="conversation-connection-panel" tabIndex={-1} hidden={!expanded} onKeyDown={event => {
-      if (event.key === 'Escape') { event.stopPropagation(); toggle(); }
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      // La que el cliente abrió se retira entera, como con su aspa; las demás se recogen.
+      if (!onDismiss) toggle(); else if (!busy) onDismiss();
     }}>
       {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} onReady={settle} checkPermission /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} />}
     </div>}
