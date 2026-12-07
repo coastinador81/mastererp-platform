@@ -4,10 +4,11 @@ import { AccessibilityInfo, Animated, Image, Platform, StyleSheet, Text, View } 
 import { useBrand } from '../brand';
 
 type Rect = { x: number; y: number; width: number; height: number };
+type MeasureTarget = (callback: (rect: Rect) => void) => void;
 type ToastKind = 'success' | 'error';
 type CartFeedbackValue = {
-  registerCartTarget: (rect: Rect) => void;
-  animateToCart: (origin: Rect, imageUrl?: string) => void;
+  registerCartTarget: (rect: Rect, onArrival?: () => void, measureTarget?: MeasureTarget) => void;
+  animateToCart: (origin: Rect, imageUrl?: string, onArrival?: () => void) => boolean;
   showToast: (message: string, kind?: ToastKind) => void;
   claimAdd: (key: string) => boolean;
   releaseAdd: (key: string) => void;
@@ -25,6 +26,8 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
   const brand = useBrand();
   const containerRef = useRef<ComponentRef<typeof View>>(null);
   const cartTarget = useRef<Rect | null>(null);
+  const measureCartTarget = useRef<MeasureTarget | undefined>(undefined);
+  const cartArrival = useRef<(() => void) | undefined>(undefined);
   const pendingAdds = useRef(new Set<string>());
   const [translate] = useState(() => new Animated.ValueXY());
   const [scale] = useState(() => new Animated.Value(1));
@@ -59,12 +62,15 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
     toastTimer.current = setTimeout(() => setToast(null), 1800);
   }, []);
 
-  const registerCartTarget = useCallback((rect: Rect) => { cartTarget.current = rect; }, []);
-  const animateToCart = useCallback((origin: Rect, imageUrl?: string) => {
-      const target = cartTarget.current;
-      if (!target || !containerRef.current) return;
+  const registerCartTarget = useCallback((rect: Rect, onArrival?: () => void, measureTarget?: MeasureTarget) => {
+    cartTarget.current = rect;
+    cartArrival.current = onArrival;
+    measureCartTarget.current = measureTarget;
+  }, []);
+  const animateToCart = useCallback((origin: Rect, imageUrl?: string, onArrival?: () => void) => {
+      if ((!cartTarget.current && !measureCartTarget.current) || !containerRef.current || origin.width <= 0 || origin.height <= 0) return false;
       const reduce = reducedMotionRef.current;
-      containerRef.current.measureInWindow((rootX, rootY) => {
+      const animate = (target: Rect) => containerRef.current?.measureInWindow((rootX, rootY) => {
         const size = 42;
         const startX = origin.x - rootX + origin.width / 2 - size / 2;
         const startY = origin.y - rootY + origin.height / 2 - size / 2;
@@ -81,8 +87,17 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
             Animated.timing(scale, { toValue: .18, duration: reduce ? 1 : 260, useNativeDriver: true }),
           ]),
           Animated.timing(opacity, { toValue: 0, duration: reduce ? 1 : 520, useNativeDriver: true }),
-        ]).start(({ finished }) => { if (finished) setFlight(null); }));
+        ]).start(({ finished }) => {
+          if (!finished) return;
+          setFlight(null);
+          cartArrival.current?.();
+          onArrival?.();
+        }));
       });
+      const measure = measureCartTarget.current;
+      if (measure) measure(animate);
+      else if (cartTarget.current) animate(cartTarget.current);
+      return true;
     }, [opacity, scale, translate]);
   const claimAdd = useCallback((key: string) => {
       if (pendingAdds.current.has(key)) return false;

@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCanDismiss, useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '@/store/StoreProvider';
 import { activePresentations, hasBasePresentation, presentationName } from '@/standalone-presentations';
@@ -10,25 +10,42 @@ import { colors, radii, spacing } from '@/theme';
 import { useBrand } from '@/brand';
 import { formatStoreMoney, storeCurrency } from '@/money';
 import { ProductImage } from '@/components/ProductImage';
-import { useAssistantControls } from '@/components/Screen';
+import { useCartFeedback } from '@/components/CartFeedback';
+import { storefrontScope } from '@/config';
 
 const familyMealImage = require('../../public/storefront/family-avocado-meal.png');
 const brandGreen = '#1C7021';
 const lime = '#ACC70D';
+const favoritesKey = () => `mastererp.storefront.favorites:${storefrontScope()}`;
+const readFavoriteIds = () => {
+  if (typeof localStorage === 'undefined') return [] as string[];
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(favoritesKey()) || '[]');
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
+  } catch { return []; }
+};
 
 export default function ProductPage() {
   const { id, presentation } = useLocalSearchParams<{ id: string; presentation?: string }>();
   const router = useRouter();
   const canDismiss = useCanDismiss();
-  const { openAssistant } = useAssistantControls();
+  const feedback = useCartFeedback();
   const brand = useBrand();
   const { width } = useWindowDimensions();
   const { catalog, add } = useStore();
   const [quantity, setQuantity] = useState(1);
   const [activeImage, setActiveImage] = useState(0);
+  const [favoriteState, setFavoriteState] = useState(() => ({ id: String(id), value: readFavoriteIds().includes(String(id)) }));
+  const [adding, setAdding] = useState(false);
+  const addingRef = useRef(false);
+  const productImageRef = useRef<ComponentRef<typeof View>>(null);
   const close = () => canDismiss ? router.dismiss() : router.replace('/');
   const product = catalog?.products.find(item => item.id === id);
   const money = (value: number) => formatStoreMoney(value, storeCurrency(catalog));
+
+  const isFavorite = product
+    ? favoriteState.id === product.id ? favoriteState.value : readFavoriteIds().includes(product.id)
+    : false;
 
   const variants = useMemo(() => product ? activePresentations(product) : [], [product]);
   const selectedVariant = presentation
@@ -70,20 +87,55 @@ export default function ProductPage() {
     const variant = hasBasePresentation(item) ? undefined : activePresentations(item)[0];
     return { product: item, variant, name: presentationName(item, variant), image: variantImageUrl({ product: item, variant }), price: cartLinePrice({ product: item, variant }) };
   });
+  const toggleFavorite = () => {
+    const ids = readFavoriteIds();
+    const nextFavorite = !ids.includes(product.id);
+    const nextIds = nextFavorite ? [...ids, product.id] : ids.filter(itemId => itemId !== product.id);
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem(favoritesKey(), JSON.stringify(nextIds)); } catch { /* Keep the favorite active for this screen when storage is unavailable. */ }
+    setFavoriteState({ id: product.id, value: nextFavorite });
+    feedback.showToast(nextFavorite ? 'Agregado a favoritos' : 'Quitado de favoritos');
+  };
+  const addProductToCart = () => {
+    if (!available || addingRef.current) return;
+    addingRef.current = true;
+    setAdding(true);
+    try { add(product, orderQuantity, selectedVariant); }
+    catch {
+      addingRef.current = false;
+      setAdding(false);
+      feedback.showToast('No se pudo agregar el producto. Inténtalo de nuevo.', 'error');
+      return;
+    }
+    feedback.showToast('Agregado al carrito');
+    let navigated = false;
+    let navigationTimer: ReturnType<typeof setTimeout> | undefined;
+    const returnToStore = () => {
+      if (navigated) return;
+      navigated = true;
+      if (navigationTimer) clearTimeout(navigationTimer);
+      close();
+    };
+    navigationTimer = setTimeout(returnToStore, 900);
+    const startFlight = (x: number, y: number, imageWidth: number, imageHeight: number) => {
+      const started = feedback.animateToCart({ x, y, width: imageWidth, height: imageHeight }, images[activeImage] || images[0], returnToStore);
+      if (!started) returnToStore();
+    };
+    if (productImageRef.current) productImageRef.current.measureInWindow(startFlight);
+    else returnToStore();
+  };
 
   return <SafeAreaView style={styles.overlay}>
     <View style={[styles.sheet, { width: panelWidth, maxHeight: '94%' }]}>
       <View style={styles.topBar}>
         <Text style={styles.topLabel}>Detalle del producto</Text>
         <View style={styles.topActions}>
-          <Pressable onPress={() => openAssistant()} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Abrir asistente IA"><Ionicons name="sparkles-outline" size={20} color={brandGreen} /></Pressable>
           <Pressable onPress={() => void Share.share({ title: presentationName(product, selectedVariant), message: `${presentationName(product, selectedVariant)} · ${money(finalPrice)}` })} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Compartir producto"><Ionicons name="share-social-outline" size={20} color={brandGreen} /></Pressable>
           <Pressable onPress={close} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Cerrar detalle"><Ionicons name="close" size={22} color={brandGreen} /></Pressable>
         </View>
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.gallery}>
+        <View ref={productImageRef} style={styles.gallery}>
           <ScrollView horizontal pagingEnabled nestedScrollEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={event => setActiveImage(Math.round(event.nativeEvent.contentOffset.x / imageWidth))}>
             {(images.length ? images : [undefined]).map((uri, index) => <View key={uri || `fallback-${index}`} style={[styles.gallerySlide, { width: imageWidth }]}>
               <ProductImage uri={uri} style={styles.productImage} iconSize={74} />
@@ -92,6 +144,9 @@ export default function ProductPage() {
           {images.length > 1 ? <View style={styles.imageDots} accessibilityLabel={`Imagen ${activeImage + 1} de ${images.length}`}>
             {images.map((uri, index) => <View key={`${uri}-${index}`} style={[styles.imageDot, index === activeImage && styles.imageDotActive]} />)}
           </View> : null}
+          <Pressable style={styles.favoriteButton} onPress={toggleFavorite} accessibilityRole="button" accessibilityLabel={isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'} accessibilityState={{ selected: isFavorite }}>
+            <Ionicons name={isFavorite ? 'heart' : 'heart-outline'} size={20} color={isFavorite ? brand.primaryDark : brandGreen} />
+          </Pressable>
         </View>
 
         <View style={styles.productInfo}>
@@ -141,9 +196,9 @@ export default function ProductPage() {
             <Pressable style={styles.stepButton} disabled={!available || orderQuantity >= maxQuantity} onPress={() => setQuantity(value => Math.min(maxQuantity, value + 1))} accessibilityRole="button" accessibilityLabel="Aumentar cantidad"><Ionicons name="add" size={18} color={!available || orderQuantity >= maxQuantity ? colors.muted : brandGreen} /></Pressable>
           </View>
         </View>
-        <Pressable style={[styles.addButton, { backgroundColor: brand.primary }, !available && styles.disabled]} disabled={!available} onPress={() => { add(product, orderQuantity, selectedVariant); router.push('/cart'); }} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${orderQuantity} al carrito` : 'Producto agotado'}>
-          <Ionicons name="bag-add-outline" size={19} color="#fff" />
-          <Text style={styles.addText}>{!available ? 'Producto agotado' : 'Agregar al carrito'}</Text>
+        <Pressable style={[styles.addButton, { backgroundColor: brand.primary }, (!available || adding) && styles.disabled]} disabled={!available || adding} onPress={addProductToCart} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${orderQuantity} al carrito` : 'Producto agotado'} accessibilityState={{ disabled: !available || adding, busy: adding }}>
+          {adding ? <ActivityIndicator size="small" color="#fff" /> : <Ionicons name="bag-add-outline" size={19} color="#fff" />}
+          <Text style={styles.addText}>{!available ? 'Producto agotado' : adding ? 'Agregando…' : 'Agregar al carrito'}</Text>
         </Pressable>
       </View>
     </View>
@@ -165,6 +220,7 @@ const styles = StyleSheet.create({
   imageDots: { position: 'absolute', bottom: 10, alignSelf: 'center', flexDirection: 'row', gap: 6, paddingHorizontal: 9, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: '#ffffffd9' },
   imageDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#cbd5c4' },
   imageDotActive: { width: 16, backgroundColor: lime },
+  favoriteButton: { position: 'absolute', top: 10, right: 10, width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, borderWidth: 1, borderColor: '#e6edde', backgroundColor: '#ffffffeb', elevation: 2 },
   productInfo: { paddingHorizontal: 18, paddingTop: 18 },
   availabilityRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   availabilityDot: { width: 7, height: 7, borderRadius: 4 },

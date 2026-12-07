@@ -20,7 +20,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
   const variant = standaloneVariant ?? (hasBasePresentation(product) ? undefined : activePresentations(product)[0]);
   const name = presentationName(product, variant);
   const image = variantImageUrl({ product, variant });
-  const imageRef = useRef<ComponentRef<typeof View>>(null);
+  const addButtonRef = useRef<ComponentRef<typeof View>>(null);
   const addLock = useRef(false);
   const [adding, setAdding] = useState(false);
   const openProduct = () => router.push({ pathname: '/product/[id]', params: { id: product.id, ...(variant ? { presentation: variant.key } : {}) } });
@@ -35,7 +35,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     if (!available || addLock.current || !feedback.claimAdd(lineKey)) return;
     addLock.current = true;
     setAdding(true);
-    imageRef.current?.measureInWindow((x, y, imageWidth, imageHeight) => feedback.animateToCart({ x, y, width: imageWidth, height: imageHeight }, image || undefined));
+    addButtonRef.current?.measureInWindow((x, y, buttonWidth, buttonHeight) => feedback.animateToCart({ x, y, width: buttonWidth, height: buttonHeight }, image || undefined));
     try {
       add(product, 1, variant);
       feedback.showToast('Agregado al carrito');
@@ -54,12 +54,12 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
 
   return <View style={[styles.card, featured && styles.featuredCard, { width }]}>
     <View style={[styles.cardMain, featured && styles.featuredMain]}>
-      <View ref={imageRef} style={[styles.imageWrap, featured && styles.featuredImage, compact && styles.compactImage]}>
+      <View style={[styles.imageWrap, featured && styles.featuredImage, compact && styles.compactImage]}>
         <Pressable style={styles.imageTapArea} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver foto de ${name}`}>
           <ProductImage uri={image} style={styles.image} iconSize={48} />
           {onOffer ? <View style={styles.offer}><Text style={[styles.offerText, { color: brand.primaryDark }]}>{discount > 0 ? `-${discount}%` : 'Oferta'}</Text></View> : null}
         </Pressable>
-        <Pressable style={[styles.addButton, adding && styles.adding]} onPress={addOne} disabled={!available || adding} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${name} al carrito` : `${name} no disponible`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
+        <Pressable ref={addButtonRef} style={[styles.addButton, adding && styles.adding]} onPress={addOne} disabled={!available || adding} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${name} al carrito` : `${name} no disponible`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
           <View style={[styles.addButtonFace, { backgroundColor: available ? brand.primary : '#e6e9e5' }]}>
             {adding ? <ActivityIndicator size="small" color={brand.primaryDark} /> : <Ionicons name="add" size={16} color={available ? brand.primaryDark : colors.muted} />}
           </View>

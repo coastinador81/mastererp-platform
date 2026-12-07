@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, usePathname, useRouter } from 'expo-router';
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import {useRef, useState, type ComponentRef} from 'react';
+import {useCallback, useRef, useState, type ComponentRef} from 'react';
 import { colors, contentWidth, radii, spacing } from '../theme';
 import { useStore } from '../store/StoreProvider';
 import { HeaderMenu } from './HeaderMenu';
@@ -18,7 +18,9 @@ export function StoreHeader() {
   const brand = useBrand();
   const { registerCartTarget } = useCartFeedback();
   const [nodesOpen,setNodesOpen]=useState(false);
+  const [cartArrived,setCartArrived]=useState(false);
   const cartTargetRef = useRef<ComponentRef<typeof View>>(null);
+  const cartArrivalTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const count = cart.reduce((total, line) => total + line.quantity, 0);
   const storeName = catalog?.store.name || '';
   const selectedNodeName = catalog?.store.nodes.find(item=>item.id===selectedNode)?.name||'Seleccionar nodo';
@@ -32,7 +34,16 @@ export function StoreHeader() {
   };
   const logoUrl = configuredLogoUrl?.startsWith('https://') ? configuredLogoUrl : '';
   const showConfiguredLogo = logoUrl && !isTumandaitoStore(storeName);
-  const measureCartTarget = () => cartTargetRef.current?.measureInWindow((x, y, width, height) => registerCartTarget({ x, y, width, height }));
+  const pulseCart = useCallback(() => {
+    setCartArrived(true);
+    if (cartArrivalTimer.current) clearTimeout(cartArrivalTimer.current);
+    cartArrivalTimer.current = setTimeout(() => setCartArrived(false), 460);
+  }, []);
+  const measureCartTarget = useCallback(() => cartTargetRef.current?.measureInWindow((x, y, width, height) => registerCartTarget(
+    { x, y, width, height },
+    pulseCart,
+    callback => cartTargetRef.current?.measureInWindow((targetX, targetY, targetWidth, targetHeight) => callback({ x: targetX, y: targetY, width: targetWidth, height: targetHeight })),
+  )), [pulseCart, registerCartTarget]);
   return (
     <View style={styles.shell}>
       <View style={styles.header}>
@@ -50,7 +61,7 @@ export function StoreHeader() {
             <Ionicons name="notifications-outline" size={21} color={brand.primaryDark} />
           </Pressable>
           <View ref={cartTargetRef} onLayout={measureCartTarget}>
-            <Pressable style={[styles.actionButton, { backgroundColor: brand.primary }]} onPress={() => router.push('/cart')} accessibilityRole="link" accessibilityLabel={`Carrito con ${count} productos`}>
+            <Pressable style={[styles.actionButton, { backgroundColor: brand.primary }, cartArrived && styles.cartArrived]} onPress={() => router.push('/cart')} accessibilityRole="link" accessibilityLabel={`Carrito con ${count} productos`}>
               <Ionicons name="cart-outline" size={21} color={brand.primaryDark} />
               {count > 0 ? <View style={[styles.badge, { backgroundColor: brand.primaryDark }]}><Text style={styles.badgeText}>{count}</Text></View> : null}
             </Pressable>
@@ -101,6 +112,7 @@ const styles = StyleSheet.create({
   deliveryNode: { maxWidth: 110, color: '#1c7032', fontSize: 10, fontWeight: '900' }, deliveryTail: { color: '#526557', fontSize: 9, fontWeight: '600' },
   nodeMenu:{position:'absolute',zIndex:1003,elevation:22,top:32,right:spacing.md,left:spacing.md,padding:6,borderWidth:1,borderColor:colors.line,borderRadius:radii.md,backgroundColor:colors.surface,boxShadow:'0 10px 25px rgba(16,24,40,.14)'},nodeMenuHeading:{paddingHorizontal:11,paddingTop:8,paddingBottom:7,borderBottomWidth:1,borderBottomColor:colors.line},nodeMenuLabel:{color:colors.muted,fontSize:10,fontWeight:'700',textTransform:'uppercase'},nodeMenuCurrent:{marginTop:3,color:colors.ink,fontSize:12,fontWeight:'900'},nodeOption:{paddingHorizontal:11,paddingVertical:10,borderRadius:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},nodeSelected:{backgroundColor:colors.primarySoft},nodeOptionText:{color:colors.ink,fontSize:12,fontWeight:'700'},nodeSelectedText:{color:colors.primaryDark},
   actionButton: { position: 'relative', width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: colors.primary },
+  cartArrived: { transform: [{ scale: 1.18 }], borderWidth: 2, borderColor: colors.primaryDark },
   badge: { position: 'absolute', top: -5, right: -5, minWidth: 20, height: 20, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: colors.accent, borderWidth: 2, borderColor: colors.surface },
   badgeText: { color: colors.surface, fontSize: 10, fontWeight: '900' },
 });
