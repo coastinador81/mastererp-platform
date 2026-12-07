@@ -41,6 +41,19 @@ class SalesRepositoryTests(unittest.TestCase):
         self.assertEqual(result["status"], "CONFIRMED")
         self.assertIn("pedido_transicionar", c.execute.call_args.args[0])
 
+    def test_ecommerce_without_finance_uses_authorized_order_transition(self):
+        c = Mock()
+        c.execute.side_effect = [row(False), row({
+            "status": "CONFIRMED", "payment_snapshot": {"method": "cash", "status": "PENDING_COLLECTION"},
+        })]
+        result = OrdersRepository(c).transition(
+            "company", "order", {"status": "CONFIRMED", "version": 3, "reason": "MANUAL"}
+        )
+        self.assertIn("current_frontend_context()->'modules'", c.execute.call_args_list[0].args[0])
+        self.assertIn("'erp.finance'", c.execute.call_args_list[0].args[0])
+        self.assertIn("pedido_transicionar", c.execute.call_args_list[1].args[0])
+        self.assertEqual(result["payment_snapshot"]["status"], "PENDING_COLLECTION")
+
     def test_database_error_is_not_masked_by_context_reset_in_aborted_transaction(self):
         c = Mock()
         error = RuntimeError("sanitized test")

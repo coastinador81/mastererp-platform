@@ -113,11 +113,13 @@ class OrdersRepository:
                 (company_id, order_id, payload["version"], payload["reason"], payload.get("detail")),
             ).fetchone()["value"]
         if payload["status"] == "CONFIRMED":
-            origin = self.connection.execute(
-                "SELECT operaciones.pedido_origen_ecommerce(%s,%s) AS value",
+            requires_sale = self.connection.execute(
+                """SELECT CASE WHEN operaciones.pedido_origen_ecommerce(%s,%s)
+                   THEN (plataforma.current_frontend_context()->'modules') ? 'erp.finance'
+                   ELSE false END AS value""",
                 (company_id, order_id),
             ).fetchone()["value"]
-            if origin:
+            if requires_sale:
                 self.connection.execute(
                     """SELECT set_config('app.current_operation',%s,true),
                     set_config('app.sale_confirmation_reason',%s,true),
