@@ -14,7 +14,8 @@ migraciones aplicadas) y exigen:
    creative_candidate_inspections su excepción de baja).
 4) ninguna FK NO ACTION o RESTRICT frena la baja: la fila hija cae en una sentencia anterior a la
    de su padre o, en la misma, a un nivel de cascada no mayor, porque PostgreSQL dispara las
-   acciones RI por niveles (migraciones 152 y 153 y el orden de PRIVATE_TABLES).
+   acciones RI por niveles. Lo garantizan la 152 y el orden de PRIVATE_TABLES, que borra antes
+   las hijas cuyas FK no pasan a cascada para no cambiar «Borrar conversación».
 """
 import re
 from app.account_deletion_data import PRIVATE_TABLES

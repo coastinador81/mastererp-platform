@@ -13,6 +13,13 @@ PRIVATE_TABLES = (
     # cascada de users. Su subárbol cae en cascada desde aquí (migración 152): los retos físicos
     # cuya FK al intent es NULL y los leases de entrada, que no tienen FK al usuario.
     'creative_craft_physical_challenges', 'creative_craft_input_namespace_leases',
+    # Registros del motor creativo con FK NO ACTION hacia tablas que la baja borra en cascada desde
+    # uony_creative_plans. Las FK no se cambian a cascada porque «Borrar conversación» también
+    # borra planes y no debe cambiar; aquí caen antes que sus padres, de hija a padre.
+    'creative_craft_input_plan_head_consumptions', 'creative_candidate_releases',
+    'creative_candidate_reviews', 'creative_candidate_native_projects',
+    'creative_asset_lineage_sources', 'creative_candidate_quarantines',
+    'creative_native_project_revisions', 'creative_execution_attempts',
     'uony_creative_plans',
     'uony_assignment_material_jobs',
     'uony_structured_focus_expectations',
