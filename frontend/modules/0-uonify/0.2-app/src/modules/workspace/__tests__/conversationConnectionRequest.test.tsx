@@ -13,8 +13,9 @@ vi.mock('@/modules/amazon', () => ({ AmazonConversationConnection: () => null })
 vi.mock('@/modules/drive', () => ({ DriveConnectionSettings: () => null }));
 vi.mock('@/modules/blender', () => ({ BlenderConnectionSettings: () => null }));
 vi.mock('@/modules/cloud', () => ({ CONNECTION_READY: 'Listo: conexión con Google actualizada. Ya puedes seguir.',
-  GoogleCloudConnection: ({ onReady, checkPermission, onUnconfirmed }: { onReady?: () => void; checkPermission?: boolean; onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void }) =>
-    <section aria-label="Permisos Cloud" data-confirma-permiso={String(!!checkPermission)}><button type="button" onClick={onReady}>Reautorizar y comprobar</button>
+  GoogleCloudConnection: ({ onReady, checkPermission, onUnconfirmed, onBusyChange, visible }: { onReady?: () => void; checkPermission?: boolean; onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void; onBusyChange?: (busy: boolean) => void; visible?: boolean }) =>
+    <section aria-label="Permisos Cloud" data-confirma-permiso={String(!!checkPermission)} data-a-la-vista={String(visible)}><button type="button" onClick={onReady}>Reautorizar y comprobar</button>
+      <button type="button" onClick={() => onBusyChange?.(true)}>Comprobando el proyecto</button><button type="button" onClick={() => onBusyChange?.(false)}>Proyecto comprobado</button>
       <button type="button" onClick={() => onUnconfirmed?.('checking')}>Confirmando</button><button type="button" onClick={() => onUnconfirmed?.('failed')}>Google no responde</button><button type="button" onClick={() => onUnconfirmed?.(null)}>Confirmado</button></section> }));
 
 beforeEach(() => { identity.account = 'owner@example.test'; identity.status = 'ready'; closeGoogleConnection(); });
@@ -121,4 +122,29 @@ it('la cabecera no dice «Conectado» mientras Google no ha confirmado el permis
   expect(screen.queryByText('Conectado')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Confirmado' }));
   expect(screen.getByText('Conectado')).toBeVisible();
+});
+
+it('mientras comprueba el proyecto no se puede retirar, ni con Escape ni con el aspa', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  mount();
+  act(openGoogleConnection);
+  const panel = await screen.findByRole('region', { name: 'Permisos Cloud' });
+  fireEvent.click(screen.getByRole('button', { name: 'Comprobando el proyecto' }));
+  expect(screen.getByRole('button', { name: 'Cerrar conexión con Google Cloud' })).toBeDisabled();
+  fireEvent.keyDown(panel, { key: 'Escape' });
+  expect(screen.getByRole('region', { name: 'Permisos Cloud' })).toBeVisible();
+  expect(useConnectionRequest.getState().account).toBe('owner@example.test');
+  fireEvent.click(screen.getByRole('button', { name: 'Proyecto comprobado' }));
+  fireEvent.keyDown(panel, { key: 'Escape' });
+  expect(screen.queryByRole('region', { name: 'Permisos Cloud' })).not.toBeInTheDocument();
+});
+
+it('solo la tarjeta desplegada pregunta a Google: recogida, deja de estar a la vista', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  mount();
+  act(openGoogleConnection);
+  expect(await screen.findByRole('region', { name: 'Permisos Cloud' })).toHaveAttribute('data-a-la-vista', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Reautorizar y comprobar' }));
+  expect(await screen.findByText(READY_TEXT)).toBeVisible();
+  expect(screen.getByRole('region', { name: 'Permisos Cloud', hidden: true })).toHaveAttribute('data-a-la-vista', 'false');
 });

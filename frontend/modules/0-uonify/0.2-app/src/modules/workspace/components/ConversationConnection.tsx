@@ -139,7 +139,7 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
       // La que el cliente abrió se retira entera, como con su aspa; las demás se recogen.
       if (!onDismiss) toggle(); else if (!busy) onDismiss();
     }}>
-      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} onReady={settle} checkPermission onUnconfirmed={setDoubt} /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} />}
+      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} onReady={settle} checkPermission onUnconfirmed={setDoubt} visible={expanded} /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} />}
     </div>}
   </section>;
 }

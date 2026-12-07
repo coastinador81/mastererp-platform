@@ -41,7 +41,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-type CardProps = { onReady?: () => void; checkPermission?: boolean; onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void };
+type CardProps = { onReady?: () => void; checkPermission?: boolean; onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void; onBusyChange?: (busy: boolean) => void; visible?: boolean };
 /** Varias tarjetas a la vez comparten la misma consulta de la conexión, como en la conversación. */
 function mount(props: CardProps = {}, ...others: CardProps[]) {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -188,4 +188,66 @@ it('enseña el nombre del proyecto y nunca su identificador, salvo para distingu
   await userEvent.click(await screen.findByRole('button', { name: 'Revisar proyectos' }));
   const options = within(await screen.findByLabelText('Proyecto de Google Cloud')).getAllByRole('option').map(option => option.textContent);
   expect(options).toEqual(['Elige un proyecto', 'Mi proyecto', 'Tienda · tienda-1', 'Tienda · tienda-2']);
+});
+
+it('si se vuelve de Google con «He cerrado la ventana», la tarjeta sigue ocupada mientras comprueba el proyecto', async () => {
+  google.status = 'reauthorize'; google.permission = false;
+  vi.spyOn(api, 'delete').mockResolvedValue({} as never);
+  let release = () => {};
+  const saving = new Promise<void>(resolve => { release = resolve; });
+  vi.mocked(api.put).mockImplementation(async (_path, body) => {
+    google.saved.push(body);
+    await saving;
+    google.checks = google.nextChecks;
+    return {} as never;
+  });
+  const busy = vi.fn(), ready = vi.fn();
+  mount({ checkPermission: true, onBusyChange: busy, onReady: ready });
+  await userEvent.click(await screen.findByRole('button', { name: 'Volver a autorizar Google' }));
+  // El cliente ya ha autorizado en la ventana de Google y vuelve antes de que el sondeo lo detecte.
+  google.status = 'connected'; google.permission = true;
+  await userEvent.click(await screen.findByRole('button', { name: 'He cerrado la ventana · reintentar' }));
+  expect(await screen.findByRole('region', { name: 'Comprobando tu proyecto' })).toBeVisible();
+  expect(busy).toHaveBeenLastCalledWith(true);
+  expect(screen.getByRole('button', { name: 'Revisar facturación y créditos ↗', hidden: true })).toBeDisabled();
+  // La vuelta de la ventana trae su propia respuesta de Google: no se pregunta dos veces.
+  expect(google.listed).toBe(0);
+  release();
+  expect(await screen.findByText('Proyecto comprobado')).toBeVisible();
+  await waitFor(() => expect(busy).toHaveBeenLastCalledWith(false));
+  expect(ready).toHaveBeenCalledOnce();
+  expect(google.listed).toBe(0);
+});
+
+it('una tarjeta recogida no pregunta a Google: confirma el permiso cuando se despliega', async () => {
+  const doubt = vi.fn();
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const card = (visible: boolean) => <QueryClientProvider client={cache}><GoogleCloudConnection account="owner@example.test" checkPermission onUnconfirmed={doubt} visible={visible} /></QueryClientProvider>;
+  const view = render(card(false));
+  expect(await screen.findByText('Comprobando tu conexión')).toBeInTheDocument();
+  expect(google.listed).toBe(0);
+  // Recogida enseña el estado guardado en su cabecera: no anuncia una comprobación que no está haciendo.
+  expect(doubt.mock.calls.every(call => call[0] === null)).toBe(true);
+  view.rerender(card(true));
+  expect(await screen.findByText('Proyecto comprobado')).toBeVisible();
+  expect(google.listed).toBe(1);
+  expect(doubt).toHaveBeenLastCalledWith(null);
+  // Al recogerla y desplegarla otra vez no repite la pregunta: el permiso ya está confirmado.
+  view.rerender(card(false)); view.rerender(card(true));
+  expect(google.listed).toBe(1);
+});
+
+it('si Google no respondía y al volver de la facturación sí da los proyectos, deja de decir que no ha respondido', async () => {
+  google.outage = new ApiError(503, { error: 'google_unavailable', message: 'Google no responde.' });
+  mount({ checkPermission: true });
+  expect(await screen.findByRole('heading', { name: 'No he podido comprobar tu conexión' })).toBeVisible();
+  google.outage = null;
+  await userEvent.click(screen.getByRole('button', { name: 'Revisar facturación y créditos ↗', hidden: true }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Ya he terminado · comprobar cuenta' }));
+  expect(await screen.findByLabelText('Proyecto de Google Cloud')).toBeVisible();
+  expect(screen.queryByRole('heading', { name: 'No he podido comprobar tu conexión' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Google no ha respondido/)).not.toBeInTheDocument();
+  expect(screen.getByText('Cuenta de Google conectada')).toBeVisible();
+  expect(screen.getByText('Conectada')).toBeVisible();
+  expect(google.saved).toEqual([]);
 });
