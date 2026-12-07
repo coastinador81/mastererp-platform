@@ -8,6 +8,11 @@ from fastapi import HTTPException
 # New private tables must be added deliberately; a restrictive FK aborts an
 # incomplete purge rather than silently claiming success.
 PRIVATE_TABLES = (
+    # Los guardias de Craft solo dejan borrar estas filas durante la baja y con la fila de users
+    # presente (uonify.deleting_user y deletion_requested_at), así que no pueden caer en la
+    # cascada de users. Su subárbol cae en cascada desde aquí (migración 152): los retos físicos
+    # cuya FK al intent es NULL y los leases de entrada, que no tienen FK al usuario.
+    'creative_craft_physical_challenges', 'creative_craft_input_namespace_leases',
     'uony_creative_plans',
     'uony_assignment_material_jobs',
     'uony_structured_focus_expectations',
