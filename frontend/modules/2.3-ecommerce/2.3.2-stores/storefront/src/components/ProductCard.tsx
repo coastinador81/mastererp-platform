@@ -49,12 +49,12 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       <View style={[styles.imageWrap, featured && styles.featuredImage]}>
         {image ? <Image source={{ uri: image }} style={styles.image} /> : <Ionicons name="basket-outline" size={48} color={brand.primary} />}
         {onOffer ? <View style={styles.offer}><Text style={[styles.offerText,{color:brand.primaryDark}]}>{discount > 0 ? `-${discount}%` : 'Oferta'}</Text></View> : null}
-        <Pressable
+        {!featured ? <Pressable
           style={[styles.add,{backgroundColor:brand.primary},!available && styles.disabled]}
           disabled={!available && (Boolean(standaloneVariant) || (!presentation && !variants.length))}
           onPress={event => { event.stopPropagation(); quickAdd(); }}
           accessibilityLabel={variants.length ? `Elegir variante de ${product.name}` : `Agregar ${product.name}`}
-        ><Ionicons name={variants.length ? 'options-outline' : 'add'} size={21} color={colors.surface} /></Pressable>
+        ><Ionicons name={variants.length ? 'options-outline' : 'add'} size={21} color={colors.surface} /></Pressable> : null}
       </View>
       <View style={[styles.copy, featured && styles.featuredCopy]}>
         <View style={styles.meta}><View style={styles.availability}><View style={[styles.dot, !available && styles.dotUnavailable]} /><Text style={[styles.availabilityText, !available && styles.unavailableText]}>{available ? 'Disponible' : 'Agotado'}</Text></View>{product.brand_ref ? <Text style={[styles.brand,{color:brand.primaryDark}]} numberOfLines={1}>{product.brand_ref}</Text> : null}</View>
@@ -63,6 +63,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
           <Text style={styles.price}>{money(price)}</Text>
           {onOffer ? <Text style={styles.oldPrice}>{money(product.price)}</Text> : null}
         </View>
+        {featured ? <Pressable style={[styles.featuredAdd, { backgroundColor: brand.primary }, !available && styles.disabled]} disabled={!available && (Boolean(standaloneVariant) || (!presentation && !variants.length))} onPress={event => { event.stopPropagation(); quickAdd(); }} accessibilityLabel={variants.length ? `Elegir variante de ${product.name}` : `Agregar ${product.name}`}><Ionicons name={variants.length ? 'options-outline' : 'add'} size={23} color="#1c7032" /></Pressable> : null}
       </View>
     </Pressable>
     <Modal visible={variantsOpen} transparent animationType="fade" onRequestClose={() => setVariantsOpen(false)}>
@@ -91,7 +92,7 @@ const styles = StyleSheet.create({
   imageWrap: { height: 158, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#f4f6f4' }, featuredImage: { height: 176, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   image: { width: '100%', height: '100%', resizeMode: 'cover' },
   offer: { position: 'absolute', left: 10, top: 10, paddingHorizontal: 9, paddingVertical: 5, borderRadius: radii.pill, backgroundColor: colors.surface }, offerText: { color: colors.primaryDark, fontSize: 10, fontWeight: '900' },
-  add: { position: 'absolute', right: 10, bottom: 10, width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.surface, borderRadius: 20, backgroundColor: colors.primary }, disabled: { opacity: 0.45 },
+  add: { position: 'absolute', right: 10, bottom: 10, width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.surface, borderRadius: 20, backgroundColor: colors.primary }, featuredAdd: { minHeight: 34, marginTop: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 9 }, disabled: { opacity: 0.45 },
   copy: { paddingTop: 8, paddingHorizontal: 3, paddingBottom: 10 }, featuredCopy: { paddingHorizontal: 14, paddingBottom: 14 },
   meta: { minHeight: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
   availability: { flexDirection: 'row', alignItems: 'center', gap: 5 }, dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.success }, dotUnavailable: { backgroundColor: colors.muted }, availabilityText: { color: colors.success, fontSize: 9, fontWeight: '800' }, unavailableText: { color: colors.muted },

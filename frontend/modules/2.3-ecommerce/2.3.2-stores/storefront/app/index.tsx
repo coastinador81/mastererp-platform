@@ -65,21 +65,6 @@ export default function HomePage() {
   const categoryImage = (slug: string, fallback: string) =>
     productsInCategory(catalog, slug).find(product => product.image_url)?.image_url || fallback;
   const primaryCampaign = preferredCategory(/frut|verdur|vegetal|fresc/i) || categories[0];
-  const secondaryCampaign = preferredCategory(/hogar|personal|despensa|mascota/i, primaryCampaign ? [primaryCampaign.slug] : []) ||
-    categories.find(category => category.slug !== primaryCampaign?.slug);
-  const nightCategories = [
-    preferredCategory(/postre|dulce|helado/i),
-    preferredCategory(/bebida|gaseosa|licor/i),
-    preferredCategory(/enlatado|salsa|untable/i),
-    ...categories,
-  ].filter((category, index, items) => category && items.findIndex(item => item?.slug === category.slug) === index).slice(0, 3);
-  const nightEditorial = [
-    { label: 'Antojos', detail: 'Para compartir o disfrutar.', image: visual.snacks },
-    { label: 'Bebidas frías', detail: 'Para acompañar el momento.', image: visual.drinks },
-    { label: 'Listo para comer', detail: 'Rápido, práctico y rico.', image: visual.ready },
-  ];
-  const quickCategories = categories.filter(category => !nightCategories.some(item => item?.slug === category.slug)).slice(0, 4);
-  const mealCategory = preferredCategory(/arroz|pasta|comida|alimento/i) || quickCategories[0] || categories[0];
   const search = (value = query) => {
     const normalized = value.trim();
     if (normalized) router.push({ pathname: '/catalog', params: { q: normalized } });
@@ -115,30 +100,13 @@ export default function HomePage() {
       })}
     </ScrollView>
 
-    {groceryHome && (primaryCampaign || secondaryCampaign) ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.campaignRow}>
-      {primaryCampaign ? <Campaign eyebrow="DESCUBRE HOY" title={primaryCampaign.name} description={`Productos disponibles en ${nodeName}.`} image={categoryImage(primaryCampaign.slug, visual.market)} tone="fresh" button="Comprar ahora" onPress={() => categorySearch(primaryCampaign.slug)} /> : null}
-      {offers.length ? <Campaign eyebrow="AHORRA HOY" title="Ofertas disponibles" description={`${offers.length} productos con precio especial.`} image={offers.find(product => product.image_url)?.image_url || visual.essentials} tone="essentials" button="Ver ofertas" onPress={() => router.push('/offers')} /> : secondaryCampaign ? <Campaign eyebrow="PARA TU DÍA" title={secondaryCampaign.name} description={`Explora lo disponible en ${nodeName}.`} image={categoryImage(secondaryCampaign.slug, visual.essentials)} tone="essentials" button="Ver productos" onPress={() => categorySearch(secondaryCampaign.slug)} /> : null}
-    </ScrollView> : null}
+    {groceryHome && primaryCampaign ? <Campaign eyebrow="FRESCOS DE TEMPORADA" title={primaryCampaign.name} description={`Productos disponibles en ${nodeName}.`} image={categoryImage(primaryCampaign.slug, visual.market)} tone="fresh" button="Ver frescos" onPress={() => categorySearch(primaryCampaign.slug)} /> : null}
 
     <SectionHeading title={offers.length ? 'Ofertas disponibles' : 'Productos disponibles'} subtitle={`Productos y precios publicados por ${catalog.store.name}.`} action="Ver todo" onAction={() => router.push(offers.length ? '/offers' : '/catalog')} />
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.productRow}>
-      {products.map(product => <ProductCard key={product.id} product={product} width={158} featured />)}
+      {products.slice(0, 6).map(product => <ProductCard key={product.id} product={product} width={groceryHome ? 122 : 158} featured />)}
       {!products.length ? <Text style={styles.emptyProducts}>No hay productos disponibles por ahora.</Text> : null}
     </ScrollView>
-
-    {groceryHome ? <>{nightCategories.length ? <View style={styles.night}>
-      <View style={styles.nightHeader}><View style={styles.nightOrbit} /><View style={styles.nightOrbitInner} /><View style={styles.nightCopy}><Text style={styles.nightEyebrowText}>DISPONIBLE HASTA TARDE</Text><Text style={styles.nightTitle}>{catalog.store.name} <Text style={styles.nightTitleAccent}>de noche</Text></Text><Text style={styles.nightDescription}>Antojos, bebidas y soluciones rápidas cuando no quieres dar tantas vueltas.</Text></View><View style={styles.nightBadge}><View style={styles.nightDot} /><Text style={styles.nightBadgeText}>Entrega rápida</Text></View></View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.nightLinks}>{nightCategories.map((category, index) => category ? <Pressable key={category.slug} style={styles.nightLink} onPress={() => categorySearch(category.slug)}><Text style={styles.nightLinkTitle}>{nightEditorial[index].label}</Text><Text style={styles.nightLinkText}>{nightEditorial[index].detail}</Text><Image source={{ uri: nightEditorial[index].image }} style={styles.nightLinkImage} /><View style={styles.nightLinkButton}><Text style={styles.nightLinkButtonText}>Ver productos</Text></View></Pressable> : null)}</ScrollView>
-      {nightCategories[0] ? <View style={styles.nightBanner}><View style={{ flex: 1 }}><Text style={styles.nightBannerTitle}>¿Noche de películas?</Text><Text style={styles.nightBannerHint}>Arma tu combo de snacks y bebidas en minutos.</Text></View><Pressable style={styles.nightBannerButton} onPress={() => categorySearch(nightCategories[0]!.slug)}><Text style={styles.nightBannerButtonText}>Armar mi combo</Text></Pressable></View> : null}
-    </View> : null}
-
-    {quickCategories.length ? <><SectionHeading title="Compra rápido" subtitle="Categorías disponibles hoy." />
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelfGrid}>{quickCategories.map((category, index) => <Pressable key={category.slug} style={styles.shelfCard} onPress={() => categorySearch(category.slug)}><Image source={{ uri: categoryImage(category.slug, [visual.pasta, visual.breakfast, visual.market, visual.fruit][index]) }} style={styles.shelfImage} /><View style={styles.shelfShade} /><View style={styles.shelfCopy}><Text style={styles.shelfEyebrow}>DISPONIBLE AHORA</Text><Text style={styles.shelfTitle}>{category.name}</Text><View style={styles.shelfButton}><Text style={styles.shelfButtonText}>Ver productos</Text></View></View></Pressable>)}</ScrollView></> : null}
-
-    {mealCategory ? <View style={styles.meal}>
-      <View style={styles.mealCopy}><Text style={styles.mealStamp}>RESUELVE TU COMPRA</Text><Text style={styles.mealTitle}>{mealCategory.name}, sin dar tantas vueltas.</Text><Text style={styles.mealDescription}>Encuentra productos disponibles en tu nodo y arma tu compra.</Text><Pressable style={styles.mealButton} onPress={() => categorySearch(mealCategory.slug)}><Text style={styles.mealButtonText}>Ver productos</Text></Pressable></View>
-      <View style={styles.mealVisual}><Image source={{ uri: categoryImage(mealCategory.slug, visual.pasta) }} style={styles.mealImage} /><View style={styles.mealFade} /></View>
-    </View> : null}</> : null}
 
     <View style={styles.footer}><View><StoreWordmark name={catalog.store.name} footer /><Text style={styles.footerText}>{groceryHome ? 'Tu mercado de última milla' : 'Compra en línea'}</Text></View><Text style={styles.footerNode}>{nodeName}</Text></View>
   </Screen>;
