@@ -10,31 +10,31 @@ migraciones aplicadas) y exigen:
    no cae por esa FK. La excepción es account_deletions, el registro de la baja (SET NULL).
 2) las tablas cuyo guardia solo deja borrar durante la baja y con la fila de users presente
    (uonify.deleting_user y deletion_requested_at) caen antes del DELETE de users.
-3) ninguna tabla con un guardia que rechaza todo DELETE queda al alcance de la baja, salvo la deuda
-   conocida, que se anota aquí y se quita al arreglarla.
-No comprueban el orden de las FK NO ACTION entre tablas que sí caen: está en el ROADMAP.
+3) ninguna tabla con un guardia que rechaza todo DELETE queda al alcance de la baja (la 153 dio a
+   creative_candidate_inspections su excepción de baja).
+4) ninguna FK NO ACTION o RESTRICT frena la baja: la fila hija cae en una sentencia anterior a la
+   de su padre o, en la misma, a un nivel de cascada no mayor, porque PostgreSQL dispara las
+   acciones RI por niveles (migraciones 152 y 153 y el orden de PRIVATE_TABLES).
 """
 import re
 from app.account_deletion_data import PRIVATE_TABLES
 
 FUERA = float('inf')
 ESQUEMA = '(SELECT oid FROM pg_namespace WHERE nspname=current_schema())'
-# Deuda conocida (07-12-2026): el guardia inmutable de creative_candidate_inspections (migración
-# 100) no tiene excepción de baja, así que la baja de una cuenta con inspecciones aborta. Se quita
-# de aquí en la migración que lo arregle; la prueba falla si sigue anotada una vez arreglada.
-INMUTABLES_CONOCIDAS = {'creative_candidate_inspections'}
+# purge() borra billing_reminders antes que PRIVATE_TABLES, por su suscripción: no tiene user_id.
+BORRADAS_ANTES = {'billing_reminders'}
 
 
 def catalogo(c):
     tablas = {row['relname'] for row in c.execute(f'''SELECT c.relname FROM pg_class c
         JOIN pg_attribute a ON a.attrelid=c.oid AND a.attname='user_id' AND NOT a.attisdropped
         WHERE c.relnamespace={ESQUEMA} AND c.relkind IN ('r','p')''').fetchall()}
-    fks = c.execute(f'''SELECT h.relname hija, p.relname padre, k.confdeltype accion,
-        bool_and(a.attnotnull) obligatoria
+    fks = c.execute(f'''SELECT k.conname nombre, h.relname hija, p.relname padre,
+        k.confdeltype accion, bool_and(a.attnotnull) obligatoria
         FROM pg_constraint k JOIN pg_class h ON h.oid=k.conrelid JOIN pg_class p ON p.oid=k.confrelid
         JOIN pg_attribute a ON a.attrelid=k.conrelid AND a.attnum=ANY(k.conkey)
         WHERE k.contype='f' AND h.relnamespace={ESQUEMA}
-        GROUP BY k.oid,h.relname,p.relname,k.confdeltype''').fetchall()
+        GROUP BY k.oid,k.conname,h.relname,p.relname,k.confdeltype''').fetchall()
     # Disparadores BEFORE DELETE por fila (tgtype: 1 fila, 2 BEFORE, 8 DELETE).
     guardias = c.execute(f'''SELECT c.relname tabla, f.prosrc fuente FROM pg_trigger t
         JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_proc f ON f.oid=t.tgfoid
@@ -60,6 +60,28 @@ def pasos(fks, solo_obligatorias):
                 paso[fk['hija']] = paso[fk['padre']]
                 cambia = True
     return paso
+
+
+def niveles(fks, paso, solo_obligatorias):
+    """Nivel de cascada de cada tabla dentro de su sentencia: 0 la que se borra explícitamente
+    (y users), y uno más por cada FK en cascada desde una tabla que cae en la misma sentencia."""
+    nivel = {'users': 0}
+    for indice, tabla in enumerate(PRIVATE_TABLES):
+        if paso[tabla] == indice:
+            nivel.setdefault(tabla, 0)
+    cambia = True
+    while cambia:
+        cambia = False
+        for fk in fks:
+            if fk['accion'] != 'c' or (solo_obligatorias and not fk['obligatoria']):
+                continue
+            hija, padre = fk['hija'], fk['padre']
+            if padre not in nivel or paso.get(hija) != paso[padre]:
+                continue
+            if nivel[padre] + 1 < nivel.get(hija, FUERA):
+                nivel[hija] = nivel[padre] + 1
+                cambia = True
+    return nivel
 
 
 def test_toda_tabla_con_user_id_cae_en_la_baja(environment):
@@ -89,4 +111,29 @@ def test_los_guardias_de_baja_caen_antes_que_users_y_ninguna_inmutable_queda_al_
     tarde, pronto = pasos(fks, solo_obligatorias=True), pasos(fks, solo_obligatorias=False)
     # En la cascada de users la fila de users ya no está y el guardia rechazaría el DELETE.
     assert sorted(t for t in con_users if tarde.get(t, FUERA) >= ultima) == []
-    assert {t for t in inmutables if pronto.get(t, FUERA) <= ultima} == INMUTABLES_CONOCIDAS
+    assert sorted(t for t in inmutables if pronto.get(t, FUERA) <= ultima) == []
+
+
+def test_ninguna_fk_sin_cascada_frena_la_baja(environment):
+    config, google, db = environment
+    with db.connect() as c:
+        _, fks, _ = catalogo(c)
+    ultima = len(PRIVATE_TABLES)
+    # Peor caso: la fila hija cae lo más tarde posible y la fila padre lo más pronto posible.
+    tarde, pronto = pasos(fks, solo_obligatorias=True), pasos(fks, solo_obligatorias=False)
+    nivel_tarde, nivel_pronto = niveles(fks, tarde, True), niveles(fks, pronto, False)
+    frenan = []
+    for fk in fks:
+        hija, padre = fk['hija'], fk['padre']
+        if fk['accion'] not in ('a', 'r') or pronto.get(padre, FUERA) > ultima:
+            continue
+        # Un DELETE de una tabla de PRIVATE_TABLES se lleva todas sus filas a la vez.
+        if hija in BORRADAS_ANTES or (hija == padre and hija in PRIVATE_TABLES):
+            continue
+        if tarde.get(hija, FUERA) < pronto[padre]:
+            continue
+        if tarde.get(hija) == pronto[padre] and \
+                nivel_tarde.get(hija, FUERA) <= nivel_pronto.get(padre, FUERA):
+            continue
+        frenan.append(f"{hija}.{fk['nombre']} -> {padre}")
+    assert sorted(frenan) == []

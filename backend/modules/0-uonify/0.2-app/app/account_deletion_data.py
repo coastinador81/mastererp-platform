@@ -26,18 +26,25 @@ PRIVATE_TABLES = (
     'uony_live_pilot_admissions',
     'uony_conversation_jobs',
     'uony_product_proposals',
-    'uony_product_intake_requests', 'uony_product_intakes',
     'google_setup_operations', 'onboarding_setup_states',
     'product_material_job_authorizations',
     'product_material_control_authorizations',
     'product_material_refreshes', 'product_material_controls', 'product_reasoning_jobs',
-    'product_material_jobs', 'amazon_publish_followups', 'amazon_publish_attempts',
+    'product_material_jobs',
+    # Las fichas en conversación caen después de sus trabajos de materiales: la FK
+    # product_material_jobs_intake_owner (079) es NO ACTION y abortaría la baja.
+    'uony_product_intake_requests', 'uony_product_intakes',
+    'amazon_publish_followups', 'amazon_publish_attempts',
     'amazon_publish_media_verifications',
     'amazon_publish_approvals', 'amazon_publish_snapshots', 'product_requirement_schemas', 'product_revisions',
     'blender_jobs', 'blender_coordination_usage', 'blender_agents',
     'amazon_incident_requests', 'amazon_incident_submissions', 'amazon_incidents',
     'amazon_listing_snapshots', 'amazon_incident_checks', 'amazon_incident_sync',
-    'uony_requests', 'uony_threads', 'uony_projects', 'uony_model_checks', 'uony_preferences',
+    'uony_requests', 'uony_threads',
+    # Elementos (140) apuntan a los inputs del proyecto con ON DELETE RESTRICT, a propósito: borrar
+    # un elemento no toca las piezas ni los bytes del cliente. En la baja caen antes que el proyecto.
+    'creative_element_references', 'creative_elements',
+    'uony_projects', 'uony_model_checks', 'uony_preferences',
     'products', 'google_billing_sync', 'google_billing_observations', 'drive_uploads', 'drive_materials',
     'drive_onboarding_preferences', 'drive_popup_flows', 'drive_oauth_attempts',
     'cloud_popup_flows', 'cloud_oauth_attempts', 'amazon_oauth_attempts',
