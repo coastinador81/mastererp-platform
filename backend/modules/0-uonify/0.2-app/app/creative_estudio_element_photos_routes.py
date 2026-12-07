@@ -142,7 +142,10 @@ def _miniatura(data: bytes, pil_format: str) -> bytes:
                 else:
                     img.save(salida, format="PNG", optimize=True)
                 return salida.getvalue()
-    except (ValueError, OSError, UnidentifiedImageError, Image.DecompressionBombWarning):
+    except (ValueError, OSError, UnidentifiedImageError,
+            Image.DecompressionBombWarning, Image.DecompressionBombError):
+        # DecompressionBombError (nit (a) de REA): Pillow lo lanza DIRECTAMENTE al superar el tope duro
+        # (2x), sin pasar por el warning; defensa a futuro aunque los pre-chequeos de píxeles ya acoten.
         _fallar(503, "photo_unavailable", "No se pudo mostrar la foto ahora. Reinténtalo.")
 
 
@@ -222,12 +225,16 @@ def routes(settings, database, cloud):
                 user_id=owner_id, google_subject=owner["google_subject"], project_id=row["project_id"])
             row_snapshot = dict(row)
         destino["owner_id"] = owner_id
-        # Conexión y FOR UPDATE ya SOLTADOS: ahora sí la red para el token (o caché).
+        # Conexión y FOR UPDATE ya SOLTADOS: ahora sí la red para el token (o caché). Si falla la obtención
+        # del token (incluido invalid_grant → reauthorize), se OLVIDA cualquier token cacheado del usuario:
+        # no queremos servir bytes con un token muerto en la siguiente petición.
         try:
             return _token(owner_id, identidad, row_snapshot)
         except ClipsOnlyTokenError:
+            _olvidar_token(owner_id)
             _fallar(503, "photo_unavailable", "No se pudo mostrar la foto ahora. Reinténtalo.")
         except CloudError as error:
+            _olvidar_token(owner_id)
             if error.code == "reauthorize":
                 _fallar(409, "cloud_not_ready", "Conecta tu Google Cloud para ver tus fotos.")
             _fallar(503, "photo_unavailable", "No se pudo mostrar la foto ahora. Reinténtalo.")
