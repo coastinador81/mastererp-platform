@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
   actions: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: spacing.sm },
   actionsCompact: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   nodeWrap: { position: 'relative', zIndex: 1002, elevation: 21, width: '100%', maxWidth: contentWidth, alignSelf: 'center', overflow: 'visible' },
-  deliveryStrip: { minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 10, backgroundColor: '#15382b' },
+  deliveryStrip: { minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 10, backgroundColor: '#f2f6df' },
   deliveryLabel: { color: '#f3ffe7', fontSize: 10, fontWeight: '700' },
   deliveryNode: { maxWidth: 110, color: '#d9f34b', fontSize: 10, fontWeight: '900' }, deliveryTail: { color: '#f3ffe7', fontSize: 9, fontWeight: '600' },
   nodeMenu:{position:'absolute',zIndex:1003,elevation:22,top:32,right:spacing.md,left:spacing.md,padding:6,borderWidth:1,borderColor:colors.line,borderRadius:radii.md,backgroundColor:colors.surface,boxShadow:'0 10px 25px rgba(16,24,40,.14)'},nodeMenuHeading:{paddingHorizontal:11,paddingTop:8,paddingBottom:7,borderBottomWidth:1,borderBottomColor:colors.line},nodeMenuLabel:{color:colors.muted,fontSize:10,fontWeight:'700',textTransform:'uppercase'},nodeMenuCurrent:{marginTop:3,color:colors.ink,fontSize:12,fontWeight:'900'},nodeOption:{paddingHorizontal:11,paddingVertical:10,borderRadius:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},nodeSelected:{backgroundColor:colors.primarySoft},nodeOptionText:{color:colors.ink,fontSize:12,fontWeight:'700'},nodeSelectedText:{color:colors.primaryDark},
