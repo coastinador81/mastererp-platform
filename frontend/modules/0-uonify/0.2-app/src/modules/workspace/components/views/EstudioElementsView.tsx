@@ -5,11 +5,12 @@ import { useNavigate } from 'react-router';
 import type { EstudioClipClient } from '../../api/estudioClip';
 import {
   ESTUDIO_ELEMENT_LABELS, ESTUDIO_ELEMENT_TYPES, estudioPhotoCount, httpEstudioElementsClient,
-  type EstudioElementType, type EstudioElementsClient,
+  type EstudioElement, type EstudioElementType, type EstudioElementsClient,
 } from '../../api/estudioElements';
 import { useEstudioElements, type EstudioElementsState } from '../../hooks/estudioElements';
+import { EstudioElementCover } from './EstudioElementCover';
 import { EstudioElementDialog } from './EstudioElementDialog';
-import { EstudioElementMark } from './EstudioElementMark';
+import { EstudioElementViewer } from './EstudioElementViewer';
 import { EstudioLibrary, useEstudioLibrary } from './EstudioLibrary';
 import '../../styles/conversation-estudio-cards.css';
 import '../../styles/estudio-view.css';
@@ -24,7 +25,8 @@ export interface EstudioNavigationState { estudioVideo?: string }
 
 /**
  * Vista de Elementos del Estudio (/espacio/estudio/elementos), paso 4.1 del boceto v3: la Biblioteca a la izquierda
- * y, en el centro, los elementos del cliente por tipo, con «Nuevo elemento». Leer la lista y guardar fotos no cobra.
+ * y, en el centro, los elementos del cliente por tipo, con «Nuevo elemento». Cada tarjeta lleva de portada su
+ * primera foto y abre la ficha del elemento, solo para verlo. Leer la lista, ver fotos y guardarlas no cobra.
  */
 export function EstudioElementsView({ client, elementsClient = httpEstudioElementsClient }: {
   client?: EstudioClipClient;
@@ -35,6 +37,9 @@ export function EstudioElementsView({ client, elementsClient = httpEstudioElemen
   const elements = useEstudioElements(elementsClient);
   const [creating, setCreating] = useState(false);
   const [tab, setTab] = useState<Tab>('all');
+  // Elemento abierto, por su id: si deja de estar en la lista (otra cuenta, recarga), la ficha se cierra sola.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = elements.elements.find(element => element.id === openId);
 
   return (
     <div className="estudio-view">
@@ -42,7 +47,8 @@ export function EstudioElementsView({ client, elementsClient = httpEstudioElemen
       <EstudioLibrary library={library} elements={elements} client={client} elementsActive
         onSelect={key => navigate('/espacio/estudio', { state: { estudioVideo: key } satisfies EstudioNavigationState })}
         onNewElement={() => setCreating(true)} />
-      <EstudioElementsPanel state={elements} tab={tab} onTab={setTab} onNew={() => setCreating(true)} />
+      <EstudioElementsPanel state={elements} tab={tab} onTab={setTab} onNew={() => setCreating(true)} onOpen={element => setOpenId(element.id)} />
+      {open ? <EstudioElementViewer key={open.id} element={open} client={elementsClient} onClose={() => setOpenId(null)} /> : null}
       {creating ? (
         <EstudioElementDialog client={elementsClient} onClose={() => setCreating(false)} onCreated={element => {
           setCreating(false);
@@ -55,11 +61,13 @@ export function EstudioElementsView({ client, elementsClient = httpEstudioElemen
 }
 
 /** Centro de la vista: cabecera, pestañas por tipo con su contador, rejilla de tarjetas y nota sobre el parecido. */
-export function EstudioElementsPanel({ state, tab, onTab, onNew }: {
+export function EstudioElementsPanel({ state, tab, onTab, onNew, onOpen }: {
   state: EstudioElementsState;
   tab: Tab;
   onTab: (tab: Tab) => void;
   onNew: () => void;
+  /** Abre la ficha del elemento. */
+  onOpen: (element: EstudioElement) => void;
 }) {
   const tabs = useRef<Record<string, HTMLButtonElement | null>>({});
   const { elements, loading, failed, reload } = state;
@@ -99,12 +107,13 @@ export function EstudioElementsPanel({ state, tab, onTab, onNew }: {
     body = (
       <ul className="estudio-elements-grid">
         {shown.map(element => (
-          <li key={element.id} className="estudio-element-card">
-            <span className={clsx('estudio-element-cover', element.type === 'character' && 'is-character')} aria-hidden="true">
-              <EstudioElementMark element={element} size={30} />
-            </span>
-            <strong>{element.name}</strong>
-            <small>{ESTUDIO_ELEMENT_LABELS[element.type].one} · {estudioPhotoCount(element.photoCount)}</small>
+          <li key={element.id}>
+            <button type="button" className="estudio-element-card" aria-haspopup="dialog" onClick={() => onOpen(element)}>
+              <EstudioElementCover element={element} />
+              {/* El espacio separa nombre y tipo al leer el botón en voz alta; en pantalla no ocupa. */}
+              <strong>{element.name}</strong>{' '}
+              <small>{ESTUDIO_ELEMENT_LABELS[element.type].one} · {estudioPhotoCount(element.photoCount)}</small>
+            </button>
           </li>
         ))}
       </ul>
