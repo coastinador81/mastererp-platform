@@ -67,6 +67,8 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
   const [opened, setOpened] = useState(initiallyExpanded);
   const [settled, setSettled] = useState(false);
   const [busy, setBusy] = useState(false);
+  // La tarjeta de Google avisa mientras su «conectado» guardado no está confirmado.
+  const [doubt, setDoubt] = useState<'checking' | 'failed' | null>(null);
   const [request, setRequest] = useState(expandRequest);
   if (request !== expandRequest) {
     setRequest(expandRequest); setOpened(true); setExpanded(true); setSettled(false);
@@ -117,7 +119,7 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
     onSettled?.();
     requestAnimationFrame(() => trigger.current?.focus());
   };
-  const label = state.isPending ? 'Comprobando conexión' : state.isError ? 'No se pudo comprobar'
+  const label = state.isPending || (connected && doubt === 'checking') ? 'Comprobando conexión' : state.isError || (connected && doubt === 'failed') ? 'No se pudo comprobar'
     : provider === 'cloud' && connected && !ready ? 'Proyecto por configurar'
       : connected ? 'Conectado' : status === 'offline' ? 'Equipo sin conexión' : status === 'reauthorize' ? 'Requiere autorización' : 'Sin conectar';
   return <section className="conversation-connection-card" aria-label={`Conexión con ${app.name} en esta conversación`}>
@@ -137,7 +139,7 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
       // La que el cliente abrió se retira entera, como con su aspa; las demás se recogen.
       if (!onDismiss) toggle(); else if (!busy) onDismiss();
     }}>
-      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} onReady={settle} checkPermission /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} />}
+      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} onReady={settle} checkPermission onUnconfirmed={setDoubt} /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} />}
     </div>}
   </section>;
 }

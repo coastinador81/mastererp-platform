@@ -13,8 +13,9 @@ vi.mock('@/modules/amazon', () => ({ AmazonConversationConnection: () => null })
 vi.mock('@/modules/drive', () => ({ DriveConnectionSettings: () => null }));
 vi.mock('@/modules/blender', () => ({ BlenderConnectionSettings: () => null }));
 vi.mock('@/modules/cloud', () => ({ CONNECTION_READY: 'Listo: conexión con Google actualizada. Ya puedes seguir.',
-  GoogleCloudConnection: ({ onReady, checkPermission }: { onReady?: () => void; checkPermission?: boolean }) =>
-    <section aria-label="Permisos Cloud" data-confirma-permiso={String(!!checkPermission)}><button type="button" onClick={onReady}>Reautorizar y comprobar</button></section> }));
+  GoogleCloudConnection: ({ onReady, checkPermission, onUnconfirmed }: { onReady?: () => void; checkPermission?: boolean; onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void }) =>
+    <section aria-label="Permisos Cloud" data-confirma-permiso={String(!!checkPermission)}><button type="button" onClick={onReady}>Reautorizar y comprobar</button>
+      <button type="button" onClick={() => onUnconfirmed?.('checking')}>Confirmando</button><button type="button" onClick={() => onUnconfirmed?.('failed')}>Google no responde</button><button type="button" onClick={() => onUnconfirmed?.(null)}>Confirmado</button></section> }));
 
 beforeEach(() => { identity.account = 'owner@example.test'; identity.status = 'ready'; closeGoogleConnection(); });
 afterEach(() => vi.restoreAllMocks());
@@ -106,4 +107,18 @@ it('Escape la retira entera, como su aspa, y devuelve el foco a la caja de escri
   // Al no quedar recogida a medias, el siguiente clic la abre de nuevo desplegada.
   act(openGoogleConnection);
   expect(await screen.findByRole('region', { name: 'Permisos Cloud' })).toBeVisible();
+});
+
+it('la cabecera no dice «Conectado» mientras Google no ha confirmado el permiso', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  mount();
+  act(openGoogleConnection);
+  expect(await screen.findByText('Conectado')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmando' }));
+  expect(screen.getByText('Comprobando conexión')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Google no responde' }));
+  expect(screen.getByText('No se pudo comprobar')).toBeVisible();
+  expect(screen.queryByText('Conectado')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmado' }));
+  expect(screen.getByText('Conectado')).toBeVisible();
 });

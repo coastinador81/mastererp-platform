@@ -41,7 +41,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-type CardProps = { onReady?: () => void; checkPermission?: boolean };
+type CardProps = { onReady?: () => void; checkPermission?: boolean; onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void };
 /** Varias tarjetas a la vez comparten la misma consulta de la conexión, como en la conversación. */
 function mount(props: CardProps = {}, ...others: CardProps[]) {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -153,8 +153,10 @@ it.each([
   ['falla la red', () => new TypeError('Failed to fetch')],
 ])('si al abrir %s, no da nada por comprobado y deja volver a comprobar', async (_case, failure) => {
   google.outage = failure();
-  mount({ checkPermission: true });
+  const doubt = vi.fn();
+  mount({ checkPermission: true, onUnconfirmed: doubt });
   expect(await screen.findByRole('heading', { name: 'No he podido comprobar tu conexión' })).toBeVisible();
+  expect(doubt.mock.calls.map(call => call[0])).toEqual([null, 'checking', 'failed']);
   expect(screen.getByText('Google no ha respondido, así que no doy nada por comprobado. Tu cuenta y tu proyecto se conservan.')).toBeVisible();
   nothingVerified();
   expect(screen.queryByRole('button', { name: 'Revisar proyectos' })).not.toBeInTheDocument();
@@ -162,6 +164,7 @@ it.each([
   await userEvent.click(screen.getByRole('button', { name: 'Volver a comprobar' }));
   expect(await screen.findByText('Proyecto comprobado')).toBeVisible();
   expect(screen.getByText('Conectada')).toBeVisible();
+  expect(doubt).toHaveBeenLastCalledWith(null);
   // Volver a comprobar pregunta a Google; no reescribe el proyecto guardado.
   expect(google.listed).toBe(2);
   expect(google.saved).toEqual([]);

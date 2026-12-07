@@ -27,12 +27,14 @@ interface Props {
   onReady?: () => void;
   /** Al abrir, confirma con Google que el permiso sigue vigente antes de darlo por bueno. */
   checkPermission?: boolean;
+  /** El «conectado» guardado aún no vale: se está confirmando con Google o Google no ha respondido. */
+  onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void;
 }
 export function GoogleCloudConnection(props: Props) {
   return <AccountGoogleCloudConnection key={props.account} {...props} />;
 }
 
-function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPermission = false }: Props) {
+function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPermission = false, onUnconfirmed }: Props) {
   const owner = useOwnedRequest(account, currentAccountEmail);
   const state = useQuery({ queryKey: ['google-cloud', account], queryFn: ({ signal }) => owner.read(inner => api.get<State>('/connections/google-cloud', { signal: inner }), signal), retry: false, staleTime: 0 });
   const [projects, setProjects] = useState<Project[]>([]);
@@ -127,6 +129,8 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, checkPer
     // Sigue al estado compartido de la conexión: se confirma cada vez que pasa a estar vigente sin confirmar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unconfirmedPermission]);
+  const doubt = !usable || permission === 'confirmed' ? null : permission === 'failed' ? 'failed' : 'checking';
+  useEffect(() => { onUnconfirmed?.(doubt); }, [doubt, onUnconfirmed]);
   useEffect(() => { onBusyChange?.(busy || !!googleWindow.pending); }, [busy, googleWindow.pending, onBusyChange]);
   // El resultado se lee sin buscarlo, también cuando la tarjeta tiene desplazamiento propio.
   useEffect(() => { if (message) feedback.current?.scrollIntoView?.({ block: 'nearest' }); }, [message]);
