@@ -11,14 +11,13 @@ const mix = (source: string, target: string, ratio: number) => {
 export function useBrand() {
   const { catalog } = useStore();
   const configured = catalog?.store.branding;
-  const tumandaito = (catalog?.store.name || '').toLocaleLowerCase('es').replace(/[^a-z]/g, '').includes('tumandaito');
-  const primary = tumandaito ? '#acc70d' : valid(configured?.primaryColor) ? configured!.primaryColor! : colors.primary;
-  const secondary = tumandaito ? '#acc70d' : valid(configured?.secondaryColor) ? configured!.secondaryColor! : colors.accent;
+  const primary = valid(configured?.primaryColor) ? configured!.primaryColor! : colors.primary;
+  const secondary = valid(configured?.secondaryColor) ? configured!.secondaryColor! : colors.accent;
   return {
     primary,
     secondary,
-    primaryDark: tumandaito ? '#1c7021' : mix(primary, '#000000', 0.22),
+    primaryDark: mix(primary, '#000000', 0.22),
     primarySoft: mix(primary, '#ffffff', 0.9),
-    primaryInk: tumandaito ? '#1c7021' : mix(primary, '#000000', 0.68),
+    primaryInk: mix(primary, '#000000', 0.68),
   };
 }

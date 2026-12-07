@@ -99,6 +99,6 @@ const styles = StyleSheet.create({
   price: { flexShrink: 1, color: '#17201b', fontSize: 16, fontWeight: '900' },
   compactPrice: { fontSize: 14 },
   oldPrice: { flexShrink: 1, color: colors.muted, fontSize: 9, textDecorationLine: 'line-through' },
-  addButton: { position: 'absolute', right: 8, bottom: 8, width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, backgroundColor: '#acc70d' },
+  addButton: { position: 'absolute', right: 8, bottom: 8, width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19 },
   adding: { opacity: .8 },
 });

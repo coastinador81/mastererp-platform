@@ -13,8 +13,6 @@ import { uniqueProductPresentations } from '@/presentation-groups';
 import { useBrand } from '@/brand';
 import { populatedRootCategories, productsInCategory } from '@/catalog-groups';
 
-const green = '#1c7021';
-const lime = '#acc70d';
 const marketFallback = require('../public/storefront/hero-market.jpg');
 const localCategoryImages = {
   fresh: require('../public/storefront/cat-frutas.jpg'),
@@ -82,17 +80,17 @@ export default function HomePage() {
   };
   const categorySearch = (slug: string) => router.push({ pathname: '/catalog', params: { category: slug } });
   if (loading && !catalog) return <Screen><AppLoading title="Cargando productos…" detail="Consultando precios y disponibilidad." /></Screen>;
-  if (!catalog) return <Screen><View style={styles.loadError}><Ionicons name="cloud-offline-outline" size={34} color="#b42318" /><Text style={styles.error}>{error || 'No se pudo abrir la tienda.'}</Text><Pressable style={styles.retry} onPress={() => void refreshCatalog()}><Text style={styles.retryText}>Reintentar</Text></Pressable></View></Screen>;
+  if (!catalog) return <Screen><View style={styles.loadError}><Ionicons name="cloud-offline-outline" size={34} color="#b42318" /><Text style={styles.error}>{error || 'No se pudo abrir la tienda.'}</Text><Pressable style={[styles.retry, { backgroundColor: brand.primary }]} onPress={() => void refreshCatalog()}><Text style={[styles.retryText, { color: brand.primaryInk }]}>Reintentar</Text></Pressable></View></Screen>;
 
   return <Screen>
     <ScrollView horizontal snapToInterval={bannerWidth + 12} decelerationRate="fast" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bannerRow} onMomentumScrollEnd={event => setActiveBanner(Math.round(event.nativeEvent.contentOffset.x / (bannerWidth + 12)))}>
-      {banners.map((banner, index) => <Pressable key={banner.key} style={[styles.banner, { width: bannerWidth }]} onPress={banner.onPress} accessibilityRole="button" accessibilityLabel={`${banner.action}: ${banner.title}`}>
+      {banners.map((banner, index) => <Pressable key={banner.key} style={[styles.banner, { width: bannerWidth, backgroundColor: brand.primaryInk }]} onPress={banner.onPress} accessibilityRole="button" accessibilityLabel={`${banner.action}: ${banner.title}`}>
         {banner.image ? <ProductImage uri={banner.image} style={styles.bannerImage} resizeMode="cover" iconSize={40} /> : <Image source={marketFallback} style={styles.bannerImage} resizeMode="cover" />}
-        <View style={styles.bannerShade} />
+        <View style={[styles.bannerShade, { backgroundColor: `${brand.primaryInk}a6` }]} />
         <View style={styles.bannerCopy}>
           <Text style={styles.bannerTitle} numberOfLines={2}>{banner.title}</Text>
           <Text style={styles.bannerDetail} numberOfLines={2}>{banner.detail}</Text>
-          <View style={styles.bannerAction}><Text style={styles.bannerActionText}>{banner.action}</Text><Ionicons name="arrow-forward" size={15} color={green} /></View>
+          <View style={[styles.bannerAction, { backgroundColor: brand.primary }]}><Text style={[styles.bannerActionText, { color: brand.primaryInk }]}>{banner.action}</Text><Ionicons name="arrow-forward" size={15} color={brand.primaryInk} /></View>
         </View>
         <Text style={styles.bannerIndex}>{index + 1}/{banners.length}</Text>
       </Pressable>)}
@@ -120,48 +118,50 @@ export default function HomePage() {
 }
 
 function SectionHeading({ title, subtitle, action, onAction }: { title: string; subtitle?: string; action?: string; onAction?: () => void }) {
-  return <View style={styles.sectionHeading}><View style={{ flex: 1 }}><Text style={styles.sectionTitle}>{title}</Text>{subtitle ? <Text style={styles.sectionSubtitle}>{subtitle}</Text> : null}</View>{action && onAction ? <Pressable onPress={onAction} hitSlop={8} accessibilityRole="link"><Text style={styles.sectionAction}>{action} →</Text></Pressable> : null}</View>;
+  const brand = useBrand();
+  return <View style={styles.sectionHeading}><View style={{ flex: 1 }}><Text style={[styles.sectionTitle, { color: brand.primaryInk }]}>{title}</Text>{subtitle ? <Text style={styles.sectionSubtitle}>{subtitle}</Text> : null}</View>{action && onAction ? <Pressable onPress={onAction} hitSlop={8} accessibilityRole="link"><Text style={[styles.sectionAction, { color: brand.primaryInk }]}>{action} →</Text></Pressable> : null}</View>;
 }
 
 function StoryShortcut({ item }: { item: StoryItem }) {
+  const brand = useBrand();
   const openAssistant = useScreenAssistant();
   const onPress = () => item.prompt ? openAssistant(item.prompt) : item.onPress?.();
   return <Pressable style={styles.story} onPress={onPress} accessibilityRole="button" accessibilityLabel={item.label}>
-    <View style={styles.storyRing}><View style={styles.storyCircle}>
-      {item.image ? <ProductImage uri={item.image} style={styles.storyImage} resizeMode="cover" iconSize={24} /> : item.fallback ? <Image source={item.fallback} style={styles.storyImage} resizeMode="cover" /> : <Ionicons name={item.icon} size={24} color={green} />}
+    <View style={[styles.storyRing, { borderColor: brand.primary }]}><View style={[styles.storyCircle, { backgroundColor: brand.primarySoft }]}>
+      {item.image ? <ProductImage uri={item.image} style={styles.storyImage} resizeMode="cover" iconSize={24} /> : item.fallback ? <Image source={item.fallback} style={styles.storyImage} resizeMode="cover" /> : <Ionicons name={item.icon} size={24} color={brand.primaryInk} />}
     </View></View>
-    <Text style={styles.storyLabel} numberOfLines={1}>{item.label}</Text>
+    <Text style={[styles.storyLabel, { color: brand.primaryInk }]} numberOfLines={1}>{item.label}</Text>
   </Pressable>;
 }
 
 const styles = StyleSheet.create({
   bannerRow: { gap: 12, paddingTop: 10, paddingRight: 4 },
-  banner: { height: 174, overflow: 'hidden', justifyContent: 'center', borderRadius: 22, backgroundColor: green },
+  banner: { height: 174, overflow: 'hidden', justifyContent: 'center', borderRadius: 22 },
   bannerImage: { position: 'absolute', right: 0, top: 0, width: '68%', height: '100%' },
-  bannerShade: { ...StyleSheet.absoluteFill, backgroundColor: '#1c7021a6' },
+  bannerShade: { ...StyleSheet.absoluteFill },
   bannerCopy: { width: '73%', zIndex: 1, paddingLeft: 18, paddingVertical: 14 },
   bannerTitle: { color: '#fff', fontSize: 22, lineHeight: 25, fontWeight: '900', letterSpacing: -.5 },
   bannerDetail: { marginTop: 5, color: '#f4f8ec', fontSize: 11, lineHeight: 15 },
-  bannerAction: { minHeight: 34, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 10, paddingHorizontal: 12, borderRadius: 999, backgroundColor: lime },
-  bannerActionText: { color: green, fontSize: 11, fontWeight: '900' },
+  bannerAction: { minHeight: 34, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 10, paddingHorizontal: 12, borderRadius: 999 },
+  bannerActionText: { fontSize: 11, fontWeight: '900' },
   bannerIndex: { position: 'absolute', right: 12, bottom: 10, zIndex: 2, color: '#fff', fontSize: 10, fontWeight: '800' },
   bannerDots: { minHeight: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
   bannerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#cbd5c4' },
   searchBox: { marginTop: 8 },
   sectionHeading: { marginTop: 19, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  sectionTitle: { color: green, fontSize: 18, fontWeight: '900', letterSpacing: -.4 },
+  sectionTitle: { fontSize: 18, fontWeight: '900', letterSpacing: -.4 },
   sectionSubtitle: { marginTop: 3, color: '#67766c', fontSize: 10 },
-  sectionAction: { color: green, fontSize: 11, fontWeight: '800' },
+  sectionAction: { fontSize: 11, fontWeight: '800' },
   storyRow: { marginTop: 14, flexDirection: 'row', justifyContent: 'space-between' },
   story: { flex: 1, alignItems: 'center', gap: 5, paddingVertical: 3 },
-  storyRing: { width: 68, height: 68, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: lime, borderRadius: 34 },
-  storyCircle: { width: 60, height: 60, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: 30, backgroundColor: '#eff6de' },
+  storyRing: { width: 68, height: 68, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderRadius: 34 },
+  storyCircle: { width: 60, height: 60, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: 30 },
   storyImage: { width: '100%', height: '100%' },
-  storyLabel: { color: green, fontSize: 10, lineHeight: 14, fontWeight: '800', textAlign: 'center' },
+  storyLabel: { fontSize: 10, lineHeight: 14, fontWeight: '800', textAlign: 'center' },
   productRow: { gap: 9, paddingHorizontal: 10, paddingTop: 10, paddingBottom: 12 },
   emptyProducts: { padding: 14, color: '#68766d', fontSize: 11 },
   loadError: { minHeight: 320, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
   error: { maxWidth: 300, marginTop: spacing.sm, color: '#b42318', textAlign: 'center' },
-  retry: { marginTop: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 12, borderRadius: 12, backgroundColor: lime },
-  retryText: { color: green, fontWeight: '800' },
+  retry: { marginTop: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 12, borderRadius: 12 },
+  retryText: { fontWeight: '800' },
 });

@@ -323,7 +323,7 @@ function AssistantProduct({ product, onAdd, onOpen }: { product: Product; onAdd:
 }
 
 const styles = StyleSheet.create({
-  root: { width: '100%', maxWidth: 520, flexDirection: 'column', backgroundColor: '#fff', shadowColor: '#1c7021', shadowOpacity: 0.14, shadowRadius: 20, shadowOffset: { width: 0, height: -5 }, overflow: 'hidden', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+  root: { width: '100%', maxWidth: 520, flexDirection: 'column', backgroundColor: '#fff', shadowOpacity: 0.14, shadowRadius: 20, shadowOffset: { width: 0, height: -5 }, overflow: 'hidden', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
   rootOpen: { padding: 12, borderWidth: 1, borderBottomWidth: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   rootClosed: { padding: 0, borderWidth: 0 },
   topRow: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
