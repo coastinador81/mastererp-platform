@@ -58,6 +58,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   const lastPromptRequest = useRef(0);
   const [height] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
   const expandedHeight = width < 600 ? Math.max(280, Math.min(390, windowHeight - 360)) : EXPANDED_HEIGHT_DESKTOP;
+  const expandedWidth = Math.max(260, Math.min(320, width * 0.72));
   const productById = useMemo(() => new Map((catalog?.products ?? []).map(product => [product.id, product])), [catalog?.products]);
 
   const touch = () => setLastActivity(activity => activity + 1);
@@ -217,7 +218,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
     ] : []),
   ];
 
-  return <Animated.View pointerEvents={expanded ? 'auto' : 'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'} style={[styles.root, expanded ? styles.rootOpen : styles.rootClosed, { borderColor: brand.primarySoft, height, shadowColor: brand.primaryDark }]} accessibilityLabel="Asistente IA Tu Mandaito">
+  return <Animated.View pointerEvents={expanded ? 'auto' : 'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'} style={[styles.root, expanded ? styles.rootOpen : styles.rootClosed, expanded && { width: expandedWidth }, { borderColor: brand.primarySoft, height, shadowColor: brand.primaryDark }]} accessibilityLabel="Asistente IA Tu Mandaito">
     {expanded ? <View style={styles.topRow}>
       <Pressable style={styles.heading} onPress={expand} accessibilityRole="button" accessibilityLabel={expanded ? 'Asistente expandido' : 'Expandir asistente'} accessibilityState={{ expanded }}>
         <View style={[styles.icon, { backgroundColor: brand.primarySoft }]}><Ionicons name="sparkles" size={19} color={brand.primaryDark} /></View>

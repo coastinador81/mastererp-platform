@@ -2,16 +2,13 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, usePathname } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, contentWidth, spacing } from '../theme';
-import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
 
 type BottomNavProps = { assistantOpen: boolean; onAssistantToggle: () => void };
 
 export function BottomNav({ assistantOpen, onAssistantToggle }: BottomNavProps) {
   const pathname = usePathname();
-  const { cart } = useStore();
   const brand = useBrand();
-  const count = cart.reduce((total, line) => total + line.quantity, 0);
   return <View style={styles.shell}><View style={styles.nav}>
     <NavItem label="Inicio" path="/" icon="home-outline" activeIcon="home" active={pathname === '/'} />
     <NavItem label="Comprar" path="/catalog" icon="search-outline" activeIcon="search" active={pathname.startsWith('/catalog')} />
@@ -19,17 +16,15 @@ export function BottomNav({ assistantOpen, onAssistantToggle }: BottomNavProps) 
       <View style={[styles.aiButton, { backgroundColor: brand.primary, shadowColor: brand.primaryDark }, assistantOpen && styles.aiButtonOpen]}><Ionicons name="sparkles" size={23} color={brand.primaryDark} /></View>
       <Text style={[styles.aiLabel, { color: brand.primaryDark }]}>IA</Text>
     </Pressable>
-    <NavItem label="Carrito" path="/cart" icon="cart-outline" activeIcon="cart" active={pathname.startsWith('/cart')} count={count} />
+    <NavItem label="Puntos" path="/points" icon="star-outline" activeIcon="star" active={pathname.startsWith('/points')} />
     <NavItem label="Perfil" path="/profile" icon="person-outline" activeIcon="person" active={pathname.startsWith('/profile')} />
   </View></View>;
 }
 
-function NavItem({ label, path, icon, activeIcon, active, count = 0 }: { label: string; path: '/' | '/catalog' | '/cart' | '/profile'; icon: React.ComponentProps<typeof Ionicons>['name']; activeIcon: React.ComponentProps<typeof Ionicons>['name']; active: boolean; count?: number }) {
+function NavItem({ label, path, icon, activeIcon, active }: { label: string; path: '/' | '/catalog' | '/points' | '/profile'; icon: React.ComponentProps<typeof Ionicons>['name']; activeIcon: React.ComponentProps<typeof Ionicons>['name']; active: boolean }) {
   const brand = useBrand();
   const control = <Pressable style={styles.item} accessibilityLabel={label} accessibilityRole="link" accessibilityState={{ selected: active }}>
-    <View><Ionicons name={active ? activeIcon : icon} size={22} color={active ? brand.primaryDark : colors.muted} />
-      {label === 'Carrito' && count ? <View style={[styles.badge, { backgroundColor: brand.primary }]}><Text style={[styles.badgeText, { color: brand.primaryInk }]}>{count}</Text></View> : null}
-    </View><Text style={[styles.label, active && styles.active, active && { color: brand.primaryDark }]}>{label}</Text>
+    <View><Ionicons name={active ? activeIcon : icon} size={22} color={active ? brand.primaryDark : colors.muted} /></View><Text style={[styles.label, active && styles.active, active && { color: brand.primaryDark }]}>{label}</Text>
   </Pressable>;
   return <Link href={path} prefetch asChild>{control}</Link>;
 }
@@ -43,6 +38,4 @@ const styles = StyleSheet.create({
   aiButtonOpen: { borderColor: '#eaf2d7', transform: [{ scale: 1.04 }] },
   aiLabel: { fontSize: 9, fontWeight: '900' },
   label: { color: colors.muted, fontSize: 9, fontWeight: '700' }, active: { color: colors.primaryDark },
-  badge: { position: 'absolute', top: -7, right: -10, minWidth: 18, height: 18, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderRadius: 9, borderWidth: 2, borderColor: colors.surface },
-  badgeText: { fontSize: 9, fontWeight: '900' },
 });

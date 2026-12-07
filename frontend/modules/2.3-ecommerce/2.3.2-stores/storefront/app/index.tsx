@@ -46,11 +46,13 @@ export default function HomePage() {
   const freshCategory = categories.find(category => /frut|verdur|vegetal|fresc/i.test(`${category.slug} ${category.name}`));
   const primaryCategory = freshCategory || categories[0];
   const categoryImage = (slug: string) => productsInCategory(catalog, slug).find(product => product.available > 0 && product.image_url)?.image_url;
+  const recipePhoto = available.find(product => product.image_url && /frut|verd|veget|fresc|carne|pollo|huevo|l[aá]ct|queso|leche|arroz|pasta/i.test(product.name))?.image_url || available.find(product => product.image_url)?.image_url;
+  const categoryPhoto = primaryCategory?.image_url || (primaryCategory ? categoryImage(primaryCategory.slug) : undefined) || available.find(product => product.image_url)?.image_url;
   const storyItems: StoryItem[] = [
-    { key: 'offers', label: 'Ofertas', icon: 'pricetag-outline' as const, image: offers.find(product => product.available > 0 && product.image_url)?.image_url, onPress: () => router.push('/offers') },
+    { key: 'offers', label: 'Ofertas', icon: 'pricetag-outline' as const, image: offers.find(product => product.available > 0 && product.image_url)?.image_url, fallback: marketFallback, onPress: () => router.push('/offers') },
     { key: 'fresh', label: 'Frescos', icon: 'leaf-outline' as const, image: freshCategory ? freshCategory.image_url || categoryImage(freshCategory.slug) : undefined, fallback: localCategoryImages.fresh, onPress: () => freshCategory ? categorySearch(freshCategory.slug) : router.push({ pathname: '/catalog', params: { q: 'frescos' } }) },
-    { key: 'recipes', label: 'Recetas', icon: 'restaurant-outline', prompt: 'Quiero ideas para una receta con productos de la tienda' },
-    { key: 'categories', label: 'Categorías', icon: 'grid-outline' as const, onPress: () => router.push('/catalog') },
+    { key: 'recipes', label: 'Recetas', icon: 'restaurant-outline', image: recipePhoto, prompt: 'Quiero ideas para una receta con productos de la tienda' },
+    { key: 'categories', label: 'Categorías', icon: 'grid-outline' as const, image: categoryPhoto, onPress: () => router.push('/catalog') },
   ];
   const bannerWidth = Math.max(264, Math.min(520, (Math.min(width, 440) - 32) * 0.84));
   const banners = [
@@ -104,15 +106,15 @@ export default function HomePage() {
       {storyItems.map(item => <StoryShortcut key={item.key} item={item} />)}
     </View>
 
-    <SectionHeading title="Destacados para ti" action={offers.length ? 'Ver ofertas' : 'Ver todos'} onAction={() => router.push(offers.length ? '/offers' : '/catalog')} />
-    {highlighted[0] ? <ProductCard product={highlighted[0]} width="100%" featured /> : <Text style={styles.emptyProducts}>No hay productos disponibles por ahora.</Text>}
-
     {secondaryProducts.length ? <>
       <SectionHeading title="Más productos" action="Ver catálogo" onAction={() => router.push('/catalog')} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.productRow}>
         {secondaryProducts.map(product => <ProductCard key={product.id} product={product} width={140} compact />)}
       </ScrollView>
     </> : null}
+
+    <SectionHeading title="Destacados para ti" action={offers.length ? 'Ver ofertas' : 'Ver todos'} onAction={() => router.push(offers.length ? '/offers' : '/catalog')} />
+    {highlighted[0] ? <ProductCard product={highlighted[0]} width="100%" featured /> : <Text style={styles.emptyProducts}>No hay productos disponibles por ahora.</Text>}
   </Screen>;
 }
 
