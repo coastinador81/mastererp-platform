@@ -50,7 +50,7 @@ const queryTerms = (query: string, discovery?: DiscoveryConfiguration) => {
   const configured = Object.fromEntries(Object.entries(discovery?.searchAliases || {}).map(([intent, terms]) => [normalize(intent), terms.map(normalize)]));
   const intents = { ...profileIntents[discovery?.profile || 'GENERAL'], ...configured };
   const related = Object.entries(intents).flatMap(([intent, terms]) =>
-    normalized.includes(intent) || words.includes(intent) ? terms : [],
+    normalized.includes(intent) ? terms : [],
   );
   return {words, related};
 };
