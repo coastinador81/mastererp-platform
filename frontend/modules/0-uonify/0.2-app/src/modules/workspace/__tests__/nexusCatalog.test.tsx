@@ -186,3 +186,24 @@ it('mientras Amazon Vendor Central carga o falla, su fila lo dice y deja reinten
   expect(screen.queryByText('No se pudo comprobar')).not.toBeInTheDocument();
   expect(window.localStorage.getItem('uonify.nexus.requested')).toBeNull();
 });
+
+it('si la comprobación de Amazon Vendor Central falla después de estar conectado, su fila deja de decir «Conectado» y no cuenta entre las conectadas', async () => {
+  let down = false;
+  vi.spyOn(api, 'get').mockImplementation(async path => {
+    if (path !== '/connections/amazon-vendor') return { googleCloud: 'disconnected', drive: 'disconnected', projectReady: false } as never;
+    if (down) throw new Error('Sin respuesta');
+    return { connection: { status: 'connected', connectedAt: '2026-12-07T10:30:00+00:00' }, available: true, accessAllowed: true, setup: vendorSetup } as never;
+  });
+  mount();
+  expect(await screen.findByRole('button', { name: 'Gestionar Amazon Vendor Central' })).toBeInTheDocument();
+  expect(screen.getByText('Conectado')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Conectadas 1' })).toBeInTheDocument();
+  down = true;
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar conexiones' }));
+  expect(await screen.findByRole('button', { name: 'Reintentar Amazon Vendor Central' })).toBeInTheDocument();
+  expect(screen.getByText('No se pudo comprobar')).toBeInTheDocument();
+  expect(screen.queryByText('Conectado')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Gestionar Amazon Vendor Central' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Conectadas 0' }));
+  expect(screen.queryByText('Amazon Vendor Central')).not.toBeInTheDocument();
+});

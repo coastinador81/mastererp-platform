@@ -15,6 +15,6 @@ export const amazonVendorApi = {
   state: (signal?: AbortSignal) => api.get<AmazonVendorState>(base, { signal }),
   start: () => api.post<AmazonFlow>(`${base}/start`, {}, { signal: AbortSignal.timeout(15_000) }),
   flow: (id: string) => api.get<AmazonFlowStatus>(flowPath(id), { signal: AbortSignal.timeout(10_000) }),
-  cancel: (id: string) => api.delete(flowPath(id)),
+  cancel: (id: string) => api.delete(flowPath(id), { signal: AbortSignal.timeout(10_000) }),
   disconnect: () => api.delete(base),
 };

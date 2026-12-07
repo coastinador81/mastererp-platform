@@ -51,10 +51,11 @@ export function LiveNexus() {
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
     setBlenderPair(null); setSelected(blenderApp);
   };
-  const status = (id: string) => id === 'cloud' ? state.data?.googleCloud : id === 'drive' ? state.data?.drive : id === 'amazon' ? amazon.data?.connection?.status : id === 'amazon-vendor' ? vendor.data?.connection?.status : id === 'blender' ? blender.data?.status : undefined;
-  const connected = (id: string) => status(id) === 'connected';
   // Seller y Vendor tienen consulta propia: mientras carga o falla, su fila lo dice y no ofrece conectar a ciegas.
   const own = (id: string) => id === 'amazon' ? amazon : id === 'amazon-vendor' ? vendor : null;
+  // Si su última comprobación falla, el estado de antes ya no vale: ni «Conectado» ni cuenta entre las conectadas.
+  const status = (id: string) => own(id)?.isError ? undefined : id === 'cloud' ? state.data?.googleCloud : id === 'drive' ? state.data?.drive : id === 'amazon' ? amazon.data?.connection?.status : id === 'amazon-vendor' ? vendor.data?.connection?.status : id === 'blender' ? blender.data?.status : undefined;
+  const connected = (id: string) => status(id) === 'connected';
   const total = NEXUS_APPS.filter(app => connected(app.id)).length;
   const query = search.trim().toLocaleLowerCase('es');
   const matches = (text: string) => text.toLocaleLowerCase('es').includes(query);

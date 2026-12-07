@@ -129,7 +129,7 @@ it('cancelar un permiso pendiente cancela solo ese flujo de proveedor', async ()
   await userEvent.click(details.getByRole('button', { name: 'Conectar Amazon Vendor' }));
   await userEvent.click(details.getByRole('button', { name: 'Cancelar conexión' }));
   expect(await details.findByText('Conexión cancelada. Puedes volver a conectar Amazon desde esta conversación.')).toBeInTheDocument();
-  expect(api.delete).toHaveBeenCalledWith(`${base}/flows/${flowId}`);
+  expect(api.delete).toHaveBeenCalledWith(`${base}/flows/${flowId}`, expect.anything());
   expect(api.delete).not.toHaveBeenCalledWith(base);
   expect(child.close).toHaveBeenCalled();
 });
@@ -162,7 +162,7 @@ it('cambiar de cuenta cancela la autorización pendiente y no arrastra nada de l
   const details = await openDetails();
   await userEvent.click(details.getByRole('button', { name: 'Conectar Amazon Vendor' }));
   view.switchAccount('next@example.test');
-  await waitFor(() => expect(api.delete).toHaveBeenCalledWith(`${base}/flows/${flowId}`));
+  await waitFor(() => expect(api.delete).toHaveBeenCalledWith(`${base}/flows/${flowId}`, expect.anything()));
   expect(child.close).toHaveBeenCalled();
   expect(screen.queryByText(account)).not.toBeInTheDocument();
   expect(screen.queryByText(/Completa la autorización/)).not.toBeInTheDocument();

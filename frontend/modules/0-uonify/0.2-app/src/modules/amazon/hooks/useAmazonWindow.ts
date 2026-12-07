@@ -33,6 +33,8 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
   const blocked = useSyncExternalStore(watch, () => holder !== null && holder !== self);
   const popup = useRef<Window | null>(null);
   const active = useRef<Pending | null>(null);
+  /** Inicio enviado al servidor que aún no ha terminado; si se canceló antes de arrancar, incluye cancelar el flujo que traiga. */
+  const starting = useRef<Promise<void> | null>(null);
   const generation = useRef(0);
   const cancelling = useRef<number | null>(null);
   const mounted = useRef(true);
@@ -46,8 +48,11 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
     try { popup.current?.close(); } catch { /* Amazon puede aislar la ventana. */ }
     popup.current = null;
   };
-  /** Termina la autorización de esta tarjeta y deja libre la ventana para las demás. */
-  const release = useCallback(() => { active.current = null; if (holder === self) hold(null); }, [self]);
+  /**
+   * Termina la autorización de esta tarjeta y deja libre la ventana para las demás. Con un inicio aún en curso
+   * la ventana no se libera hasta que termina: su respuesta tardía anularía en el servidor el flujo de la otra tarjeta.
+   */
+  const release = useCallback(() => { active.current = null; if (!starting.current && holder === self) hold(null); }, [self]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -137,11 +142,17 @@ export function useAmazonWindow(onComplete: () => Promise<void>, loginUri?: stri
       child.document.title = 'Conectando con Amazon · Uonify';
       child.document.body.textContent = `Abriendo Amazon… Tu trabajo permanece en ${destination}.`;
       child.focus();
-      const result = await origin.current.start(intentId);
-      if (!mounted.current || generation.current !== operation) {
-        void origin.current.cancel(result.flowId).catch(() => {});
-        return false;
-      }
+      // Un inicio anterior de esta tarjeta, cancelado antes de arrancar, puede seguir en curso: este espera a que termine.
+      while (starting.current) await starting.current;
+      if (!mounted.current || generation.current !== operation) return false;
+      const request = origin.current.start(intentId);
+      // Si se cancela antes de que responda, su flujo se cancela al llegar y solo entonces queda libre la ventana.
+      starting.current = request
+        .then(late => (mounted.current && generation.current === operation ? undefined : origin.current.cancel(late.flowId)))
+        .then(() => {}, () => {})
+        .finally(() => { starting.current = null; if (!active.current && holder === self) hold(null); });
+      const result = await request;
+      if (!mounted.current || generation.current !== operation) return false;
       active.current = { flowId: result.flowId, started: Date.now() };
       const url = authorizationUrl(result, loginUri);
       child.location.replace(url);
