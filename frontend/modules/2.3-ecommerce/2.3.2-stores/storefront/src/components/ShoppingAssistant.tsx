@@ -40,7 +40,7 @@ function createId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function ShoppingAssistant({ expanded, onExpandedChange }: { expanded: boolean; onExpandedChange: (expanded: boolean) => void }) {
+export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }: { expanded: boolean; onExpandedChange: (expanded: boolean) => void; promptRequest?: { id: number; prompt: string } }) {
   const router = useRouter();
   const { width, height: windowHeight } = useWindowDimensions();
   const { catalog, selectedNode, add } = useStore();
@@ -55,6 +55,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange }: { expanded: bo
   const [lastActivity, setLastActivity] = useState(0);
   const conversationRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const lastPromptRequest = useRef(0);
   const [height] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
   const expandedHeight = width < 600 ? Math.max(280, Math.min(390, windowHeight - 360)) : EXPANDED_HEIGHT_DESKTOP;
   const productById = useMemo(() => new Map((catalog?.products ?? []).map(product => [product.id, product])), [catalog?.products]);
@@ -92,6 +93,15 @@ export function ShoppingAssistant({ expanded, onExpandedChange }: { expanded: bo
     const timeout = setTimeout(() => onExpandedChange(false), ASSISTANT_IDLE_MS);
     return () => clearTimeout(timeout);
   }, [dictating, expanded, lastActivity, onExpandedChange, query, sending]);
+
+  useEffect(() => {
+    if (!promptRequest || promptRequest.id === lastPromptRequest.current) return;
+    lastPromptRequest.current = promptRequest.id;
+    setQuery(promptRequest.prompt);
+    setError('');
+    setLastActivity(activity => activity + 1);
+    onExpandedChange(true);
+  }, [onExpandedChange, promptRequest]);
 
   useEffect(() => () => {
     recognitionRef.current?.stop();
@@ -215,8 +225,8 @@ export function ShoppingAssistant({ expanded, onExpandedChange }: { expanded: bo
           <Text style={[styles.title, { color: brand.primaryDark }]}>IA Tu Mandaito</Text>
         </View>
       </Pressable>
-      {expanded ? <Pressable style={styles.minimize} onPress={minimize} accessibilityRole="button" accessibilityLabel="Cerrar asistente IA">
-        <Ionicons name="close" size={19} color={brand.primaryDark} />
+      {expanded ? <Pressable style={styles.minimize} onPress={minimize} accessibilityRole="button" accessibilityLabel="Minimizar asistente IA">
+        <Ionicons name="chevron-down" size={19} color={brand.primaryDark} />
       </Pressable> : null}
     </View> : null}
 
