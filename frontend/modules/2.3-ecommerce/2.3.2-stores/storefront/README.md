@@ -91,22 +91,17 @@ ubicación, pagos ni comportamiento simulado. La primera etapa conserva el nodo,
 la identidad de tienda, las categorías, los productos, el carrito y las acciones
 de inicio de sesión y registro provenientes de la implementación canónica.
 
-La home sigue la composición móvil de la referencia Tumandaito Codex Kit
-(`reference/index.html`): encabezado con cuenta y carrito, nodo real, banner
-compacto, búsqueda convencional, asistente de compra independiente, carrusel
-de las cinco categorías principales, productos disponibles y accesos de noche.
-La referencia y el kit no aportan catálogo de producción: categorías, imágenes,
-precios, ofertas y existencias se leen de los contratos actuales. Los accesos
-nocturnos abren búsquedas existentes y no afirman disponibilidad por sí mismos.
-La marca usa el logo oficial configurado en `branding.logoUrl`; si la tienda no
-configuró ese recurso, se muestra el nombre textual de la tienda y no se dibuja
-un logo sustituto. La navegación inferior incluye Favoritos como opción
-deshabilitada hasta que se defina su contrato funcional, tal como registra
-`MIGRATION_INVENTORY.md`.
+La home prioriza la referencia Tumandaito Codex Kit (`reference/index.html`):
+promoción compacta, búsqueda, categorías horizontales, campañas, productos,
+sección nocturna y estantes rápidos. Sus nombres de productos, precios, nodo y
+ofertas de demostración no se usan como catálogo real. Las categorías, ofertas,
+disponibilidad, imágenes, precios y cantidades provienen del catálogo y carrito
+canónicos; las campañas y estantes conducen a búsquedas del catálogo existente.
+La navegación inferior incluye Favoritos como opción deshabilitada hasta que se
+defina su contrato funcional, tal como registra `MIGRATION_INVENTORY.md`.
 
-Validación local de esta iteración: `npm run typecheck` pasó y Expo generó
-`dist/` para web. Queda pendiente revisar el resultado en navegador y medir los
-viewports con datos vivos del catálogo.
+Validación local de esta etapa: viewport web de 390 × 844 px, `typecheck`,
+`lint`, pruebas unitarias y exportación web local.
 
 ## Contrato pendiente del asistente de compra
 

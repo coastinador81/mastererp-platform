@@ -22,7 +22,7 @@ export function Screen({ children, scroll = true }: PropsWithChildren<{ scroll?:
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.surface },
   scroll: { flexGrow: 1, paddingBottom: 96 },
-  content: { width: '100%', maxWidth: 1040, alignSelf: 'center', paddingHorizontal: spacing.md },
+  content: { width: '100%', maxWidth: contentWidth, alignSelf: 'center', paddingHorizontal: spacing.md },
   offline: { width: '100%', maxWidth: contentWidth, minHeight: 48, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, backgroundColor: '#fff7ed', borderBottomWidth: 1, borderBottomColor: '#fed7aa' },
   offlineText: { flex: 1, color: '#9a3412', fontSize: 11, lineHeight: 16 },
   retry: { color: '#9a3412', fontSize: 11, fontWeight: '900' },

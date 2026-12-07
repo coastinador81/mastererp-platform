@@ -1,6 +1,6 @@
 export const colors = {
   primary: '#acc70d',
-  primaryDark: '#1c7032',
+  primaryDark: '#145526',
   primarySoft: '#f2f6df',
   accent: '#ffcf5a',
   ink: '#111827',
@@ -18,5 +18,5 @@ export const colors = {
 export const radii = { sm: 8, md: 12, lg: 20, pill: 999 } as const;
 export const spacing = { xs: 6, sm: 10, md: 16, lg: 24, xl: 32 } as const;
 
-/** Ancho máximo legible de contenido para escritorio y tablet. */
-export const contentWidth = 1040;
+/** Columna móvil en web (mismo ancho que customer-app legacy). */
+export const contentWidth = 440;

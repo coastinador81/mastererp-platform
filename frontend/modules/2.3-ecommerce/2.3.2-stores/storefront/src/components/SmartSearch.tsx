@@ -15,26 +15,31 @@ export function SmartSearch({ value, onChangeText, onSearch, placeholder = 'Busc
   const home = presentation === 'home';
   const brand = useBrand();
   return <View style={[styles.shell, home && styles.homeShell, home && { backgroundColor: brand.primarySoft, borderColor: brand.primary }]}>
-    {home ? <><Text style={[styles.title, { color: brand.primaryInk }]}>Buscar productos</Text><Text style={[styles.hint, { color: brand.primaryDark }]}>{grocery ? 'Busca un producto, marca o categoría.' : 'Busca por producto, marca o categoría.'}</Text></> : null}
+    {home ? <><Text style={[styles.title, { color: brand.primaryInk }]}>¿Qué necesitas hoy?</Text><View style={styles.label}><View style={[styles.dot, { backgroundColor: brand.secondary }]} /><Text style={[styles.hint, { color: brand.primaryDark }]}>{grocery ? 'Busca un producto o cuéntanos qué quieres preparar.' : 'Busca por producto, marca o categoría.'}</Text></View></> : null}
     <View style={[styles.inputRow, home && styles.homeInputRow]}>
       <Ionicons name="search-outline" size={home ? 18 : 20} color={home ? brand.primaryDark : '#69726e'} />
       <TextInput value={value} onChangeText={onChangeText} onSubmitEditing={onSearch} returnKeyType="search" placeholder={placeholder} placeholderTextColor="#87938c" style={[styles.input, home && styles.homeInput]} accessibilityLabel="Buscar productos o ingredientes" />
-      {home && value ? <Pressable style={styles.clearButton} onPress={() => onChangeText('')} accessibilityLabel="Limpiar búsqueda"><Ionicons name="close-circle" size={19} color="#738078" /></Pressable> : null}
-      {home && onSearch ? <Pressable style={[styles.searchButton, { backgroundColor: brand.primary }]} onPress={onSearch} accessibilityLabel="Buscar"><Text style={[styles.searchButtonText, { color: brand.primaryDark }]}>Buscar</Text></Pressable> : null}
+      {home ? <Pressable style={[styles.voiceButton, { backgroundColor: brand.primarySoft }]} onPress={() => onChangeText('')} accessibilityLabel="Limpiar búsqueda"><Ionicons name="mic-outline" size={17} color={brand.primaryDark} /></Pressable> : null}
+      {home && onSearch ? <Pressable style={[styles.searchButton, { backgroundColor: brand.primary }]} onPress={onSearch} accessibilityLabel="Buscar"><Text style={styles.searchButtonText}>Buscar</Text></Pressable> : null}
     </View>
+    {home ? <Text style={[styles.support, { color: brand.primaryDark }]}><Text style={[styles.supportStrong, { color: brand.primaryInk }]}>Tip:</Text> {grocery ? 'también puedes pedir tu mercado semanal o buscar los ingredientes de un plato.' : 'usa palabras relacionadas con lo que necesitas para ampliar los resultados.'}</Text> : null}
   </View>;
 }
 
 const styles = StyleSheet.create({
   shell: { flex: 1 },
-  homeShell: { padding: 13, borderWidth: 1, borderColor: '#dce7d4', borderRadius: 18, backgroundColor: '#fff' },
-  title: { color: '#1c7032', fontSize: 15, fontWeight: '900', letterSpacing: -.3 },
+  homeShell: { padding: 12, borderWidth: 1, borderColor: '#c9e5cc', borderRadius: 18, backgroundColor: '#eaf8e7', boxShadow: '0 12px 28px rgba(24,50,38,.08)' },
+  title: { color: '#173d2d', fontSize: 17, fontWeight: '900', letterSpacing: -.5 },
+  label: { marginTop: 3, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#f39a3e' },
   hint: { color: '#477560', fontSize: 11, fontWeight: '600' },
   inputRow: { minHeight: 50, paddingHorizontal: 14, borderRadius: 16, backgroundColor: '#f4f6f4', flexDirection: 'row', alignItems: 'center', gap: 8 },
-  homeInputRow: { minHeight: 48, marginTop: 9, paddingLeft: 12, paddingRight: 5, borderWidth: 1, borderColor: '#dceadd', borderRadius: 13, backgroundColor: '#fff', gap: 8 },
+  homeInputRow: { minHeight: 45, marginTop: 9, paddingLeft: 10, paddingRight: 4, borderWidth: 1, borderColor: '#dceadd', borderRadius: 13, backgroundColor: '#fff', gap: 7 },
   input: { flex: 1, minWidth: 0, color: '#18201e', fontSize: 14, outlineStyle: 'none' } as never,
   homeInput: { color: '#12362b', fontSize: 12 },
-  clearButton: { width: 32, height: 38, alignItems: 'center', justifyContent: 'center' },
-  searchButton: { minWidth: 66, minHeight: 38, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, backgroundColor: '#acc70d' },
-  searchButtonText: { color: '#1c7032', fontSize: 11, fontWeight: '900' },
+  voiceButton: { width: 35, height: 35, borderRadius: 11, backgroundColor: '#edf6e9', alignItems: 'center', justifyContent: 'center' },
+  searchButton: { minWidth: 58, height: 35, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#176b4a' },
+  searchButtonText: { color: '#fff', fontSize: 11, fontWeight: '900' },
+  support: { marginTop: 8, color: '#698274', fontSize: 10 },
+  supportStrong: { color: '#35684e', fontWeight: '900' },
 });
