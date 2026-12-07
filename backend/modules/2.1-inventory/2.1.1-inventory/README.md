@@ -19,6 +19,12 @@ Capa: backend. Dependencias: contexto autenticado, tenant y contratos del padre 
 Estado verificable: pruebas unitarias del adapter, ZIP determinista y pruebas
 SQL de stock, reserva, consumo e insuficiencia.
 
+La consulta de existencias por nodo devuelve el catálogo completo con paginación
+de hasta 200 registros por página. Incluye productos sin inventario inicializado y
+productos discontinuados, para que Inventario pueda consultar el catálogo
+compartido completo; las operaciones de stock continúan sujetas a los permisos
+y reglas actuales.
+
 ## Recepciones de órdenes de compra
 
 `mastererp-dev-inventory-receipts` consulta órdenes mediante la función
@@ -38,7 +44,7 @@ cantidad esperada ni costo; después compara cada línea. La factura se adjunta
 mediante el contrato privado de Finanzas. El cierre exige un archivo existente
 y conteo coincidente para completar; si persisten diferencias se marca
 incompleta. Migraciones 141 y 142 y rutas protegidas pendientes de aplicación y
-despliegue. El cierre todavía no aplica movimientos de existencias.
+despliegue. Al completar una recepción coincidente, la migración 172 de Database actualiza el costo de catálogo a partir de la orden y registra la entrada de stock del nodo dentro de la misma transacción. Una recepción incompleta no afecta costos ni stock.
 
 Validaciones: estructura local mediante `scripts/validate_structure.py`, E2E
 Storefront y consistencia Pedido–Reserva. Los escritores legacy del corte están

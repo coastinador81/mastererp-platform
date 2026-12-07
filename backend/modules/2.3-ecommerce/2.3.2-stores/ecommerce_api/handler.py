@@ -182,7 +182,10 @@ def _request(event, repository, public=False, media=None):
         node_id = query.get("node_id")
         if node_id:
             UUID(node_id)
-        return 200, repository.public_catalog(domain, int(query.get("limit", 100)), node_id)
+        limit = int(query.get("limit", 100))
+        if "offset" in query:
+            return 200, repository.public_catalog(domain, limit, node_id, int(query["offset"]))
+        return 200, repository.public_catalog(domain, limit, node_id)
     UUID(company_id or "")
     if path.endswith("/stores/selection"):
         if method == "GET":

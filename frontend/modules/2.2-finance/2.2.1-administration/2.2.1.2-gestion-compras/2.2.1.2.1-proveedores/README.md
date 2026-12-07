@@ -28,3 +28,7 @@ Aplicar el [estándar UX/UI de MasterERP](../../../../../../docs/UX_UI_STANDARD.
 
 Esta sección orienta el diseño; no acredita implementación ni añade requisitos funcionales. Ver la guía para composición aplicable, pruebas y variantes justificadas.
 <!-- ux-ui-standard:end -->
+
+## Nodos del proveedor (candidato)
+
+Selección obligatoria de uno o varios nodos de la empresa activa, sin duplicar el tercero. Sin asignación automática de datos existentes. Ver [contrato y publicación pendiente](../../../../../../docs/SUPPLIER_NODES_DEV.md). No acredita despliegue ni pruebas SQL en DEV.

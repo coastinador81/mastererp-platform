@@ -46,19 +46,26 @@ const profileIntents: Record<DiscoveryProfile, Record<string, string[]>> = {
 
 const queryTerms = (query: string, discovery?: DiscoveryConfiguration) => {
   const normalized = normalize(query);
-  const words = normalized.split(/\s+/).filter(word => word.length > 1);
+  const words = normalized.match(/\d+(?:[.,]\d+)?\s*(?:kg|ml|g|l)\b|\d+(?:[.,]\d+)?|[a-z]+\d*/g) ?? [];
   const configured = Object.fromEntries(Object.entries(discovery?.searchAliases || {}).map(([intent, terms]) => [normalize(intent), terms.map(normalize)]));
   const intents = { ...profileIntents[discovery?.profile || 'GENERAL'], ...configured };
   const related = Object.entries(intents).flatMap(([intent, terms]) =>
-    normalized.includes(intent) || words.includes(intent) ? terms : [],
+    normalized.includes(intent) ? terms : [],
   );
-  return [...new Set([...words, ...related])];
+  return {words, related};
 };
 
-export function matchesSmartSearch(product: Product, query: string, categories: Category[] = [], discovery?: DiscoveryConfiguration) {
-  const terms = queryTerms(query, discovery);
-  if (!terms.length) return true;
+export function matchesSmartSearch(product: Product, query: string, categories: Category[] = [], discovery?: DiscoveryConfiguration, presentation?: {key: string; sku?: string; values?: Record<string, string>}, parentName?: string) {
+  const {words, related} = queryTerms(query, discovery);
+  if (!words.length) return true;
   const category = categories.find(item => item.slug === product.category_ref);
-  const haystack = normalize([product.name, product.description, product.brand_ref, category?.name, category?.slug].filter(Boolean).join(' '));
-  return terms.some(term => haystack.includes(term));
+  const brand = product.brand_ref;
+  const fields = normalize([product.name, parentName, brand, brand?.replace(/[.\s-]+/g, ''), category?.name, category?.slug, presentation?.key, presentation?.sku, ...Object.values(presentation?.values ?? {}), presentation ? undefined : product.description].filter(Boolean).join(' '));
+  const tokens = fields.match(/\d+(?:[.,]\d+)?\s*(?:kg|ml|g|l)\b|\d+(?:[.,]\d+)?|[a-z]+\d*/g) ?? [];
+  const direct = words.every(word => {
+    if (/\d/.test(word)) return tokens.some(token => token.replace(',', '.').replace(/\s+/g, '') === word.replace(',', '.').replace(/\s+/g, ''));
+    const color = (value: string) => value.replace(/^(blanc|amarill|roj|negr)[oa]s?$/, '$1');
+    return tokens.some(token => token.startsWith(word) || color(token) === color(word) || (word.endsWith('s') && token === word.slice(0, -1)));
+  });
+  return direct || (words.length === 1 && related.some(term => fields.includes(term)));
 }

@@ -9,7 +9,6 @@ import Categories from '../2.3.4-catalog/2.3.4.2-categories/src/Categories.jsx';
 import Attributes from '../2.3.4-catalog/2.3.4.3-attributes/src/Attributes.jsx';
 import Brands from '../2.3.4-catalog/2.3.4.4-brands/src/Brands.jsx';
 import Suppliers from '../2.3.4-catalog/2.3.4.5-suppliers/src/Suppliers.jsx';
-import EcommercePurchaseOrders from '../2.3.7-purchases/src/EcommercePurchaseOrders.jsx';
 import Inventory from '../../2.1-inventory/2.1.1-inventory/src/Inventory.jsx';
 import PaymentConfiguration from '../2.3.2-stores/src/PaymentConfiguration.jsx';
 import DeliveryConfiguration from '../2.3.2-stores/src/DeliveryConfiguration.jsx';
@@ -33,10 +32,9 @@ const routeLabels = {
   attributes: 'Atributos',
   brands: 'Marcas',
   suppliers: 'Proveedores',
-  'purchase-orders': 'Orden de compra',
   inventory: 'Inventario',
 };
-const routes = new Set(['summary','orders','payments','delivery','preparation','routes','nodes','products','categories','attributes','brands','suppliers','purchase-orders','inventory']);
+const routes = new Set(['summary','orders','payments','delivery','preparation','routes','nodes','products','categories','attributes','brands','suppliers','inventory']);
 const currentPath = () => {
   const value = window.location.hash.replace(/^#\/?/, '').split('?')[0];
   return routes.has(value.split('/')[0]) ? value : 'summary';
@@ -105,7 +103,6 @@ export default function EcommerceApp() {
   else if (route === 'attributes' && allowed('attributes')) content = <Attributes key={path} runtime={runtime}/>;
   else if (route === 'brands' && allowed('brands')) content = <Brands key={path} runtime={runtime}/>;
   else if (route === 'suppliers' && allowed('suppliers')) content = <Suppliers key={path} runtime={runtime}/>;
-  else if (route === 'purchase-orders' && allowed('purchase-orders')) content = <EcommercePurchaseOrders key={path} runtime={runtime} path={path} navigate={navigate}/>;
   else if (route === 'inventory' && allowed('inventory')) content = <Inventory key={path} runtime={runtime}/>;
   else content = <div className="notice error">No tienes permiso para consultar esta capacidad.</div>;
 
