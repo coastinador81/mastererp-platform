@@ -63,30 +63,32 @@ def _require(row, config):
 
 def _access(database, cipher, config, user_id, row):
     """(access token, huella vigente) de la fila leída: de la memoria o refrescado en Cognito."""
+    previous_status = row['status']
+    recovering = previous_status == 'account_mismatch'
     current = refresh_fingerprint(row['refresh_encrypted'])
     with _lock:
         cached = _tokens.get((str(user_id), current))
-    if cached and cached[0] > monotonic():
+    if not recovering and cached and cached[0] > monotonic():
         return cached[1], current
     try:
         refresh_token = cipher.decrypt(row['refresh_encrypted'].encode()).decode()
         access, expires_in, rotated = cognito.refresh(config, refresh_token)
+        if recovering and cognito.check_access_token(config, access)['sub'] != row['cognito_sub']:
+            raise ErpError('erp_reconnect')
     except (InvalidToken, ErpError) as error:
         code = error.code if isinstance(error, ErpError) else 'erp_reconnect'
         if code == 'erp_reconnect':
             mark(database, user_id, 'reauthorize', current)
         logger.warning('erp_refresh_failed ref=%s code=%s', opaque(user_id), code)
         raise ErpError(code) from None
+    # Solo recuperamos el vínculo antiguo si Cognito acredita la misma identidad.
+    encrypted = cipher.encrypt(rotated.encode()).decode() if rotated else row['refresh_encrypted']
     with database.connect() as connection:
-        if rotated:
-            # Cognito ha rotado el refresh: se guarda el nuevo cifrado si la conexión sigue igual.
-            saved = connection.execute('''UPDATE erp_connections SET refresh_encrypted=%s, refreshed_at=now()
-                WHERE user_id=%s AND refresh_encrypted=%s AND status='connected' RETURNING refresh_encrypted''',
-                (cipher.encrypt(rotated.encode()).decode(), user_id, row['refresh_encrypted'])).fetchone()
-        else:
-            saved = connection.execute('''UPDATE erp_connections SET refreshed_at=now()
-                WHERE user_id=%s AND refresh_encrypted=%s AND status='connected' RETURNING refresh_encrypted''',
-                (user_id, row['refresh_encrypted'])).fetchone()
+        saved = connection.execute('''UPDATE erp_connections
+            SET refresh_encrypted=%s, refreshed_at=now(), status='connected'
+            WHERE user_id=%s AND issuer=%s AND cognito_sub=%s AND refresh_encrypted=%s AND status=%s
+            RETURNING refresh_encrypted''',
+            (encrypted, user_id, row['issuer'], row['cognito_sub'], row['refresh_encrypted'], previous_status)).fetchone()
     if not saved:
         raise ErpError('erp_changed')
     current = refresh_fingerprint(saved['refresh_encrypted'])
@@ -106,7 +108,9 @@ def access_token(database, settings, user_id, *, config=None):
     config = config or load_mastererp_config()
     with database.connect() as connection:
         row = load(connection, user_id)
-    _require(row, config)
+    # El estado heredado bloqueó la conexión sin sustituir su credencial.
+    if not (row and row['issuer'] == config.issuer and row['status'] == 'account_mismatch'):
+        _require(row, config)
     return _access(database, Fernet(settings.encryption_key), config, user_id, row)
 
 

@@ -286,6 +286,12 @@ habilitados `digital_sales.ecommerce` y `operations.orders.read`. La selección 
 el servidor antes de guardarse. El selector del espacio Finanzas sigue exigiendo
 `erp.finance` y sus APIs aplican los permisos financieros específicos.
 
+Al cargar el selector desde una sesión de Uonify, un vínculo heredado en
+`account_mismatch` puede recuperarse con la credencial original custodiada. El servidor
+renueva esa credencial y exige que el token firmado por Cognito conserve el mismo
+identificador de cuenta. Después vuelve a consultar los espacios y empresas autorizados.
+Si la credencial dejó de ser válida, la recuperación exige autorizar la cuenta original.
+
 El piloto de lectura en `/espacio/ecommerce/pedidos` monta el componente de Pedidos
 de Ecommerce. Sus enlaces de ficha usan rutas del shell. El subdominio de compatibilidad
 conserva sus enlaces con hash. Ambas entradas consultan la misma API canónica de Pedidos.

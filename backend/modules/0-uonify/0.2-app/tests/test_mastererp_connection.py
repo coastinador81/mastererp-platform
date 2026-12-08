@@ -303,6 +303,30 @@ def test_other_account_is_rejected_and_preserves_original_connection(environment
         assert flow(client, start) == {'status': 'success'} and row(db)['cognito_sub'] == 'cognito-sub-two'
 
 
+@pytest.mark.parametrize('same_subject', [True, False])
+def test_legacy_mismatch_only_recovers_original_subject(environment, erp, same_subject):
+    config, google, db = environment
+    with client_for(config, google) as client:
+        ready(client, google, db)
+        connect(client, erp)
+        first = row(db)
+        if not same_subject:
+            refresh = Fernet(config.encryption_key).decrypt(first['refresh_encrypted'].encode()).decode()
+            erp.refresh_sub[refresh] = 'unexpected-subject'
+        with db.connect() as connection:
+            connection.execute("UPDATE erp_connections SET status='account_mismatch' WHERE user_id=%s",
+                               (user_id(db),))
+        connection = client.get(BASE).json()['connection']
+        if same_subject:
+            assert connection['status'] == 'connected'
+            assert connection['companyId'] == COMPANY
+            assert connection['companies'] == erp.contexts[TENANT][1]
+        else:
+            assert connection['status'] == 'account_mismatch'
+            assert connection['companies'] == []
+        assert row(db)['cognito_sub'] == first['cognito_sub']
+
+
 def test_identity_not_linked_and_api_failures(environment, erp):
     config, google, db = environment
     with client_for(config, google) as client:

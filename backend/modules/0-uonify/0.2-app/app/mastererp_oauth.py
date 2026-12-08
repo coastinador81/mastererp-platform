@@ -109,7 +109,7 @@ def routes(settings, database):
             allowed = workspace_access(connection, user)['status'] == 'allowed'
             row = store.load(connection, user['id'])
         listing, error = None, None
-        if allowed and row and row['status'] == 'connected':
+        if allowed and row and row['status'] in ('connected', 'account_mismatch'):
             try:
                 listing = directory(user['id'], str(row['tenant_id']) if row['tenant_id'] else None)
             except ErpError as failed:
