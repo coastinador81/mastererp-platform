@@ -14,7 +14,7 @@ async function request(url: string, options: RequestInit) {
   try {
     return await api.get(url, { headers: Object.fromEntries(new Headers(options.headers).entries()) });
   } catch (error) {
-    throw new Error(errorMessage(error));
+    throw new Error(errorMessage(error), { cause: error });
   }
 }
 

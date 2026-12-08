@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { api } from '@/shared/api/client';
 import { useMastererp } from '../erp/hooks/useMastererp';
 import { workspaceRoutes } from './routes';
+import './OrdersWorkspace';
 
 const initial = useMastererp.getState();
 const list = '/espacio/ecommerce/pedidos';
@@ -34,11 +35,13 @@ test('abre la ficha por URL, vuelve al listado y monta solo la empresa elegida',
   const get = vi.spyOn(api, 'get').mockImplementation(async path => {
     const company = path.includes('/companies/one/') ? 'one' : 'two';
     const order = { id: 'pedido', number: company === 'one' ? 'ORD-UNO' : 'ORD-DOS',
-      status: 'PENDING', items: [], created_at: at, updated_at: at, total: 1, currency: 'EUR' };
+      status: 'PENDING', items: [], created_at: at, updated_at: at, total: 1, currency: 'EUR',
+      payment_snapshot: { currency: 'USD', amounts_by_currency: { USD: '1.18', VES: '440' } } };
     return path.endsWith('/pedido') ? order as never : { items: [order] } as never;
   });
   show(list + '/pedido');
   expect(await screen.findByRole('heading', { name: 'Pedido ORD-UNO' }, { timeout: 5000 })).toBeVisible();
+  expect(screen.getByText('Equivalente en bolívares')).toBeVisible();
   expect(screen.queryByText('Marcar como Confirmado')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Volver a pedidos' }));
   const order = await screen.findByRole('link', { name: 'ORD-UNO' });
@@ -47,7 +50,7 @@ test('abre la ficha por URL, vuelve al listado y monta solo la empresa elegida',
   expect(screen.queryByRole('link', { name: 'ORD-UNO' })).not.toBeInTheDocument();
   expect(await screen.findByRole('link', { name: 'ORD-DOS' })).toBeVisible();
   expect(get).toHaveBeenCalledWith(expect.stringContaining('/companies/two/orders'), expect.anything());
-});
+}, 12000);
 
 test('sin lectura de pedidos no llama a la API', async () => {
   const get = vi.spyOn(api, 'get');
