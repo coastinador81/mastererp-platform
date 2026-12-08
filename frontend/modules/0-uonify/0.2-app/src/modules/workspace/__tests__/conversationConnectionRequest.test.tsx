@@ -20,7 +20,7 @@ vi.mock('@/modules/cloud', () => ({ CONNECTION_READY: 'Listo: conexión con Goog
       <button type="button" onClick={() => onReady?.('Listo: tu proyecto está preparado para Uony. Ya puedes seguir.')}>Preparación terminada</button>
       <button type="button" onClick={() => onBusyChange?.(true)}>Comprobando el proyecto</button><button type="button" onClick={() => onBusyChange?.(false)}>Proyecto comprobado</button>
       <button type="button" onClick={() => onUnconfirmed?.('checking')}>Confirmando</button><button type="button" onClick={() => onUnconfirmed?.('failed')}>Google no responde</button><button type="button" onClick={() => onUnconfirmed?.(null)}>Confirmado</button>
-      <button type="button" onClick={() => onHeld?.('Condiciones actualizadas')}>Condiciones pendientes</button><button type="button" onClick={() => onHeld?.('Completa los datos de tu cuenta')}>Datos pendientes</button><button type="button" onClick={() => onHeld?.(null)}>Nada pendiente</button></section> }));
+      <button type="button" onClick={() => onHeld?.('Condiciones actualizadas')}>Condiciones pendientes</button><button type="button" onClick={() => onHeld?.('Completa los datos de tu cuenta')}>Datos pendientes</button><button type="button" onClick={() => onHeld?.('')}>Pendiente sin título</button><button type="button" onClick={() => onHeld?.(null)}>Nada pendiente</button></section> }));
 
 beforeEach(() => { identity.account = 'owner@example.test'; identity.status = 'ready'; closeGoogleConnection(); });
 afterEach(() => vi.restoreAllMocks());
@@ -148,6 +148,22 @@ it('con algo pendiente en Uonify la cabecera dice qué se pide: ni «Conectado»
   expect(screen.getByText('Completa los datos de tu cuenta')).toHaveClass('conversation-connection-state');
   fireEvent.click(screen.getByRole('button', { name: 'Nada pendiente' }));
   expect(screen.getByText('Conectado')).toBeVisible();
+});
+
+it.each([[true, 'Conectado'], [false, 'Proyecto por configurar']])('mientras Uonify espera algo y aún no hay título de lo que pide, la cabecera no da la conexión por buena (proyecto listo: %s)', async (ready, before) => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready } } });
+  mount();
+  act(openGoogleConnection);
+  expect(await screen.findByText(before)).toBeVisible();
+  // P. ej., tras volver a autorizar Google con condiciones pendientes, mientras se comprueba el proyecto.
+  fireEvent.click(screen.getByRole('button', { name: 'Pendiente sin título' }));
+  expect(screen.getByText('Comprobando conexión')).toHaveClass('conversation-connection-state');
+  expect(screen.queryByText(before)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Datos pendientes' }));
+  expect(screen.getByText('Completa los datos de tu cuenta')).toHaveClass('conversation-connection-state');
+  expect(screen.queryByText('Comprobando conexión')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Nada pendiente' }));
+  expect(screen.getByText(before)).toBeVisible();
 });
 
 it('mientras comprueba el proyecto no se puede retirar, ni con Escape ni con el aspa', async () => {

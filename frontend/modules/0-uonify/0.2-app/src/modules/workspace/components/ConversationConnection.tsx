@@ -74,6 +74,7 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
   // La tarjeta de Google avisa mientras su «conectado» guardado no está confirmado.
   const [doubt, setDoubt] = useState<'checking' | 'failed' | null>(null);
   // La tarjeta de Google avisa mientras Uonify espera algo del cliente (condiciones, datos de la cuenta): no es Google quien falla.
+  // Da el título de lo que pide; vacío mientras todavía no lo sabe, y entonces la cabecera no da la conexión por buena.
   const [held, setHeld] = useState<string | null>(null);
   // La tarjeta de Google avisa mientras enseña un proyecto por preparar o preparándose.
   const [preparing, setPreparing] = useState<'pending' | 'running' | null>(null);
@@ -135,7 +136,7 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
   };
   const settleCloud = (message: string) => { setReadyText(message); settle(); };
   const label = state.isPending ? 'Comprobando conexión' : state.isError ? 'No se pudo comprobar'
-    : connected && held ? held
+    : connected && held !== null ? held || 'Comprobando conexión'
     : connected && doubt === 'checking' ? 'Comprobando conexión' : connected && doubt === 'failed' ? 'No se pudo comprobar'
     : provider === 'cloud' && connected && preparing ? preparing === 'running' ? 'Preparando el proyecto' : 'Proyecto por preparar'
       : provider === 'cloud' && connected && !ready ? 'Proyecto por configurar'

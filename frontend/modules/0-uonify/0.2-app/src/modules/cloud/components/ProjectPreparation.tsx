@@ -38,7 +38,7 @@ interface Props<Connection> {
 export function ProjectPreparation<Connection>({ account, project, current, initial, disabled, onResult, onChange, onAuthorize, onRefused, onBusyChange, onStage }: Props<Connection>) {
   const owner = useOwnedRequest(account, currentAccountEmail);
   const preparation = useProjectPreparation<Connection>({ account, projectId: project.projectId, initial, onResult, onRefused });
-  const { operation, busy, running } = preparation;
+  const { operation, busy, running, replaced } = preparation;
   const [consent, setConsent] = useState(false);
   const [billingAccountName, setBillingAccountName] = useState('');
   // Cada autorización vale para una prueba: tras cada respuesta del servidor, también si es un fallo, hay que volver a darla.
@@ -46,12 +46,12 @@ export function ProjectPreparation<Connection>({ account, project, current, init
   const [seen, setSeen] = useState({ operation, answered });
   if (seen.operation !== operation || seen.answered !== answered) { setSeen({ operation, answered }); setConsent(false); }
   const id = useId();
-  const kind = preparationKind(operation, running);
+  const kind = preparationKind(operation, running, !!replaced);
   // El tope de preparaciones solo impide empezar otra; retomar la que ya existe no cuenta.
   const capped = preparation.limited && (!operation || kind === 'retry');
-  const copy = preparationCopy(kind, operation, capped ? preparation.error : '');
+  const copy = preparationCopy(kind, operation, capped ? preparation.error : '', replaced);
   const steps = preparationSteps(project.checks, operation, running);
-  const billingMissing = kind !== 'running' && (operation ? kind === 'stopped' && operation.recovery?.kind === 'billing' : project.checks?.billing === 'missing');
+  const billingMissing = kind !== 'running' && kind !== 'replaced' && (operation ? kind === 'stopped' && operation.recovery?.kind === 'billing' : project.checks?.billing === 'missing');
   const billing = useQuery({
     queryKey: ['setup-billing-accounts', account], enabled: billingMissing, retry: false,
     queryFn: ({ signal }) => owner.read(inner => api.get<{ accounts: BillingAccount[] }>('/connections/google-cloud/billing-accounts', { signal: inner }), signal),
@@ -64,9 +64,9 @@ export function ProjectPreparation<Connection>({ account, project, current, init
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
   const off = disabled || busy || preparation.restoring;
-  // El límite se dice arriba, en el título: queda a la vista aunque la tarjeta tenga desplazamiento propio.
+  // El límite y la preparación más reciente se dicen arriba, en el título: quedan a la vista aunque la tarjeta tenga desplazamiento propio.
   const header = useRef<HTMLElement>(null);
-  useEffect(() => { if (capped) header.current?.scrollIntoView?.({ block: 'nearest' }); }, [capped]);
+  useEffect(() => { if (capped || replaced) header.current?.scrollIntoView?.({ block: 'nearest' }); }, [capped, replaced]);
   const prepare = () => void (operation ? preparation.resume({ consent, billingAccountName: chosen }) : preparation.start({ consent, billingAccountName: chosen }));
   // «Volver a intentar» nunca repite una prueba de IA: retoma la preparación o la revisa sin generar contenido.
   const again = operation?.canResume ? prepare : () => void preparation.diagnose();

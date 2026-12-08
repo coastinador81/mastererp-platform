@@ -1,7 +1,7 @@
 import { ApiError } from '@/shared/api/client';
 import type { ProjectChecks } from '../model/projectChecks';
 import {
-  deadEnd, officialGooglePage, preparationCopy, preparationKind, preparationLimit, preparationSteps, prepared, termsPending, underway, type PreparationOperation,
+  NEWER_PREPARATION, deadEnd, officialGooglePage, preparationCopy, preparationKind, preparationLimit, preparationSteps, prepared, termsPending, underway, type PreparationOperation,
 } from '../model/preparation';
 
 const checks = (values: Partial<ProjectChecks>): ProjectChecks => ({ billing: 'enabled', vertex: 'enabled', permissions: 'enabled', credits: 'unverified', ready: false, ...values });
@@ -53,6 +53,14 @@ describe('en qué punto está la tarjeta', () => {
     // Una prueba rechazada que aún no admite otra no ofrece autorizarla.
     expect(preparationKind(operation({ modelTest: 'failed', canRetryModel: false }), false)).toBe('stopped');
     expect(preparationKind(operation({ step: 'billing' }), false)).toBe('stopped');
+  });
+
+  it('con otra preparación más reciente no vuelve a «por preparar»: lo dice arriba con las palabras del aviso', () => {
+    expect(preparationKind(null, false, true)).toBe('replaced');
+    // Mientras el cliente hace otra cosa en la tarjeta, manda eso.
+    expect(preparationKind(null, true, true)).toBe('running');
+    expect(preparationCopy('replaced', null, '', NEWER_PREPARATION)).toEqual({ title: 'No he podido terminar de preparar tu proyecto',
+      text: 'Empezaste otra preparación después de esta. Continúa con la más reciente.' });
   });
 
   it('explica cada parada en llano: la facturación con su frase y lo demás con lo que dice el servidor', () => {

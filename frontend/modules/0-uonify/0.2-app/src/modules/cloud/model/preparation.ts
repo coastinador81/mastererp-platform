@@ -24,6 +24,8 @@ export interface PreparationOperation {
 export const PROJECT_READY = 'Listo: tu proyecto está preparado para Uony. Ya puedes seguir.';
 export const MODEL_CONSENT = 'Autorizo una prueba mínima de IA con Google. Puede consumir saldo o generar un coste en mi cuenta de Google.';
 export const MODEL_RETRY_CONSENT = 'Autorizo otra prueba mínima de IA. Puede volver a consumir saldo o generar un coste en mi cuenta de Google.';
+/** Lo que dice el servidor cuando el cliente empezó otra preparación después de esta (decisión del dueño, 08-12-2026). */
+export const NEWER_PREPARATION = 'Empezaste otra preparación después de esta. Continúa con la más reciente.';
 
 /** La preparación ha terminado bien: comprobaciones en verde y prueba de IA pasada. */
 export const prepared = (operation: PreparationOperation | null | undefined): boolean =>
@@ -73,11 +75,15 @@ export function preparationSteps(checks: ProjectChecks | null | undefined, opera
   });
 }
 
-/** En qué punto está la tarjeta: por preparar, preparando, con la prueba de IA sin confirmar o parada en un paso. */
-export type PreparationKind = 'idle' | 'running' | 'retry' | 'stopped';
-export function preparationKind(operation: PreparationOperation | null, running: boolean): PreparationKind {
+/**
+ * En qué punto está la tarjeta: por preparar, preparando, con la prueba de IA sin confirmar, parada en un paso o
+ * sustituida (`replaced`): el cliente empezó después otra preparación y esta ya no es la suya.
+ */
+export type PreparationKind = 'idle' | 'running' | 'retry' | 'stopped' | 'replaced';
+export function preparationKind(operation: PreparationOperation | null, running: boolean, replaced = false): PreparationKind {
   if (running || operation?.status === 'preparing') return 'running';
-  if (!operation) return 'idle';
+  // Con otra preparación más reciente no se vuelve a «por preparar»: ofrecería otra, con su coste, sin que él lo sepa.
+  if (!operation) return replaced ? 'replaced' : 'idle';
   // Solo falta la autorización del cliente para la prueba de IA: se pide igual que al empezar.
   if (operation.modelTest === 'not_started' && operation.step === 'model' && !operation.modelTestConsent
     && (!operation.accessCheck || operation.accessCheck.status === 'eligible')) return 'idle';
@@ -86,13 +92,16 @@ export function preparationKind(operation: PreparationOperation | null, running:
 }
 
 const BILLING_MISSING = 'A este proyecto le falta una cuenta de facturación activa en Google. Lo demás se conserva.';
+const UNFINISHED = 'No he podido terminar de preparar tu proyecto';
 
 /**
  * Título y explicación de la tarjeta en cada punto. Con `limit` (lo que dice el servidor al rechazar otra
- * preparación por el tope), la tarjeta lo dice arriba en vez de ofrecer algo que ahora no puede hacer.
+ * preparación por el tope), la tarjeta lo dice arriba en vez de ofrecer algo que ahora no puede hacer. Con
+ * `replaced` (el aviso de que hay otra preparación más reciente), también arriba y con sus mismas palabras.
  */
-export function preparationCopy(kind: PreparationKind, operation: PreparationOperation | null, limit = ''): { title: string; text: string } {
+export function preparationCopy(kind: PreparationKind, operation: PreparationOperation | null, limit = '', replaced = ''): { title: string; text: string } {
   if (limit) return { title: 'Límite alcanzado', text: limit };
+  if (kind === 'replaced') return { title: UNFINISHED, text: replaced };
   if (kind === 'running') {
     return { title: 'Preparando tu proyecto', text: operation?.accessCheck?.status === 'waiting'
       ? 'Google está dando acceso a la IA de este proyecto. Puede tardar unos minutos; te aviso al terminar.'
@@ -104,7 +113,7 @@ export function preparationCopy(kind: PreparationKind, operation: PreparationOpe
       ? operation.recovery.message : 'Google no ha confirmado el resultado. No la repito por mi cuenta, porque puede tener coste.' };
   }
   const recovery = operation?.recovery;
-  return { title: 'No he podido terminar de preparar tu proyecto', text: recovery?.kind === 'billing' ? BILLING_MISSING : recovery?.message || operation?.message || '' };
+  return { title: UNFINISHED, text: recovery?.kind === 'billing' ? BILLING_MISSING : recovery?.message || operation?.message || '' };
 }
 
 /** Código con el que el servidor ha rechazado una petición. */

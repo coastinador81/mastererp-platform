@@ -260,7 +260,7 @@ it('mientras Google da acceso espera, revisa gratis y termina sola con la autori
   expect(ready).toHaveBeenCalledWith(PROJECT_READY);
 });
 
-it('si el cliente empieza después otra preparación, esta se suelta sin tocar nada', async () => {
+it('si el cliente empieza después otra preparación, esta se suelta sin tocarla y la tarjeta se lo dice', async () => {
   google.projects.nuevo.checks = READY; google.model = 'waiting';
   mount();
   await pick('nuevo');
@@ -273,7 +273,10 @@ it('si el cliente empieza después otra preparación, esta se suelta sin tocar n
   // Desde otra pestaña elige otro proyecto: la selección vigente ya no es esta.
   google.operations.push({ ...google.operations[0], id: '00000000-0000-4000-8000-000000000000', projectId: 'actual' });
   wait();
-  expect(await screen.findByRole('heading', { name: 'Este proyecto aún no está listo para Uony' })).toBeVisible();
+  // No vuelve en silencio a la casilla del coste: podría empezar otra preparación sin saber que ya hay una más reciente.
+  expect(await screen.findByText('Empezaste otra preparación después de esta. Continúa con la más reciente.')).toBeVisible();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Preparar este proyecto' })).not.toBeInTheDocument();
   expect(google.diagnostics).toBe(0);
   expect(google.posts).toHaveLength(1);
   expect(google.active).toBe('actual');

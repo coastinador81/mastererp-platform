@@ -43,7 +43,8 @@ interface Props {
   onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void;
   /**
    * Uonify espera algo del cliente antes de seguir (condiciones actualizadas o datos de la cuenta): recibe el
-   * título de lo que pide. Mientras tanto no hay duda sobre Google que contar.
+   * título de lo que pide, o uno vacío mientras no hay ninguno vigente (p. ej., comprobando tras volver de Google).
+   * Mientras tanto no hay duda sobre Google que contar, ni la conexión se da por buena.
    */
   onHeld?: (title: string | null) => void;
   /**
@@ -238,7 +239,12 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPrepar
   const doubt = !usable || held || permission === 'confirmed' ? null : permission === 'failed' ? 'failed' : permission === 'checking' || visible ? 'checking' : null;
   // Antes de pintar: la cabecera no enseña «Conectado» ni un instante mientras se pregunta.
   useLayoutEffect(() => { onUnconfirmed?.(doubt); }, [doubt, onUnconfirmed]);
-  const waiting = holding && heldTitle ? heldTitle : null;
+  // El título vale mientras su bloque está a la vista. Al aceptar, al dejar de esperar o cuando una comprobación o la
+  // ventana de Google ocupan su sitio se borra, y el bloque lo vuelve a dar al reaparecer: nunca queda uno viejo.
+  const asked = holding && !verifying && !googleWindow.pending;
+  if (!asked && heldTitle) setHeldTitle('');
+  // Mientras Uonify espera algo, la cabecera lo sabe aunque todavía no haya título: así no dice «Conectado».
+  const waiting = holding ? heldTitle : null;
   useLayoutEffect(() => { onHeld?.(waiting); }, [waiting, onHeld]);
   useLayoutEffect(() => () => onHeld?.(null), [onHeld]);
   // Ocupada también mientras comprueba el proyecto o termina la vuelta de Google: no se retira a medias.

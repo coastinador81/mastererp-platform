@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '@/shared/api/client';
 import { useLatest, useOwnedRequest } from '@/shared/hooks';
 import { currentAccountEmail } from '@/modules/auth';
-import { deadEnd, prepared, preparationLimit, refusal, termsPending, underway, type PreparationOperation } from '../model/preparation';
+import { NEWER_PREPARATION, deadEnd, prepared, preparationLimit, refusal, termsPending, underway, type PreparationOperation } from '../model/preparation';
 
 export const SETUP = '/connections/google-cloud/setup';
 /** Lo que responde el servidor: la preparación y la conexión, que sigue en el proyecto anterior hasta «Listo». */
@@ -36,6 +36,8 @@ export function useProjectPreparation<Connection>({ account, projectId, initial 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [limited, setLimited] = useState(false);
+  // Aviso de que el cliente empezó después otra preparación: la tarjeta lo dice en vez de ofrecerle empezar otra más.
+  const [replaced, setReplaced] = useState('');
   const locked = useRef(false);
   const notify = useLatest(onResult);
   const refused = useLatest(onRefused);
@@ -55,7 +57,7 @@ export function useProjectPreparation<Connection>({ account, projectId, initial 
   const run = async (request: (signal: AbortSignal) => Promise<Result>) => {
     if (locked.current) return;
     const task = owner.begin(); if (!task) return;
-    locked.current = true; setBusy(true); setError(''); setLimited(false);
+    locked.current = true; setBusy(true); setError(''); setLimited(false); setReplaced('');
     try {
       const result = await request(task.signal); task.check();
       attempt.current = null;
@@ -86,10 +88,11 @@ export function useProjectPreparation<Connection>({ account, projectId, initial 
     queryKey: ['project-preparation', account, operation?.id], enabled: following && !busy, retry: false, refetchOnWindowFocus: false,
     refetchInterval: following ? () => Math.max(2000, (Date.parse(operation?.accessCheck?.nextCheckAt || '') || 0) - Date.now()) : false,
     queryFn: ({ signal }) => owner.read(async inner => {
-      const drop = () => { setOperation(null); return null; };
+      // Esta preparación ya no es la del cliente: no se toca. Si hay otra más reciente, se le dice; nunca se vuelve
+      // en silencio a «Preparar este proyecto», donde podría empezar otra, con su coste, sin saberlo.
+      const drop = (notice: string) => { setOperation(null); setReplaced(notice); return null; };
       let result = await api.get<Result>(SETUP, { signal: inner });
-      // El cliente ha empezado después otra preparación: esta ya no es la suya y no se toca.
-      if (result.operation?.id !== operation?.id) return drop();
+      if (result.operation?.id !== operation?.id) return drop(result.operation ? NEWER_PREPARATION : '');
       try {
         const access = result.operation?.accessCheck;
         if (result.operation?.canDiagnose && access?.status === 'waiting' && (!access.nextCheckAt || Date.parse(access.nextCheckAt) <= Date.now())) {
@@ -101,7 +104,8 @@ export function useProjectPreparation<Connection>({ account, projectId, initial 
           result = await api.post<Result>(SETUP, { requestId: result.operation.id }, { signal: inner });
         }
       } catch (failure) {
-        if (refusal(failure) === 'setup_project_changed') return drop();
+        // El servidor lo dice con sus palabras: se enseñan tal cual.
+        if (refusal(failure) === 'setup_project_changed') return drop(errorMessage(failure, NEWER_PREPARATION));
         throw failure;
       }
       if (!inner.aborted && currentAccountEmail() === account) accept(result);
@@ -114,7 +118,7 @@ export function useProjectPreparation<Connection>({ account, projectId, initial 
   useEffect(() => { if (pending) refused.current?.(pending); }, [pending, refused]);
 
   return {
-    operation, busy, error, limited, answers,
+    operation, busy, error, limited, answers, replaced,
     /** Se está preparando: una petición en curso o Google todavía trabajando. */
     running: busy || following,
     /** Todavía se está leyendo si había una preparación guardada para este proyecto. */

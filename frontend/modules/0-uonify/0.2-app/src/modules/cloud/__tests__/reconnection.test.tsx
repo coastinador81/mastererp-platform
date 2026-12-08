@@ -362,6 +362,38 @@ it('con condiciones de Uonify por aceptar no pregunta a Google ni le echa la cul
   expect(onUnconfirmed).toHaveBeenLastCalledWith(null);
 });
 
+it.each([[true, 'con el bloque de condiciones ya visto'], [false, 'sin haberlo visto']])('tras volver a autorizar Google con algo pendiente en Uonify, mientras comprueba la cabecera ni da la conexión por buena ni recibe un título viejo (%s: %s)', async before => {
+  // El servidor rechaza la comprobación del proyecto: ahora faltan datos de la cuenta, no las condiciones de antes.
+  let answer = () => undefined as void;
+  const checking = new Promise<void>(resolve => { answer = resolve; });
+  vi.mocked(api.put).mockImplementation(async () => { await checking;
+    throw new ApiError(403, { error: 'profile_required', message: 'Completa primero los datos de tu cuenta para conectar Google.', outdated: [] }); });
+  google.held = true;
+  if (!before) { google.status = 'reauthorize'; google.permission = false; }
+  const onHeld = vi.fn();
+  const view = mount({ checkPermission: true, onHeld });
+  if (before) {
+    expect(await screen.findByRole('region', { name: 'Condiciones actualizadas' })).toBeVisible();
+    expect(onHeld).toHaveBeenLastCalledWith('Condiciones actualizadas');
+    // El permiso de Google caduca con las condiciones aún sin aceptar.
+    google.status = 'reauthorize'; google.permission = false;
+    await refresh(view.cache);
+  }
+  await userEvent.click(await screen.findByRole('button', { name: 'Volver a autorizar Google' }));
+  expect(onHeld).toHaveBeenLastCalledWith(null);
+  expect(await screen.findByRole('region', { name: 'Comprobando tu proyecto' }, { timeout: 4000 })).toBeVisible();
+  // Uonify sigue esperando algo, pero su bloque no está a la vista: ni «nada pendiente» ni el título de antes.
+  expect(onHeld).toHaveBeenLastCalledWith('');
+  expect(onHeld).not.toHaveBeenCalledWith('Completa los datos de tu cuenta');
+  answer();
+  expect(await screen.findByRole('region', { name: 'Completa los datos de tu cuenta' })).toBeVisible();
+  expect(onHeld).toHaveBeenLastCalledWith('Completa los datos de tu cuenta');
+  // Al aceptar deja de esperar: el título se borra y la cabecera vuelve a contar lo de Google.
+  vi.mocked(api.put).mockImplementation(async (_path, body) => consult(body) as never);
+  await userEvent.click(screen.getByRole('button', { name: 'Aceptar y continuar' }));
+  await waitFor(() => expect(onHeld).toHaveBeenLastCalledWith(null));
+});
+
 it('si las condiciones cambian con la tarjeta abierta, pide las que dice el servidor y luego vuelve a preguntar a Google', async () => {
   let release = () => undefined as void;
   google.wait = new Promise<void>(resolve => { release = resolve; });
