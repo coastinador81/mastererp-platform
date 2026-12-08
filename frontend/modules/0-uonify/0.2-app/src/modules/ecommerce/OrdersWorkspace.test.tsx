@@ -46,6 +46,12 @@ test('abre la ficha por URL, vuelve al listado y monta solo la empresa elegida',
   await user.click(screen.getByRole('button', { name: 'Volver a pedidos' }));
   const order = await screen.findByRole('link', { name: 'ORD-UNO' });
   expect(order).toHaveAttribute('href', list + '/pedido');
+  expect(screen.getByText('Tiendas').closest('summary')).toBeInTheDocument();
+  expect(screen.getByText('Catálogo').closest('summary')).toBeInTheDocument();
+  expect(screen.getByText('Entrega por tienda').closest('[aria-disabled="true"]')).not.toBeNull();
+  expect(screen.getByRole('link', { name: 'Pedidos', hidden: true })).toHaveAttribute('aria-current', 'page');
+  expect(screen.queryByRole('checkbox', { name: 'Seleccionar todos' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: 'Acción agrupada' })).not.toBeInTheDocument();
   act(() => useMastererp.setState({ company: 'two' }));
   expect(screen.queryByRole('link', { name: 'ORD-UNO' })).not.toBeInTheDocument();
   expect(await screen.findByRole('link', { name: 'ORD-DOS' })).toBeVisible();
@@ -66,4 +72,12 @@ test('una sesión sin vínculo válido no ofrece otro inicio de sesión ni consu
   expect(await screen.findByText(/aún no tiene acceso verificado a Pedidos/)).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Conectar MasterERP' })).not.toBeInTheDocument();
   expect(get).not.toHaveBeenCalled();
+});
+
+
+test('un vínculo bloqueado ofrece recuperar la cuenta desde Ecommerce', async () => {
+  show(list, [], 'error');
+  act(() => useMastererp.setState({ recoveryRequired: true }));
+  expect(await screen.findByRole('button', { name: 'Recuperar conexión' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Revalidar acceso' })).not.toBeInTheDocument();
 });
