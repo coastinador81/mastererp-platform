@@ -83,7 +83,7 @@ it('Nexus consulta el estado real y ofrece configurar Google', async () => {
   render(<QueryClientProvider client={new QueryClient()}><LiveNexus /></QueryClientProvider>);
   expect(await screen.findByText('Google Cloud')).toBeInTheDocument();
   expect(screen.getByText('Google Drive')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Configurar Google Cloud' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Conectar Google Cloud' })).toBeInTheDocument();
   expect(api.get).toHaveBeenCalledWith('/uony/services');
 });
 it('Producto tiene su entrada sin presentar acciones simuladas como reales', () => {

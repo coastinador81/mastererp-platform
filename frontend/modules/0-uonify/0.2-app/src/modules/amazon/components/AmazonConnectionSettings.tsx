@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage } from '@/shared/api/client';
 import { InformationDisclosure } from '@/shared/ui';
 import { amazonApi } from '../api/amazonApi';
 import { useAmazonConnection } from '../hooks/useAmazonConnection';
-import { useAmazonWindow, type AmazonConnectionPlacement } from '../hooks/useAmazonWindow';
-import { amazonReady } from '../model/authorization';
+import { AMAZON_WINDOW_BUSY, useAmazonWindow, type AmazonConnectionPlacement } from '../hooks/useAmazonWindow';
+import { AMAZON_UNAVAILABLE, amazonReady } from '../model/authorization';
 
 interface Props {
   account: string;
@@ -13,13 +13,15 @@ interface Props {
   onIntentHandled?: () => void;
   placement?: AmazonConnectionPlacement;
   onBusyChange?: (busy: boolean) => void;
+  /** La cuenta de vendedor acaba de quedar conectada. */
+  onConnected?: () => void;
 }
 
 export function AmazonConnectionSettings(props: Props) {
   return <AccountConnectionSettings key={props.account} {...props} />;
 }
 
-function AccountConnectionSettings({ account, intentId, onIntentHandled, placement = 'nexus', onBusyChange }: Props) {
+function AccountConnectionSettings({ account, intentId, onIntentHandled, placement = 'nexus', onBusyChange, onConnected }: Props) {
   const state = useAmazonConnection(account);
   const intent = useQuery({ queryKey: ['amazon-intent', account, intentId], queryFn: ({ signal }) => amazonApi.intent(intentId!, signal), enabled: !!intentId, retry: false, gcTime: 0 });
   const [confirm, setConfirm] = useState(false);
@@ -30,6 +32,7 @@ function AccountConnectionSettings({ account, intentId, onIntentHandled, placeme
   const wasPending = useRef(false);
   const lifetime = useRef({ mounted: true, generation: 0 });
   const disconnecting = useRef(false);
+  const busyNote = useId();
   useEffect(() => {
     const current = lifetime.current;
     current.mounted = true;
@@ -55,6 +58,7 @@ function AccountConnectionSettings({ account, intentId, onIntentHandled, placeme
     if (!isCurrent(generation)) return;
     if (latest.data?.connection.status !== 'connected') throw new Error('No se ha confirmado la conexión con Amazon.');
     window.dispatchEvent(new CustomEvent('uonify:amazon-connection-changed', { detail: { account } }));
+    onConnected?.();
   }, state.data?.setup?.loginUri, placement);
   const pending = Boolean(popup.pending);
   useEffect(() => { onBusyChange?.(pending || busy); }, [pending, busy, onBusyChange]);
@@ -65,10 +69,15 @@ function AccountConnectionSettings({ account, intentId, onIntentHandled, placeme
   const connected = state.data?.connection?.status === 'connected';
   const ready = amazonReady(state.data);
   const intentValid = !intentId || Boolean(intent.data && Date.parse(intent.data.expiresAt) > now);
-  const disabled = !ready || !state.data?.accessAllowed || !intentValid || busy;
+  // La pregunta de desconexión solo vale para la conexión que había al hacerla.
+  if (confirm && !connected) setConfirm(false);
+  const waiting = popup.blocked && !pending;
+  const disabled = !state.data?.accessAllowed || !intentValid || busy || waiting;
   const connect = async () => {
     if (disabled || (intent.data && Date.parse(intent.data.expiresAt) <= Date.now())) return;
-    setMessage('');
+    setMessage(''); setConfirm(false);
+    // Si el servidor no deja conectar, se explica aquí, sin abrir la ventana ni registrar solicitudes.
+    if (!ready) { setMessage(AMAZON_UNAVAILABLE); return; }
     const generation = lifetime.current.generation;
     if (await popup.open(intentId ?? undefined) && isCurrent(generation)) onIntentHandled?.();
   };
@@ -107,10 +116,10 @@ function AccountConnectionSettings({ account, intentId, onIntentHandled, placeme
         </>}
       </div>}
       <ConnectionPermissions placement={placement} connected={connected} />
-      {!ready && <div className="nxs-detail-account"><span>Configuración pendiente</span><p>Amazon todavía no está disponible para conectar. Uonify debe terminar su configuración segura antes de pedirte autorización.</p></div>}
       {!state.data.accessAllowed && <p>Necesitas una prueba o suscripción vigente de Uonify para conectar Amazon.</p>}
       {popup.pending ? <div className="nxs-detail-actions"><p role="status">Completa la autorización en la ventana de Amazon. Tu trabajo se conserva en {destination}; volverás aquí al terminar.</p><button className="nxs-primary" onClick={popup.focus}>Ver ventana de Amazon</button><button className="nxs-text-button" onClick={() => void popup.cancel()}>Cancelar conexión</button></div> : intentId || !connected ? <div className="nxs-detail-actions">
-        {ready && <button className="nxs-primary" disabled={disabled} onClick={() => void connect()}>{intentId ? 'Confirmar y continuar en Amazon' : 'Conectar Amazon'}</button>}
+        {waiting && <p id={busyNote}>{AMAZON_WINDOW_BUSY}</p>}
+        <button className="nxs-primary" disabled={disabled} aria-describedby={waiting ? busyNote : undefined} onClick={() => void connect()}>{intentId ? 'Confirmar y continuar en Amazon' : 'Conectar Amazon'}</button>
         {intentId && <button className="nxs-text-button" onClick={onIntentHandled}>Cancelar solicitud</button>}
       </div> : <div className="nxs-detail-actions">
         {confirm && <p role="status">¿Desconectar Amazon de Uonify? Tu trabajo se conserva. Esta acción no retira el permiso en Seller Central.</p>}

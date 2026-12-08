@@ -77,7 +77,7 @@ export function AgentSheet({ agent, onClose, onTalk }: AgentSheetProps) {
             ))}
           </div>
           {agent.integrations.length ? (
-            <p className="pim-hint">Conexiones pedidas: {agent.integrations.map(id => findIntegration(id)?.name ?? id).join(', ')}.</p>
+            <p className="pim-hint">Conexiones elegidas: {agent.integrations.map(id => findIntegration(id)?.name ?? id).join(', ')}.</p>
           ) : null}
         </Section>
       </div>

@@ -28,6 +28,7 @@
 .amz-conversation-state { color: var(--muted); font-size: 12px; }
 .amz-conversation-state.is-connected { color: var(--pim-success); }
 .amz-conversation-card p { margin: 14px 0; color: var(--text); font-size: 13px; line-height: 1.6; }
+.amz-conversation-card .amz-conversation-ready { color: var(--pim-success); font-weight: 500; }
 .amz-conversation-card button { font: inherit; font-size: 13px; cursor: pointer; }
 .amz-conversation-primary, .amz-conversation-settings .nxs-primary {
   padding: 10px 15px;
