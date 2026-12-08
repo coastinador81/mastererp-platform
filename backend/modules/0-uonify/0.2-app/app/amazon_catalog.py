@@ -10,6 +10,10 @@ import httpx
 
 ORIGIN = 'https://sellingpartnerapi-eu.amazon.com'
 MARKETPLACE = 'A1RKKUPIHCS9HS'
+# Vendor (149): mercados del grupo Vendor del dueño y su idioma. vendorDetails solo lo da Amazon a
+# proveedores, con el rol Product Listing. Solo lectura: ninguna operación Vendor escribe en Amazon.
+VENDOR_MARKETS = {'DE': ('A1PA6795UKMFR9', 'de_DE'), 'ES': ('A1RKKUPIHCS9HS', 'es_ES'),
+                  'FR': ('A13V1IB3VIYZZH', 'fr_FR'), 'IT': ('APJ6JRA9NG5V4', 'it_IT')}
 
 
 class AmazonReadError(Exception):
@@ -79,6 +83,16 @@ class AmazonCatalog:
         return self._get('/catalog/2022-04-01/items/' + asin, {
             'marketplaceIds': MARKETPLACE, 'includedData': 'productTypes,classifications,summaries',
             'locale': 'es_ES'}, 'catalog_item')
+
+    def vendor_catalog_item(self, asin, market='ES'):
+        if not re.fullmatch(r'[A-Z0-9]{10}', asin):
+            raise AmazonReadError('invalid_asin')
+        if market not in VENDOR_MARKETS:
+            raise AmazonReadError('invalid_market')
+        marketplace, locale = VENDOR_MARKETS[market]
+        return self._get('/catalog/2022-04-01/items/' + asin, {
+            'marketplaceIds': marketplace, 'includedData': 'summaries,vendorDetails', 'locale': locale},
+            'vendor_catalog_item')
 
     def definition(self, product_type, seller, requirements):
         if not re.fullmatch(r'[A-Z0-9_]{1,100}', product_type):

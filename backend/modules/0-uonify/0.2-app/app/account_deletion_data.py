@@ -56,7 +56,8 @@ PRIVATE_TABLES = (
     'drive_onboarding_preferences', 'drive_popup_flows', 'drive_oauth_attempts',
     'cloud_popup_flows', 'cloud_oauth_attempts', 'amazon_oauth_attempts',
     'erp_popup_flows', 'erp_oauth_attempts', 'uony_erp_refs',
-    'google_drive_connections', 'google_cloud_connections', 'amazon_connections', 'erp_connections',
+    'google_drive_connections', 'google_cloud_connections', 'amazon_connections',
+    'amazon_vendor_connections', 'erp_connections',
     'billing_subscriptions', 'billing_checkouts', 'subscription_selections',
     'access_periods', 'consent_acceptances', 'onboarding_profiles', 'sessions',
 )
@@ -69,7 +70,8 @@ def counts(connection, user_id):
                                          .format(sql.Identifier(table)), (user_id,)).fetchone()['n']
     result['connections'] = sum(connection.execute(sql.SQL('SELECT count(*) n FROM {} WHERE user_id=%s')
         .format(sql.Identifier(table)), (user_id,)).fetchone()['n'] for table in (
-            'google_drive_connections', 'google_cloud_connections', 'amazon_connections', 'blender_agents'))
+            'google_drive_connections', 'google_cloud_connections', 'amazon_connections',
+            'amazon_vendor_connections', 'blender_agents'))
     return result
 
 

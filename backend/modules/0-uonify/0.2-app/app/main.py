@@ -35,6 +35,7 @@ from .mastererp_oauth import routes as erp_connection_routes
 from .erp_routes import routes as erp_routes
 from .amazon_provider import AmazonProvider
 from .amazon_routes import routes as amazon_routes
+from .amazon_vendor_read import routes as amazon_vendor_read_routes
 from .amazon_incidents_service import AmazonIncidents
 from .amazon_incidents_routes import routes as incident_routes
 from .blender_routes import routes as blender_routes
@@ -161,6 +162,9 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     app.include_router(erp_routes(settings, database))
     app.include_router(google_setup_routes(settings, database, cloud))
     app.include_router(amazon_routes(settings, database, amazon))
+    # Amazon Vendor (149): misma app y mismo gateway; solo lectura y solo la lista piloto.
+    app.include_router(amazon_routes(settings, database, amazon, partner='vendor'))
+    app.include_router(amazon_vendor_read_routes(settings, database, amazon))
     app.include_router(incident_routes(settings, database, amazon, incidents=incidents))
     app.include_router(routes(settings, database, provider or GoogleProvider(settings), cloud_callback, drive_callback))
     app.include_router(onboarding_routes(settings, database))

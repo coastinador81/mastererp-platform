@@ -12,8 +12,8 @@ from fastapi.responses import RedirectResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .database import Database
 from .security import digest, random_token, limit_start
-from .amazon_provider import AmazonProvider, LOGIN_PATH, CALLBACK_PATH, validate_amazon_callback
-from .amazon_store import original_user, fail, record_error
+from .amazon_provider import AmazonProvider, LOGIN_PATH, CALLBACK_PATH, validate_amazon_callback, partner_id_valid
+from .amazon_store import PREFIXES, original_user, fail, record_error
 from .amazon_pages import page, result_page
 
 COOKIE = 'uonify_amazon_browser'
@@ -113,7 +113,7 @@ def create_gateway(settings, provider=None):
                 (digest(browser), digest(ticket), attempt['id'], digest(token))).fetchone()
             if not claimed:
                 fail('invalid_launch', 'La conexión ya ha comenzado.', 409)
-        target = settings.origin + '/api/connections/amazon/bootstrap?ticket=' + ticket
+        target = settings.origin + PREFIXES[attempt['partner']] + '/bootstrap?ticket=' + ticket
         return set_browser(RedirectResponse(target, status_code=303), browser)
 
     def resume(request, flow_id):
@@ -132,13 +132,16 @@ def create_gateway(settings, provider=None):
             if not claimed:
                 fail('invalid_launch', 'La conexión ya ha comenzado.', 409)
             state = cipher.decrypt(attempt['state_encrypted'].encode()).decode()
-            if attempt['payload_encrypted']:
+            # El inicio desde Amazon (payload de un intent) es solo de Seller: create_attempt lo impone.
+            if attempt['payload_encrypted'] and attempt['partner'] == 'seller':
                 payload = json.loads(cipher.decrypt(attempt['payload_encrypted'].encode()).decode())
                 target = validate_amazon_callback(payload['callback'], config) + '?' + urlencode({
                     'amazon_state': payload['amazonState'], 'state': state,
                     'redirect_uri': config.redirect_uri, 'version': 'beta'})
+            elif not attempt['payload_encrypted']:
+                target = provider.authorization_url(state, attempt['partner'])
             else:
-                target = provider.authorization_url(state)
+                fail('invalid_launch', 'Reinicia la conexión desde tu pestaña de Uonify.', 409)
         return RedirectResponse(target, status_code=303)
 
     def incoming(request, values):
@@ -186,7 +189,7 @@ def create_gateway(settings, provider=None):
         # La transacción ya confirmó el consumo. Nunca se repite el canje LWA.
         code, seller = values.get('spapi_oauth_code', ''), values.get('selling_partner_id', '')
         error = 'denied' if values.get('error') else None
-        if not error and (not 1 <= len(code) <= 4096 or not re.fullmatch(r'[A-Za-z0-9]{1,64}', seller)
+        if not error and (not 1 <= len(code) <= 4096 or not partner_id_valid(attempt['partner'], seller)
                           or attempt['expected_seller'] and seller != attempt['expected_seller']):
             error = 'invalid_response'
         if not error:
@@ -196,7 +199,7 @@ def create_gateway(settings, provider=None):
             except HTTPException:
                 error = 'session_or_subscription'
             except psycopg.errors.UniqueViolation:
-                error = 'seller_conflict'
+                error = 'vendor_conflict' if attempt['partner'] == 'vendor' else 'seller_conflict'
             except Exception:
                 error = 'amazon_unavailable'
         if error:
@@ -212,6 +215,8 @@ def create_gateway(settings, provider=None):
                 WHERE id=%s AND status='exchanging' AND expires_at>now() FOR UPDATE""", (attempt['id'],)).fetchone()
             if not current:
                 return 'cancelled'
+            if attempt['partner'] == 'vendor':
+                return persist_vendor(connection, attempt, seller, refresh)
             old = connection.execute('SELECT seller_id FROM amazon_connections WHERE user_id=%s', (attempt['user_id'],)).fetchone()
             if old and old['seller_id'] != seller:
                 return 'seller_changed'
@@ -221,6 +226,20 @@ def create_gateway(settings, provider=None):
                 (attempt['user_id'], seller, cipher.encrypt(refresh.encode()).decode()))
             connection.execute("""UPDATE amazon_oauth_attempts SET status='success',state_encrypted='',payload_encrypted=NULL
                 WHERE id=%s""", (attempt['id'],))
+        return None
+
+    def persist_vendor(connection, attempt, group, refresh):
+        # Un grupo Vendor por cuenta de Uonify; cambiar de grupo exige desconectar antes (149).
+        old = connection.execute('SELECT vendor_group_id FROM amazon_vendor_connections WHERE user_id=%s',
+                                 (attempt['user_id'],)).fetchone()
+        if old and old['vendor_group_id'] != group:
+            return 'vendor_changed'
+        connection.execute('''INSERT INTO amazon_vendor_connections(user_id,vendor_group_id,refresh_encrypted)
+            VALUES(%s,%s,%s) ON CONFLICT(user_id) DO UPDATE SET
+            refresh_encrypted=EXCLUDED.refresh_encrypted,connected_at=now()''',
+            (attempt['user_id'], group, cipher.encrypt(refresh.encode()).decode()))
+        connection.execute("""UPDATE amazon_oauth_attempts SET status='success',state_encrypted='',payload_encrypted=NULL
+            WHERE id=%s""", (attempt['id'],))
         return None
 
     return app
