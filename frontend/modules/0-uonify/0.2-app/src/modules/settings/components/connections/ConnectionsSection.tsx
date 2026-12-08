@@ -6,12 +6,13 @@ import { LoadError, Loading, SettingsCard } from '../common';
 import { AmazonCard } from './AmazonCard';
 import { ChatGptCard } from './ChatGptCard';
 
-/** Conexiones: plan de ChatGPT, Amazon Seller Central y Shopify (activación a petición). Nunca se guardan claves en el navegador. */
+/** Conexiones: plan de ChatGPT, Amazon Seller Central y Shopify. Nunca se guardan claves en el navegador. */
 export function ConnectionsSection() {
   const connections = useConnections();
   const mfa = useMfa();
   const actions = useConnectionActions();
-  const [shopifyRequested, setShopifyRequested] = useState(false);
+  // Shopify todavía no tiene conexión propia: su botón lo explica y no guarda nada.
+  const [shopifyExplained, setShopifyExplained] = useState(false);
 
   if (connections.isPending || mfa.isPending) return <Loading />;
   if (connections.isError) return <LoadError error={connections.error} onRetry={() => void connections.refetch()} />;
@@ -24,11 +25,11 @@ export function ConnectionsSection() {
       <SettingsCard
         title="Shopify"
         icon="uset-store"
-        badge={<Badge tone="blue">{shopifyRequested ? 'Solicitada' : 'Disponible bajo solicitud'}</Badge>}
+        badge={<Badge>Sin conectar</Badge>}
         description="Sincroniza los productos y el stock de tu tienda Shopify."
-        actions={shopifyRequested ? undefined : <Button variant="primary" size="sm" onClick={() => setShopifyRequested(true)}>Solicitar activación</Button>}
+        actions={<Button variant="primary" size="sm" onClick={() => setShopifyExplained(true)}>Conectar Shopify</Button>}
       >
-        {shopifyRequested ? <p className="uset-card-sub" role="status">Solicitud registrada: activaremos esta conexión en tu espacio.</p> : null}
+        {shopifyExplained ? <p className="uset-card-sub" role="status">Shopify todavía no se puede conectar desde tu cuenta. Falta que Uonify termine de prepararlo; no tienes que hacer nada. Vuelve a intentarlo más adelante.</p> : null}
       </SettingsCard>
     </div>
   );

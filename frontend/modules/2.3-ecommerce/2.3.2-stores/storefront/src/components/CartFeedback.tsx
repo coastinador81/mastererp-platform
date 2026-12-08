@@ -4,10 +4,11 @@ import { AccessibilityInfo, Animated, Image, Platform, StyleSheet, Text, View } 
 import { useBrand } from '../brand';
 
 type Rect = { x: number; y: number; width: number; height: number };
+type MeasureTarget = (callback: (rect: Rect) => void) => void;
 type ToastKind = 'success' | 'error';
 type CartFeedbackValue = {
-  registerCartTarget: (rect: Rect) => void;
-  animateToCart: (origin: Rect, imageUrl?: string) => void;
+  registerCartTarget: (rect: Rect, onArrival?: () => void, measureTarget?: MeasureTarget) => void;
+  animateToCart: (origin: Rect, imageUrl?: string, onArrival?: () => void) => boolean;
   showToast: (message: string, kind?: ToastKind) => void;
   claimAdd: (key: string) => boolean;
   releaseAdd: (key: string) => void;
@@ -25,6 +26,8 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
   const brand = useBrand();
   const containerRef = useRef<ComponentRef<typeof View>>(null);
   const cartTarget = useRef<Rect | null>(null);
+  const measureCartTarget = useRef<MeasureTarget | undefined>(undefined);
+  const cartArrival = useRef<(() => void) | undefined>(undefined);
   const pendingAdds = useRef(new Set<string>());
   const [translate] = useState(() => new Animated.ValueXY());
   const [scale] = useState(() => new Animated.Value(1));
@@ -59,12 +62,15 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
     toastTimer.current = setTimeout(() => setToast(null), 1800);
   }, []);
 
-  const registerCartTarget = useCallback((rect: Rect) => { cartTarget.current = rect; }, []);
-  const animateToCart = useCallback((origin: Rect, imageUrl?: string) => {
-      const target = cartTarget.current;
-      if (!target || !containerRef.current) return;
+  const registerCartTarget = useCallback((rect: Rect, onArrival?: () => void, measureTarget?: MeasureTarget) => {
+    cartTarget.current = rect;
+    cartArrival.current = onArrival;
+    measureCartTarget.current = measureTarget;
+  }, []);
+  const animateToCart = useCallback((origin: Rect, imageUrl?: string, onArrival?: () => void) => {
+      if ((!cartTarget.current && !measureCartTarget.current) || !containerRef.current || origin.width <= 0 || origin.height <= 0) return false;
       const reduce = reducedMotionRef.current;
-      containerRef.current.measureInWindow((rootX, rootY) => {
+      const animate = (target: Rect) => containerRef.current?.measureInWindow((rootX, rootY) => {
         const size = 42;
         const startX = origin.x - rootX + origin.width / 2 - size / 2;
         const startY = origin.y - rootY + origin.height / 2 - size / 2;
@@ -81,8 +87,17 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
             Animated.timing(scale, { toValue: .18, duration: reduce ? 1 : 260, useNativeDriver: true }),
           ]),
           Animated.timing(opacity, { toValue: 0, duration: reduce ? 1 : 520, useNativeDriver: true }),
-        ]).start(({ finished }) => { if (finished) setFlight(null); }));
+        ]).start(({ finished }) => {
+          if (!finished) return;
+          setFlight(null);
+          cartArrival.current?.();
+          onArrival?.();
+        }));
       });
+      const measure = measureCartTarget.current;
+      if (measure) measure(animate);
+      else if (cartTarget.current) animate(cartTarget.current);
+      return true;
     }, [opacity, scale, translate]);
   const claimAdd = useCallback((key: string) => {
       if (pendingAdds.current.has(key)) return false;
@@ -96,10 +111,10 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
     <View ref={containerRef} style={styles.container}>
       {children}
       <View pointerEvents="none" style={styles.overlay}>
-        {flight ? <Animated.View style={[styles.flight, { opacity, transform: [{ translateX: translate.x }, { translateY: translate.y }, { scale }] }]}>
+        {flight ? <Animated.View style={[styles.flight, { backgroundColor: brand.primarySoft, shadowColor: brand.primaryDark, opacity, transform: [{ translateX: translate.x }, { translateY: translate.y }, { scale }] }]}>
           {flight.imageUrl && !flight.imageFailed ? <Image source={{ uri: flight.imageUrl }} style={styles.flightImage} resizeMode="cover" onError={() => setFlight(current => current ? { ...current, imageFailed: true } : null)} /> : <Ionicons name="cart-outline" size={23} color={brand.primaryDark} />}
         </Animated.View> : null}
-        {toast ? <View style={[styles.toast, toast.kind === 'error' && styles.toastError]}><Ionicons name={toast.kind === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color={toast.kind === 'success' ? brand.primaryDark : '#9b3125'} /><Text style={[styles.toastText, toast.kind === 'error' && styles.toastErrorText]} accessibilityLiveRegion="polite">{toast.message}</Text></View> : null}
+        {toast ? <View style={[styles.toast, { backgroundColor: brand.primarySoft, shadowColor: brand.primaryDark }, toast.kind === 'error' && styles.toastError]}><Ionicons name={toast.kind === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color={toast.kind === 'success' ? brand.primaryDark : '#9b3125'} /><Text style={[styles.toastText, { color: brand.primaryInk }, toast.kind === 'error' && styles.toastErrorText]} accessibilityLiveRegion="polite">{toast.message}</Text></View> : null}
       </View>
     </View>
   </CartFeedbackContext.Provider>;
@@ -108,10 +123,10 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
 const styles = StyleSheet.create({
   container: { flex: 1, position: 'relative' },
   overlay: { ...StyleSheet.absoluteFill, zIndex: 100, elevation: 100 },
-  flight: { position: 'absolute', left: 0, top: 0, width: 42, height: 42, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff', borderRadius: 21, backgroundColor: '#eff6d9', shadowColor: '#1c7021', shadowOpacity: .25, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } },
+  flight: { position: 'absolute', left: 0, top: 0, width: 42, height: 42, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff', borderRadius: 21, shadowOpacity: .25, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } },
   flightImage: { width: '100%', height: '100%' },
-  toast: { position: 'absolute', left: 18, right: 18, bottom: 88, minHeight: 44, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#eaf4d0', shadowColor: '#1c7021', shadowOpacity: .16, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
+  toast: { position: 'absolute', left: 18, right: 18, bottom: 88, minHeight: 44, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 14, shadowOpacity: .16, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
   toastError: { backgroundColor: '#fff1ed' },
-  toastText: { color: '#1c7021', fontSize: 13, fontWeight: '800' },
+  toastText: { fontSize: 13, fontWeight: '800' },
   toastErrorText: { color: '#9b3125' },
 });

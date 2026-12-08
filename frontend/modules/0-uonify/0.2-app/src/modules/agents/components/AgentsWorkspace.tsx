@@ -29,7 +29,6 @@ export function AgentsWorkspace() {
   const navigate = useNavigate();
   const { seccion, agente } = useParams();
   const drafts = useAgentsStore(state => state.drafts);
-  const requestActivation = useAgentsStore(state => state.requestActivation);
   const creating = seccion === CREATE_SEGMENT;
   const section = findSection(seccion);
   const current: SectionId | null = section?.id ?? null;
@@ -81,7 +80,6 @@ export function AgentsWorkspace() {
   };
 
   const onCreated = (created: AgentDraft) => {
-    created.integrations.forEach(requestActivation);
     ui.announce?.(`Agente «${created.name}» creado en Agentes personalizados.`);
     openCenter(agentPath('personalizados', created.id));
   };

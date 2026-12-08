@@ -21,7 +21,7 @@ vi.mock('@/modules/workspace', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useAgentsStore.setState({ drafts: [], requested: [] });
+  useAgentsStore.setState({ drafts: [] });
 });
 
 // Como en el espacio real: la vista genérica del servicio va antes que las rutas del módulo.
@@ -69,9 +69,24 @@ test('crear agente en 6 pasos deja un borrador en Agentes personalizados', async
   expect(await screen.findByRole('heading', { name: 'Recordatorios de cobro', level: 1 })).toBeInTheDocument();
 });
 
-test('una integración se solicita sin dar por hecha la conexión', async () => {
+test('una integración se conecta como cualquier conector: sin solicitudes, y si aún no se puede lo explica en la ficha', async () => {
   renderAt('/espacio/agentes/integraciones');
-  const buttons = await screen.findAllByRole('button', { name: 'Solicitar activación' }, LAZY);
-  await userEvent.click(buttons[0]!);
-  expect(screen.getByText('Solicitud registrada: activaremos esta conexión en tu espacio.')).toBeInTheDocument();
+  await userEvent.click(await screen.findByRole('button', { name: 'Conectar WhatsApp' }, LAZY));
+  const row = screen.getByRole('button', { name: 'Conectar WhatsApp' }).closest('li')!;
+  expect(within(row).getByRole('status')).toHaveTextContent('Esta conexión todavía no está disponible para tus agentes. Falta que Uonify termine de prepararla; no tienes que hacer nada. Vuelve a intentarlo más adelante.');
+  // Pulsar no guarda nada ni cambia el botón: no hay solicitudes ni insignias de «solicitada».
+  expect(screen.getAllByRole('status')).toHaveLength(1);
+  expect(screen.getByRole('button', { name: 'Conectar WhatsApp' })).toBeEnabled();
+  expect(screen.queryByText(/Solicit/)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Conectar Webhooks' }));
+  expect(within(screen.getByRole('button', { name: 'Conectar Webhooks' }).closest('li')!).getByRole('status')).toBeInTheDocument();
+  expect(screen.getAllByRole('status')).toHaveLength(1);
+});
+
+test('el inicio del centro no cuenta solicitudes de integraciones', async () => {
+  renderAt('/espacio/agentes/inicio');
+  await screen.findByText('Agentes activos', undefined, LAZY);
+  const metrics = [...document.querySelectorAll('.agents-metric > span')].map(item => item.textContent);
+  expect(metrics).toEqual(['Agentes activos', 'Agentes personalizados', 'Aprobaciones por revisar']);
+  expect(document.body.textContent).not.toMatch(/solicitad|Activación en curso/i);
 });
