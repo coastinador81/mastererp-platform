@@ -40,17 +40,22 @@ export default function Orders({ runtime }) {
   const pageItems=items;
   async function nextPage(){if(!nextCursor)return;setPrevious(value=>[...value,cursor]);setCursor(nextCursor);setChecked([]);await load(nextCursor);}
   async function previousPage(){if(!previous.length)return;const prior=previous.at(-1)||null;setPrevious(value=>value.slice(0,-1));setCursor(prior);setChecked([]);await load(prior);}
-  async function transition(nextStatus, receiveFailedDelivery = false) {
+  async function transition(nextStatus, receipt) {
     if (!(NEXT[selected.status] || []).includes(nextStatus)) return;
-    const detail = receiveFailedDelivery
-      ? window.prompt('Confirma que toda la mercancía del pedido volvió al nodo original y está apta para venta. Escribe la evidencia del retorno.')
-      : undefined;
-    if (receiveFailedDelivery && (!detail || detail.trim().length < 3)) return;
-    const reason = receiveFailedDelivery ? 'FAILED_DELIVERY_RETURN_RECEIVED'
+    const reason = receipt ? 'FAILED_DELIVERY_RETURN_RECEIVED'
       : window.prompt(`Motivo para cambiar a ${statusLabel(nextStatus)}`, 'MANUAL_OPERATION');
-    if (!reason) return;
-    try { setSelected(await call(runtime, `/v1/companies/${runtime.company}/orders/${selected.id}/transitions`, { method: 'POST', body: JSON.stringify({ version: selected.version, status: nextStatus, reason, detail }) }));setNotice('Estado del pedido actualizado.'); await load(); }
-    catch (problem) { setError(problem.message); }
+    if (!reason) return false;
+    const headers=receipt ? {'Idempotency-Key': receipt.key} : {};
+    const changes=receipt ? {detail:receipt.detail,return_items:receipt.items} : {};
+    try {
+      const updated=await call(runtime, `/v1/companies/${runtime.company}/orders/${selected.id}/transitions`,
+        {method:'POST',headers,body:JSON.stringify({version:selected.version,status:nextStatus,reason,...changes})});
+      setSelected(updated);
+      setNotice(receipt&&updated.status==='READY'?'Recepción registrada. Quedan unidades pendientes.':'Estado del pedido actualizado.');
+      await load();
+      return true;
+    }
+    catch (problem) { setError(problem.message); return false; }
   }
   async function addNote(note) {
     const key=`order-note-${crypto.randomUUID()}`;
