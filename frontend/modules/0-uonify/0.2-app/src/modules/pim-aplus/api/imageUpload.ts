@@ -1,5 +1,7 @@
 import { MARKETPLACE } from '@/shared/pim';
+import { ApiError, errorMessage } from '@/shared/api/client';
 import { toast } from '@/shared/ui';
+import { REQUEST_TIMEOUT } from '../model/constants';
 import { imageDimensionErrors, imageFileErrors } from '../model/imageRules';
 import { bytesToBase64, hexToBase64, md5Hex } from '../model/md5';
 import type { AplusImage, ImageDimensions } from '../model/types';
@@ -46,8 +48,8 @@ async function readBytes(file: File): Promise<Uint8Array> {
   if (typeof file.arrayBuffer === 'function') return new Uint8Array(await file.arrayBuffer());
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => (reader.result instanceof ArrayBuffer ? resolve(new Uint8Array(reader.result)) : reject(new Error('Error reading file')));
-    reader.onerror = () => reject(new Error('Error reading file'));
+    reader.onload = () => (reader.result instanceof ArrayBuffer ? resolve(new Uint8Array(reader.result)) : reject(new Error('No se pudo leer el archivo')));
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo'));
     reader.readAsArrayBuffer(file);
   });
 }
@@ -94,6 +96,10 @@ export async function uploadAPlusImage(file: File, minWidth: number, minHeight: 
   };
 }
 
+/** Tiempo agotado de AbortSignal.timeout: el mismo aviso que en Atributos y GPSR. */
+const timeoutText = `La operación ha superado el tiempo máximo de espera (${REQUEST_TIMEOUT / 1000} s).`;
+const isTimeout = (error: unknown) => (error as { name?: unknown } | null)?.name === 'TimeoutError';
+
 // utils/aplusImageUpload.ts 154-180
 export async function handleImageUploadWithToast(file: File, minWidth: number, minHeight: number, altText = 'Imagen'): Promise<AplusImage> {
   const toastId = toast.loading('Validando imagen...');
@@ -105,7 +111,8 @@ export async function handleImageUploadWithToast(file: File, minWidth: number, m
     console.warn('Error en handleImageUploadWithToast:', error);
     const data = errorBody(error);
     const bodyError = data.body?.error || data.body?.message;
-    const message = bodyError || data.error || data.message || (error instanceof Error ? error.message : '') || 'Error al preparar imagen';
+    // Lo que no redacta el servidor lo redacta la web: nunca el texto en inglés del navegador («signal timed out»).
+    const message = bodyError || data.error || data.message || (error instanceof ApiError ? error.message : errorMessage(error, isTimeout(error) ? timeoutText : 'Error al preparar imagen'));
     toast.error(message, { id: toastId });
     throw error;
   }

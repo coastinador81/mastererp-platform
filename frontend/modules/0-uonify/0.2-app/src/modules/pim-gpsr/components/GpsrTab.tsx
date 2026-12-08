@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import clsx from 'clsx';
 import { usePimSlice, useTabContext } from '@/shared/pim';
+import { errorMessage } from '@/shared/api/client';
 import { Icon, Switch, toast } from '@/shared/ui';
 import { updateGPSR } from '../api/gpsrApi';
 import { CONTENT_TYPES, MONO_FIELDS, buildGpsrPayload, mergeGpsr, type GpsrData, type GpsrField } from '../model/gpsr';
@@ -32,7 +33,7 @@ export function GpsrTab() {
       await updateGPSR(buildGpsrPayload(target, gpsrData));
       toast.success('✅ GPSR actualizado en Amazon');
     } catch (error) {
-      toast.error(`❌ Error actualizando GPSR: ${error instanceof Error ? error.message : String(error)}`);
+      toast.error(`❌ Error actualizando GPSR: ${errorMessage(error)}`);
     }
   };
 
