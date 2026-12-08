@@ -1,4 +1,5 @@
 import { MARKETPLACE } from '@/shared/pim';
+import { ApiError, errorMessage } from '@/shared/api/client';
 import { toast } from '@/shared/ui';
 import { imageDimensionErrors, imageFileErrors } from '../model/imageRules';
 import { bytesToBase64, hexToBase64, md5Hex } from '../model/md5';
@@ -46,8 +47,8 @@ async function readBytes(file: File): Promise<Uint8Array> {
   if (typeof file.arrayBuffer === 'function') return new Uint8Array(await file.arrayBuffer());
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => (reader.result instanceof ArrayBuffer ? resolve(new Uint8Array(reader.result)) : reject(new Error('Error reading file')));
-    reader.onerror = () => reject(new Error('Error reading file'));
+    reader.onload = () => (reader.result instanceof ArrayBuffer ? resolve(new Uint8Array(reader.result)) : reject(new Error('No se pudo leer el archivo')));
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo'));
     reader.readAsArrayBuffer(file);
   });
 }
@@ -105,7 +106,8 @@ export async function handleImageUploadWithToast(file: File, minWidth: number, m
     console.warn('Error en handleImageUploadWithToast:', error);
     const data = errorBody(error);
     const bodyError = data.body?.error || data.body?.message;
-    const message = bodyError || data.error || data.message || (error instanceof Error ? error.message : '') || 'Error al preparar imagen';
+    // Lo que no redacta el servidor lo redacta la web: nunca el texto en inglés del navegador («signal timed out»).
+    const message = bodyError || data.error || data.message || (error instanceof ApiError ? error.message : errorMessage(error, 'Error al preparar imagen'));
     toast.error(message, { id: toastId });
     throw error;
   }
