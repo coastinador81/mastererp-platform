@@ -20,7 +20,9 @@ def test_orders_read_requires_current_context_and_permission(environment, erp, m
             with db.connect() as connection:
                 connection.execute('UPDATE erp_connections SET company_id=%s WHERE tenant_id=%s',
                                    (switch_to, TENANT))
-        return {'id': order_id} if order_id else {'items': []}
+        return {'id': order_id, 'payment_snapshot': {
+            'currency': 'USD', 'amountUSD': '1.18', 'amountVES': '440', 'status': 'PAID',
+        }} if order_id else {'items': []}
 
     monkeypatch.setattr(ecommerce_routes, 'read_orders', read)
     monkeypatch.setattr(ecommerce_routes, 'spaces', lambda config, credential, tenant: {
@@ -33,7 +35,11 @@ def test_orders_read_requires_current_context_and_permission(environment, erp, m
         ready(client, google, db)
         connect(client, erp)
         assert client.get(path + '?limit=10', headers=headers).json() == {'items': []}
-        assert client.get(path + '/' + order_id, headers=headers).json() == {'id': order_id}
+        assert client.get(path + '/' + order_id, headers=headers).json() == {
+            'id': order_id, 'payment_snapshot': {
+                'currency': 'USD', 'status': 'PAID', 'amounts_by_currency': {'USD': '1.18', 'VES': '440'},
+            },
+        }
         assert client.post(path, headers=headers, json={}).status_code == 405
         assert client.get(path, headers={'X-Tenant-Id': str(uuid4())}).status_code == 409
         switch_to = OTHER_COMPANY

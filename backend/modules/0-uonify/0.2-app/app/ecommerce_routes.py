@@ -1,4 +1,6 @@
 """Lectura de Pedidos con la conexión de MasterERP de la sesión de Uonify."""
+import re
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -22,6 +24,20 @@ MESSAGES = {
     'erp_invalid': 'Revisa los filtros o el enlace del pedido.',
     'erp_unavailable': 'No pudimos consultar los pedidos. Inténtalo de nuevo.',
 }
+
+
+def detail_for_workspace(data):
+    snapshot = data.get('payment_snapshot')
+    if not isinstance(snapshot, dict):
+        return data
+    amounts, payment = {}, {}
+    for key, value in snapshot.items():
+        match = re.fullmatch(r'amount([A-Z]{3})', key)
+        if match:
+            amounts[match[1]] = value
+        else:
+            payment[key] = value
+    return {**data, 'payment_snapshot': {**payment, 'amounts_by_currency': amounts}}
 
 
 def routes(settings, database):
@@ -51,7 +67,7 @@ def routes(settings, database):
                     or str(active['company_id']) != credential.company_id
                     or store.refresh_fingerprint(active['refresh_encrypted']) != credential.fingerprint):
                 raise ErpError('erp_changed')
-            return JSONResponse(data, headers=NO_STORE)
+            return JSONResponse(detail_for_workspace(data) if order_id else data, headers=NO_STORE)
         except ErpError as error:
             if credential and error.code in ('erp_reconnect', 'erp_not_linked'):
                 status = 'reauthorize' if error.code == 'erp_reconnect' else 'not_linked'
