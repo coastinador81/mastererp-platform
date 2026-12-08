@@ -63,12 +63,20 @@ export default function CatalogProductPriceSection({draft, disabled, update, app
 
   const changeCurrency = next => {
     if (next === currency) return;
+    const catalog = draft.attributes?._catalog;
+    const amounts = [
+      draft.price, draft.cost_price, draft.logistics_freight, draft.other_expenses,
+      ...(catalog?.variants ?? []).map(variant => variant.price_delta),
+    ];
+    if (amounts.every(amount => Number(amount ?? 0) === 0)) {
+      applyPricingFields({pricing_currency: next});
+      return;
+    }
     const requiredRates = [currency, next].filter(code => code !== 'VES');
     if (requiredRates.some(code => !Number.isFinite(rates[code.toLowerCase()]) || rates[code.toLowerCase()] <= 0)) {
       notify('Falta el tipo de cambio de una de las monedas en Finanzas.');
       return;
     }
-    const catalog = draft.attributes?._catalog;
     applyPricingFields({
       pricing_currency: next,
       price: convertProductMoney(draft.price, currency, next, rates),

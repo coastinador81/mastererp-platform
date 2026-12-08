@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import EcommerceHelp from '../../src/EcommerceHelp.jsx';
 import { MODULES } from '../../../../shared/module-launcher/module-launcher.mjs';
 import { detailHref, listHref } from '../../../../app-shell/src/detailRoutes.mjs';
 import { FLOW, NEXT, dateTime, eventReasonLabel, handoffFor, money, operationalHistory, paymentMethodLabel, paymentStatusLabel, statusLabel } from './orderView.js';
@@ -81,25 +82,77 @@ function CopyAddress({ address }) {
   return <><button type="button" className="od-button secondary full" disabled={!address} onClick={copy}>{copied === 'Dirección copiada' ? <><FinanceIcon name="check"/>Dirección copiada</> : 'Copiar dirección'}</button><span className="od-copy-feedback" role="status">{copied === 'Dirección copiada' ? '' : copied}</span></>;
 }
 
-export default function OrderDetail({ order, companyProfile, writable, transition, addNote, correctAddress, completePickup, canCorrectAddress, requestReturn, decideReturn, receiveReturn, permissions, nodes, close, nodeName, canOpenCustomer }) {
+function FailedDeliveryReceipt({order, submit}) {
+  const [draft,setDraft]=useState({}),[detail,setDetail]=useState(''),[pending,setPending]=useState(false);
+  const [request,setRequest]=useState(null);
+  const lines=order.failed_delivery_return||[];
+  const names=new Map(order.items.map(item=>[item.product_id,item.product_name]));
+  const conditions=[['sellable','Aptas para venta'],['damaged','Dañadas'],['lost','Faltantes confirmadas']];
+  const items=lines.map(line=>({
+    product_id:line.product_id,
+    ...Object.fromEntries(conditions.map(([field])=>[field,Number(draft[line.product_id]?.[field]||0)])),
+  })).filter(item=>item.sellable+item.damaged+item.lost>0);
+  const exceedsPending=items.some(item=>item.sellable+item.damaged+item.lost>
+    Number(lines.find(line=>line.product_id===item.product_id).pending)+1e-9);
+
+  async function receive(event) {
+    event.preventDefault();
+    if(pending||exceedsPending||!items.length||detail.trim().length<3)return;
+    const current=request||{key:crypto.randomUUID(),detail:detail.trim(),items};
+    setRequest(current);setPending(true);
+    try {
+      if(await submit('CANCELLED',current)){setDraft({});setDetail('');setRequest(null);}
+    } finally {setPending(false);}
+  }
+  return <form className="return-form" onSubmit={receive}>
+    {lines.filter(line=>Number(line.pending)>0).map(line=><fieldset key={line.product_id} disabled={pending}>
+      <legend>{names.get(line.product_id)||'Producto'} · Pendientes {line.pending}</legend>
+      {conditions.map(([field,label])=><label key={field}>{label}
+        <input type="number" min="0" max={line.pending} step="0.000001" value={draft[line.product_id]?.[field]??''}
+          onChange={event=>{setRequest(null);setDraft(current=>({...current,[line.product_id]:{...current[line.product_id],[field]:event.target.value}}));}}/>
+      </label>)}
+    </fieldset>)}
+    <label>Evidencia de recepción o merma
+      <textarea value={detail} disabled={pending} minLength={3} maxLength={500} required
+        onChange={event=>{setRequest(null);setDetail(event.target.value);}}/>
+    </label>
+    <button type="submit" className="od-button primary" disabled={pending||exceedsPending||!items.length}>
+      {pending?'Registrando…':'Registrar retorno'}
+    </button>
+  </form>;
+}
+
+export default function OrderDetail({ runtime, order, companyProfile, writable, transition, addNote, correctAddress, completePickup, canCorrectAddress, requestReturn, decideReturn, receiveReturn, permissions, nodes, close, nodeName, canOpenCustomer }) {
   const delivery = order.delivery_snapshot || {}, customer = order.customer_snapshot || {}, payment = order.payment_snapshot || {};
-  const isPickup=order.delivery_method_snapshot?.type==='PICKUP',paymentReady=['VALIDATED','PENDING_COLLECTION'].includes(payment.status),refundRequired=order.status==='CANCELLED'&&payment.status==='VALIDATED',next=(NEXT[order.status]||[]).filter(value=>value!=='CANCELLED'&&(!isPickup||value!=='OUT_FOR_DELIVERY')&&(value!=='CONFIRMED'||paymentReady)),handoff=handoffFor(order),address=delivery.address||delivery.address_line_1||'';
+  const isPickup=order.delivery_method_snapshot?.type==='PICKUP',paymentReady=['VALIDATED','PENDING_COLLECTION'].includes(payment.status),refundRequired=order.status==='CANCELLED'&&!payment.refunded_at&&payment.status!=='REFUNDED'&&(['VALIDATED','PAID'].includes(payment.status)||Boolean(payment.paid_at)),next=(NEXT[order.status]||[]).filter(value=>value!=='CANCELLED'&&(!isPickup||value!=='OUT_FOR_DELIVERY')&&(value!=='CONFIRMED'||paymentReady)),handoff=handoffFor(order),address=delivery.address||delivery.address_line_1||'';
   const failedDelivery=order.status==='READY'&&(
     (order.history||[]).some(event=>event.reason==='DELIVERY_FAILED')
     ||(order.delivery_attempts||[]).some(attempt=>attempt.status==='FAILED'));
   const canReceiveFailedDelivery=writable&&!order.route_ref&&permissions.includes('catalog.inventory.returns.receive');
+  const returnStarted=(order.failed_delivery_return||[]).some(line=>Number(line.sellable)+Number(line.damaged)+Number(line.lost)>0);
+  const showHandoff=handoff&&!returnStarted;
   const handoffHref=handoff?.route==='routes'&&order.route_ref?detailHref('routes',order.route_ref):handoff?.detail?detailHref(handoff.route,order.id):handoff?listHref(handoff.route):'';
   const units=order.items.reduce((sum,item)=>sum+Number(item.quantity||0),0),initials=(customer.name||'C').split(/\s+/).slice(0,2).map(value=>value[0]).join('').toUpperCase();
   const financeUrl=MODULES.find(module=>module.id==='finance')?.href,customerUrl=canOpenCustomer&&financeUrl&&order.customer_id?`${financeUrl}#/modulos/finanzas/administracion/clientes/${encodeURIComponent(order.customer_id)}`:'',paymentReviewUrl=financeUrl?`${financeUrl}#/modulos/finanzas/administracion/cobros/${encodeURIComponent(order.id)}`:'';
   return <div className="figma-order-detail">
     <button type="button" className="od-back" onClick={close}><FinanceIcon name="arrow"/>Volver a pedidos</button>
-    <div className="od-header"><div><div className="od-breadcrumb">E-commerce <span>/</span> Pedidos <span>/</span> {order.number}</div><h1>Pedido {order.number}</h1><p>Creado el {dateTime(order.created_at)} · Última actualización {dateTime(order.updated_at)}</p></div><div className="od-header-actions"><button type="button" className="od-button secondary" onClick={()=>window.print()}>Imprimir</button><OrderInvoicePreview key={order.id} order={order} companyProfile={companyProfile}/></div></div>
+    <div className="od-header"><div><div className="od-breadcrumb">E-commerce <span>/</span> Pedidos <span>/</span> {order.number}</div><h1>Pedido {order.number}</h1><p>Creado el {dateTime(order.created_at)} · Última actualización {dateTime(order.updated_at)}</p></div><div className="od-header-actions"><EcommerceHelp runtime={runtime} tourKey="order-detail" steps={[
+      {target:'.od-status-heading',title:'Estado y total',text:'Comprueba el estado actual y el importe antes de actuar.'},
+      {target:'.od-status-action',title:'Siguiente acción',text:'Sigue la indicación de esta etapa. Según el pedido, puedes confirmar, preparar, despachar, confirmar retiro o esperar la revisión del pago.'},
+      {target:'.od-products',title:'Productos e importes',text:'Verifica las cantidades, precios, entrega y total.'},
+      {target:'.od-side',title:'Cliente, entrega y pago',text:canCorrectAddress?'Consulta la información guardada. Si aparece Corregir dirección, puedes actualizar la ubicación operativa del pedido.':'Consulta los datos guardados del cliente, la entrega y el pago.'},
+      {target:'.od-history',title:'Historial',text:'Consulta los cambios de estado y quién realizó cada operación.'},
+      {target:'.order-returns',title:'Devoluciones y reembolsos',text:permissions.some(p=>['operations.returns.write','operations.returns.authorize','catalog.inventory.returns.receive'].includes(p))?'Abre esta sección para consultar devoluciones y realizar las acciones disponibles: solicitar, decidir o registrar la recepción.':'Consulta el seguimiento de las devoluciones y los reembolsos.'},
+      {target:'#order-note',title:'Nota interna',text:'Escribe una observación de operación y guárdala en el pedido.'},
+      ...(writable?[{target:'.od-cancel',title:'Cancelar o registrar un retorno',text:'Revisa la etapa del pedido. En una entrega fallida, registra las cantidades y la evidencia antes de cerrar el retorno.'}]:[]),
+      {target:'.od-header-actions > button:not(.guided-help-trigger)',title:'Imprime el pedido',text:'Usa Imprimir o abre la vista previa del documento disponible para este pedido.'},
+    ]}/><button type="button" className="od-button secondary" onClick={()=>window.print()}>Imprimir</button><OrderInvoicePreview key={order.id} order={order} companyProfile={companyProfile}/></div></div>
     <div className="od-layout">
       <div className="od-main">
         <section className="od-card"><div className="od-status-heading"><div><span>ESTADO ACTUAL</span><StatusBadge status={order.status}>{statusLabel(order.status)}</StatusBadge></div><strong>{money(order.total,order.currency)}</strong></div>
-          {order.status==='CANCELLED'?<p className="cancelled-note od-cancelled">Este pedido fue cancelado y su ciclo operativo terminó.{refundRequired?<><br/><strong>Pago validado previamente: reembolso pendiente en Finanzas.</strong></>:null}</p>:<Progress status={order.status}/>}
+          {order.status==='CANCELLED'?<p className="cancelled-note od-cancelled">Este pedido fue cancelado y su ciclo operativo terminó.{refundRequired?<><br/><strong>Pago registrado: reembolso pendiente de revisión en Finanzas.</strong></>:null}</p>:<Progress status={order.status}/>}
           {writable?<PickupCompletion order={order} completePickup={completePickup}/>:null}
-          {next[0]&&writable?<div className="od-status-action"><div><strong>Siguiente etapa: {statusLabel(next[0])}</strong><small>La actualización quedará registrada en el historial del pedido.</small></div><button type="button" className="od-button primary" onClick={()=>transition(next[0])}>Marcar como {statusLabel(next[0])}</button></div>:order.status==='PENDING'&&payment.status==='PENDING_VERIFICATION'?<div className="od-status-action"><div><strong>En espera de validación de Finanzas</strong><small>Operaciones continuará cuando Finanzas valide el pago electrónico.</small></div></div>:order.status==='PENDING'&&payment.status==='REJECTED'?<div className="od-status-action"><div><strong>Pago rechazado por Finanzas</strong><small>El pedido no puede confirmarse mientras el pago permanezca rechazado.</small></div></div>:handoff?<div className="od-status-action"><div><strong>{handoff.title}</strong><small>{handoff.note}</small></div>{handoff.route?<a className="od-button primary" href={handoffHref}>{handoff.label}</a>:null}</div>:null}
+          {next[0]&&writable?<div className="od-status-action"><div><strong>Siguiente etapa: {statusLabel(next[0])}</strong><small>La actualización quedará registrada en el historial del pedido.</small></div><button type="button" className="od-button primary" onClick={()=>transition(next[0])}>Marcar como {statusLabel(next[0])}</button></div>:order.status==='PENDING'&&payment.status==='PENDING_VERIFICATION'?<div className="od-status-action"><div><strong>En espera de validación de Finanzas</strong><small>Operaciones continuará cuando Finanzas valide el pago electrónico.</small></div></div>:order.status==='PENDING'&&payment.status==='REJECTED'?<div className="od-status-action"><div><strong>Pago rechazado por Finanzas</strong><small>El pedido no puede confirmarse mientras el pago permanezca rechazado.</small></div></div>:showHandoff?<div className="od-status-action"><div><strong>{handoff.title}</strong><small>{handoff.note}</small></div>{handoff.route?<a className="od-button primary" href={handoffHref}>{handoff.label}</a>:null}</div>:null}
         </section>
         <section className="od-card od-products"><div className="od-card-title"><div><h2>Productos del pedido</h2><p>{units} {units===1?'unidad':'unidades'} en total</p></div></div>
           {order.items.map((item,index)=><div className="od-product-line" key={item.id||item.position||index}><span className="od-product-image"><FinanceIcon name="package"/></span><div><strong>{item.product_name||'Producto sin nombre'}</strong><small>SKU: {item.product_code||'Sin referencia'} · Cantidad: {item.quantity}</small></div><span>{money(item.unit_price,order.currency)}</span><strong>{money(item.subtotal,order.currency)}</strong></div>)}
@@ -107,11 +160,18 @@ export default function OrderDetail({ order, companyProfile, writable, transitio
         </section>
         <OrderHistory history={order.history} attempts={order.delivery_attempts} returns={order.returns||[]} payment={payment} refundRequired={refundRequired}/>
         <OrderReturns order={order} records={order.returns||[]} permissions={permissions} nodes={nodes} requestReturn={requestReturn} decideReturn={decideReturn} receiveReturn={receiveReturn}/>
+        {returnStarted&&<section className="od-card"><h2>Mercancía de la entrega fallida</h2><ul>
+          {order.failed_delivery_return.map(line=><li key={line.product_id}>
+            {order.items.find(item=>item.product_id===line.product_id)?.product_name||'Producto'} ·
+            Aptas {line.sellable}, dañadas {line.damaged}, pérdida confirmada {line.lost}, pendientes {line.pending}
+          </li>)}
+        </ul></section>}
         <DeliveryAttempts order={order} companyProfile={companyProfile} attempts={order.delivery_attempts}/>
         <OrderNotesPreview key={order.id} notes={order.notes||[]} writable={writable} addNote={addNote}/>
         {failedDelivery?<div className="od-cancel">
-          <p>Para cancelar este pedido, recibe primero toda la mercancía apta para venta en el nodo original.</p>
-          {canReceiveFailedDelivery&&<button type="button" className="od-button danger" onClick={()=>transition('CANCELLED',true)}>Registrar retorno y cancelar</button>}
+          <p>Registra lo que vuelve al nodo original. Las unidades sin recibir quedan pendientes hasta que se reciban o se declare su pérdida.</p>
+          {returnStarted&&<p>Retorno en curso. El pedido no se puede enviar a otra ruta.</p>}
+          {canReceiveFailedDelivery&&order.failed_delivery_return?.length>0&&<FailedDeliveryReceipt key={order.id+':'+order.version} order={order} submit={transition}/>}
         </div>:writable&&(NEXT[order.status]||[]).includes('CANCELLED')?<div className="od-cancel"><button type="button" className="od-button danger" onClick={()=>transition('CANCELLED')}>Cancelar pedido</button></div>:null}
       </div>
       <div className="od-side">

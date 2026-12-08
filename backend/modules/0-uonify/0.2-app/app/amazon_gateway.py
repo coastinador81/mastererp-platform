@@ -194,8 +194,13 @@ def create_gateway(settings, provider=None):
             error = 'invalid_response'
         if not error:
             try:
-                refresh = provider.exchange(code)
-                error = persist(attempt, seller, refresh)
+                # Antes del canje: un id ya guardado en la otra tabla delata que el permiso llegó del otro portal.
+                with database.connect() as connection:
+                    if crossed(connection, attempt['partner'], seller):
+                        error = 'invalid_response'
+                if not error:
+                    refresh = provider.exchange(code)
+                    error = persist(attempt, seller, refresh)
             except HTTPException:
                 error = 'session_or_subscription'
             except psycopg.errors.UniqueViolation:
@@ -208,6 +213,16 @@ def create_gateway(settings, provider=None):
         response.delete_cookie(COOKIE, path=COOKIE_PATH, secure=True, httponly=True, samesite='lax')
         return response
 
+    def crossed(connection, partner, value):
+        # Seller y Vendor no comparten id de Amazon: el retorno no dice de qué portal llegó el permiso y el
+        # formato real del grupo Vendor se fija en la primera autorización (V2, OBS-2 de Ciberseguridad).
+        if partner == 'vendor':
+            row = connection.execute('SELECT 1 FROM amazon_connections WHERE seller_id=%s', (value,)).fetchone()
+        else:
+            row = connection.execute('SELECT 1 FROM amazon_vendor_connections WHERE vendor_group_id=%s',
+                                     (value,)).fetchone()
+        return row is not None
+
     def persist(attempt, seller, refresh):
         with database.connect() as connection:
             original_user(connection, attempt)
@@ -215,6 +230,8 @@ def create_gateway(settings, provider=None):
                 WHERE id=%s AND status='exchanging' AND expires_at>now() FOR UPDATE""", (attempt['id'],)).fetchone()
             if not current:
                 return 'cancelled'
+            if crossed(connection, attempt['partner'], seller):
+                return 'invalid_response'
             if attempt['partner'] == 'vendor':
                 return persist_vendor(connection, attempt, seller, refresh)
             old = connection.execute('SELECT seller_id FROM amazon_connections WHERE user_id=%s', (attempt['user_id'],)).fetchone()

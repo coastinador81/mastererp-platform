@@ -36,7 +36,7 @@ RED=uonify-ci-interna DB=uonify-ci-db API=uonify-ci-api CONV=uonify-ci-conv DBT=
 limpiar() {
   local codigo=$?
   if [ "$codigo" -ne 0 ]; then
-    for c in "$DB" "$API" "$CONV"; do
+    for c in "$DB" "$DBT" "$API" "$CONV"; do
       docker container inspect "$c" >/dev/null 2>&1 || continue
       echo "--- últimas líneas de $c (solo datos de prueba)"
       docker logs --tail 80 "$c" 2>&1 || true
@@ -286,7 +286,13 @@ inicio=$(date +%s%N)
 # Las pruebas usan el origen por defecto: con dev.uonify.com el Host no está en TrustedHostMiddleware
 # (app/main.py:100) y cada petición da 400 antes de la ruta. Docker se queda con el último -e repetido.
 docker run --rm "${backend[@]}" -e PGHOST=dbpytest -e UONIFY_ORIGIN=http://127.0.0.1:5173 "$IMAGEN" timeout 480 python -m pytest -p no:cacheprovider -vv -o addopts= --tb=short -rfE \
-  "${PYTEST_LISTA[@]}" > "$TRABAJO/pytest.txt" 2>&1 || { grep -E '^(E |/app/|FAILED|ERROR|.*[0-9]+ (passed|failed))' "$TRABAJO/pytest.txt" | tail -n 400; fallo "pytest de la lista no pasa"; }
+  "${PYTEST_LISTA[@]}" > "$TRABAJO/pytest.txt" 2>&1 || {
+  # Con pipefail, un grep sin líneas (pytest cortado por timeout o caído al importar) pararía aquí sin
+  # llamar a fallo: entonces se enseña el final de la salida.
+  grep -E '^(E |/app/|FAILED|ERROR|.*[0-9]+ (passed|failed))' "$TRABAJO/pytest.txt" | tail -n 400 ||
+    tail -n 80 "$TRABAJO/pytest.txt" || true
+  fallo "pytest de la lista no pasa"
+}
 echo "Pytest de la lista (${#PYTEST_LISTA[@]} ficheros) en verde en $(ms "$inicio") ms: $(tail -n 1 "$TRABAJO/pytest.txt")"
 
 # 7. Prueba negativa: con un checksum aplicado distinto, migrate() tiene que negarse a arrancar

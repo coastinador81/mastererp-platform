@@ -77,8 +77,11 @@ export default function CatalogListPage({runtime, definition, route, items, tota
   const rows = searchRemote ? filtered : filtered.slice((current - 1) * 15, current * 15);
   const rowOffset = route === 'products' ? (searchRemote ? serverOffset : (current - 1) * 15) : 0;
   const selected = items.filter(item => selection.has(item[definition.key]));
-  return <><div className="cat-heading"><div><nav aria-label="Ruta de navegación">E-commerce / Catálogo</nav><h1>{definition.title}</h1><p>{definition.description}</p></div><div className="payment-page-actions">{route==='products'&&<EcommerceHelp runtime={runtime} tourKey="products" steps={[
-    {target:'.cat-surface',title:'Encuentra productos',text:'Usa la búsqueda y los filtros para consultar el catálogo.'},
+  return <><div className="cat-heading"><div><nav aria-label="Ruta de navegación">E-commerce / Catálogo</nav><h1>{definition.title}</h1><p>{definition.description}</p></div><div className="payment-page-actions">{route==='products'&&<EcommerceHelp runtime={runtime} tourKey="products" version={2} steps={[
+    {target:'.cat-toolbar',title:'Encuentra productos',text:'Busca por nombre o referencia, filtra por estado o categoría y pulsa Actualizar para volver a consultar.'},
+    {target:'.cat-bulk',title:'Acciones sobre la selección',text:writable?'Selecciona filas para publicar, exportar o limpiar la selección.':'Selecciona filas para exportarlas o limpiar la selección.'},
+    {target:'.cat-row-actions',title:'Acciones por producto',text:writable?'Abre la ficha. Según el estado, puedes publicar o eliminar el registro.':'Abre la ficha para consultar el producto.'},
+    {target:'.cat-pagination',title:'Navega por los resultados',text:'Usa Anterior y Siguiente para ver más registros con los mismos filtros.'},
     {target:'.cat-table',title:'Revisa una ficha',text:'Abre un producto para consultar su información y disponibilidad.'},
     ...(writable?[{target:'.cat-heading .cat-primary',title:'Añade un producto',text:'Abre la ficha de alta para crear un producto.'}]:[])
   ]}/>} {writable && <a className="cat-primary" href={catalogHref(route, null, 'new')}><FinanceIcon name="plus"/>Nuevo {definition.singular}</a>}</div></div>

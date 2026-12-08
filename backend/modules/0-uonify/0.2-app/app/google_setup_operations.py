@@ -12,6 +12,7 @@ from .uony_models import FLASH
 from .google_setup_recovery import source_operation
 from .google_setup_diagnostics import public_failure
 from .google_setup_access import access_check, structural
+from .google_setup_activation import activate
 
 
 MESSAGES = {
@@ -30,7 +31,7 @@ MESSAGES = {
 
 
 def update(connection, operation, **fields):
-    values = {key:Jsonb(value) if key in ('usage','error_details','access_check') and value is not None else value for key,value in fields.items()}
+    values = {key:Jsonb(value) if key in ('usage','error_details','access_check','project_check') and value is not None else value for key,value in fields.items()}
     query = sql.SQL('UPDATE google_setup_operations SET {},updated_at=now() WHERE id=%s').format(
         sql.SQL(',').join(sql.SQL('{}=%s').format(sql.Identifier(key)) for key in values))
     connection.execute(query,(*values.values(),operation['id']))
@@ -92,7 +93,9 @@ def credentials(connection, request, cipher, provider, operation, refresh=True, 
     require_same_connection(user,cloud)
     if operation['google_subject'] != user['google_subject']:
         raise CloudError('reauthorize')
-    if for_model and (cloud['project_id'] != operation['project_id'] or not (cloud['project_check'] or {}).get('ready')):
+    # La prueba de IA se hace sobre el proyecto en preparación y sus comprobaciones, no sobre el
+    # activo: la conexión no apunta a él hasta que pasa (google_setup_activation).
+    if for_model and not (operation.get('project_check') or {}).get('ready'):
         raise CloudError('configuration_incomplete')
     return user, provider.refresh(cipher.decrypt(cloud['refresh_encrypted'].encode()).decode()) if refresh else None
 
@@ -106,12 +109,8 @@ def configure(connection, request, cipher, provider, operation):
         if not project:
             raise CloudError('permission_denied')
         checks = provider.check(token,project)
-        current = connection.execute('SELECT project_id FROM google_cloud_connections WHERE user_id=%s',(user['id'],)).fetchone()
-        if current['project_id'] != identifier:
-            raise CloudError('configuration_incomplete')
-        connection.execute('''UPDATE google_cloud_connections SET project_check=%s,checked_at=now()
-            WHERE user_id=%s''',(Jsonb(checks),user['id']))
-        update(connection,operation,step='model',project_resource=project['resource'])
+        # El reintento prepara su propio proyecto: no exige que la conexión ya apunte a él ni la escribe.
+        update(connection,operation,step='model',project_resource=project['resource'],project_check=checks)
         if not checks.get('ready'):
             raise CloudError('configuration_incomplete')
         connection.commit()
@@ -171,9 +170,8 @@ def configure(connection, request, cipher, provider, operation):
     if checks.get('vertex') != 'enabled':
         provider.enable_vertex(token,project['resource'])
         checks = provider.check(token,project)
-    connection.execute('''UPDATE google_cloud_connections SET project_id=%s,project_name=%s,project_check=%s,
-        checked_at=now() WHERE user_id=%s AND google_subject=%s''',
-        (identifier,project['name'],Jsonb(checks),user['id'],user['google_subject']))
+    # Las comprobaciones son del proyecto en preparación; el activo no cambia hasta la prueba de IA.
+    update(connection,operation,project_check=checks)
     if not checks.get('ready'):
         step = ('billing' if checks.get('billing') != 'enabled' else
                 'services' if checks.get('vertex') != 'enabled' else 'permissions')
@@ -197,8 +195,10 @@ def check_model(connection, request, cipher, provider, operation):
         AND google_subject=%s AND model=%s AND effort='medium' ''',
         (user['id'],operation['project_id'],user['google_subject'],FLASH)).fetchone()
     if verified:
+        # Reutiliza la prueba ya hecha y no activa nada aquí: solo prepare() activa este caso, si el
+        # cliente eligió a propósito este proyecto ya preparado (google_setup_activation).
         update(connection,operation,model_test='passed',status='ready',step='complete',error_code=None,error_details=None,message='Tu IA está preparada para trabajar con Uony.')
-        return
+        return 'reused'
     uncertain = connection.execute('''SELECT 1 FROM google_setup_operations WHERE user_id=%s
         AND google_subject=%s AND project_id=%s AND id<>%s AND model_test IN ('pending','unknown')''',
         (user['id'],user['google_subject'],operation['project_id'],operation['id'])).fetchone()
@@ -207,8 +207,7 @@ def check_model(connection, request, cipher, provider, operation):
         return
     if not operation['model_consented_at']:
         raise CloudError('model_test_required')
-    cloud=connection.execute('SELECT project_check FROM google_cloud_connections WHERE user_id=%s',(user['id'],)).fetchone()
-    access=access_check(connection,operation,provider,token,cloud['project_check'] or {})
+    access=access_check(connection,operation,provider,token,operation.get('project_check') or {})
     if access['status']!='eligible':
         update(connection,operation,status='preparing' if access['status']=='waiting' else 'action_required',
             step='model',error_code='model_access_pending' if access['status']=='waiting' else 'model_access_denied',
@@ -251,3 +250,6 @@ def check_model(connection, request, cipher, provider, operation):
         DO UPDATE SET checked_at=now()''',(user['id'],operation['project_id'],user['google_subject'],FLASH))
     update(connection,operation,model_test='passed',usage=usage,status='ready',step='complete',
            error_code=None,error_details=None,message='Tu IA está preparada para trabajar con Uony.')
+    # Caso 1 del paso a activo: la prueba de IA acaba de pasar. Misma transacción que la capacidad.
+    activate(connection,user,operation)
+    return 'passed'

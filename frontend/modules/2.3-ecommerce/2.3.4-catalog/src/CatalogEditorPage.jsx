@@ -1,3 +1,4 @@
+import EcommerceHelp from '../../src/EcommerceHelp.jsx';
 import React, {useEffect, useState} from 'react';
 import CatalogImageGallery from './CatalogImageGallery.jsx';
 import CatalogAttributePicker from './CatalogAttributePicker.jsx';
@@ -24,7 +25,7 @@ export function CatalogPublishPanel({record, status, setStatus, disabled, canSet
   return <div className="cat-editor-side"><section className="cat-surface"><h2 className="cat-panel-title">Publicación</h2><div className="cat-panel-body"><label className="cat-switch-row"><span>Visible / activo<small>Estado del registro en el catálogo</small></span><input type="checkbox" role="switch" checked={status === 'ACTIVE'} disabled={disabled || !canSetStatus} onChange={e => setStatus(e.target.checked ? 'ACTIVE' : 'INACTIVE')}/></label>{!canSetStatus && <p>Los nuevos registros se crean activos. Puedes cambiar su estado después de guardarlos.</p>}<dl><dt>Estado</dt><dd><CatalogStatusBadge status={status}/></dd><dt>Creado</dt><dd>{dateText(record?.created_at)}</dd><dt>Actualizado</dt><dd>{dateText(record?.updated_at)}</dd></dl></div></section></div>;
 }
 
-export default function CatalogEditorPage({definition, route, record, writable, busy, save, notify, categoryOptions = [], brandOptions = [], supplierOptions = [], attributeOptions = [], uploadProductImage, createVariantAttribute, canCreateAttributes = false, companyCurrency = 'USD', financePricingConfig = {sale_tax_rate: '', cost_tax_rate: '', usd_exchange_rate: '', eur_exchange_rate: ''}}) {
+export default function CatalogEditorPage({runtime, definition, route, record, writable, busy, save, notify, categoryOptions = [], brandOptions = [], supplierOptions = [], attributeOptions = [], uploadProductImage, createVariantAttribute, canCreateAttributes = false, companyCurrency = 'USD', financePricingConfig = {sale_tax_rate: '', cost_tax_rate: '', usd_exchange_rate: '', eur_exchange_rate: ''}}) {
   const [draft, setDraft] = useState(() => ({
     name: '', status: 'ACTIVE', description: '', type: 'TEXT', required: false, options: [], category_slugs: [], sort_order: 0, contact: {}, terms: {},
     ...record,
@@ -177,6 +178,14 @@ export default function CatalogEditorPage({definition, route, record, writable, 
   }
   return <form className="cat-editor" onSubmit={submit} onInvalid={event => {event.preventDefault(); const control = event.target; const panel = control.closest('[role=tabpanel]'); if (panel) setTab(panel.id.replace('cat-panel-', '')); requestAnimationFrame(() => control.focus()); notify('Revisa los campos obligatorios y sus formatos.');}}><a className="cat-back" href={catalogHref(route)} onClick={back}>← Volver a {definition.title.toLowerCase()}</a>
     <div className="cat-heading"><div><nav aria-label="Ruta de navegación">E-commerce / Catálogo / {definition.title}</nav><h1>{record ? record.name : `Nuevo ${definition.singular}`}</h1><p>{record ? 'Edita la información y configuración de este registro.' : definition.description}</p></div><div className="cat-actions"><a href={catalogHref(route)} onClick={back}>Cancelar</a>{writable && <button className="cat-primary" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button>}</div></div>
+    {route==='products'&&<EcommerceHelp runtime={runtime} tourKey={record?'product-detail':'product-create'} steps={[
+      {target:'#cat-tab-general',title:'Información general',text:'Abre esta pestaña para revisar la identidad, SKU y descripción del producto.'},
+      {target:'#cat-tab-organization',title:'Clasificación',text:'Aquí puedes consultar categoría, marca y proveedores.'},
+      {target:'#cat-tab-variants',title:'Variantes',text:writable?'Abre Variantes para combinar atributos, crear una variante base o añadir presentaciones manualmente. Revisa el SKU de cada combinación.':'Consulta las presentaciones del producto y sus atributos.'},
+      {target:'#cat-tab-price',title:'Precio',text:'Revisa el precio y su moneda en esta pestaña.'},
+      {target:'#cat-tab-images',title:'Imágenes',text:writable?'Abre Imágenes para gestionar la portada, la galería por presentación o la URL del modelo 3D.':'Consulta la portada y las imágenes por presentación.'},
+      ...(writable?[{target:'.cat-editor-footer',title:'Guarda el producto',text:'Revisa los campos obligatorios y guarda. Usa Cancelar para salir de la ficha.'}]:[]),
+    ]}/>}
     <div className="cat-editor-layout"><div className="cat-surface"><div className="cat-tabs" role="tablist" aria-label="Secciones del registro">{tabs.map(([key, label], index) => <button type="button" role="tab" id={`cat-tab-${key}`} aria-controls={`cat-panel-${key}`} aria-selected={tab === key} tabIndex={tab === key ? 0 : -1} key={key} onClick={() => setTab(key)} onKeyDown={e => {if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {e.preventDefault(); const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (index + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length; setTab(tabs[next][0]); document.getElementById(`cat-tab-${tabs[next][0]}`)?.focus();}}}>{label}</button>)}</div>
       {tabs.map(([key]) => <div key={key} role="tabpanel" id={`cat-panel-${key}`} aria-labelledby={`cat-tab-${key}`} hidden={tab !== key}>
         {key === 'general' && <CatalogFormSection title="Información general" description="Identidad y datos principales del registro.">
@@ -252,6 +261,11 @@ export default function CatalogEditorPage({definition, route, record, writable, 
         </CatalogFormSection>}
         {key === 'price' && <CatalogProductPriceSection draft={draft} disabled={disabled} update={update} applyPricingFields={applyPricingFields} notify={notify} financePricingConfig={financePricingConfig}/>}
         {key === 'images' && <CatalogFormSection title="Imágenes">
+          <label className="cat-full">
+            URL del modelo 3D (GLB)
+            <input type="url" value={draft.attributes?._catalog?.model_url || ''} disabled={disabled}
+              onChange={event => update('attributes', {...draft.attributes, _catalog: {...draft.attributes?._catalog, model_url: event.target.value.trim()}})}/>
+          </label>
           {galleryVariants.length > 0 && <label>
             Presentación
             <select value={galleryVariant?.key || ''} onChange={event => setGallerySelection(event.target.value)} aria-label="Presentación de la galería">

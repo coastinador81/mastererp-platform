@@ -34,6 +34,7 @@
 .conversation-connection-panel:focus { outline: none; }
 .conversation-connection-panel .cld-connect { margin-top: 16px; }
 .conversation-connection-panel .cld-project-card { padding: 14px; }
+.conversation-connection-panel :is(.cld-preparation, .cld-terms) > header { scroll-margin-top: 15px; }
 .conversation-connection-panel .cld-checks > div { flex-wrap: wrap; gap: 6px; }
 .conversation-connection-panel .cld-checks dd { margin-left: 0; }
 .conversation-connection-panel select { max-width: 100%; }

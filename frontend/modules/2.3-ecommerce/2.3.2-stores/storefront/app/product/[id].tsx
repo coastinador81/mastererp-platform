@@ -10,6 +10,7 @@ import { colors, radii, spacing } from '@/theme';
 import { useBrand } from '@/brand';
 import { formatStoreMoney, storeCurrency } from '@/money';
 import { ProductImage } from '@/components/ProductImage';
+import { ProductModel } from '@/components/ProductModel';
 import { useCartFeedback } from '@/components/CartFeedback';
 import { storefrontScope } from '@/config';
 
@@ -144,7 +145,8 @@ export default function ProductPage() {
         <View ref={productImageRef} style={styles.gallery}>
           <ScrollView horizontal pagingEnabled nestedScrollEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={event => setActiveImage(Math.round(event.nativeEvent.contentOffset.x / imageWidth))}>
             {(images.length ? images : [undefined]).map((uri, index) => <View key={uri || `fallback-${index}`} style={[styles.gallerySlide, { width: imageWidth }]}>
-              <ProductImage uri={uri} style={styles.productImage} iconSize={74} />
+              <ProductModel uri={index === 0 ? product.attributes?._catalog?.model_url : undefined} name={product.name}
+                fallback={<ProductImage uri={uri} style={styles.productImage} iconSize={74} />} />
             </View>)}
           </ScrollView>
           {images.length > 1 ? <View style={styles.imageDots} accessibilityLabel={`Imagen ${activeImage + 1} de ${images.length}`}>

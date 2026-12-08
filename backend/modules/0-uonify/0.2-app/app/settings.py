@@ -1,6 +1,7 @@
 """Configuración local: los secretos se leen en el servidor y nunca se devuelven."""
 from dataclasses import dataclass
 from pathlib import Path
+import logging
 import json
 import os
 from urllib.parse import urlsplit
@@ -164,7 +165,14 @@ def load_settings():
     creative_execution_pilot_user_ids = pilot_users('creative-execution-pilot-users.json')
     creative_provider_dispatch_pilot_user_ids = pilot_users('creative-provider-dispatch-pilot-users.json')
     creative_upload_pilot_user_ids = pilot_users('creative-upload-pilot-users.json')
-    amazon_vendor_pilot_user_ids = pilot_users('amazon-vendor-pilot-users.json')
+    try:
+        amazon_vendor_pilot_user_ids = pilot_users('amazon-vendor-pilot-users.json')
+    except RuntimeError:
+        # Vendor (AMZ-11): una lista mal escrita deja el piloto vacío (nadie) y avisa, sin tumbar la API,
+        # los workers ni el gateway que comparte con Seller. El aviso no copia nada del fichero.
+        logging.getLogger(__name__).warning(
+            'La lista local del piloto amazon-vendor-pilot-users.json no es válida: Vendor queda cerrado para todos.')
+        amazon_vendor_pilot_user_ids = ()
     from .uony_semantic_model import load_semantic_model_pilot
     semantic_pilot = load_semantic_model_pilot(directory, pilot_user_ids, test_projects)
     return Settings(

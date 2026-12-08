@@ -18,5 +18,5 @@ function tourScope(tenant, company) {
 
 export default function EcommerceHelp({runtime, tourKey, version = 1, steps}) {
   const scope = tourScope(runtime.tenant, runtime.company);
-  return <GuidedHelp key={scope} createTour={driver} {...{tourKey,scope,version,steps}}/>;
+  return <GuidedHelp key={JSON.stringify([scope,tourKey,version])} createTour={driver} {...{tourKey,scope,version,steps}}/>;
 }

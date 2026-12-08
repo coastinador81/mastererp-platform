@@ -3,7 +3,6 @@ from typing import Literal
 from cryptography.fernet import Fernet
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import Field
-from psycopg.types.json import Jsonb
 from .onboarding import StrictBody
 from .onboarding_setup import preparation_user, recover_interrupted_models
 from .google_account import require_same_connection
@@ -12,6 +11,7 @@ from .google_cloud_provider import CloudError
 from .google_setup_provider import GoogleSetupProvider
 from .google_setup_operations import begin, configure, check_model, update, result, MESSAGES
 from .google_setup_operations import credentials
+from .google_setup_activation import activate, current_operation
 from .google_setup_access import access_check, eligible, instant
 from datetime import datetime, timedelta, timezone
 from .security import require_origin
@@ -42,9 +42,7 @@ def routes(settings, database, cloud):
         with database.connect() as connection:
             user = preparation_user(connection,request)
             recover_interrupted_models(connection,user)
-            operation = connection.execute('''SELECT * FROM google_setup_operations WHERE user_id=%s
-                AND google_subject=%s ORDER BY created_at DESC LIMIT 1''',(user['id'],user['google_subject'])).fetchone()
-            return result(connection,user,operation)
+            return result(connection,user,current_operation(connection,user))
 
     @router.get('/billing-accounts')
     def accounts(request: Request):
@@ -83,7 +81,13 @@ def routes(settings, database, cloud):
                 if not cloud_row or cloud_row['status']!='connected':
                     raise HTTPException(409,detail={'error':'not_connected','message':'Conecta Google para revisar esta preparación.'})
                 require_same_connection(user,cloud_row)
-                if cloud_row['project_id']!=operation['project_id'] or not operation.get('project_resource'):
+                # Durante la preparación la conexión sigue en el proyecto activo: lo normal es que no
+                # coincida. Se revisa solo la selección vigente (la última operación del cliente).
+                current=current_operation(connection,user)
+                if not current or current['id']!=operation['id']:
+                    # Decisión 4 del dueño (08-12-2026): el cliente empezó otra preparación después de esta.
+                    raise HTTPException(409,detail={'error':'setup_project_changed','message':'Empezaste otra preparación después de esta. Continúa con la más reciente.'})
+                if not operation.get('project_resource'):
                     raise HTTPException(409,detail={'error':'setup_project_changed','message':'El proyecto conectado ha cambiado. Conservamos la preparación anterior.'})
                 if operation['model_test']=='passed':
                     return result(connection,user,operation)
@@ -98,8 +102,8 @@ def routes(settings, database, cloud):
                     if not project:
                         raise CloudError('permission_denied')
                     checks=provider.check(token,project)
-                    connection.execute('UPDATE google_cloud_connections SET project_check=%s,checked_at=now() WHERE user_id=%s',
-                        (Jsonb(checks),user['id']))
+                    # Revisar no activa: las comprobaciones van a la operación, no a la conexión.
+                    update(connection,operation,project_check=checks)
                     checked=access_check(connection,operation,provider,token,checks)
                 except CloudError as error:
                     if error.code=='reauthorize':
@@ -147,14 +151,19 @@ def routes(settings, database, cloud):
                     # A failed/uncertain request is a durable result. Only a
                     # separately consented retry gets another operation ID.
                     return result(connection,user,operation)
-                confirmed = operation['status'] == 'ready' and row['project_id'] == operation['project_id'] and (row['project_check'] or {}).get('ready')
-                if confirmed and connection.execute('''SELECT 1 FROM uony_model_checks WHERE user_id=%s
-                    AND project_id=%s AND google_subject=%s AND model=%s AND effort='medium' ''',
-                    (user['id'],row['project_id'],user['google_subject'],FLASH)).fetchone():
+                passed_before = operation['model_test'] == 'passed'
+                # Relectura de una preparación ya terminada: devuelve su estado y nunca activa. Volver a
+                # un proyecto ya preparado es elegirlo otra vez, con una operación nueva.
+                if passed_before and operation['status'] == 'ready' and connection.execute('''SELECT 1 FROM uony_model_checks
+                    WHERE user_id=%s AND project_id=%s AND google_subject=%s AND model=%s AND effort='medium' ''',
+                    (user['id'],operation['project_id'],user['google_subject'],FLASH)).fetchone():
                     return result(connection,user,operation)
                 try:
                     if configure(connection,request,cipher,provider,operation):
-                        check_model(connection,request,cipher,provider,operation)
+                        # Caso 2 del paso a activo (google_setup_activation): el cliente eligió a propósito
+                        # este proyecto ya preparado y su operación llega ahora a 'passed' sin otra prueba.
+                        if check_model(connection,request,cipher,provider,operation) == 'reused' and not passed_before:
+                            activate(connection,user,operation)
                 except CloudError as error:
                     if error.code == 'reauthorize':
                         connection.execute("UPDATE google_cloud_connections SET status='reauthorize' WHERE user_id=%s",(user['id'],))

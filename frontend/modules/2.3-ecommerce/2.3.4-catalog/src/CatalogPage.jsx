@@ -241,6 +241,7 @@ function CatalogSession({runtime, route}) {
       : loading ? <LoadingState label="Cargando ficha…"/>
       : location.mode === 'invalid' || (location.mode === 'view' && !record) ? <a href={catalogHref(route)}>Volver a {definition.title.toLowerCase()}</a>
       : <CatalogEditorPage
+          runtime={runtime}
           key={`${location.mode}:${record?.[definition.key] || 'new'}:${record?.version || ''}`}
           {...{definition, route, record, writable, busy, save, categoryOptions, brandOptions, supplierOptions, attributeOptions, uploadProductImage, createVariantAttribute, canCreateAttributes, financePricingConfig: route === 'products' ? financePricingConfig : undefined}}
           notify={setNotice}

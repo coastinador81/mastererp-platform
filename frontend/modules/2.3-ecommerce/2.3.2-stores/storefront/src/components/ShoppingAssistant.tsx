@@ -14,7 +14,7 @@ import { useCartFeedback } from './CartFeedback';
 
 const ASSISTANT_IDLE_MS = 45_000;
 const COLLAPSED_HEIGHT = 0;
-const EXPANDED_HEIGHT_DESKTOP = 560;
+const EXPANDED_HEIGHT_DESKTOP = 780;
 
 type AssistantMessage = {
   id: string;
@@ -74,9 +74,9 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   const lastProductIds = useRef<string[]>([]);
   const lastQuantities = useRef<Map<string, number>>(new Map());
   const [height] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
-  const expandedWidth = Math.min(360, Math.max(260, Math.min(width - 40, width * 0.76)));
+  const expandedWidth = Math.min(430, Math.max(300, Math.min(width - 20, width * 0.92)));
   const expandedHeight = width < 600
-    ? Math.max(420, Math.min(Math.round(windowHeight * 0.7), windowHeight - 140))
+    ? Math.max(560, Math.min(Math.round(windowHeight * 0.92), windowHeight - 78))
     : EXPANDED_HEIGHT_DESKTOP;
   const productById = useMemo(() => new Map((catalog?.products ?? []).map(product => [product.id, product])), [catalog?.products]);
   const currency = storeCurrency(catalog);
@@ -84,6 +84,16 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
     () => cart.reduce((sum, line) => sum + cartLinePrice(line) * line.quantity, 0),
     [cart],
   );
+
+  const matchPageCatalog = (normalized: string, limit = 6) => (catalog?.products ?? [])
+    .filter(product => matchesSmartSearch(
+      product,
+      normalized,
+      catalog?.categories ?? [],
+      catalog?.store.configuration?.discovery,
+    ))
+    .slice(0, limit)
+    .map(product => product.id);
 
   const touch = () => setLastActivity(activity => activity + 1);
   const expand = () => {
@@ -354,25 +364,20 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         if (hit) quantities.set(hit.id, item.quantity || 1);
         return hit ? [hit.id] : [];
       });
-      const fromPageCatalog = (catalog?.products ?? [])
-        .filter(product => matchesSmartSearch(
-          product,
-          normalized,
-          catalog?.categories ?? [],
-          catalog?.store.configuration?.discovery,
-        ))
-        .slice(0, 6)
-        .map(product => product.id);
+      const fromPageCatalog = matchPageCatalog(normalized);
       const productIds = [...new Set([
         ...fromAgent,
         ...fromMercado,
-        ...(fromAgent.length || fromMercado.length ? [] : fromPageCatalog),
+        ...fromPageCatalog,
       ])];
       lastProductIds.current = productIds;
       lastQuantities.current = quantities;
       let replyText = result.message;
-      if (productIds.length && (!fromAgent.length && !fromMercado.length)) {
-        replyText = `${result.message}\n\nEstos productos del catálogo encajan con tu consulta:`;
+      if (fromPageCatalog.length && !fromAgent.length && !fromMercado.length) {
+        replyText = `${result.message}\n\nEstos productos del catálogo de la tienda encajan con tu consulta:`;
+      } else if (fromPageCatalog.length && (fromAgent.length || fromMercado.length)) {
+        const extras = fromPageCatalog.filter(id => !fromAgent.includes(id) && !fromMercado.includes(id));
+        if (extras.length) replyText = `${result.message}\n\nTambién encontré estas opciones del catálogo:`;
       }
       setMessages(current => [...current, {
         id: createId(),
@@ -384,7 +389,20 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
       }]);
       touch();
     } catch {
-      setError('No pude conectar con el asistente. Inténtalo de nuevo o usa el buscador de productos.');
+      const fallbackIds = matchPageCatalog(normalized);
+      lastProductIds.current = fallbackIds;
+      lastQuantities.current = new Map();
+      if (fallbackIds.length) {
+        setMessages(current => [...current, {
+          id: createId(),
+          role: 'assistant',
+          text: 'El asistente tardó en responder, pero estos productos del catálogo de la tienda coinciden con tu búsqueda:',
+          productIds: fallbackIds,
+          showAddAll: fallbackIds.length > 1,
+        }]);
+      } else {
+        setError('No pude conectar con el asistente. Inténtalo de nuevo o usa el buscador de productos.');
+      }
       touch();
     } finally {
       setSending(false);
@@ -584,7 +602,7 @@ function AssistantProduct({ product, onAdd, onOpen }: { product: Product; onAdd:
 }
 
 const styles = StyleSheet.create({
-  root: { width: '100%', maxWidth: 360, flexDirection: 'column', backgroundColor: '#fff', shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, overflow: 'hidden', borderRadius: 26, elevation: 16 },
+  root: { width: '100%', maxWidth: 430, flexDirection: 'column', backgroundColor: '#fff', shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, overflow: 'hidden', borderRadius: 26, elevation: 16 },
   rootOpen: { padding: 14, borderWidth: 1, marginBottom: 8 },
   rootClosed: { padding: 0, borderWidth: 0 },
   topRow: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
