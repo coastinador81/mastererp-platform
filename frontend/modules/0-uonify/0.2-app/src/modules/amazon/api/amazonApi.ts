@@ -16,7 +16,7 @@ export const amazonApi = {
   state: (signal?: AbortSignal) => api.get<AmazonState>(base, { signal }),
   start: (intentId?: string) => api.post<AmazonFlow>(intentId ? `${idPath('intents', intentId)}/accept` : `${base}/start`, {}, { signal: AbortSignal.timeout(15_000) }),
   flow: (id: string) => api.get<AmazonFlowStatus>(idPath('flows', id), { signal: AbortSignal.timeout(10_000) }),
-  cancel: (id: string) => api.delete(idPath('flows', id)),
+  cancel: (id: string) => api.delete(idPath('flows', id), { signal: AbortSignal.timeout(10_000) }),
   intent: (id: string, signal?: AbortSignal) => api.get<AmazonIntent>(idPath('intents', id), { signal }),
   disconnect: () => api.delete(base),
 };

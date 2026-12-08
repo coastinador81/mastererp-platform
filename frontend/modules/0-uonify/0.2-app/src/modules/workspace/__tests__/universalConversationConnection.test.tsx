@@ -9,8 +9,8 @@ vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => identity.account, 
   AccountDeletionControl: ({ account }: { account: string }) => <section aria-label="Eliminar cuenta en la conversación">{account}</section> }));
 vi.mock('@/modules/amazon', () => ({ AmazonConversationConnection: ({ account }: { account: string }) => <section aria-label="Permisos Amazon">{account}</section> }));
 vi.mock('@/modules/cloud', () => ({ GoogleCloudConnection: ({ account }: { account: string }) => <section aria-label="Permisos Cloud">{account}</section> }));
-vi.mock('@/modules/drive', () => ({ DriveConnectionSettings: ({ account }: { account: string }) => <section aria-label="Permisos Drive">{account}</section> }));
-vi.mock('@/modules/blender', () => ({ BlenderConnectionSettings: ({ account }: { account: string }) => <section aria-label="Permisos Blender">{account}</section> }));
+vi.mock('@/modules/drive', () => ({ DriveConnectionSettings: ({ account, onConnected }: { account: string; onConnected?: () => void }) => <section aria-label="Permisos Drive">{account}<button type="button" onClick={onConnected}>Conexión hecha</button></section> }));
+vi.mock('@/modules/blender', () => ({ BlenderConnectionSettings: ({ account, onConnected }: { account: string; onConnected?: () => void }) => <section aria-label="Permisos Blender">{account}<button type="button" onClick={onConnected}>Conexión hecha</button></section> }));
 
 beforeEach(() => { identity.account = 'owner@example.test'; });
 afterEach(() => vi.restoreAllMocks());
@@ -36,6 +36,29 @@ it.each([
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
   await waitFor(() => expect(screen.getByRole('button', { name: `Gestionar ${name}` })).toHaveFocus());
   expect(window.location.href).toBe(original);
+});
+
+it.each([
+  ['drive', 'Google Drive', 'Drive', 'google-drive'],
+  ['blender', 'Blender', 'Blender', 'blender-connection'],
+] as const)('cuando la conexión de %s queda hecha, la tarjeta dice «Listo» y se recoge', async (provider, name, settings, key) => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'disconnected' }, status: 'disconnected' });
+  const { cache } = mount(provider);
+  await screen.findByText('Sin conectar');
+  fireEvent.click(screen.getByRole('button', { name: `Gestionar ${name}` }));
+  expect(screen.queryByText(/^Listo:/)).not.toBeInTheDocument();
+  const invalidate = vi.spyOn(cache, 'invalidateQueries');
+  act(() => cache.setQueryData([key, identity.account], { connection: { status: 'connected' }, status: 'connected' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Conexión hecha' }));
+  expect(await screen.findByText(`Listo: ${name} está conectado. Ya puedes seguir.`)).toBeVisible();
+  expect(screen.getByText('Conectado')).toBeVisible();
+  expect(screen.queryByRole('region', { name: `Permisos ${settings}` })).not.toBeInTheDocument();
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['uony-services', identity.account] });
+  await waitFor(() => expect(screen.getByRole('button', { name: `Gestionar ${name}` })).toHaveFocus());
+  // Al volver a abrirla no arrastra el «Listo» anterior.
+  fireEvent.click(screen.getByRole('button', { name: `Gestionar ${name}` }));
+  expect(screen.getByRole('region', { name: `Permisos ${settings}` })).toBeVisible();
+  expect(screen.queryByText(/^Listo:/)).not.toBeInTheDocument();
 });
 
 it('actualiza el catálogo de IA y servicios cuando cambia el proyecto comprobado de Cloud', async () => {
