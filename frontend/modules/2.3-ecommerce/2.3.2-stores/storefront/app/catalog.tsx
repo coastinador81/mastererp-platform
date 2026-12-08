@@ -1,4 +1,4 @@
-import { catalogPresentations, presentationName } from '@/standalone-presentations';
+import { catalogPresentations, presentationLabel } from '@/standalone-presentations';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ComposedStoreFrame } from '@/components/ComposedStoreFrame';
@@ -135,13 +135,14 @@ export default function CatalogPage() {
           {pagedProducts.map(({product, variant}) => layout === 'list'
             ? <ProductCard key={product.id + ':' + (variant?.key || '')} product={product} standaloneVariant={variant} width="100%" row rowAccent={accent} />
             : <Pressable key={product.id + ':' + (variant?.key || '')} accessibilityRole="link"
-                accessibilityLabel={`Ver ${presentationName(product, variant)}`}
+                accessibilityLabel={`Ver ${product.name}`}
                 onPress={() => router.push({pathname:'/product/[id]',params:{id:product.id,...(variant ? {presentation:variant.key} : {})}})}
                 style={{width:'44%',gap:5,alignItems:'center'}}>
                 <View style={{width:'100%',height:88,borderRadius:9,borderWidth:2,borderColor:'#fff',overflow:'hidden'}}>
                   <ProductImage uri={variantImageUrl({product,variant})} style={{width:'100%',height:'100%'}} />
                 </View>
-                <Text numberOfLines={2} style={{color:'#fff',fontSize:12,fontWeight:'900',textAlign:'center'}}>{presentationName(product, variant)}</Text>
+                <Text numberOfLines={2} style={{color:'#fff',fontSize:12,fontWeight:'900',textAlign:'center'}}>{product.name}</Text>
+                <Text style={{color:'#fff',fontSize:11,textAlign:'center'}}>{presentationLabel(product, variant)}</Text>
                 <Text style={{color:'#fff',fontSize:10,borderWidth:1,borderColor:'#fff',borderRadius:16,paddingHorizontal:12,paddingVertical:2}}>Ver produto</Text>
               </Pressable>)}
         </View>

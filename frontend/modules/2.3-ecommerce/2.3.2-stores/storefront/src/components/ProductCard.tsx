@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { activePresentations, hasBasePresentation, presentationName } from '../standalone-presentations';
+import { activePresentations, hasBasePresentation, presentationLabel } from '../standalone-presentations';
 import { useRouter } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
@@ -18,7 +18,9 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
   const money = (value: number) => formatStoreMoney(value, storeCurrency(catalog));
   const brand = useBrand();
   const variant = standaloneVariant ?? (hasBasePresentation(product) ? undefined : activePresentations(product)[0]);
-  const name = presentationName(product, variant);
+  const name = product.name;
+  const label = presentationLabel(product, variant);
+  const presentation = label === name ? undefined : label;
   const image = variantImageUrl({ product, variant });
   const addButtonRef = useRef<ComponentRef<typeof View>>(null);
   const addLock = useRef(false);
@@ -59,6 +61,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     <View style={styles.listContent}>
       <View style={styles.listHeading}>
         <Text style={styles.listName} numberOfLines={2}>{name}</Text>
+        {presentation ? <Text style={styles.presentation}>{presentation}</Text> : null}
         <Pressable onPress={openProduct} accessibilityRole="link" accessibilityLabel={`Ver mais sobre ${name}`} style={styles.listMore}>
           <Text style={styles.listMoreLabel}>Ver mais</Text>
         </Pressable>
@@ -93,6 +96,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       <Pressable style={[styles.copy, featured && styles.featuredCopy, compact && styles.compactCopy]} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver ${name}, ${available ? 'disponible' : 'agotado'}, ${money(price)}`}>
         <View style={styles.meta}><View style={styles.availability}><View style={[styles.dot, { backgroundColor: available ? brand.primaryDark : colors.muted }]} /><Text style={[styles.availabilityText, { color: available ? brand.primaryDark : colors.muted }]}>{available ? 'Disponible' : 'Agotado'}</Text></View>{product.brand_ref ? <Text style={[styles.brand, { color: brand.primaryDark }]} numberOfLines={1}>{product.brand_ref}</Text> : null}</View>
         <Text style={[styles.name, featured && styles.featuredName, compact && styles.compactName]} numberOfLines={2}>{name}</Text>
+        {presentation ? <Text style={styles.presentation}>{presentation}</Text> : null}
         <View style={styles.bottom}>
           <Text style={[styles.price, compact && styles.compactPrice]} numberOfLines={1}>{money(price)}</Text>
           {onOffer ? <Text style={styles.oldPrice} numberOfLines={1}>{money(product.price)}</Text> : null}
@@ -136,6 +140,7 @@ const styles = StyleSheet.create({
   availabilityText: { fontSize: 9, fontWeight: '800' },
   brand: { flexShrink: 1, fontSize: 8, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, textAlign: 'right' },
   name: { marginTop: 4, color: '#17201b', fontSize: 13, lineHeight: 18, fontWeight: '800' },
+  presentation: { color: colors.muted, fontSize: 12, lineHeight: 16 },
   featuredName: { fontSize: 16, lineHeight: 21 },
   compactName: { fontSize: 12, lineHeight: 15 },
   bottom: { marginTop: 6, flexDirection: 'row', alignItems: 'baseline', gap: 5 },

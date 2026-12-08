@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '@/store/StoreProvider';
-import { activePresentations, hasBasePresentation, presentationName } from '@/standalone-presentations';
+import { activePresentations, hasBasePresentation, presentationLabel } from '@/standalone-presentations';
 import { cartLinePrice, saleAvailability, saleUnitLabel, variantImageUrl } from '@/types';
 import { colors, radii, spacing } from '@/theme';
 import { useBrand } from '@/brand';
@@ -64,13 +64,12 @@ export default function ProductPage() {
   const categoryProducts = categoryRef
     ? catalog?.products.filter(item => item.category_ref === categoryRef) ?? []
     : [];
-  // Keep a clear gutter around the product sheet so the storefront remains visible,
-  // matching the narrower assistant panel on mobile.
   const panelWidth = Math.min(360, Math.max(260, Math.min(width - 40, width * 0.76))) + 15;
-  const imageWidth = panelWidth - 32;
+  const panelStyle = { width: panelWidth, maxHeight: '94%' as const };
+  const imageWidth = Math.max(0, panelWidth - 32);
 
   if (!product) return <SafeAreaView style={styles.overlay}>
-    <View style={[styles.sheet, { width: panelWidth, maxHeight: '94%' }]}>
+    <View style={[styles.sheet, panelStyle]}>
       <View style={styles.topBar}><View /><Pressable onPress={close} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Cerrar detalle"><Ionicons name="close" size={22} color={brandGreen} /></Pressable></View>
       <View style={styles.empty}><Text style={styles.emptyTitle}>Producto no disponible</Text><Text style={styles.emptyText}>No encontramos este producto en el catálogo actual.</Text><Pressable onPress={close}><Text style={styles.backLink}>Volver a la tienda</Text></Pressable></View>
     </View>
@@ -80,12 +79,15 @@ export default function ProductPage() {
   const available = Boolean((selectedVariant || (!presentation && hasBasePresentation(product))) && maxQuantity > 0);
   const orderQuantity = Math.min(quantity, Math.max(1, maxQuantity));
   const finalPrice = cartLinePrice({ product, variant: selectedVariant });
+  const presentationText = presentationLabel(product, selectedVariant);
+  const shareMessage = [product.name, presentationText !== product.name ? presentationText : undefined, money(finalPrice)].filter(Boolean).join(' · ');
   const onOffer = !selectedVariant && finalPrice < product.price;
   const suggestedProducts = categoryProducts.map(item => {
     const variant = hasBasePresentation(item) ? undefined : activePresentations(item)[0];
     return {
       product: item,
       variant,
+      presentation: presentationLabel(item, variant),
       image: variantImageUrl({ product: item, variant }),
       price: cartLinePrice({ product: item, variant }),
       inStock: saleAvailability(item, variant) > 0,
@@ -129,11 +131,11 @@ export default function ProductPage() {
   };
 
   return <SafeAreaView style={styles.overlay}>
-    <View style={[styles.sheet, { width: panelWidth, maxHeight: '94%' }]}>
+    <View style={[styles.sheet, panelStyle]}>
       <View style={styles.topBar}>
         <Text style={styles.topLabel}>Detalle del producto</Text>
         <View style={styles.topActions}>
-          <Pressable onPress={() => void Share.share({ title: presentationName(product, selectedVariant), message: `${presentationName(product, selectedVariant)} · ${money(finalPrice)}` })} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Compartir producto"><Ionicons name="share-social-outline" size={20} color={brandGreen} /></Pressable>
+          <Pressable onPress={() => void Share.share({ title: product.name, message: shareMessage })} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Compartir producto"><Ionicons name="share-social-outline" size={20} color={brandGreen} /></Pressable>
           <Pressable onPress={close} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Cerrar detalle"><Ionicons name="close" size={22} color={brandGreen} /></Pressable>
         </View>
       </View>
@@ -159,8 +161,8 @@ export default function ProductPage() {
             <Text style={[styles.availability, { color: available ? brandGreen : colors.muted }]}>{available ? 'Disponible' : 'No disponible por ahora'}</Text>
           </View>
           {product.brand_ref ? <Text style={styles.brand}>{product.brand_ref}</Text> : null}
-          <Text style={styles.title}>{presentationName(product, selectedVariant)}</Text>
-          {unit ? <Text style={styles.presentation}>{selectedVariant?.label || saleUnitLabel(unit)}</Text> : null}
+          <Text style={styles.title}>{product.name}</Text>
+          {presentationText && presentationText !== product.name ? <Text style={styles.presentation}>{presentationText}</Text> : null}
           <View style={styles.priceRow}>
             <Text style={styles.price}>{money(finalPrice)}{saleUnitLabel(unit)}</Text>
             {onOffer ? <Text style={styles.originalPrice}>{money(product.price)}</Text> : null}
@@ -175,9 +177,10 @@ export default function ProductPage() {
           {category?.image_url ? <Image source={{ uri: category.image_url }} style={styles.categoryImage} resizeMode="cover" accessibilityLabel={category.name} /> : null}
           <Text style={[styles.sectionTitle, styles.suggestedHeading]} accessibilityRole="header">Productos sugeridos</Text>
           <View style={styles.suggestedGrid}>
-            {suggestedProducts.map(({ product: item, variant, image, price, inStock }) => <Pressable key={item.id} style={styles.suggestedCard} onPress={() => router.push({ pathname: '/product/[id]', params: { id: item.id, ...(variant ? { presentation: variant.key } : {}) } })} accessibilityRole="button" accessibilityLabel={`Ver ${item.name}, ${money(price)}${inStock ? '' : ', agotado'}`}>
+            {suggestedProducts.map(({ product: item, variant, presentation, image, price, inStock }) => <Pressable key={item.id} style={styles.suggestedCard} onPress={() => router.push({ pathname: '/product/[id]', params: { id: item.id, ...(variant ? { presentation: variant.key } : {}) } })} accessibilityRole="button" accessibilityLabel={`Ver ${item.name}, ${money(price)}${inStock ? '' : ', agotado'}`}>
               <ProductImage uri={image} style={styles.suggestedImage} resizeMode="contain" iconSize={30} />
               <Text style={styles.suggestedName}>{item.name}</Text>
+              {presentation && presentation !== item.name ? <Text style={styles.suggestedAvailability}>{presentation}</Text> : null}
               <Text style={styles.suggestedPrice}>{money(price)}</Text>
               {!inStock ? <Text style={styles.suggestedAvailability}>Agotado</Text> : null}
             </Pressable>)}
