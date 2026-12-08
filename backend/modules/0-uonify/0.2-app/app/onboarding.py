@@ -20,7 +20,8 @@ class Acceptance(StrictBody):
 
 
 class TermsBody(StrictBody):
-    consents: list[Acceptance] = Field(min_length=3, max_length=3)
+    # En el alta van los tres; al volver a aceptar, basta con los caducados (Legal, 07-12-2026).
+    consents: list[Acceptance] = Field(min_length=1, max_length=3)
 
 
 class PersonalBody(StrictBody):
@@ -37,6 +38,18 @@ class WorkBody(StrictBody):
     source: Literal['', 'search', 'social', 'referral', 'event', 'partner', 'other'] = ''
 
 
+def outdated_consents(accepted):
+    """Documentos cuya versión vigente no ha aceptado el usuario, con la última que aceptó."""
+    return [{'id': key, 'version': version, 'acceptedVersion': accepted.get(key)}
+            for key, version in DOCUMENTS.items() if accepted.get(key) != version]
+
+
+def profile_required(status, message, state):
+    """El alta no está completa. outdated dice qué documentos hay que volver a aceptar (o [])."""
+    return HTTPException(status, detail={'error': 'profile_required', 'message': message,
+                                         'outdated': state['outdated']})
+
+
 def onboarding_state(connection, user):
     saved = connection.execute('SELECT data FROM onboarding_profiles WHERE user_id=%s', (user['id'],)).fetchone()
     data = saved['data'] if saved else {}
@@ -44,11 +57,13 @@ def onboarding_state(connection, user):
         WHERE user_id=%s ORDER BY accepted_at, document_id''', (user['id'],)).fetchall()
     consents = [{'id': row['document_id'], 'version': row['version'], 'acceptedAt': row['accepted_at'].isoformat()} for row in rows]
     accepted = {row['id']: row['version'] for row in consents}
-    step = ('terms' if any(accepted.get(key) != version for key, version in DOCUMENTS.items()) else
+    outdated = outdated_consents(accepted)
+    step = ('terms' if outdated else
             'you' if not data.get('ageRange') else 'work' if not data.get('role') else 'pending')
     profile = {**data, 'email': user['email']} if data else None
     return {'profile': profile, 'profileComplete': bool(user.get('onboarding_completed_at')) and step == 'pending', 'ageConfirmedAdult': bool(data.get('ageRange')),
-            'onboarding': {'step': step}, 'onboardingStage': 'profile', 'consents': consents}
+            'onboarding': {'step': step}, 'onboardingStage': 'profile', 'consents': consents,
+            'outdated': outdated}
 
 
 def require_user(connection, request, allow_deleting=False):
@@ -75,11 +90,16 @@ def routes(settings, database):
             current = onboarding_state(connection, user)
             if step == 'terms':
                 provided = {item.id: item.version for item in body.consents}
-                if provided != DOCUMENTS:
+                if len(provided) != len(body.consents) or any(DOCUMENTS[key] != version for key, version in provided.items()):
                     raise HTTPException(409, detail={'error': 'consent_version', 'message': 'Las condiciones han cambiado. Recarga la página para revisarlas.'})
-                for key, version in DOCUMENTS.items():
+                # Consentimiento específico: se exigen los caducados. Uno ya vigente no crea otra fila
+                # (la clave es usuario, documento y versión).
+                if any(item['id'] not in provided for item in current['outdated']):
+                    raise HTTPException(409, detail={'error': 'consent_required', 'outdated': current['outdated'],
+                        'message': 'Acepta los documentos que han cambiado para continuar.'})
+                for key in provided:
                     connection.execute('''INSERT INTO consent_acceptances (user_id, document_id, version)
-                        VALUES (%s,%s,%s) ON CONFLICT DO NOTHING''', (user['id'], key, version))
+                        VALUES (%s,%s,%s) ON CONFLICT DO NOTHING''', (user['id'], key, DOCUMENTS[key]))
             else:
                 if current['onboarding']['step'] == 'terms' or (step == 'work' and current['onboarding']['step'] == 'you'):
                     raise HTTPException(409, detail={'error': 'previous_step_required', 'message': 'Completa antes el paso anterior del alta.'})
