@@ -14,7 +14,7 @@ import { useCartFeedback } from './CartFeedback';
 // Ajusta aquí el tiempo de cierre automático del asistente.
 const ASSISTANT_IDLE_MS = 45_000;
 const COLLAPSED_HEIGHT = 0;
-const EXPANDED_HEIGHT_DESKTOP = 680;
+const EXPANDED_HEIGHT_DESKTOP = 560;
 
 type AssistantMessage = {
   id: string;
@@ -57,10 +57,10 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const lastPromptRequest = useRef(0);
   const [height] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
+  const expandedWidth = Math.min(360, Math.max(260, Math.min(width - 40, width * 0.76)));
   const expandedHeight = width < 600
-    ? Math.max(520, Math.min(Math.round(windowHeight * 0.86), windowHeight - 88))
+    ? Math.max(420, Math.min(Math.round(windowHeight * 0.7), windowHeight - 140))
     : EXPANDED_HEIGHT_DESKTOP;
-  const expandedWidth = width < 600 ? width : Math.max(400, Math.min(520, width * 0.48));
   const productById = useMemo(() => new Map((catalog?.products ?? []).map(product => [product.id, product])), [catalog?.products]);
 
   const touch = () => setLastActivity(activity => activity + 1);
@@ -158,8 +158,25 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         });
         return hit ? [hit.id] : [];
       });
-      const productIds = [...new Set([...fromAgent, ...fromMercado])];
-      setMessages(current => [...current, { id: createId(), role: 'assistant', text: result.message, productIds }]);
+      const fromPageCatalog = (catalog?.products ?? [])
+        .filter(product => matchesSmartSearch(
+          product,
+          normalized,
+          catalog?.categories ?? [],
+          catalog?.store.configuration?.discovery,
+        ))
+        .slice(0, 6)
+        .map(product => product.id);
+      const productIds = [...new Set([
+        ...fromAgent,
+        ...fromMercado,
+        ...(fromAgent.length || fromMercado.length ? [] : fromPageCatalog),
+      ])];
+      let replyText = result.message;
+      if (productIds.length && (!fromAgent.length && !fromMercado.length)) {
+        replyText = `${result.message}\n\nEstos productos del catálogo encajan con tu consulta:`;
+      }
+      setMessages(current => [...current, { id: createId(), role: 'assistant', text: replyText, productIds }]);
       touch();
     } catch {
       setError('No pude conectar con el asistente. Inténtalo de nuevo o usa el buscador de productos.');
@@ -338,8 +355,8 @@ function AssistantProduct({ product, onAdd, onOpen }: { product: Product; onAdd:
 }
 
 const styles = StyleSheet.create({
-  root: { width: '100%', maxWidth: 560, flexDirection: 'column', backgroundColor: '#fff', shadowOpacity: 0.16, shadowRadius: 22, shadowOffset: { width: 0, height: -6 }, overflow: 'hidden', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
-  rootOpen: { padding: 14, borderWidth: 1, borderBottomWidth: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+  root: { width: '100%', maxWidth: 360, flexDirection: 'column', backgroundColor: '#fff', shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, overflow: 'hidden', borderRadius: 26, elevation: 16 },
+  rootOpen: { padding: 14, borderWidth: 1, marginBottom: 8 },
   rootClosed: { padding: 0, borderWidth: 0 },
   topRow: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   heading: { minWidth: 0, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
