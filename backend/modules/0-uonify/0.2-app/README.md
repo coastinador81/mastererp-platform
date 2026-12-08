@@ -275,3 +275,29 @@ Las 7 migraciones de más de 500 líneas están en la lista de database.
 - Vigilancia de precios (S4): avisar si Google cambia su página de precios, para abrir el PR de `app/creative_price_table.py`. Aún no existe. En infrastructure, el compose y la prueba de la sincronización desde Parameter Store aún mencionan `creative-clips-only-rate-snapshots.json`, que el backend ya no lee.
 - Import roto (visto el 21-11 al preparar F1.5a; no lo ve el humo): `app/products.py:35` importa `.product_variants`, que no existe ni ha existido en git, así que guardar una ficha con `variants` daría un error 500. Lo decide el dueño; la congelación, levantada el 25-11, ya no lo frena.
 - Tarjeta del chat sin prueba en ningún sentido (H1 de la revisión del paso 5, ronda 2): si la adopción falla sin la prueba de que el vídeo existe ni la de que Google no lo dio, la lectura por cotización devuelve hoy `generated_delivery_failed`. Lo deciden el dueño y REA: (a) mantenerlo («Guardado pendiente», con «Comprobar de nuevo»), coherente con `_parent_generation_exactly_one_succeeded` y con la recuperación del operador; o (b) un estado propio que la web (pieza 6) pinte con su texto ya existente, `CHAT_CLIP_UNKNOWN`, y «Comprobar de nuevo». Con REA, además: `veo_poll_output_invalid` cuenta como «Sin vídeo», pero también sale con una salida que no se puede verificar (más de un vídeo, otro formato o fuera del prefijo); separar los dos casos cambia el motivo que se escribe en el ledger.
+
+
+### Contexto de MasterERP para Finanzas y Ecommerce
+
+La sesión de Uonify usa la conexión de MasterERP del usuario. El backend consulta
+`/v1/uonify/spaces` con su credencial custodiada e incluye en el selector las empresas que
+MasterERP devuelve para el tenant elegido si está habilitado `erp.finance` o si están
+habilitados `digital_sales.ecommerce` y `operations.orders.read`. La selección se revalida en
+el servidor antes de guardarse. El selector del espacio Finanzas sigue exigiendo
+`erp.finance` y sus APIs aplican los permisos financieros específicos.
+
+El piloto de lectura en `/espacio/ecommerce/pedidos` monta el componente de Pedidos
+de Ecommerce. Sus enlaces de ficha usan rutas del shell. El subdominio de compatibilidad
+conserva sus enlaces con hash. Ambas entradas consultan la misma API canónica de Pedidos.
+
+Uonify ofrece GET de listado y ficha bajo `/api/ecommerce/v1/companies/{company}/orders`.
+El servidor obtiene la credencial de la sesión y verifica tenant, empresa, módulo y permiso
+antes de llamar a Pedidos, que aplica nuevamente su autorización. Si cambia la selección
+durante una consulta, el servidor rechaza la respuesta anterior. La pantalla vuelve a montar
+el listado o la ficha con el contexto vigente. Los controles de escritura quedan fuera del
+piloto y el Storefront público mantiene su propia entrada.
+
+Verificación en DEV pendiente de despliegue. Abrir listado y ficha directamente, recargar,
+volver al listado y repetir con una empresa con Finanzas y otra sin Finanzas. Comprobar que
+un rol de solo lectura pueda consultar, que un rol sin `operations.orders.read` sea rechazado
+y que al cambiar de empresa una ficha anterior no muestre datos del contexto previo.

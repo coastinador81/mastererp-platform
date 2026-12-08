@@ -10,7 +10,7 @@ import pytest
 from conftest import client_for, login
 from test_google_cloud import allow
 from test_subscription import complete
-from app import mastererp_api, mastererp_store
+from app import erp_routes, mastererp_api, mastererp_store
 from app.mastererp_refs import REF, remember, resolve
 from app.mastererp_types import COLLECTIONS, ErpCredential, ErpError
 
@@ -85,6 +85,9 @@ def fakes(monkeypatch):
     connection = Connection(erp.tenant)
     monkeypatch.setattr(mastererp_api, 'http_client', lambda: httpx.Client(transport=httpx.MockTransport(erp)))
     monkeypatch.setattr(mastererp_api, 'RETRY_PAUSE', (0, 0))
+    monkeypatch.setattr(erp_routes, 'spaces', lambda config, credential, tenant: {
+        'context': {'modules': ['erp.finance'], 'companies': [{'id': credential.company_id}]},
+    })
     monkeypatch.setattr(mastererp_store, 'credential_provider', connection)
     monkeypatch.setattr(mastererp_store, 'mark', connection.mark)
     return erp, connection
@@ -94,6 +97,22 @@ def clean(response):
     assert response.headers['cache-control'] == 'no-store'
     assert not UUID_TEXT.search(response.text) and TOKEN not in response.text
     return response.json()
+
+
+def test_ecommerce_context_cannot_open_finance_documents(environment, fakes, monkeypatch):
+    config, provider, db = environment
+    erp, connection = fakes
+    monkeypatch.setattr(erp_routes, 'spaces', lambda config, credential, tenant: {
+        'context': {'modules': ['digital_sales.ecommerce'], 'companies': [{'id': credential.company_id}]},
+    })
+    with client_for(config, provider, legacy_sync=False) as client:
+        login(client, provider)
+        complete(client)
+        allow(db)
+        response = client.get('/api/erp/compras')
+        assert response.status_code == 403
+        assert clean(response)['error'] == 'erp_denied'
+        assert not erp.requests
 
 
 def test_routes_need_session_subscription_and_the_erp_connection(environment, fakes):

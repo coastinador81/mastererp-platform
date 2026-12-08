@@ -13,7 +13,7 @@ import '../styles/connection.css';
  * esta misma pestaña (sin ventana emergente) y el servidor devuelve a ERP · Finanzas. En la
  * vista local la conexión se simula con datos de ejemplo (mocks/demo.ts).
  */
-export function ErpConnectionCard() {
+export function ErpConnectionCard({ area = 'Finanzas' }: { area?: 'Finanzas' | 'Pedidos' }) {
   const { status, message, spaces, tenant, context, company, check, selectTenant, selectCompany, disconnect } = useMastererp();
   const uid = useId();
   const [leaving, setLeaving] = useState(false);
@@ -56,7 +56,7 @@ export function ErpConnectionCard() {
           <p className="erp-connection-message">
             {USE_MOCKS
               ? 'Vista local: la conexión se simula con datos de ejemplo. En dev.uonify.com conectas tu cuenta real.'
-              : 'Conecta tu cuenta de MasterERP para trabajar con los datos reales de Finanzas. El acceso se abre en esta pestaña y vuelves aquí al terminar.'}
+              : `Conecta tu cuenta de MasterERP para consultar datos de ${area}. El acceso se abre en esta pestaña.`}
           </p>
           <Button type="button" variant="primary" size="sm" disabled={leaving} onClick={connect}>{leaving ? 'Abriendo MasterERP…' : 'Conectar MasterERP'}</Button>
         </>

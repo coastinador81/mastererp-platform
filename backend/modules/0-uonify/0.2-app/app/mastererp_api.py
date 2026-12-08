@@ -96,6 +96,18 @@ def spaces(config, credential_or_token, tenant_id: str | None = None, *, client:
     return result
 
 
+def read_orders(config, credential, order_id=None, filters=None):
+    tenant, company = credential_scope(credential)
+    path = f'/v1/companies/{company}/orders'
+    if order_id is not None:
+        order_id = uuid_text(order_id)
+        if order_id is None:
+            raise ErpError('erp_invalid')
+        path += '/' + order_id
+    return _get(None, config.admin_api + path, credential.access_token, filters or {},
+                tenant, 'orders', tenant_header='X-Tenant-Id')
+
+
 def list_records(config, credential: ErpCredential, kind: str, after: str | None = None, limit: int = 10,
                  q: str | None = None, *, client: httpx.Client | None = None) -> dict:
     """Una página de la colección: {'items': [registros validados, tal cual], 'next_cursor': id | None}.
@@ -158,13 +170,13 @@ def _search(q):
     return ' '.join(''.join(c if c.isprintable() else ' ' for c in q).split())[:QUERY_CHARS].strip() or None
 
 
-def _get(client, url, token, params, tenant, operation):
+def _get(client, url, token, params, tenant, operation, *, tenant_header='X-MasterERP-Tenant-Id'):
     """GET con un único reintento, solo ante 503 o tiempo agotado. Devuelve el cuerpo JSON (dict)."""
     if not isinstance(token, str) or not token:
         raise ErpError('erp_reconnect')
     headers = {'Authorization': 'Bearer ' + token, 'Accept': 'application/json'}
     if tenant:
-        headers['X-MasterERP-Tenant-Id'] = tenant
+        headers[tenant_header] = tenant
     _QUIET_HOSTS.add(httpx.URL(url).host)
     http = client if client is not None else http_client()
     try:

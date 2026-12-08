@@ -1,0 +1,57 @@
+import { act, cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { api } from '@/shared/api/client';
+import { useMastererp } from '../erp/hooks/useMastererp';
+import { workspaceRoutes } from './routes';
+
+const initial = useMastererp.getState();
+const list = '/espacio/ecommerce/pedidos';
+const at = '2026-12-08T13:00:00Z';
+
+function show(path: string, permissions = ['operations.orders.read']) {
+  useMastererp.setState({
+    check: async () => {},
+    status: 'connected', tenant: 'tenant', company: 'one',
+    context: {
+      tenant_id: 'tenant', modules: ['digital_sales.ecommerce'], permissions,
+      companies: [{ id: 'one', name: 'Tienda 1' }, { id: 'two', name: 'Tienda 2' }],
+    },
+  });
+  const router = createMemoryRouter([{ path: '/espacio', children: workspaceRoutes }],
+    { initialEntries: [path] });
+  render(<RouterProvider router={router} />);
+}
+
+afterEach(() => {
+  cleanup();
+  useMastererp.setState(initial, true);
+  vi.restoreAllMocks();
+});
+
+test('abre la ficha por URL, vuelve al listado y monta solo la empresa elegida', async () => {
+  const user = userEvent.setup();
+  const get = vi.spyOn(api, 'get').mockImplementation(async path => {
+    const company = path.includes('/companies/one/') ? 'one' : 'two';
+    const order = { id: 'pedido', number: company === 'one' ? 'ORD-UNO' : 'ORD-DOS',
+      status: 'PENDING', items: [], created_at: at, updated_at: at, total: 1, currency: 'EUR' };
+    return path.endsWith('/pedido') ? order as never : { items: [order] } as never;
+  });
+  show(list + '/pedido');
+  expect(await screen.findByRole('heading', { name: 'Pedido ORD-UNO' }, { timeout: 5000 })).toBeVisible();
+  expect(screen.queryByText('Marcar como Confirmado')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Volver a pedidos' }));
+  const order = await screen.findByRole('link', { name: 'ORD-UNO' });
+  expect(order).toHaveAttribute('href', list + '/pedido');
+  act(() => useMastererp.setState({ company: 'two' }));
+  expect(screen.queryByRole('link', { name: 'ORD-UNO' })).not.toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: 'ORD-DOS' })).toBeVisible();
+  expect(get).toHaveBeenCalledWith(expect.stringContaining('/companies/two/orders'), expect.anything());
+});
+
+test('sin lectura de pedidos no llama a la API', async () => {
+  const get = vi.spyOn(api, 'get');
+  show(list, []);
+  expect(await screen.findByText('Tu cuenta no tiene acceso a Pedidos en este espacio.')).toBeVisible();
+  expect(get).not.toHaveBeenCalled();
+});

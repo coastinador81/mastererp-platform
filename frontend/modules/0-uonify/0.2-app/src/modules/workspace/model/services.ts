@@ -7,6 +7,7 @@
  */
 export type ServiceId =
   | 'erp'
+  | 'ecommerce'
   | 'producto'
   | 'analitica'
   | 'auditoria'
@@ -29,6 +30,7 @@ export interface ServiceInfo {
 }
 
 export const SERVICES: Record<ServiceId, ServiceInfo> = {
+  ecommerce: { name: 'Ecommerce', icon: 'ecommerce.png', description: 'Consulta los pedidos de tu empresa.' },
   erp: { name: 'ERP', icon: 'erp.png', description: 'Inventario, compras, ventas y finanzas coordinados en un mismo lugar.', title: 'Conecta tu operación', detail: 'Empieza vinculando las fuentes con las que trabaja tu empresa.', capabilities: ['Inventario y existencias por almacén', 'Compras, ventas y proveedores', 'Finanzas y tesorería', 'Informes de operación'] },
   producto: { name: 'Producto', icon: 'catalogo.png', description: 'Crea, importa y prepara tus fichas de producto para cada canal.' },
   analitica: { name: 'Analítica', icon: 'analitica.png', description: 'Consulta el rendimiento de tus productos, canales y operaciones.', title: 'Reúne tus datos', detail: 'Conecta tus canales para ver sus resultados en una misma vista.', capabilities: ['Rendimiento por producto y canal', 'Ventas, márgenes y tendencias', 'Alertas cuando algo cambia', 'Informes listos para compartir'] },

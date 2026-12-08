@@ -45,7 +45,7 @@ import '../styles/index.css';
  */
 
 /** Servicios con mesa propia también en vivo: su módulo pinta la vista en el <Outlet/>. */
-const MODULE_WORKBENCHES: readonly string[] = ['producto', 'erp', 'agentes', 'estudio'];
+const MODULE_WORKBENCHES: readonly string[] = ['producto', 'erp', 'agentes', 'estudio', 'ecommerce'];
 function WorkspaceShell() {
   useLiveHistory();
   useDurableRecovery();
