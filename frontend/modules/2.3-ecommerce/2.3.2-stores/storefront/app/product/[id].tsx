@@ -13,7 +13,6 @@ import { ProductImage } from '@/components/ProductImage';
 import { useCartFeedback } from '@/components/CartFeedback';
 import { storefrontScope } from '@/config';
 
-const familyMealImage = require('../../public/storefront/family-avocado-meal.png');
 const brandGreen = '#1C7021';
 const lime = '#ACC70D';
 const favoritesKey = () => `mastererp.storefront.favorites:${storefrontScope()}`;
@@ -60,12 +59,11 @@ export default function ProductPage() {
       ...variants.map(variant => variantImageUrl({ product, variant })),
     ].filter((url): url is string => Boolean(url)))];
   }, [product, selectedVariant, variants]);
-  const categoryRecommendations = product?.category_ref && catalog
-    ? catalog.products.filter(item => item.id !== product.id && item.available > 0 && item.category_ref === product.category_ref)
+  const categoryRef = product?.category_ref;
+  const category = categoryRef ? catalog?.categories.find(item => item.slug === categoryRef) : undefined;
+  const categoryProducts = categoryRef
+    ? catalog?.products.filter(item => item.category_ref === categoryRef) ?? []
     : [];
-  const recommendations = categoryRecommendations.length || !product || !catalog
-    ? categoryRecommendations.slice(0, 6)
-    : catalog.products.filter(item => item.id !== product.id && item.available > 0).slice(0, 6);
   // Keep a clear gutter around the product sheet so the storefront remains visible,
   // matching the narrower assistant panel on mobile.
   const panelWidth = Math.min(360, Math.max(260, Math.min(width - 40, width * 0.76)));
@@ -83,9 +81,15 @@ export default function ProductPage() {
   const orderQuantity = Math.min(quantity, Math.max(1, maxQuantity));
   const finalPrice = cartLinePrice({ product, variant: selectedVariant });
   const onOffer = !selectedVariant && finalPrice < product.price;
-  const similar = recommendations.map(item => {
+  const suggestedProducts = categoryProducts.map(item => {
     const variant = hasBasePresentation(item) ? undefined : activePresentations(item)[0];
-    return { product: item, variant, name: presentationName(item, variant), image: variantImageUrl({ product: item, variant }), price: cartLinePrice({ product: item, variant }) };
+    return {
+      product: item,
+      variant,
+      image: variantImageUrl({ product: item, variant }),
+      price: cartLinePrice({ product: item, variant }),
+      inStock: saleAvailability(item, variant) > 0,
+    };
   });
   const toggleFavorite = () => {
     const ids = readFavoriteIds();
@@ -167,23 +171,17 @@ export default function ProductPage() {
           <Text style={styles.description}>{product.description?.trim() || 'Sin detalles adicionales publicados.'}</Text>
         </View>
 
-        <View style={styles.familySection}>
-          <View style={styles.familyCopy}>
-            <Text style={styles.familyTitle}>Para disfrutar en familia</Text>
-            <Text style={styles.familyDescription}>Buenos momentos comienzan con ingredientes frescos para compartir.</Text>
-          </View>
-          <Image source={familyMealImage} style={[styles.familyImage, { width: imageWidth }]} resizeMode="cover" accessibilityLabel="Familia compartiendo una comida con aguacate" />
-        </View>
-
-        {similar.length ? <View style={styles.recommendations}>
-          <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>También te puede interesar</Text><Ionicons name="sparkles-outline" size={18} color={brandGreen} /></View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recommendationRow}>
-            {similar.map(({ product: item, variant, name, image, price }) => <Pressable key={item.id} style={styles.recommendationCard} onPress={() => router.push({ pathname: '/product/[id]', params: { id: item.id, ...(variant ? { presentation: variant.key } : {}) } })} accessibilityRole="button" accessibilityLabel={`Ver ${name}, ${money(price)}`}>
-              <ProductImage uri={image} style={styles.recommendationImage} iconSize={30} />
-              <Text style={styles.recommendationName} numberOfLines={2}>{name}</Text>
-              <Text style={styles.recommendationPrice}>{money(price)}</Text>
+        {suggestedProducts.length ? <View style={styles.categoryBanner}>
+          {category?.image_url ? <Image source={{ uri: category.image_url }} style={styles.categoryImage} resizeMode="cover" accessibilityLabel={category.name} /> : null}
+          <Text style={[styles.sectionTitle, styles.suggestedHeading]} accessibilityRole="header">Productos sugeridos</Text>
+          <View style={styles.suggestedGrid}>
+            {suggestedProducts.map(({ product: item, variant, image, price, inStock }) => <Pressable key={item.id} style={styles.suggestedCard} onPress={() => router.push({ pathname: '/product/[id]', params: { id: item.id, ...(variant ? { presentation: variant.key } : {}) } })} accessibilityRole="button" accessibilityLabel={`Ver ${item.name}, ${money(price)}${inStock ? '' : ', agotado'}`}>
+              <ProductImage uri={image} style={styles.suggestedImage} resizeMode="contain" iconSize={30} />
+              <Text style={styles.suggestedName}>{item.name}</Text>
+              <Text style={styles.suggestedPrice}>{money(price)}</Text>
+              {!inStock ? <Text style={styles.suggestedAvailability}>Agotado</Text> : null}
             </Pressable>)}
-          </ScrollView>
+          </View>
         </View> : null}
       </ScrollView>
 
@@ -234,18 +232,15 @@ const styles = StyleSheet.create({
   divider: { height: 1, marginTop: 18, backgroundColor: '#edf0eb' },
   sectionTitle: { color: brandGreen, fontSize: 16, fontWeight: '900' },
   description: { marginTop: 7, color: '#58645b', fontSize: 12, lineHeight: 19 },
-  recommendations: { marginTop: 20 },
-  sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18 },
-  recommendationRow: { gap: 10, paddingHorizontal: 18, paddingTop: 11 },
-  recommendationCard: { width: 112, overflow: 'hidden', paddingBottom: 10, borderWidth: 1, borderColor: '#edf0eb', borderRadius: 14, backgroundColor: '#fff' },
-  recommendationImage: { width: 110, height: 88, backgroundColor: '#f5f8ef' },
-  recommendationName: { minHeight: 32, marginTop: 6, paddingHorizontal: 8, color: '#213126', fontSize: 10, lineHeight: 15, fontWeight: '800' },
-  recommendationPrice: { marginTop: 3, paddingHorizontal: 8, color: brandGreen, fontSize: 12, fontWeight: '900' },
-  familySection: { marginTop: 24, paddingHorizontal: 16 },
-  familyCopy: { gap: 8, paddingHorizontal: 2, paddingBottom: 16 },
-  familyTitle: { color: brandGreen, fontSize: 18, lineHeight: 23, fontWeight: '900' },
-  familyDescription: { color: '#606c62', fontSize: 12, lineHeight: 18 },
-  familyImage: { height: 150, borderRadius: 18, backgroundColor: '#f3f6ec' },
+  categoryBanner: { marginTop: 24, marginHorizontal: 16, overflow: 'hidden', borderRadius: 18, borderWidth: 1, borderColor: '#e6edde', backgroundColor: '#f5f8ef' },
+  categoryImage: { width: '100%', aspectRatio: 16 / 9 },
+  suggestedHeading: { marginHorizontal: 12, marginTop: 12, marginBottom: 10 },
+  suggestedGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8, paddingHorizontal: 10, paddingBottom: 10 },
+  suggestedCard: { width: '48%', overflow: 'hidden', paddingBottom: 8, borderWidth: 1, borderColor: '#e6edde', borderRadius: 12, backgroundColor: '#fff' },
+  suggestedImage: { width: '100%', height: 84, backgroundColor: '#f5f8ef' },
+  suggestedName: { marginTop: 6, paddingHorizontal: 8, color: '#213126', fontSize: 12, lineHeight: 16, fontWeight: '800' },
+  suggestedPrice: { marginTop: 3, paddingHorizontal: 8, color: brandGreen, fontSize: 12, fontWeight: '900' },
+  suggestedAvailability: { marginTop: 3, paddingHorizontal: 8, color: colors.muted, fontSize: 11 },
   footer: { gap: 10, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, borderTopWidth: 1, borderTopColor: '#e9eee6', backgroundColor: '#fff' },
   footerQuantity: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   quantityLabel: { color: '#354238', fontSize: 12, fontWeight: '800' },

@@ -151,3 +151,7 @@ base más su ajuste, como en el checkout canónico.
 Una ficha con original_presentation ofrece el producto original y sus alternativas.
 El original usa el precio base y puede comprarse sin enviar una clave de variante.
 Las alternativas conservan su clave y el checkout admite la clave histórica del original.
+
+En la ficha, «Productos sugeridos» reúne la imagen de la categoría exacta
+(`category.image_url`) y todas las fichas de esa categoría que devuelve el
+catálogo de la tienda. Incluye el producto abierto y los productos agotados.
