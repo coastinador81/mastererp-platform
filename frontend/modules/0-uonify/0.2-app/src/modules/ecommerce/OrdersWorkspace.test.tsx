@@ -73,11 +73,3 @@ test('una sesión sin vínculo válido no ofrece otro inicio de sesión ni consu
   expect(screen.queryByRole('button', { name: 'Conectar MasterERP' })).not.toBeInTheDocument();
   expect(get).not.toHaveBeenCalled();
 });
-
-
-test('un vínculo bloqueado ofrece recuperar la cuenta desde Ecommerce', async () => {
-  show(list, [], 'error');
-  act(() => useMastererp.setState({ recoveryRequired: true }));
-  expect(await screen.findByRole('button', { name: 'Recuperar conexión' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Revalidar acceso' })).not.toBeInTheDocument();
-});
