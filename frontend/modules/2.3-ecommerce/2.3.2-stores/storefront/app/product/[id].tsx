@@ -66,7 +66,7 @@ export default function ProductPage() {
     : [];
   // Keep a clear gutter around the product sheet so the storefront remains visible,
   // matching the narrower assistant panel on mobile.
-  const panelWidth = Math.min(360, Math.max(260, Math.min(width - 40, width * 0.76)));
+  const panelWidth = Math.min(360, Math.max(260, Math.min(width - 40, width * 0.76))) + 15;
   const imageWidth = panelWidth - 32;
 
   if (!product) return <SafeAreaView style={styles.overlay}>
@@ -205,7 +205,7 @@ export default function ProductPage() {
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 10, backgroundColor: '#11221838' },
-  sheet: { flex: 1, overflow: 'hidden', alignSelf: 'center', borderRadius: 26, backgroundColor: '#fff', shadowColor: '#12251a', shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 16 },
+  sheet: { flex: 1, overflow: 'hidden', alignSelf: 'center', borderRadius: 26, backgroundColor: '#fff', shadowColor: '#12251a', shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 16, transform: [{ translateY: 15 }] },
   topBar: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: '#eef1ec' },
   topLabel: { color: brandGreen, fontSize: 13, fontWeight: '900' },
   topActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
