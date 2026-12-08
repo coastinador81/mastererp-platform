@@ -4,6 +4,7 @@ import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { assistantConfigured, sendAssistantMessage } from '../api';
 import { formatStoreMoney, storeCurrency } from '../money';
+import { presentationLabel } from '../standalone-presentations';
 import { cartLineKey, cartLinePrice, saleAvailability, type Product } from '../types';
 import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
@@ -11,7 +12,6 @@ import { matchesSmartSearch } from '../smart-search';
 import { ProductImage } from './ProductImage';
 import { useCartFeedback } from './CartFeedback';
 
-// Ajusta aquí el tiempo de cierre automático del asistente.
 const ASSISTANT_IDLE_MS = 45_000;
 const COLLAPSED_HEIGHT = 0;
 const EXPANDED_HEIGHT_DESKTOP = 560;
@@ -21,6 +21,16 @@ type AssistantMessage = {
   role: 'user' | 'assistant';
   text: string;
   productIds?: string[];
+  showAddAll?: boolean;
+  showCart?: boolean;
+  showCheckout?: boolean;
+};
+
+type CheckoutDraft = {
+  paso: 'entrega' | 'direccion' | 'sede' | 'pago' | 'resumen' | 'confirmar';
+  metodo_entrega?: 'delivery' | 'retiro';
+  detalle?: string;
+  pago?: string;
 };
 
 type SpeechResultEvent = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
@@ -40,10 +50,14 @@ function createId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function normalizeText(value: string) {
+  return value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+}
+
 export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }: { expanded: boolean; onExpandedChange: (expanded: boolean) => void; promptRequest?: { id: number; prompt: string } }) {
   const router = useRouter();
   const { width, height: windowHeight } = useWindowDimensions();
-  const { catalog, selectedNode, add } = useStore();
+  const { catalog, selectedNode, add, cart, setQuantity, clearCart } = useStore();
   const brand = useBrand();
   const [query, setQuery] = useState('');
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
@@ -53,20 +67,165 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   const [dictating, setDictating] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [lastActivity, setLastActivity] = useState(0);
+  const [checkout, setCheckout] = useState<CheckoutDraft | null>(null);
   const conversationRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const lastPromptRequest = useRef(0);
+  const lastProductIds = useRef<string[]>([]);
+  const lastQuantities = useRef<Map<string, number>>(new Map());
   const [height] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
   const expandedWidth = Math.min(360, Math.max(260, Math.min(width - 40, width * 0.76)));
   const expandedHeight = width < 600
     ? Math.max(420, Math.min(Math.round(windowHeight * 0.7), windowHeight - 140))
     : EXPANDED_HEIGHT_DESKTOP;
   const productById = useMemo(() => new Map((catalog?.products ?? []).map(product => [product.id, product])), [catalog?.products]);
+  const currency = storeCurrency(catalog);
+  const cartTotal = useMemo(
+    () => cart.reduce((sum, line) => sum + cartLinePrice(line) * line.quantity, 0),
+    [cart],
+  );
 
   const touch = () => setLastActivity(activity => activity + 1);
   const expand = () => {
     touch();
     onExpandedChange(true);
+  };
+
+  const pushAssistant = (text: string, extras: Partial<AssistantMessage> = {}) => {
+    setMessages(current => [...current, { id: createId(), role: 'assistant', text, ...extras }]);
+  };
+
+  const cartSummaryText = () => {
+    if (!cart.length) return 'Tu carrito está vacío. Busca un producto o arma una receta para llenarlo.';
+    const lines = cart.slice(0, 8).map(line => `• ${line.product.name} x${line.quantity} — ${formatStoreMoney(cartLinePrice(line) * line.quantity, currency)}`);
+    return `Tu carrito (${cart.length} ítem${cart.length === 1 ? '' : 's'}):\n${lines.join('\n')}\nTotal: ${formatStoreMoney(cartTotal, currency)}\nPuedes decir “quita X”, “pon 2 de Y” o “quiero pagar”.`;
+  };
+
+  const addProductsById = (ids: string[], quantities?: Map<string, number>) => {
+    let added = 0;
+    ids.forEach(id => {
+      const product = productById.get(id);
+      if (!product || saleAvailability(product) <= 0) return;
+      add(product, quantities?.get(id) || 1);
+      added += 1;
+    });
+    return added;
+  };
+
+  const handleLocalCartCommand = (normalized: string): boolean => {
+    const q = normalizeText(normalized);
+
+    if (/(agregar todo|anade todo|añade todo|mete todo|agrega todo)/.test(q)) {
+      const added = addProductsById(lastProductIds.current, lastQuantities.current);
+      pushAssistant(added
+        ? `Agregué ${added} producto${added === 1 ? '' : 's'} al carrito. ¿Seguimos con la compra? Di “quiero pagar”.`
+        : 'No pude agregar esos productos. Revisa disponibilidad o elige otras tarjetas.');
+      return true;
+    }
+
+    if (/(ver carrito|mi carrito|mostrar carrito|que llevo)/.test(q)) {
+      pushAssistant(cartSummaryText(), { showCart: true, showCheckout: cart.length > 0 });
+      return true;
+    }
+
+    if (/(vaciar carrito|limpiar carrito|borra el carrito)/.test(q)) {
+      clearCart();
+      setCheckout(null);
+      pushAssistant('Listo, vacié el carrito.');
+      return true;
+    }
+
+    const removeMatch = q.match(/(?:quita|sacar|saca|elimina|remover)\s+(.+)/);
+    if (removeMatch) {
+      const needle = removeMatch[1].trim();
+      const line = cart.find(item => normalizeText(item.product.name).includes(needle) || normalizeText(item.product.brand_ref || '').includes(needle));
+      if (!line) {
+        pushAssistant('No encontré ese producto en tu carrito.');
+        return true;
+      }
+      setQuantity(cartLineKey(line), 0);
+      pushAssistant(`Quité ${line.product.name} del carrito.`, { showCart: true });
+      return true;
+    }
+
+    const qtyMatch = q.match(/(?:pon|deja|cambia|sube|baja)\s+(\d+)\s+(?:de\s+)?(.+)/) || q.match(/(\d+)\s+(?:de|unidades? de)\s+(.+)/);
+    if (qtyMatch) {
+      const quantity = Number(qtyMatch[1]);
+      const needle = qtyMatch[2].trim();
+      const line = cart.find(item => normalizeText(item.product.name).includes(needle) || normalizeText(item.product.brand_ref || '').includes(needle));
+      if (!line || !Number.isFinite(quantity)) {
+        pushAssistant('No encontré ese producto en tu carrito para cambiar la cantidad.');
+        return true;
+      }
+      setQuantity(cartLineKey(line), Math.max(0, quantity));
+      pushAssistant(quantity < 1
+        ? `Quité ${line.product.name}.`
+        : `Dejé ${line.product.name} en ${quantity}.`, { showCart: true });
+      return true;
+    }
+
+    if (checkout) {
+      if (checkout.paso === 'entrega') {
+        if (/delivery|domicilio|envio|envío/.test(q)) {
+          setCheckout({ paso: 'direccion', metodo_entrega: 'delivery' });
+          pushAssistant('Delivery. ¿Cuál es tu dirección o zona de entrega?');
+          return true;
+        }
+        if (/retiro|sede|pickup|nodo/.test(q)) {
+          setCheckout({ paso: 'sede', metodo_entrega: 'retiro' });
+          pushAssistant('Retiro en sede. ¿En qué nodo o sede lo retiras?');
+          return true;
+        }
+      }
+      if (checkout.paso === 'direccion' || checkout.paso === 'sede') {
+        setCheckout({ ...checkout, paso: 'pago', detalle: normalized });
+        pushAssistant('¿Cómo pagas? Puedes elegir pago móvil, transferencia, efectivo o punto.');
+        return true;
+      }
+      if (checkout.paso === 'pago') {
+        let pago = 'pago_movil';
+        if (/transfer/.test(q)) pago = 'transferencia';
+        else if (/efectivo/.test(q)) pago = 'efectivo';
+        else if (/punto/.test(q)) pago = 'punto';
+        else if (/zelle/.test(q)) pago = 'zelle';
+        else if (/movil|móvil|pago movil|pago móvil/.test(q)) pago = 'pago_movil';
+        else {
+          pushAssistant('Elige un método: pago móvil, transferencia, efectivo o punto.');
+          return true;
+        }
+        setCheckout({ ...checkout, paso: 'resumen', pago });
+        pushAssistant(
+          `Resumen de compra:\n${cartSummaryText()}\nEntrega: ${checkout.metodo_entrega === 'retiro' ? 'Retiro' : 'Delivery'}${checkout.detalle ? ` · ${checkout.detalle}` : ''}\nPago: ${pago.replace('_', ' ')}\n\n¿Confirmas el pedido?`,
+          { showCheckout: true },
+        );
+        return true;
+      }
+      if (checkout.paso === 'resumen' || checkout.paso === 'confirmar') {
+        if (/si|sí|confirmo|confirma|dale|ok|acepto/.test(q)) {
+          setCheckout(null);
+          pushAssistant('Perfecto. Te llevo al checkout para terminar el pago con estos datos.');
+          router.push('/checkout');
+          return true;
+        }
+        if (/no|cancel|despues|después/.test(q)) {
+          setCheckout(null);
+          pushAssistant('Dejé la compra en pausa. Puedes seguir editando el carrito cuando quieras.');
+          return true;
+        }
+      }
+    }
+
+    if (/(quiero pagar|quiero comprar|hacer pedido|finalizar compra|pagar ahora|checkout)/.test(q)) {
+      if (!cart.length) {
+        pushAssistant('Tu carrito está vacío. Agrega productos o di “agregar todo” sobre una receta.');
+        return true;
+      }
+      setCheckout({ paso: 'entrega' });
+      pushAssistant('Vamos a cerrar tu compra. ¿Lo quieres por delivery o retiro en sede?', { showCart: true });
+      return true;
+    }
+
+    return false;
   };
 
   useEffect(() => {
@@ -92,10 +251,10 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   }, [expanded, expandedHeight, height, reducedMotion]);
 
   useEffect(() => {
-    if (!expanded || query.trim() || sending || dictating) return;
+    if (!expanded || query.trim() || sending || dictating || checkout) return;
     const timeout = setTimeout(() => onExpandedChange(false), ASSISTANT_IDLE_MS);
     return () => clearTimeout(timeout);
-  }, [dictating, expanded, lastActivity, onExpandedChange, query, sending]);
+  }, [checkout, dictating, expanded, lastActivity, onExpandedChange, query, sending]);
 
   useEffect(() => {
     if (!promptRequest || promptRequest.id === lastPromptRequest.current) return;
@@ -125,6 +284,11 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
     setError('');
     setMessages(current => [...current, { id: createId(), role: 'user', text: normalized }]);
 
+    if (handleLocalCartCommand(normalized)) {
+      touch();
+      return;
+    }
+
     if (!assistantConfigured) {
       const matches = (catalog?.products ?? []).filter(product => matchesSmartSearch(
         product,
@@ -132,6 +296,8 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         catalog?.categories ?? [],
         catalog?.store.configuration?.discovery,
       )).slice(0, 5);
+      lastProductIds.current = matches.map(product => product.id);
+      lastQuantities.current = new Map();
       setMessages(current => [...current, {
         id: createId(),
         role: 'assistant',
@@ -139,6 +305,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
           ? 'El asistente conversacional no está disponible ahora. Estos productos del catálogo coinciden con tu búsqueda:'
           : 'El asistente conversacional no está disponible ahora y no encontré productos coincidentes en el catálogo.',
         productIds: matches.map(product => product.id),
+        showAddAll: matches.length > 1,
       }]);
       touch();
       return;
@@ -148,14 +315,43 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
     try {
       const result = await sendAssistantMessage(normalized, conversationId, selectedNode || undefined);
       setConversationId(result.conversation_id);
+
+      if (result.accion === 'ver_carrito') {
+        pushAssistant(cartSummaryText(), { showCart: true, showCheckout: cart.length > 0 });
+        touch();
+        return;
+      }
+      if (result.accion === 'checkout' || result.compra?.paso) {
+        const paso = (result.compra?.paso || 'entrega') as CheckoutDraft['paso'];
+        setCheckout({
+          paso: paso === 'confirmar' ? 'resumen' : paso,
+          metodo_entrega: result.compra?.metodo_entrega === 'retiro' ? 'retiro' : result.compra?.metodo_entrega === 'delivery' ? 'delivery' : checkout?.metodo_entrega,
+          pago: result.compra?.pago || checkout?.pago,
+          detalle: checkout?.detalle,
+        });
+        if (paso === 'resumen' || paso === 'confirmar') {
+          pushAssistant(
+            `${result.message}\n\n${cartSummaryText()}\nEntrega: ${result.compra?.metodo_entrega || checkout?.metodo_entrega || 'por definir'}\nPago: ${(result.compra?.pago || checkout?.pago || 'por definir').replace('_', ' ')}\n¿Confirmas el pedido?`,
+            { showCart: true, showCheckout: true },
+          );
+          touch();
+          return;
+        }
+      }
+
       const fromAgent = (result.product_ids ?? []).filter(id => productById.has(id));
+      const quantities = new Map<string, number>();
       const fromMercado = (result.mercado ?? []).flatMap(item => {
-        if (item.product_id && productById.has(item.product_id)) return [item.product_id];
+        if (item.product_id && productById.has(item.product_id)) {
+          quantities.set(item.product_id, item.quantity || 1);
+          return [item.product_id];
+        }
         const needle = item.producto.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
         const hit = (catalog?.products ?? []).find(product => {
           const name = product.name.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
           return name.includes(needle) || needle.split(/\s+/).filter(part => part.length > 3).every(part => name.includes(part));
         });
+        if (hit) quantities.set(hit.id, item.quantity || 1);
         return hit ? [hit.id] : [];
       });
       const fromPageCatalog = (catalog?.products ?? [])
@@ -172,11 +368,20 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         ...fromMercado,
         ...(fromAgent.length || fromMercado.length ? [] : fromPageCatalog),
       ])];
+      lastProductIds.current = productIds;
+      lastQuantities.current = quantities;
       let replyText = result.message;
       if (productIds.length && (!fromAgent.length && !fromMercado.length)) {
         replyText = `${result.message}\n\nEstos productos del catálogo encajan con tu consulta:`;
       }
-      setMessages(current => [...current, { id: createId(), role: 'assistant', text: replyText, productIds }]);
+      setMessages(current => [...current, {
+        id: createId(),
+        role: 'assistant',
+        text: replyText,
+        productIds,
+        showAddAll: productIds.length > 1,
+        showCheckout: result.accion === 'checkout',
+      }]);
       touch();
     } catch {
       setError('No pude conectar con el asistente. Inténtalo de nuevo o usa el buscador de productos.');
@@ -242,9 +447,10 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   const suggestions = [
     ...(assistantConfigured ? [
       { label: 'Arepas de queso', prompt: 'Quiero hacer arepas de queso' },
-      { label: 'Sancocho para 6', prompt: 'Ármame el mercado de un sancocho para 6 personas' },
-      { label: 'Ideas de receta', prompt: 'Dame ideas de recetas con lo que hay en la tienda' },
+      { label: 'Receta rápida', prompt: 'Dame una receta rápida con pollo' },
       { label: 'Buscar harina', prompt: 'Busca harina de maíz en el catálogo' },
+      { label: 'Ver carrito', prompt: 'Ver carrito' },
+      { label: 'Quiero pagar', prompt: 'Quiero pagar' },
     ] : []),
     ...(catalog?.categories.slice(0, 2).map(category => ({ label: category.name, prompt: `Busca productos de ${category.name}` })) ?? []),
   ];
@@ -255,6 +461,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         <View style={[styles.icon, { backgroundColor: brand.primarySoft }]}><Ionicons name="sparkles" size={19} color={brand.primaryDark} /></View>
         <View style={styles.headingCopy}>
           <Text style={[styles.title, { color: brand.primaryDark }]}>IA Tu Mandaito</Text>
+          {cart.length ? <Text style={styles.cartHint}>{cart.length} en carrito · {formatStoreMoney(cartTotal, currency)}</Text> : null}
         </View>
       </Pressable>
       {expanded ? <Pressable style={styles.minimize} onPress={minimize} accessibilityRole="button" accessibilityLabel="Minimizar asistente IA">
@@ -270,13 +477,22 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={touch}
       >
-        {!messages.length ? <Text style={styles.emptyPrompt}>{assistantConfigured ? 'Puedo ayudarte con productos, recetas e información de compra.' : 'El asistente no está conectado. Puedes buscar productos del catálogo.'}</Text> : null}
+        {!messages.length ? <Text style={styles.emptyPrompt}>{assistantConfigured ? 'Puedo armarte recetas, buscar productos del catálogo y ayudarte a comprar por el chat.' : 'El asistente no está conectado. Puedes buscar productos del catálogo.'}</Text> : null}
         {messages.map(message => <View key={message.id} style={[styles.message, message.role === 'user' ? styles.userMessage : styles.assistantMessage, message.role === 'user' && { backgroundColor: brand.primarySoft }]}>
           <Text style={[styles.messageText, message.role === 'user' && { color: brand.primaryDark }]}>{message.text}</Text>
           {message.productIds?.map(id => {
             const product = productById.get(id);
             return product ? <AssistantProduct key={`${message.id}:${id}`} product={product} onAdd={() => { add(product); touch(); }} onOpen={() => { touch(); router.push({ pathname: '/product/[id]', params: { id } }); }} /> : null;
           })}
+          {message.showAddAll && message.productIds?.length ? <Pressable style={[styles.actionChip, { borderColor: brand.primary }]} onPress={() => { const added = addProductsById(message.productIds || []); pushAssistant(added ? `Agregué ${added} productos al carrito.` : 'No pude agregar esos productos.'); touch(); }} accessibilityRole="button">
+            <Text style={[styles.actionChipText, { color: brand.primaryDark }]}>Agregar todo al carrito</Text>
+          </Pressable> : null}
+          {message.showCart ? <Pressable style={[styles.actionChip, { borderColor: brand.primary }]} onPress={() => { pushAssistant(cartSummaryText(), { showCheckout: cart.length > 0 }); touch(); }} accessibilityRole="button">
+            <Text style={[styles.actionChipText, { color: brand.primaryDark }]}>Actualizar resumen</Text>
+          </Pressable> : null}
+          {message.showCheckout ? <Pressable style={[styles.actionChip, { backgroundColor: brand.primary, borderColor: brand.primary }]} onPress={() => { if (!cart.length) { pushAssistant('Tu carrito está vacío.'); return; } setCheckout({ paso: 'entrega' }); pushAssistant('¿Delivery o retiro en sede?'); touch(); }} accessibilityRole="button">
+            <Text style={[styles.actionChipText, { color: brand.primaryDark }]}>Continuar compra</Text>
+          </Pressable> : null}
         </View>)}
         {sending ? <View style={[styles.message, styles.assistantMessage]}><Text style={styles.pending}>Estoy preparando una respuesta…</Text></View> : null}
         {dictating ? <Text style={styles.listening} accessibilityLiveRegion="polite">Escuchando… Habla ahora.</Text> : null}
@@ -296,11 +512,11 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         onChangeText={value => { setQuery(value); expand(); }}
         onSubmitEditing={() => void send()}
         editable={!sending}
-        placeholder="Escribe tu pregunta sobre compras o recetas…"
+        placeholder="Recetas, productos o compra…"
         placeholderTextColor="#69766d"
         style={styles.input}
         returnKeyType="send"
-        accessibilityLabel="Escribe productos, recetas o consultas de soporte"
+        accessibilityLabel="Escribe productos, recetas o consultas de compra"
       />
       <Pressable style={[styles.voice, dictating && styles.voiceActive]} onPress={startVoice} accessibilityRole="button" accessibilityLabel={dictating ? 'Detener dictado' : 'Grabar voz'} accessibilityState={{ selected: dictating }}>
         <Ionicons name={dictating ? 'mic' : 'mic-outline'} size={19} color={brand.primaryDark} />
@@ -313,7 +529,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
 }
 
 function AssistantProduct({ product, onAdd, onOpen }: { product: Product; onAdd: () => void; onOpen: () => void }) {
-  const { catalog } = useStore();
+  const { catalog, cart, setQuantity, add } = useStore();
   const brand = useBrand();
   const feedback = useCartFeedback();
   const imageRef = useRef<ComponentRef<typeof View>>(null);
@@ -322,6 +538,9 @@ function AssistantProduct({ product, onAdd, onOpen }: { product: Product; onAdd:
   const available = saleAvailability(product) > 0;
   const price = cartLinePrice({ product });
   const image = product.image_url;
+  const presentation = presentationLabel(product);
+  const line = cart.find(item => item.product.id === product.id && !item.variant);
+  const qty = line?.quantity || 0;
   const addOne = (event: GestureResponderEvent) => {
     event.stopPropagation();
     const key = cartLineKey({ product });
@@ -344,13 +563,23 @@ function AssistantProduct({ product, onAdd, onOpen }: { product: Product; onAdd:
     <Pressable style={styles.productOpen} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Ver ${product.name}`}>
       <View ref={imageRef} style={styles.productImage}><ProductImage uri={image} style={styles.image} iconSize={20} /></View>
       <View style={styles.productCopy}>
+        {product.brand_ref ? <Text style={[styles.productBrand, { color: brand.primaryDark }]} numberOfLines={1}>{product.brand_ref}</Text> : null}
         <Text style={styles.productName} numberOfLines={2}>{product.name}</Text>
-        <Text style={styles.productMeta}>{available ? formatStoreMoney(price, storeCurrency(catalog)) : 'No disponible'}</Text>
+        {presentation ? <Text style={styles.productPresentation} numberOfLines={1}>{presentation}</Text> : null}
+        <Text style={styles.productMeta}>{available ? `${formatStoreMoney(price, storeCurrency(catalog))} · Disponible` : 'Sin stock'}</Text>
       </View>
     </Pressable>
-    <Pressable style={[styles.add, { backgroundColor: available ? brand.primary : '#e6e9e5' }, adding && styles.disabled]} disabled={!available || adding} onPress={addOne} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${product.name} al carrito` : `${product.name} no disponible`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
+    {qty > 0 ? <View style={styles.qtyBox}>
+      <Pressable style={styles.qtyButton} onPress={() => setQuantity(cartLineKey({ product }), qty - 1)} accessibilityRole="button" accessibilityLabel="Quitar una unidad">
+        <Ionicons name="remove" size={16} color={brand.primaryDark} />
+      </Pressable>
+      <Text style={styles.qtyValue}>{qty}</Text>
+      <Pressable style={styles.qtyButton} disabled={!available} onPress={() => add(product, 1)} accessibilityRole="button" accessibilityLabel="Agregar una unidad">
+        <Ionicons name="add" size={16} color={brand.primaryDark} />
+      </Pressable>
+    </View> : <Pressable style={[styles.add, { backgroundColor: available ? brand.primary : '#e6e9e5' }, adding && styles.disabled]} disabled={!available || adding} onPress={addOne} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${product.name} al carrito` : `${product.name} no disponible`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
       {adding ? <ActivityIndicator size="small" color={brand.primaryDark} /> : <Ionicons name="add" size={20} color={available ? brand.primaryDark : '#6b7280'} />}
-    </Pressable>
+    </Pressable>}
   </View>;
 }
 
@@ -363,6 +592,7 @@ const styles = StyleSheet.create({
   icon: { width: 38, height: 38, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 13 },
   headingCopy: { minWidth: 0, flex: 1 },
   title: { fontSize: 15, lineHeight: 20, fontWeight: '800' },
+  cartHint: { marginTop: 1, color: '#5b6b60', fontSize: 10, fontWeight: '700' },
   minimize: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#f2f6df' },
   composer: { minHeight: 48, marginTop: 8, flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 12, paddingRight: 5, borderWidth: 1, borderColor: '#d7e4cd', borderRadius: 14, backgroundColor: '#fbfdf8' },
   input: { minWidth: 0, flex: 1, color: '#20362a', fontSize: 13, outlineStyle: 'none' } as never,
@@ -385,13 +615,20 @@ const styles = StyleSheet.create({
   suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingTop: 2 },
   suggestion: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 10, borderWidth: 1, borderColor: '#dbe6cf', borderRadius: 999, backgroundColor: '#fff' },
   suggestionText: { fontSize: 10, fontWeight: '700' },
+  actionChip: { alignSelf: 'flex-start', marginTop: 8, minHeight: 34, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderRadius: 999, backgroundColor: '#fff' },
+  actionChipText: { fontSize: 10, fontWeight: '800' },
   product: { minHeight: 58, marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
   productOpen: { minWidth: 0, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   productImage: { width: 48, height: 48, flexShrink: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 10, backgroundColor: '#eef4e4' },
   image: { width: '100%', height: '100%' },
   productCopy: { minWidth: 0, flex: 1 },
+  productBrand: { fontSize: 9, fontWeight: '800', letterSpacing: 0.4, textTransform: 'uppercase' },
   productName: { color: '#24382b', fontSize: 10, lineHeight: 14, fontWeight: '700' },
+  productPresentation: { marginTop: 1, color: '#6a776d', fontSize: 9, lineHeight: 12 },
   productMeta: { marginTop: 3, color: '#52635a', fontSize: 10, fontWeight: '700' },
   add: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
+  qtyBox: { height: 38, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#d7e4cd', borderRadius: 11, overflow: 'hidden' },
+  qtyButton: { width: 28, height: 38, alignItems: 'center', justifyContent: 'center' },
+  qtyValue: { minWidth: 18, textAlign: 'center', color: '#24382b', fontSize: 12, fontWeight: '800' },
   disabled: { opacity: 0.4 },
 });
