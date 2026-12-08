@@ -171,6 +171,9 @@ def _sql_error(error: Exception) -> HttpError:
     if state == "22023" and message == "Explicit exchange rate, date and source required":
         return HttpError(400, "Para confirmar este pedido se requiere una tasa de cambio, su fecha y su fuente.",
                          code="exchange_rate_required")
+    if state == "23514" and message == "Physical return required before cancelling failed delivery":
+        return HttpError(409, "La mercadería de la entrega fallida debe volver al nodo antes de cancelar.",
+                         code="physical_return_required")
     mapping = {"22023": (400, "invalid_request"), "22P02": (400, "invalid_request"),
                "22007": (400, "invalid_request"), "22008": (400, "invalid_request"), "23514": (409, "invalid_transition"),
                "23505": (409, "idempotency_conflict"), "40001": (409, "stale_version"),

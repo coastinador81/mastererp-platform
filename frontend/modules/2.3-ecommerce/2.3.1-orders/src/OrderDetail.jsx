@@ -84,6 +84,10 @@ function CopyAddress({ address }) {
 export default function OrderDetail({ order, companyProfile, writable, transition, addNote, correctAddress, completePickup, canCorrectAddress, requestReturn, decideReturn, receiveReturn, permissions, nodes, close, nodeName, canOpenCustomer }) {
   const delivery = order.delivery_snapshot || {}, customer = order.customer_snapshot || {}, payment = order.payment_snapshot || {};
   const isPickup=order.delivery_method_snapshot?.type==='PICKUP',paymentReady=['VALIDATED','PENDING_COLLECTION'].includes(payment.status),refundRequired=order.status==='CANCELLED'&&payment.status==='VALIDATED',next=(NEXT[order.status]||[]).filter(value=>value!=='CANCELLED'&&(!isPickup||value!=='OUT_FOR_DELIVERY')&&(value!=='CONFIRMED'||paymentReady)),handoff=handoffFor(order),address=delivery.address||delivery.address_line_1||'';
+  const failedDelivery=order.status==='READY'&&(
+    (order.history||[]).some(event=>event.reason==='DELIVERY_FAILED')
+    ||(order.delivery_attempts||[]).some(attempt=>attempt.status==='FAILED'));
+  const canReceiveFailedDelivery=writable&&!order.route_ref&&permissions.includes('catalog.inventory.returns.receive');
   const handoffHref=handoff?.route==='routes'&&order.route_ref?detailHref('routes',order.route_ref):handoff?.detail?detailHref(handoff.route,order.id):handoff?listHref(handoff.route):'';
   const units=order.items.reduce((sum,item)=>sum+Number(item.quantity||0),0),initials=(customer.name||'C').split(/\s+/).slice(0,2).map(value=>value[0]).join('').toUpperCase();
   const financeUrl=MODULES.find(module=>module.id==='finance')?.href,customerUrl=canOpenCustomer&&financeUrl&&order.customer_id?`${financeUrl}#/modulos/finanzas/administracion/clientes/${encodeURIComponent(order.customer_id)}`:'',paymentReviewUrl=financeUrl?`${financeUrl}#/modulos/finanzas/administracion/cobros/${encodeURIComponent(order.id)}`:'';
@@ -105,7 +109,10 @@ export default function OrderDetail({ order, companyProfile, writable, transitio
         <OrderReturns order={order} records={order.returns||[]} permissions={permissions} nodes={nodes} requestReturn={requestReturn} decideReturn={decideReturn} receiveReturn={receiveReturn}/>
         <DeliveryAttempts order={order} companyProfile={companyProfile} attempts={order.delivery_attempts}/>
         <OrderNotesPreview key={order.id} notes={order.notes||[]} writable={writable} addNote={addNote}/>
-        {writable&&(NEXT[order.status]||[]).includes('CANCELLED')?<div className="od-cancel"><button type="button" className="od-button danger" onClick={()=>transition('CANCELLED')}>Cancelar pedido</button></div>:null}
+        {failedDelivery?<div className="od-cancel">
+          <p>Para cancelar este pedido, recibe primero toda la mercancía apta para venta en el nodo original.</p>
+          {canReceiveFailedDelivery&&<button type="button" className="od-button danger" onClick={()=>transition('CANCELLED',true)}>Registrar retorno y cancelar</button>}
+        </div>:writable&&(NEXT[order.status]||[]).includes('CANCELLED')?<div className="od-cancel"><button type="button" className="od-button danger" onClick={()=>transition('CANCELLED')}>Cancelar pedido</button></div>:null}
       </div>
       <div className="od-side">
         <SideCard title="Cliente"><div className="od-customer"><span>{initials}</span><div><strong>{customer.name||'Cliente del pedido'}</strong><small>Datos guardados en este pedido</small></div></div><dl className="snapshot-fields"><div><dt>Correo</dt><dd>{customer.email||'Sin registrar en el pedido'}</dd></div><div><dt>Teléfono</dt><dd>{customer.phone||'Sin registrar en el pedido'}</dd></div></dl><SnapshotFields value={customer} exclude={['name','email','phone']}/>{customerUrl?<a className="od-button secondary full" href={customerUrl}>Ver ficha del cliente</a>:null}</SideCard>
