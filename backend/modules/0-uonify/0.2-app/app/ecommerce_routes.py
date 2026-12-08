@@ -44,6 +44,7 @@ def routes(settings, database):
                 raise ErpError('erp_denied')
             filters = {name: value for name, value in request.query_params.items() if name in FILTERS}
             data = read_orders(config, credential, order_id, filters if order_id is None else None)
+            # La selección puede cambiar mientras responde la API de Pedidos.
             with database.connect() as connection:
                 active = store.load(connection, user['id'])
             if (not active or active['status'] != 'connected' or str(active['tenant_id']) != credential.tenant_id
