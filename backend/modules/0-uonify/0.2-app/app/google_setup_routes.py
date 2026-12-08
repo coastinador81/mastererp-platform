@@ -84,7 +84,10 @@ def routes(settings, database, cloud):
                 # Durante la preparación la conexión sigue en el proyecto activo: lo normal es que no
                 # coincida. Se revisa solo la selección vigente (la última operación del cliente).
                 current=current_operation(connection,user)
-                if not current or current['id']!=operation['id'] or not operation.get('project_resource'):
+                if not current or current['id']!=operation['id']:
+                    # Decisión 4 del dueño (08-12-2026): el cliente empezó otra preparación después de esta.
+                    raise HTTPException(409,detail={'error':'setup_project_changed','message':'Empezaste otra preparación después de esta. Continúa con la más reciente.'})
+                if not operation.get('project_resource'):
                     raise HTTPException(409,detail={'error':'setup_project_changed','message':'El proyecto conectado ha cambiado. Conservamos la preparación anterior.'})
                 if operation['model_test']=='passed':
                     return result(connection,user,operation)

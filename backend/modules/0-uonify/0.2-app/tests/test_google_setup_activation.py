@@ -128,6 +128,7 @@ def test_releer_nunca_activa_y_elegir_a_proposito_uno_ya_preparado_activa_sin_ot
         assert client.get(BASE + '/setup').json()['connection']['projectId'] == C
         stale = client.post(BASE + '/setup/' + first_b['requestId'] + '/diagnostics')
         assert stale.status_code == 409 and stale.json()['error'] == 'setup_project_changed'
+        assert stale.json()['message'] == 'Empezaste otra preparación después de esta. Continúa con la más reciente.'
         listed = client.put(BASE + '/project', json={'projectId': B}).json()
         assert listed['candidate']['prepared'] is True and listed['connection']['projectId'] == C
         assert active(db)['project_id'] == C and cloud.probes == 3
