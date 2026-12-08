@@ -35,7 +35,7 @@ export function OrdersWorkspace() {
 
   return (
     <div className="ecommerce-orders-workspace">
-      <ErpConnectionCard area="Pedidos" />
+      <ErpConnectionCard contextOnly />
       {context && !allowed && <p role="status">Tu cuenta no tiene acceso a Pedidos en este espacio.</p>}
       {ready && <Orders
         key={JSON.stringify([tenant, company, orderId])}

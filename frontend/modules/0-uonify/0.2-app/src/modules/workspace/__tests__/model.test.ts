@@ -43,6 +43,10 @@ describe('reglas de recarga (workspace-clean-home)', () => {
 
   it('recargar dentro de un servicio vuelve al lienzo; ?service= abre ese servicio', () => {
     expect(entryRedirect('/espacio', '')).toBeNull();
+    expect(entryRedirect('/espacio/ecommerce', '')).toBeNull();
+    expect(entryRedirect('/espacio/ecommerce/pedidos', '')).toBeNull();
+    expect(entryRedirect('/espacio/ecommerce/pedidos/pedido-123', '')).toBeNull();
+    expect(entryRedirect('/espacio/ecommerce/no-existe', '')).toBe('/espacio');
     expect(entryRedirect('/espacio/erp', '')).toBe('/espacio');
     expect(entryRedirect('/espacio/producto/UON-KIT-01/gpsr', '')).toBe('/espacio');
     expect(entryRedirect('/espacio', '?service=producto')).toBe('/espacio/producto');

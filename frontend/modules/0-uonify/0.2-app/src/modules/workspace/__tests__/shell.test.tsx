@@ -131,7 +131,7 @@ describe('marco del espacio', () => {
       expect(within(menu).getByRole('button', { name })).toBeEnabled();
     }
     expect(within(menu).getByRole('link', { name: /Abrir Sistemas/ })).toBeInTheDocument();
-    expect(within(menu).getByRole('link', { name: /Abrir Ecommerce/ })).toBeInTheDocument();
+    expect(within(menu).getByRole('button', { name: 'Ecommerce' })).toBeInTheDocument();
     // Los «Próximamente» van bajo «Más servicios próximamente», como antes del 10-11.
     expect(within(menu).queryByText('Próximamente')).not.toBeInTheDocument();
     fireEvent.click(within(menu).getByRole('button', { name: 'Más servicios próximamente' }));

@@ -174,7 +174,7 @@ function WorkspaceShell() {
 
 /**
  * Reglas de recarga: recargar (o entrar directamente en) el espacio lleva al
- * lienzo limpio, salvo `?service=`, que abre ese servicio (ver model/entry.ts).
+ * lienzo limpio o conserva un enlace directo según model/entry.ts.
  */
 export function WorkspaceLayout() {
   const location = useLocation();

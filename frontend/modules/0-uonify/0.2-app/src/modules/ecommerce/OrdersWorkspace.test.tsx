@@ -10,10 +10,10 @@ const initial = useMastererp.getState();
 const list = '/espacio/ecommerce/pedidos';
 const at = '2026-12-08T13:00:00Z';
 
-function show(path: string, permissions = ['operations.orders.read']) {
+function show(path: string, permissions = ['operations.orders.read'], status: typeof initial.status = 'connected') {
   useMastererp.setState({
     check: async () => {},
-    status: 'connected', tenant: 'tenant', company: 'one',
+    status, tenant: 'tenant', company: 'one',
     context: {
       tenant_id: 'tenant', modules: ['digital_sales.ecommerce'], permissions,
       companies: [{ id: 'one', name: 'Tienda 1' }, { id: 'two', name: 'Tienda 2' }],
@@ -56,5 +56,14 @@ test('sin lectura de pedidos no llama a la API', async () => {
   const get = vi.spyOn(api, 'get');
   show(list, []);
   expect(await screen.findByText('Tu cuenta no tiene acceso a Pedidos en este espacio.')).toBeVisible();
+  expect(get).not.toHaveBeenCalled();
+});
+
+
+test('una sesión sin vínculo válido no ofrece otro inicio de sesión ni consulta pedidos', async () => {
+  const get = vi.spyOn(api, 'get');
+  show(list, [], 'error');
+  expect(await screen.findByText(/aún no tiene acceso verificado a Pedidos/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Conectar MasterERP' })).not.toBeInTheDocument();
   expect(get).not.toHaveBeenCalled();
 });

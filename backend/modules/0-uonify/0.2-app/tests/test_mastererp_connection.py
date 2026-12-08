@@ -277,7 +277,7 @@ def test_id_and_access_tokens_are_validated_with_a_cached_jwks(erp):
     assert erp.jwks_calls == 1  # Pedido una vez; un kid desconocido no lo vuelve a pedir enseguida.
 
 
-def test_other_account_is_account_mismatch_until_disconnected(environment, erp):
+def test_other_account_is_rejected_and_preserves_original_connection(environment, erp):
     config, google, db = environment
     with client_for(config, google) as client:
         ready(client, google, db); connect(client, erp)
@@ -285,14 +285,12 @@ def test_other_account_is_account_mismatch_until_disconnected(environment, erp):
         erp.sub, erp.email = 'cognito-sub-two', 'erp-two@example.test'
         start, _, _ = connect(client, erp)
         assert flow(client, start) == {'status': 'error', 'error': 'account_mismatch'}
-        assert client.get(BASE).json()['connection']['status'] == 'account_mismatch'
+        assert client.get(BASE).json()['connection']['status'] == 'connected'
         mismatch = row(db)
         assert (mismatch['cognito_sub'], mismatch['refresh_encrypted'], mismatch['email']) == (
             first['cognito_sub'], first['refresh_encrypted'], first['email'])
         assert erp.revoked and erp.refresh_sub.get(erp.revoked[-1]) is None
-        with pytest.raises(ErpError) as rejected:
-            store.credential_provider(db, config, user_id(db))()
-        assert rejected.value.code == 'erp_reconnect'
+        assert store.credential_provider(db, config, user_id(db))().company_id == COMPANY
         erp.sub, erp.email = 'cognito-sub-one', 'erp-one@example.test'
         start, _, _ = connect(client, erp)
         assert flow(client, start) == {'status': 'success'} and row(db)['company_id'] is not None

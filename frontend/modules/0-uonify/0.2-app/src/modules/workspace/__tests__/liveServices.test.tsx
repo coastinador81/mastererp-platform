@@ -22,6 +22,7 @@ it('adapta servicios al catálogo efectivo sin ocultar capacidades nativas de Uo
   ]);
   const status = (id: string) => catalog.find(entry => entry.id === id)?.status;
   expect(status('erp')).toBe('active');
+  expect(status('ecommerce')).toBe('unavailable');
   expect(status('logistica')).toBe('soon');
   expect(status('estudio')).toBe('suspended');
   expect(status('producto')).toBe('unavailable');
@@ -63,17 +64,19 @@ it('el menú muestra Sistemas con su icono y abre la gestión de infraestructura
   expect(icono).toHaveAttribute('src', '/assets/product-icons/sistemas.png');
   expect(icono).toHaveAttribute('alt', '');
 });
-it('el menú muestra Ecommerce con su icono y abre la tienda online', () => {
+it('el menú abre Ecommerce dentro de Espacios', () => {
+  const navigate = vi.fn(); workspaceRefs.navigate = navigate;
   setUi({ servicesOpen: true });
   render(<MemoryRouter><ServicesMenu trigger={{ current: null }} /></MemoryRouter>);
-  const ecommerce = screen.getByRole('link', { name: 'Abrir Ecommerce, tu tienda online' });
+  const ecommerce = screen.getByRole('button', { name: 'Ecommerce' });
   expect(ecommerce).toHaveTextContent('Ecommerce');
-  expect(ecommerce).toHaveAttribute('href', 'https://ecom-dev.uonify.com/');
+  fireEvent.click(ecommerce);
+  expect(navigate).toHaveBeenCalledWith('/espacio/ecommerce', undefined);
   const icono = ecommerce.querySelector('img');
   expect(icono).toHaveAttribute('src', '/assets/product-icons/ecommerce.png');
   expect(icono).toHaveAttribute('alt', '');
 });
-it('mientras se prepara la cuenta, el menú no ofrece abrir Sistemas ni Ecommerce', () => {
+it('mientras se prepara la cuenta, el menú no ofrece abrir aplicaciones externas', () => {
   setUi({ servicesOpen: true });
   render(<MemoryRouter><ServicesMenu trigger={{ current: null }} preparing /></MemoryRouter>);
   expect(screen.queryByRole('link', { name: /Abrir Sistemas|Abrir Ecommerce/ })).not.toBeInTheDocument();
