@@ -27,6 +27,7 @@ MESSAGES = {
 
 
 def detail_for_workspace(data):
+    """Agrupa los importes históricos por moneda para la ficha de Uonify."""
     snapshot = data.get('payment_snapshot')
     if not isinstance(snapshot, dict):
         return data
