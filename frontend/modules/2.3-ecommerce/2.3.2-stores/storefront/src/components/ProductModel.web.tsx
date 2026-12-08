@@ -1,4 +1,4 @@
-import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createElement, useEffect, useState, type ReactNode } from 'react';
 
 const viewerScript = 'https://ajax.googleapis.com/ajax/libs/model-viewer/4.1.0/model-viewer.min.js';
 let viewerReady: Promise<void> | undefined;
@@ -27,12 +27,11 @@ export function ProductModel({ uri, name, fallback }: { uri?: string; name: stri
 }
 
 function ModelPreview({ uri, name, fallback }: { uri: string; name: string; fallback: ReactNode }) {
-  const viewer = useRef<HTMLElement>(null);
+  const [element, setElement] = useState<HTMLElement | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const element = viewer.current;
     if (!element) return;
     let active = true;
     const onLoad = () => setLoaded(true);
@@ -49,12 +48,12 @@ function ModelPreview({ uri, name, fallback }: { uri: string; name: string; fall
       element.removeEventListener('load', onLoad);
       element.removeEventListener('error', onError);
     };
-  }, [uri]);
+  }, [element, uri]);
 
   return <div style={{ position: 'relative', width: '100%', height: '100%' }}>
     {(!loaded || failed) && fallback}
     {!failed && createElement('model-viewer', {
-      ref: viewer,
+      ref: setElement,
       alt: `Modelo 3D de ${name}`,
       'camera-controls': '',
       'touch-action': 'pan-y',
