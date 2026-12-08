@@ -1,6 +1,9 @@
 """Amazon Vendor (149): mismo gateway que Seller, llave propia y solo la lista piloto. Datos ficticios."""
 from dataclasses import replace
 from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
+import json
+import logging
 
 import psycopg
 import pytest
@@ -9,6 +12,7 @@ from test_amazon_oauth import (APP, BASE, PUBLIC, REFRESH, SELLER, callback, cli
                                start)
 from app.amazon_gateway import CALLBACK_PATH
 from app.amazon_provider import AmazonConfig, AmazonProvider, partner_id_valid
+from app.settings import load_settings
 
 VBASE = '/api/connections/amazon-vendor'
 GROUP = 'amzn1.vg.TEST-1234-ABCD'
@@ -237,3 +241,52 @@ def test_consent_origin_by_partner_and_identifier_patterns():
     assert partner_id_valid('seller', SELLER) and not partner_id_valid('seller', 'SELLER-1')
     assert partner_id_valid('vendor', GROUP) and partner_id_valid('vendor', 'A1B2C3')
     assert not partner_id_valid('vendor', 'a/b') and not partner_id_valid('vendor', None)
+
+
+def test_the_same_amazon_id_cannot_be_both_seller_and_vendor(environment):
+    # El retorno no dice de qué portal llegó el permiso: un id ya guardado como el otro tipo se rechaza
+    # antes del canje, así que no se pide ninguna llave a Amazon.
+    env, pilot = pilot_environment(environment)
+    _, google, db = env
+    with clients(env) as (local, gateway, amazon):
+        ready_pilot(local, google, db, pilot)
+        _, state, _ = start(local, gateway)
+        assert callback(gateway, state).status_code == 200
+        started, state = vendor_start(local, gateway)
+        assert callback(gateway, state, seller=SELLER).status_code == 400
+        assert flow(local, VBASE, started).json() == {'status': 'error', 'error': 'invalid_response'}
+        assert amazon.calls == ['fixture-auth-code']
+        assert local.delete(BASE).json()['amazonRevocationRequired'] is True
+        _, state = vendor_start(local, gateway)
+        assert callback(gateway, state, seller='GRUPOVENDOR1').status_code == 200
+        started, state, _ = start(local, gateway)
+        assert callback(gateway, state, seller='GRUPOVENDOR1').status_code == 400
+        assert flow(local, BASE, started).json() == {'status': 'error', 'error': 'invalid_response'}
+        assert amazon.calls == ['fixture-auth-code', 'fixture-auth-code']
+        with db.connect() as c:
+            assert c.execute('SELECT count(*) AS n FROM amazon_connections').fetchone()['n'] == 0
+            assert c.execute('SELECT vendor_group_id FROM amazon_vendor_connections').fetchone()['vendor_group_id'] == 'GRUPOVENDOR1'
+
+
+@pytest.mark.parametrize('content', ['{"userIds": ["no-es-un-uuid"]}', '{"userIds": [], "nota": "piloto"}',
+                                     'no es json', '[]', '{"userIds": []}' + ' ' * 4096])
+def test_a_bad_vendor_pilot_list_closes_vendor_for_everyone_without_stopping_the_api(
+        tmp_path, monkeypatch, caplog, content):
+    pilot = str(uuid4())
+    (tmp_path / 'google-oauth.json').write_text(json.dumps({'web': {}}))
+    (tmp_path / 'postgres-password').write_text('test-only')
+    (tmp_path / 'encryption-key').write_text('test-only')
+    monkeypatch.setenv('UONIFY_SECRETS_DIR', str(tmp_path))
+    assert load_settings().amazon_vendor_pilot_user_ids == ()
+    vendor = tmp_path / 'amazon-vendor-pilot-users.json'
+    vendor.write_text(json.dumps({'userIds': [pilot]}))
+    assert load_settings().amazon_vendor_pilot_user_ids == (pilot,)
+    vendor.write_text(content)
+    with caplog.at_level(logging.WARNING, logger='app.settings'):
+        assert load_settings().amazon_vendor_pilot_user_ids == ()
+    assert 'amazon-vendor-pilot-users.json no es válida' in caplog.text
+    assert 'no-es-un-uuid' not in caplog.text and 'nota' not in caplog.text
+    # Las demás listas piloto siguen igual de estrictas: una mal escrita impide arrancar.
+    (tmp_path / 'adk-pilot-users.json').write_text(content)
+    with pytest.raises(RuntimeError, match='piloto adk-pilot-users.json'):
+        load_settings()
