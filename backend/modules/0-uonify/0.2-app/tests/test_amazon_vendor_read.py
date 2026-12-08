@@ -1,4 +1,5 @@
 """Lectura Vendor (149): un ASIN con summaries y vendorDetails, solo GET y solo la lista piloto. Datos ficticios."""
+from types import SimpleNamespace
 import httpx
 import pytest
 from cryptography.fernet import Fernet
@@ -102,6 +103,9 @@ def test_vendor_reads_have_their_own_per_account_limit(environment, fake_catalog
     env, pilot = pilot_environment(environment)
     config, google, db = env
     monkeypatch.setattr('app.amazon_vendor_read.READS_PER_MINUTE', 2)
+    # Reloj fijo: el cubo es el minuto de reloj y, sin esto, un cambio de minuto entre las tres
+    # lecturas abriría un cubo nuevo y la tercera daría 200.
+    monkeypatch.setattr('app.amazon_vendor_read.time', SimpleNamespace(time=lambda: 1_800_000_030.0))
     with clients(env) as (local, gateway, amazon):
         connect_vendor(config, db, ready_pilot(local, google, db, pilot))
         assert [local.get(VBASE + '/catalog/' + ASIN).status_code for _ in range(3)] == [200, 200, 429]
