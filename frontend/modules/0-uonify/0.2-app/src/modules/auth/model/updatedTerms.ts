@@ -9,15 +9,12 @@ export const UPDATED_TERMS_ACCEPT = 'Aceptar y continuar';
 /** La web no puede enseñar fielmente qué ha cambiado (su copia de las condiciones es anterior): al recargar se piden en el alta. */
 export const UPDATED_TERMS_RELOAD = 'Las condiciones han cambiado. Recarga la página para revisarlas.';
 
-const HEADINGS: Partial<Record<ConsentId, string>> = {
-  terms: 'Hemos actualizado las Condiciones del servicio. Para seguir preparando tu proyecto, revísalas y acéptalas.',
-  privacy: 'Hemos actualizado la Política de privacidad. Para seguir preparando tu proyecto, revísala y acéptala.',
-  'ai-third-party': 'Hemos actualizado las condiciones de los modelos de IA de terceros. Para seguir preparando tu proyecto, revísalas y acéptalas.',
-};
-const SEVERAL = 'Hemos actualizado algunas condiciones. Para seguir preparando tu proyecto, revísalas y acéptalas.';
-
-/** Frase que explica qué se pide: nombra el documento cuando es uno solo. */
-export const updatedTermsHeading = (ids: readonly ConsentId[]): string => (ids.length === 1 && HEADINGS[ids[0]]) || SEVERAL;
+/** Título del bloque (dueño, 08-12-2026). */
+export const UPDATED_TERMS_TITLE = 'Condiciones actualizadas';
+/** Línea neutra: vale igual si el cliente estaba preparando su proyecto o solo comprobando la conexión. */
+export const UPDATED_TERMS_LINE = 'Para continuar, revisa y acepta la última versión.';
+/** Lo que falta son datos del alta y no documentos: lleva su propio título, no el de las condiciones. */
+export const ACCOUNT_DATA_TITLE = 'Completa los datos de tu cuenta';
 
 /**
  * Qué cambió en una versión, en una línea. No sustituye al documento enlazado. Cada línea vale solo para su
@@ -53,3 +50,6 @@ export function updatedTerms(refusal: unknown, consents: readonly ConsentRecord[
   const missing = missingConsents(consents);
   return missing.length > 0 ? missing : 'reload';
 }
+
+/** Título de lo que se pide: siempre casa con lo que el bloque enseña debajo. */
+export const updatedTermsTitle = (request: UpdatedTermsRequest): string => request === 'profile' ? ACCOUNT_DATA_TITLE : UPDATED_TERMS_TITLE;

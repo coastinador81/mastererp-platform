@@ -1,9 +1,9 @@
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useState } from 'react';
 import { errorMessage } from '@/shared/api/client';
 import { acceptUpdatedTerms } from '../flows/updatedTerms';
 import { useAuthSession } from '../hooks/useSession';
 import { AI_CLAUSE_TEXT, AI_CLAUSE_TITLE } from '../model/legal';
-import { UPDATED_TERMS_ACCEPT, UPDATED_TERMS_RELOAD, termsChange, updatedTerms, updatedTermsHeading } from '../model/updatedTerms';
+import { UPDATED_TERMS_ACCEPT, UPDATED_TERMS_LINE, UPDATED_TERMS_RELOAD, termsChange, updatedTerms, updatedTermsTitle } from '../model/updatedTerms';
 import type { TermsChecks } from '../state/authUi';
 import { TermsLabel } from './TermsLabel';
 import '../styles/updated-terms.css';
@@ -14,6 +14,8 @@ interface Props {
   disabled?: boolean;
   /** El servidor ha registrado la aceptación. */
   onAccepted: () => void;
+  /** Título de lo que se pide (condiciones actualizadas o datos de la cuenta): quien lo enmarca lo pone encima. */
+  onTitle?: (title: string) => void;
 }
 
 /**
@@ -21,7 +23,7 @@ interface Props {
  * una casilla por documento cambiado, con su enlace y una línea de qué cambió. Las casillas las marca siempre
  * el cliente; el botón no se activa hasta que están todas y solo se envía lo marcado.
  */
-export function UpdatedTerms({ refusal, disabled = false, onAccepted }: Props) {
+export function UpdatedTerms({ refusal, disabled = false, onAccepted, onTitle }: Props) {
   const { consents } = useAuthSession();
   // Lo que se pide se fija al abrir: no cambia bajo el cursor mientras el cliente lee y marca.
   const [request, setRequest] = useState(() => updatedTerms(refusal, consents));
@@ -29,6 +31,9 @@ export function UpdatedTerms({ refusal, disabled = false, onAccepted }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const id = useId();
+  const title = updatedTermsTitle(request);
+  // Antes de pintar: el título nunca se ve vacío ni con el de otro caso.
+  useLayoutEffect(() => { onTitle?.(title); }, [title, onTitle]);
   if (request === 'reload') return <p role="status">{UPDATED_TERMS_RELOAD}</p>;
   // No hay documentos por aceptar: lo que falta lo dice el servidor.
   if (request === 'profile') return <p role="status">{errorMessage(refusal)}</p>;
@@ -48,7 +53,7 @@ export function UpdatedTerms({ refusal, disabled = false, onAccepted }: Props) {
     } finally { setSaving(false); }
   };
   return <div className="uon-updated-terms">
-    <p role="status">{updatedTermsHeading(ids)}</p>
+    <p role="status">{UPDATED_TERMS_LINE}</p>
     <div className="uon-terms-list">
       {ids.map(item => {
         const change = termsChange(item);

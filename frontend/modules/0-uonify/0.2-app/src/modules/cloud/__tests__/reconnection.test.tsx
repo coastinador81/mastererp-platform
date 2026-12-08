@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -8,10 +9,13 @@ import { PROJECT_READY } from '../model/preparation';
 
 // La aceptación tiene sus pruebas en el módulo de cuenta: aquí basta con saber qué recibe y cuándo se acepta.
 vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => 'owner@example.test',
-  UpdatedTerms: ({ refusal, onAccepted }: { refusal?: { data?: { outdated?: { id: string }[] } }; onAccepted: () => void }) => <div>
-    <p>Condiciones cambiadas: {refusal?.data?.outdated?.map(item => item.id).join(', ') ?? 'según la cuenta'}</p>
-    <button type="button" onClick={() => { google.held = false; onAccepted(); }}>Aceptar y continuar</button>
-  </div> }));
+  UpdatedTerms: ({ refusal, onAccepted, onTitle }: { refusal?: { data?: { outdated?: { id: string }[] } }; onAccepted: () => void; onTitle?: (title: string) => void }) => {
+    useLayoutEffect(() => onTitle?.(refusal?.data?.outdated?.length === 0 ? 'Completa los datos de tu cuenta' : 'Condiciones actualizadas'), [onTitle, refusal]);
+    return <div>
+      <p>Condiciones cambiadas: {refusal?.data?.outdated?.map(item => item.id).join(', ') ?? 'según la cuenta'}</p>
+      <button type="button" onClick={() => { google.held = false; onAccepted(); }}>Aceptar y continuar</button>
+    </div>;
+  } }));
 
 const READY: ProjectChecks = { billing: 'enabled', vertex: 'enabled', permissions: 'enabled', credits: 'unverified', ready: true };
 const flowId = 'a'.repeat(64);
@@ -70,7 +74,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-type CardProps = { onReady?: (message: string) => void; checkPermission?: boolean; onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void; onBusyChange?: (busy: boolean) => void; visible?: boolean };
+type CardProps = { onReady?: (message: string) => void; checkPermission?: boolean; onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void; onHeld?: (title: string | null) => void; onBusyChange?: (busy: boolean) => void; visible?: boolean };
 /** Varias tarjetas a la vez comparten la misma consulta de la conexión, como en la conversación. */
 function mount(props: CardProps = {}, ...others: CardProps[]) {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -335,19 +339,26 @@ it('recogerla mientras pregunta no corta la pregunta ni la da por conectada sin 
 it('con condiciones de Uonify por aceptar no pregunta a Google ni le echa la culpa: las pide y, al aceptarlas, comprueba sola', async () => {
   google.held = true;
   const onUnconfirmed = vi.fn();
-  mount({ checkPermission: true, onUnconfirmed });
-  const terms = await screen.findByRole('region', { name: 'Condiciones de Uonify' });
+  const onHeld = vi.fn();
+  mount({ checkPermission: true, onUnconfirmed, onHeld });
+  const terms = await screen.findByRole('region', { name: 'Condiciones actualizadas' });
+  expect(within(terms).getByRole('heading', { name: 'Condiciones actualizadas' })).toBeVisible();
   expect(within(terms).getByText('Condiciones cambiadas: según la cuenta')).toBeVisible();
   expect(google.listed).toBe(0);
-  expect(onUnconfirmed).toHaveBeenLastCalledWith('failed');
+  // La cabecera de la tarjeta recibe el título de lo que se pide, y nunca que Google haya fallado o se esté comprobando.
+  expect(onHeld).toHaveBeenLastCalledWith('Condiciones actualizadas');
+  expect(onUnconfirmed).not.toHaveBeenCalledWith('failed');
+  expect(onUnconfirmed).not.toHaveBeenCalledWith('checking');
   expect(screen.queryByText(/Google no ha respondido/)).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Volver a comprobar' })).not.toBeInTheDocument();
   expect(screen.queryByText('Comprobando tu conexión')).not.toBeInTheDocument();
   nothingVerified();
   await userEvent.click(within(terms).getByRole('button', { name: 'Aceptar y continuar' }));
   expect(await screen.findByText('Proyecto comprobado')).toBeVisible();
-  expect(screen.queryByRole('region', { name: 'Condiciones de Uonify' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Condiciones actualizadas' })).not.toBeInTheDocument();
   expect(google.listed).toBe(1);
+  expect(onHeld).toHaveBeenLastCalledWith(null);
+  expect(onUnconfirmed).toHaveBeenCalledWith('checking');
   expect(onUnconfirmed).toHaveBeenLastCalledWith(null);
 });
 
@@ -358,7 +369,7 @@ it('si las condiciones cambian con la tarjeta abierta, pide las que dice el serv
   expect(await screen.findByText('Comprobando tu conexión')).toBeVisible();
   google.held = true;
   release();
-  const terms = await screen.findByRole('region', { name: 'Condiciones de Uonify' });
+  const terms = await screen.findByRole('region', { name: 'Condiciones actualizadas' });
   expect(within(terms).getByText('Condiciones cambiadas: terms, privacy')).toBeVisible();
   expect(screen.queryByText(/Google no ha respondido/)).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Volver a comprobar' })).not.toBeInTheDocument();

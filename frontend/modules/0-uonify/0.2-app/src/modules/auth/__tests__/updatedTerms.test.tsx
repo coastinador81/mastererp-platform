@@ -7,7 +7,7 @@ import { UpdatedTerms } from '../components/UpdatedTerms';
 import { AI_CLAUSE_TEXT, CONSENT_DOCUMENTS, TERMS_STEP_CONSENTS } from '../model/legal';
 import { parseSession } from '../model/session';
 import type { ConsentId, ConsentRecord } from '../model/types';
-import { UPDATED_TERMS_RELOAD, termsChange, updatedTerms, updatedTermsHeading } from '../model/updatedTerms';
+import { UPDATED_TERMS_RELOAD, termsChange, updatedTerms, updatedTermsTitle } from '../model/updatedTerms';
 import { currentSession, setSession } from '../state/session';
 
 vi.mock('@/shared/api/config', () => ({ USE_MOCKS: false, API_BASE: '/api' }));
@@ -22,13 +22,15 @@ const PROFILE = 'Completa primero los datos de tu cuenta para conectar Google.';
 const refusal = (list?: unknown) => new ApiError(403, { error: 'profile_required', message: PROFILE, ...(list === undefined ? {} : { outdated: list }) });
 const sent = (...ids: ConsentId[]) => ({ consents: ids.map(id => ({ id, version: CONSENT_DOCUMENTS[id].version })) });
 
+/** Título que el bloque da a quien lo enmarca (la tarjeta lo pone encima y en su cabecera). */
+const titled = vi.fn();
 function mount(consents: ConsentRecord[], rejected?: unknown, disabled = false) {
   setSession(parseSession({ authenticated: true, email: account, account: { provider: 'google' }, profileComplete: true, ageConfirmedAdult: true, consents }));
   const done = vi.fn();
-  render(<QueryClientProvider client={queryClient}><UpdatedTerms refusal={rejected} disabled={disabled} onAccepted={done} /></QueryClientProvider>);
+  render(<QueryClientProvider client={queryClient}><UpdatedTerms refusal={rejected} disabled={disabled} onAccepted={done} onTitle={titled} /></QueryClientProvider>);
   return done;
 }
-beforeEach(() => queryClient.clear());
+beforeEach(() => { queryClient.clear(); titled.mockClear(); });
 afterEach(() => { queryClient.clear(); vi.restoreAllMocks(); });
 
 describe('qué se pide', () => {
@@ -59,11 +61,11 @@ describe('qué se pide', () => {
     expect(updatedTerms(refusal([]), [])).toBe('profile');
   });
 
-  it('la frase nombra el documento cuando es uno solo', () => {
-    expect(updatedTermsHeading(['terms'])).toBe('Hemos actualizado las Condiciones del servicio. Para seguir preparando tu proyecto, revísalas y acéptalas.');
-    expect(updatedTermsHeading(['privacy'])).toBe('Hemos actualizado la Política de privacidad. Para seguir preparando tu proyecto, revísala y acéptala.');
-    expect(updatedTermsHeading(['ai-third-party'])).toBe('Hemos actualizado las condiciones de los modelos de IA de terceros. Para seguir preparando tu proyecto, revísalas y acéptalas.');
-    expect(updatedTermsHeading(['terms', 'privacy'])).toBe('Hemos actualizado algunas condiciones. Para seguir preparando tu proyecto, revísalas y acéptalas.');
+  it('el título casa con lo que se pide: condiciones (también si hay que recargar) o datos de la cuenta', () => {
+    expect(updatedTermsTitle(['terms'])).toBe('Condiciones actualizadas');
+    expect(updatedTermsTitle(['terms', 'privacy', 'ai-third-party'])).toBe('Condiciones actualizadas');
+    expect(updatedTermsTitle('reload')).toBe('Condiciones actualizadas');
+    expect(updatedTermsTitle('profile')).toBe('Completa los datos de tu cuenta');
   });
 
   it('la línea de qué cambió es la de Legal para la versión vigente; la cláusula de IA no lleva línea', () => {
@@ -78,7 +80,9 @@ describe('qué se pide', () => {
 it('pide solo los documentos cambiados, sin marcar, con su enlace y su línea; envía solo lo marcado y avisa al terminar', async () => {
   const post = vi.spyOn(api, 'post').mockResolvedValue({ consents: [accepted('terms', OLD), accepted('privacy', OLD), ...current], outdated: [] });
   const done = mount([accepted('terms', OLD), accepted('privacy', OLD), accepted('ai-third-party')], refusal([outdated('terms'), outdated('privacy')]));
-  expect(screen.getByRole('status')).toHaveTextContent('Hemos actualizado algunas condiciones. Para seguir preparando tu proyecto, revísalas y acéptalas.');
+  // La línea es neutra: no da por hecho que el cliente estuviera preparando su proyecto.
+  expect(screen.getByRole('status')).toHaveTextContent(/^Para continuar, revisa y acepta la última versión\.$/);
+  expect(titled).toHaveBeenLastCalledWith('Condiciones actualizadas');
   // El texto del servidor para el alta no se enseña cuando lo que falta son documentos.
   expect(screen.queryByText(PROFILE)).not.toBeInTheDocument();
   const boxes = screen.getAllByRole('checkbox');
@@ -117,7 +121,7 @@ it('pide solo los documentos cambiados, sin marcar, con su enlace y su línea; e
 it('sin lista del servidor pide lo que a la cuenta le falta en su versión vigente', async () => {
   const post = vi.spyOn(api, 'post').mockResolvedValue({ consents: [accepted('terms', OLD), ...current], outdated: [] });
   const done = mount([accepted('terms', OLD), accepted('privacy'), accepted('ai-third-party')]);
-  expect(screen.getByRole('status')).toHaveTextContent('Hemos actualizado las Condiciones del servicio. Para seguir preparando tu proyecto, revísalas y acéptalas.');
+  expect(screen.getByRole('status')).toHaveTextContent('Para continuar, revisa y acepta la última versión.');
   await userEvent.click(screen.getByRole('checkbox'));
   await userEvent.click(screen.getByRole('button', { name: 'Aceptar y continuar' }));
   await waitFor(() => expect(done).toHaveBeenCalledOnce());
@@ -126,7 +130,7 @@ it('sin lista del servidor pide lo que a la cuenta le falta en su versión vigen
 
 it('con la cláusula de IA cambiada la enseña entera junto a su casilla, como en el alta', () => {
   mount(current, refusal([outdated('ai-third-party')]));
-  expect(screen.getByRole('status')).toHaveTextContent('Hemos actualizado las condiciones de los modelos de IA de terceros. Para seguir preparando tu proyecto, revísalas y acéptalas.');
+  expect(screen.getByRole('status')).toHaveTextContent('Para continuar, revisa y acepta la última versión.');
   const box = screen.getByRole('checkbox', { name: 'Acepto la cláusula «Modelos de IA de terceros».' });
   expect(box).not.toBeChecked();
   expect(document.getElementById(box.getAttribute('aria-describedby') ?? '')).toHaveTextContent(AI_CLAUSE_TEXT);
@@ -172,13 +176,16 @@ it('si la web no puede enseñar fielmente qué ha cambiado, no inventa casillas:
   const post = vi.spyOn(api, 'post');
   mount(current);
   expect(screen.getByRole('status')).toHaveTextContent(UPDATED_TERMS_RELOAD);
+  expect(titled).toHaveBeenLastCalledWith('Condiciones actualizadas');
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
 
-it('si lo que falta no son condiciones, enseña lo que dice el servidor y ninguna casilla', () => {
+it('si lo que falta no son condiciones, lleva su propio título, enseña lo que dice el servidor y ninguna casilla', () => {
   mount(current, refusal([]));
+  expect(titled).toHaveBeenLastCalledWith('Completa los datos de tu cuenta');
+  expect(titled).not.toHaveBeenCalledWith('Condiciones actualizadas');
   expect(screen.getByRole('status')).toHaveTextContent(PROFILE);
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   expect(screen.queryByRole('button')).not.toBeInTheDocument();

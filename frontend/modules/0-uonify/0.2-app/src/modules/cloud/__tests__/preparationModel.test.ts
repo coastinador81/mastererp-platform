@@ -63,6 +63,8 @@ describe('en qué punto está la tarjeta', () => {
     const quota = { kind: 'model' as const, label: 'Revisar límites de IA en Google', message: 'Google ha alcanzado un límite de uso de este proyecto.', url: null };
     expect(preparationCopy('retry', operation({ modelTest: 'failed', recovery: quota })).text).toBe(quota.message);
     expect(preparationCopy('retry', operation({ modelTest: 'unknown', recovery: quota })).text).toBe('Google no ha confirmado el resultado. No la repito por mi cuenta, porque puede tener coste.');
+    // Con el tope alcanzado, el título lo dice y la explicación es la del servidor, se estuviera donde se estuviera.
+    for (const kind of ['idle', 'retry'] as const) expect(preparationCopy(kind, kind === 'idle' ? null : operation({ modelTest: 'unknown' }), 'Has alcanzado el límite.')).toEqual({ title: 'Límite alcanzado', text: 'Has alcanzado el límite.' });
   });
 });
 

@@ -42,6 +42,11 @@ interface Props {
   /** El «conectado» guardado aún no vale: se está confirmando con Google o Google no ha respondido. */
   onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void;
   /**
+   * Uonify espera algo del cliente antes de seguir (condiciones actualizadas o datos de la cuenta): recibe el
+   * título de lo que pide. Mientras tanto no hay duda sobre Google que contar.
+   */
+  onHeld?: (title: string | null) => void;
+  /**
    * La tarjeta está a la vista. Recogida u oculta no empieza a preguntar a Google: confirma el permiso
    * cuando se ve. Una pregunta ya empezada termina aunque la tarjeta se recoja.
    */
@@ -51,7 +56,7 @@ export function GoogleCloudConnection(props: Props) {
   return <AccountGoogleCloudConnection key={props.account} {...props} />;
 }
 
-function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPreparing, short = false, checkPermission = false, onUnconfirmed, visible = true }: Props) {
+function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPreparing, short = false, checkPermission = false, onUnconfirmed, onHeld, visible = true }: Props) {
   const owner = useOwnedRequest(account, currentAccountEmail);
   const cache = useQueryClient();
   const state = useQuery({ queryKey: ['google-cloud', account], queryFn: ({ signal }) => owner.read(inner => api.get<State>('/connections/google-cloud', { signal: inner }), signal), retry: false, staleTime: 0 });
@@ -76,6 +81,8 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPrepar
   const [resumed, setResumed] = useState(false);
   // Rechazo del servidor por condiciones de Uonify pendientes: dice qué documentos han cambiado.
   const [refused, setRefused] = useState<unknown>();
+  // Título de lo que Uonify pide mientras tanto; lo da el propio bloque, que sabe qué enseña.
+  const [heldTitle, setHeldTitle] = useState('');
   const feedback = useRef<HTMLParagraphElement>(null);
   const terms = useRef<HTMLDivElement>(null);
   /** Google acaba de responder con el permiso vigente: las demás tarjetas de la cuenta no repiten la pregunta. */
@@ -226,16 +233,20 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPrepar
     // sin confirmar. Recogida u oculta no empieza a preguntar; si ya preguntaba, espera la respuesta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asking]);
-  const doubt = !usable || permission === 'confirmed' ? null : held || permission === 'failed' ? 'failed' : permission === 'checking' || visible ? 'checking' : null;
+  const holding = !!usable && held;
+  // Con algo pendiente en Uonify no se ha preguntado a Google: ni se comprueba ni ha fallado. Lo cuenta `onHeld`.
+  const doubt = !usable || held || permission === 'confirmed' ? null : permission === 'failed' ? 'failed' : permission === 'checking' || visible ? 'checking' : null;
   // Antes de pintar: la cabecera no enseña «Conectado» ni un instante mientras se pregunta.
   useLayoutEffect(() => { onUnconfirmed?.(doubt); }, [doubt, onUnconfirmed]);
+  const waiting = holding && heldTitle ? heldTitle : null;
+  useLayoutEffect(() => { onHeld?.(waiting); }, [waiting, onHeld]);
+  useLayoutEffect(() => () => onHeld?.(null), [onHeld]);
   // Ocupada también mientras comprueba el proyecto o termina la vuelta de Google: no se retira a medias.
   const working = busy || verifying || completing || preparing;
   useEffect(() => { onBusyChange?.(working || !!googleWindow.pending); }, [working, googleWindow.pending, onBusyChange]);
   // El resultado se lee sin buscarlo, también cuando la tarjeta tiene desplazamiento propio.
   useEffect(() => { if (message) feedback.current?.scrollIntoView?.({ block: 'nearest' }); }, [message]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
-  const holding = !!usable && held;
   // Las condiciones sustituyen a lo que hubiera: su título queda a la vista aunque la tarjeta tenga desplazamiento propio.
   useEffect(() => { if (holding) terms.current?.querySelector('header')?.scrollIntoView?.({ block: 'nearest' }); }, [holding]);
   if (state.isPending) return <p role="status">Recuperando tus herramientas…</p>;
@@ -306,9 +317,9 @@ function AccountGoogleCloudConnection({ account, onBusyChange, onReady, onPrepar
     </div> : !connected ? <div className="cld-primary-action">
       <button className="uon-profile-submit" disabled={disabled || !available} onClick={() => void googleWindow.open('authorization')}>{expired ? 'Volver a autorizar Google' : 'Conectar Google Cloud'}</button>
       <small>Google se abrirá en una ventana. Tu progreso permanece aquí.</small>
-    </div> : holding ? <div ref={terms} className="cld-project-card cld-terms" role="region" aria-label="Condiciones de Uonify">
-      <header><span className="cld-step" aria-hidden="true">2</span><div><h3>Condiciones de Uonify</h3></div></header>
-      <UpdatedTerms refusal={refused} disabled={disabled} onAccepted={resume} />
+    </div> : holding ? <div ref={terms} className="cld-project-card cld-terms" role="region" aria-label={heldTitle || undefined}>
+      <header><span className="cld-step" aria-hidden="true">2</span><div><h3>{heldTitle}</h3></div></header>
+      <UpdatedTerms refusal={refused} disabled={disabled} onAccepted={resume} onTitle={setHeldTitle} />
     </div> : target ? <ProjectPreparation<Connection> key={target.projectId} account={account} project={target} initial={started}
       current={connection.projectId && connection.projectId !== target.projectId ? connection.projectName || 'tu proyecto anterior' : null}
       disabled={disabled}

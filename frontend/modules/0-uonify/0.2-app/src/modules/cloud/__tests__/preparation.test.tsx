@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -8,10 +9,13 @@ import { MODEL_CONSENT, MODEL_RETRY_CONSENT, PROJECT_READY, type PreparationOper
 
 // La aceptación tiene sus pruebas en el módulo de cuenta: aquí basta con saber qué recibe y cuándo se acepta.
 vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => 'owner@example.test',
-  UpdatedTerms: ({ refusal, onAccepted }: { refusal?: { data?: { outdated?: { id: string }[] } }; onAccepted: () => void }) => <div>
-    <p>Condiciones cambiadas: {refusal?.data?.outdated?.map(item => item.id).join(', ') ?? 'según la cuenta'}</p>
-    <button type="button" onClick={() => { google.allowed = true; onAccepted(); }}>Aceptar y continuar</button>
-  </div> }));
+  UpdatedTerms: ({ refusal, onAccepted, onTitle }: { refusal?: { data?: { outdated?: { id: string }[] } }; onAccepted: () => void; onTitle?: (title: string) => void }) => {
+    useLayoutEffect(() => onTitle?.(refusal?.data?.outdated?.length === 0 ? 'Completa los datos de tu cuenta' : 'Condiciones actualizadas'), [onTitle, refusal]);
+    return <div>
+      <p>Condiciones cambiadas: {refusal?.data?.outdated?.map(item => item.id).join(', ') ?? 'según la cuenta'}</p>
+      <button type="button" onClick={() => { google.allowed = true; onAccepted(); }}>Aceptar y continuar</button>
+    </div>;
+  } }));
 
 const SETUP = '/connections/google-cloud/setup';
 const READY: ProjectChecks = { billing: 'enabled', vertex: 'enabled', permissions: 'enabled', credits: 'unverified', ready: true };
@@ -213,13 +217,17 @@ it('una prueba de IA sin confirmar no se repite sola: pide otra autorización ex
   expect(google.active).toBe('nuevo');
 });
 
-it('con el tope de cinco preparaciones lo dice y no deja repetir, pero sí cambiar de proyecto', async () => {
+it('con el tope de cinco preparaciones se titula «Límite alcanzado», lo explica una vez y no deja repetir, pero sí cambiar de proyecto', async () => {
   google.limit = true;
   mount();
   await pick('nuevo');
   await userEvent.click(await screen.findByRole('checkbox', { name: MODEL_CONSENT }));
   await userEvent.click(screen.getByRole('button', { name: 'Preparar este proyecto' }));
-  expect(await screen.findByText('Has alcanzado el límite de cinco preparaciones en 24 horas. Retoma una existente o vuelve a intentarlo más tarde.')).toBeVisible();
+  const card = within(screen.getByRole('region', { name: 'Preparar este proyecto' }));
+  expect(await card.findByRole('heading', { name: 'Límite alcanzado' })).toBeVisible();
+  // Lo que dice el servidor va bajo el título, una sola vez, y ya no se ofrece prepararlo «desde aquí».
+  expect(card.getAllByText('Has alcanzado el límite de cinco preparaciones en 24 horas. Retoma una existente o vuelve a intentarlo más tarde.')).toHaveLength(1);
+  expect(card.queryByText(/Puedo prepararlo desde aquí/)).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Preparar este proyecto' })).toBeDisabled();
   expect(screen.getByRole('checkbox', { name: MODEL_CONSENT })).toBeDisabled();
   expect(google.active).toBe('actual');
@@ -274,14 +282,14 @@ it('si el cliente empieza después otra preparación, esta se suelta sin tocar n
 it('con condiciones de Uonify por aceptar las pide dentro de la tarjeta y, al aceptarlas, sigue con la preparación', async () => {
   google.allowed = false; google.stored = { ...READY, vertex: 'missing', ready: false };
   mount();
-  const terms = await screen.findByRole('region', { name: 'Condiciones de Uonify' });
+  const terms = await screen.findByRole('region', { name: 'Condiciones actualizadas' });
   expect(within(terms).getByText('Condiciones cambiadas: según la cuenta')).toBeVisible();
   // Mientras tanto no enseña la preparación ni pide nada más al servidor, que lo rechazaría.
   expect(screen.queryByRole('region', { name: 'Preparar este proyecto' })).not.toBeInTheDocument();
   expect(vi.mocked(api.get).mock.calls.map(([path]) => path)).toEqual(['/connections/google-cloud']);
   await userEvent.click(within(terms).getByRole('button', { name: 'Aceptar y continuar' }));
   expect(await screen.findByRole('heading', { name: 'Este proyecto aún no está listo para Uony' })).toBeVisible();
-  expect(screen.queryByRole('region', { name: 'Condiciones de Uonify' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Condiciones actualizadas' })).not.toBeInTheDocument();
   // Aceptar las condiciones no autoriza el coste de la prueba de IA: esa casilla sigue siendo del cliente.
   expect(screen.getByRole('checkbox', { name: MODEL_CONSENT })).not.toBeChecked();
   expect(screen.getByRole('button', { name: 'Preparar este proyecto' })).toBeDisabled();
@@ -294,7 +302,7 @@ it('si las condiciones cambian a mitad, el rechazo no se enseña como fallo: pid
   await userEvent.click(await screen.findByRole('checkbox', { name: MODEL_CONSENT }));
   google.allowed = false;
   await userEvent.click(screen.getByRole('button', { name: 'Preparar este proyecto' }));
-  const terms = await screen.findByRole('region', { name: 'Condiciones de Uonify' });
+  const terms = await screen.findByRole('region', { name: 'Condiciones actualizadas' });
   expect(within(terms).getByText('Condiciones cambiadas: terms')).toBeVisible();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(screen.queryByText(/Completa primero los datos de tu cuenta/)).not.toBeInTheDocument();

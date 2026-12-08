@@ -87,8 +87,12 @@ export function preparationKind(operation: PreparationOperation | null, running:
 
 const BILLING_MISSING = 'A este proyecto le falta una cuenta de facturación activa en Google. Lo demás se conserva.';
 
-/** Título y explicación de la tarjeta en cada punto. */
-export function preparationCopy(kind: PreparationKind, operation: PreparationOperation | null): { title: string; text: string } {
+/**
+ * Título y explicación de la tarjeta en cada punto. Con `limit` (lo que dice el servidor al rechazar otra
+ * preparación por el tope), la tarjeta lo dice arriba en vez de ofrecer algo que ahora no puede hacer.
+ */
+export function preparationCopy(kind: PreparationKind, operation: PreparationOperation | null, limit = ''): { title: string; text: string } {
+  if (limit) return { title: 'Límite alcanzado', text: limit };
   if (kind === 'running') {
     return { title: 'Preparando tu proyecto', text: operation?.accessCheck?.status === 'waiting'
       ? 'Google está dando acceso a la IA de este proyecto. Puede tardar unos minutos; te aviso al terminar.'

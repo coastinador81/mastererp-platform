@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/shared/api/client';
 import { useOwnedRequest } from '@/shared/hooks';
@@ -47,7 +47,9 @@ export function ProjectPreparation<Connection>({ account, project, current, init
   if (seen.operation !== operation || seen.answered !== answered) { setSeen({ operation, answered }); setConsent(false); }
   const id = useId();
   const kind = preparationKind(operation, running);
-  const copy = preparationCopy(kind, operation);
+  // El tope de preparaciones solo impide empezar otra; retomar la que ya existe no cuenta.
+  const capped = preparation.limited && (!operation || kind === 'retry');
+  const copy = preparationCopy(kind, operation, capped ? preparation.error : '');
   const steps = preparationSteps(project.checks, operation, running);
   const billingMissing = kind !== 'running' && (operation ? kind === 'stopped' && operation.recovery?.kind === 'billing' : project.checks?.billing === 'missing');
   const billing = useQuery({
@@ -62,8 +64,9 @@ export function ProjectPreparation<Connection>({ account, project, current, init
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
   const off = disabled || busy || preparation.restoring;
-  // El tope de preparaciones solo impide empezar otra; retomar la que ya existe no cuenta.
-  const capped = preparation.limited && (!operation || kind === 'retry');
+  // El límite se dice arriba, en el título: queda a la vista aunque la tarjeta tenga desplazamiento propio.
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => { if (capped) header.current?.scrollIntoView?.({ block: 'nearest' }); }, [capped]);
   const prepare = () => void (operation ? preparation.resume({ consent, billingAccountName: chosen }) : preparation.start({ consent, billingAccountName: chosen }));
   // «Volver a intentar» nunca repite una prueba de IA: retoma la preparación o la revisa sin generar contenido.
   const again = operation?.canResume ? prepare : () => void preparation.diagnose();
@@ -72,7 +75,7 @@ export function ProjectPreparation<Connection>({ account, project, current, init
   const page = officialGooglePage(link?.url);
   const name = current === project.projectName ? `${project.projectName} · ${project.projectId}` : project.projectName;
   return <div className="cld-project-card cld-preparation" role="region" aria-label="Preparar este proyecto" aria-busy={running}>
-    <header><span className="cld-step" aria-hidden="true">2</span><div><h3>{copy.title}</h3><p role="status">{copy.text}</p></div></header>
+    <header ref={header}><span className="cld-step" aria-hidden="true">2</span><div><h3>{copy.title}</h3><p role="status">{copy.text}</p></div></header>
     <p className="cld-project-name"><strong>{name}</strong></p>
     <dl className="cld-checks">{steps.map(step => <div key={step.key}><dt>{step.name}</dt><dd data-tone={step.tone}>{step.state}</dd></div>)}</dl>
     {current && <p className="cld-preparation-note">Hasta que esté listo, Uony sigue trabajando con «{current}».</p>}
@@ -93,6 +96,6 @@ export function ProjectPreparation<Connection>({ account, project, current, init
           </>}
       <button type="button" className="uon-onboard-back" disabled={off} onClick={onChange}>Cambiar de proyecto</button>
     </div>}
-    {preparation.error && <p className="cld-feedback" role="alert">{preparation.error}</p>}
+    {preparation.error && !capped && <p className="cld-feedback" role="alert">{preparation.error}</p>}
   </div>;
 }

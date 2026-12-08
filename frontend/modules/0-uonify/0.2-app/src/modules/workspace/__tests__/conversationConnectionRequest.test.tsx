@@ -14,12 +14,13 @@ vi.mock('@/modules/amazon', () => ({ AmazonConversationConnection: () => null })
 vi.mock('@/modules/drive', () => ({ DriveConnectionSettings: () => null }));
 vi.mock('@/modules/blender', () => ({ BlenderConnectionSettings: () => null }));
 vi.mock('@/modules/cloud', () => ({ CONNECTION_READY: 'Listo: conexión con Google actualizada. Ya puedes seguir.',
-  GoogleCloudConnection: ({ onReady, onPreparing, short, checkPermission, onUnconfirmed, onBusyChange, visible }: { onReady?: (message: string) => void; onPreparing?: (stage: 'pending' | 'running' | null) => void; short?: boolean; checkPermission?: boolean; onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void; onBusyChange?: (busy: boolean) => void; visible?: boolean }) =>
+  GoogleCloudConnection: ({ onReady, onPreparing, short, checkPermission, onUnconfirmed, onHeld, onBusyChange, visible }: { onReady?: (message: string) => void; onPreparing?: (stage: 'pending' | 'running' | null) => void; short?: boolean; checkPermission?: boolean; onUnconfirmed?: (reason: 'checking' | 'failed' | null) => void; onHeld?: (title: string | null) => void; onBusyChange?: (busy: boolean) => void; visible?: boolean }) =>
     <section aria-label="Permisos Cloud" data-confirma-permiso={String(!!checkPermission)} data-a-la-vista={String(visible)} data-corta={String(!!short)}><button type="button" onClick={() => onReady?.('Listo: conexión con Google actualizada. Ya puedes seguir.')}>Reautorizar y comprobar</button>
       <div className="cld-preparation"><header>Preparar este proyecto</header></div><button type="button" onClick={() => onPreparing?.('pending')}>Proyecto sin preparar</button><button type="button" onClick={() => onPreparing?.('running')}>Preparación en marcha</button><button type="button" onClick={() => onPreparing?.(null)}>Sin preparación</button>
       <button type="button" onClick={() => onReady?.('Listo: tu proyecto está preparado para Uony. Ya puedes seguir.')}>Preparación terminada</button>
       <button type="button" onClick={() => onBusyChange?.(true)}>Comprobando el proyecto</button><button type="button" onClick={() => onBusyChange?.(false)}>Proyecto comprobado</button>
-      <button type="button" onClick={() => onUnconfirmed?.('checking')}>Confirmando</button><button type="button" onClick={() => onUnconfirmed?.('failed')}>Google no responde</button><button type="button" onClick={() => onUnconfirmed?.(null)}>Confirmado</button></section> }));
+      <button type="button" onClick={() => onUnconfirmed?.('checking')}>Confirmando</button><button type="button" onClick={() => onUnconfirmed?.('failed')}>Google no responde</button><button type="button" onClick={() => onUnconfirmed?.(null)}>Confirmado</button>
+      <button type="button" onClick={() => onHeld?.('Condiciones actualizadas')}>Condiciones pendientes</button><button type="button" onClick={() => onHeld?.('Completa los datos de tu cuenta')}>Datos pendientes</button><button type="button" onClick={() => onHeld?.(null)}>Nada pendiente</button></section> }));
 
 beforeEach(() => { identity.account = 'owner@example.test'; identity.status = 'ready'; closeGoogleConnection(); });
 afterEach(() => vi.restoreAllMocks());
@@ -124,6 +125,28 @@ it('la cabecera no dice «Conectado» mientras Google no ha confirmado el permis
   expect(screen.getByText('No se pudo comprobar')).toBeVisible();
   expect(screen.queryByText('Conectado')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Confirmado' }));
+  expect(screen.getByText('Conectado')).toBeVisible();
+});
+
+it('con algo pendiente en Uonify la cabecera dice qué se pide: ni «Conectado» ni que Google no se pudo comprobar', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'connected', projectId: 'customer-project', checks: { ready: true } } });
+  mount();
+  act(openGoogleConnection);
+  expect(await screen.findByText('Conectado')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Condiciones pendientes' }));
+  expect(screen.getByText('Condiciones actualizadas')).toHaveClass('conversation-connection-state');
+  expect(screen.queryByText('Conectado')).not.toBeInTheDocument();
+  // Manda lo que Uonify pide, diga lo que diga a la vez la tarjeta sobre Google.
+  for (const name of ['Google no responde', 'Confirmando']) {
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(screen.getByText('Condiciones actualizadas')).toBeVisible();
+    expect(screen.queryByText('No se pudo comprobar')).not.toBeInTheDocument();
+    expect(screen.queryByText('Comprobando conexión')).not.toBeInTheDocument();
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmado' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Datos pendientes' }));
+  expect(screen.getByText('Completa los datos de tu cuenta')).toHaveClass('conversation-connection-state');
+  fireEvent.click(screen.getByRole('button', { name: 'Nada pendiente' }));
   expect(screen.getByText('Conectado')).toBeVisible();
 });
 

@@ -72,6 +72,8 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
   const [busy, setBusy] = useState(false);
   // La tarjeta de Google avisa mientras su «conectado» guardado no está confirmado.
   const [doubt, setDoubt] = useState<'checking' | 'failed' | null>(null);
+  // La tarjeta de Google avisa mientras Uonify espera algo del cliente (condiciones, datos de la cuenta): no es Google quien falla.
+  const [held, setHeld] = useState<string | null>(null);
   // La tarjeta de Google avisa mientras enseña un proyecto por preparar o preparándose.
   const [preparing, setPreparing] = useState<'pending' | 'running' | null>(null);
   // Frase con la que se recoge: la de la propia tarjeta de Google cuando la da (p. ej., un proyecto recién preparado).
@@ -131,7 +133,9 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
     if (!elsewhere) requestAnimationFrame(() => trigger.current?.focus());
   };
   const settleCloud = (message: string) => { setReadyText(message); settle(); };
-  const label = state.isPending || (connected && doubt === 'checking') ? 'Comprobando conexión' : state.isError || (connected && doubt === 'failed') ? 'No se pudo comprobar'
+  const label = state.isPending ? 'Comprobando conexión' : state.isError ? 'No se pudo comprobar'
+    : connected && held ? held
+    : connected && doubt === 'checking' ? 'Comprobando conexión' : connected && doubt === 'failed' ? 'No se pudo comprobar'
     : provider === 'cloud' && connected && preparing ? preparing === 'running' ? 'Preparando el proyecto' : 'Proyecto por preparar'
       : provider === 'cloud' && connected && !ready ? 'Proyecto por configurar'
       : connected ? 'Conectado' : status === 'offline' ? 'Equipo sin conexión' : status === 'reauthorize' ? 'Requiere autorización' : 'Sin conectar';
@@ -152,7 +156,7 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
       // La que el cliente abrió se retira entera, como con su aspa; las demás se recogen.
       if (!onDismiss) toggle(); else if (!busy) onDismiss();
     }}>
-      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} onReady={settleCloud} onPreparing={setPreparing} short checkPermission onUnconfirmed={setDoubt} visible={expanded && inView} /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} />}
+      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} onReady={settleCloud} onPreparing={setPreparing} short checkPermission onUnconfirmed={setDoubt} onHeld={setHeld} visible={expanded && inView} /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} />}
     </div>}
   </section>;
 }
