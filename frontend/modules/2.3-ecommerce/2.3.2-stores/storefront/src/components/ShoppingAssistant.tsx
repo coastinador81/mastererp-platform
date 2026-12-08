@@ -2,12 +2,14 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { assistantConfigured, sendAssistantMessage } from '../api';
 import { formatStoreMoney, storeCurrency } from '../money';
 import { cartLineKey, cartLinePrice, saleAvailability, type Product } from '../types';
 import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
 import { matchesSmartSearch } from '../smart-search';
+import { MOBILE_PANEL_BREAKPOINT, mobilePanelSize } from '../storefront-panels';
 import { ProductImage } from './ProductImage';
 import { useCartFeedback } from './CartFeedback';
 
@@ -43,6 +45,7 @@ function createId() {
 export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }: { expanded: boolean; onExpandedChange: (expanded: boolean) => void; promptRequest?: { id: number; prompt: string } }) {
   const router = useRouter();
   const { width, height: windowHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { catalog, selectedNode, add } = useStore();
   const brand = useBrand();
   const [query, setQuery] = useState('');
@@ -57,8 +60,9 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const lastPromptRequest = useRef(0);
   const [height] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
-  const expandedHeight = width < 600 ? Math.max(280, Math.min(390, windowHeight - 360)) : EXPANDED_HEIGHT_DESKTOP;
-  const expandedWidth = Math.max(260, Math.min(320, width * 0.72));
+  const mobileSize = width < MOBILE_PANEL_BREAKPOINT ? mobilePanelSize(width, windowHeight, insets) : undefined;
+  const expandedHeight = mobileSize?.height ?? EXPANDED_HEIGHT_DESKTOP;
+  const expandedWidth = mobileSize?.width ?? 320;
   const productById = useMemo(() => new Map((catalog?.products ?? []).map(product => [product.id, product])), [catalog?.products]);
 
   const touch = () => setLastActivity(activity => activity + 1);
