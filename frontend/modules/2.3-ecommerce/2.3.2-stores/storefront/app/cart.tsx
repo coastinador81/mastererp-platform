@@ -1,12 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Screen } from '@/components/Screen';
 import { useStore } from '@/store/StoreProvider';
 import { colors, radii, spacing } from '@/theme';
 import {cartLineKey,cartLinePrice,variantImageUrl} from '@/types';
 import { useBrand } from '@/brand';
 import { formatStoreMoney, storeCurrency } from '@/money';
+import { ProductImage } from '@/components/ProductImage';
 
 export default function CartPage() {
   const router = useRouter();
@@ -22,7 +23,7 @@ export default function CartPage() {
       {!cart.length ? <View style={styles.empty}><View style={[styles.emptyIcon,{backgroundColor:brand.primarySoft}]}><Ionicons name="bag-handle-outline" size={42} color={brand.primary} /></View><Text style={styles.emptyTitle}>Tu carrito está esperando</Text><Text style={styles.emptyText}>Explora el catálogo y agrega todo lo que necesites.</Text><Pressable style={[styles.primary,{backgroundColor:brand.primary}]} onPress={() => router.replace('/catalog')}><Text style={styles.primaryText}>Ver productos</Text></Pressable></View> :
       <View style={styles.layout}>
         <View style={styles.lines}>{cart.map(line => { const { product, quantity, variant } = line; const unitPrice = priceOf(line), lineKey=cartLineKey(line); const imageUrl = variantImageUrl(line); return <View key={lineKey} style={styles.line}>
-          <View style={styles.lineTop}><View style={[styles.thumb,{backgroundColor:brand.primarySoft}]}>{imageUrl ? <Image source={{ uri: imageUrl }} style={styles.image} /> : <Ionicons name="basket-outline" size={30} color={brand.primary} />}</View>
+          <View style={styles.lineTop}><View style={[styles.thumb,{backgroundColor:brand.primarySoft}]}><ProductImage uri={imageUrl} style={styles.image} iconSize={30} /></View>
           <View style={styles.lineCopy}><Text style={styles.lineName}>{product.name}</Text>{variant?<Text style={[styles.variant,{color:brand.primaryDark}]}>{variant.label || Object.values(variant.values||{}).join(' / ')}</Text>:null}<Text style={styles.unitPrice}>{money(unitPrice)} c/u</Text></View><Pressable style={styles.removeButton} onPress={() => setQuantity(lineKey, 0)} accessibilityLabel={`Eliminar ${product.name}`}><Ionicons name="trash-outline" size={18} color={colors.muted} /></Pressable></View>
           <View style={styles.lineBottom}><View style={styles.quantity}><Pressable style={styles.quantityButton} onPress={() => setQuantity(lineKey, quantity - 1)}><Ionicons name="remove" size={17} color={brand.primaryDark} /></Pressable><Text style={styles.quantityText}>{quantity}</Text><Pressable style={styles.quantityButton} onPress={() => setQuantity(lineKey, quantity + 1)}><Ionicons name="add" size={17} color={brand.primaryDark} /></Pressable></View><Text style={styles.lineTotal}>{money(unitPrice * quantity)}</Text></View>
         </View>;})}</View>

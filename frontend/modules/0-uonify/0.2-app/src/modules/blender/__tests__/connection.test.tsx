@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, ApiError } from '@/shared/api/client';
 import { BlenderConnectionSettings } from '../components/BlenderConnectionSettings';
@@ -109,4 +109,25 @@ it('Nexus conserva permisos y uso sin lanzar trabajos ni presentar renders de pr
   expect(screen.queryByRole('button', { name: 'Preparar vista previa' })).not.toBeInTheDocument();
   expect(screen.queryByAltText('Vista previa de la escena de Blender')).not.toBeInTheDocument();
   expect(api.post).not.toHaveBeenCalled();
+});
+
+it('avisa una sola vez cuando el equipo queda conectado con la ficha abierta, y nunca si ya lo estaba', async () => {
+  let current = state('disconnected');
+  vi.spyOn(api, 'get').mockImplementation(async () => current as never);
+  const onConnected = vi.fn();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  render(<QueryClientProvider client={client}><BlenderConnectionSettings account={account} onConnected={onConnected} /></QueryClientProvider>);
+  expect(await screen.findByText('Sin conectar')).toBeInTheDocument();
+  expect(onConnected).not.toHaveBeenCalled();
+  current = state('connected');
+  await act(() => client.invalidateQueries({ queryKey: ['blender-connection', account] }));
+  expect(await screen.findByText('Conectado')).toBeInTheDocument();
+  expect(onConnected).toHaveBeenCalledTimes(1);
+  await act(() => client.invalidateQueries({ queryKey: ['blender-connection', account] }));
+  expect(onConnected).toHaveBeenCalledTimes(1);
+  cleanup();
+  const again = vi.fn();
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}><BlenderConnectionSettings account={account} onConnected={again} /></QueryClientProvider>);
+  expect(await screen.findByText('Conectado')).toBeInTheDocument();
+  expect(again).not.toHaveBeenCalled();
 });

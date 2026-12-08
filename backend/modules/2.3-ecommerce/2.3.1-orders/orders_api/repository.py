@@ -2,6 +2,8 @@
 from __future__ import annotations
 from typing import Any
 
+from tenant_security.http import HttpError
+
 
 class OrdersRepository:
     def __init__(self, connection):
@@ -103,6 +105,32 @@ class OrdersRepository:
         ).fetchone()
         return row["value"]
 
+    def _sale_exchange(self, company_id: str, order_id: str, payload: dict[str, Any]) -> tuple:
+        fields = ("exchange_rate", "exchange_date", "exchange_source")
+        explicit = tuple(payload.get(field) for field in fields)
+        if any(value is not None for value in explicit):
+            return explicit
+        currencies = self.connection.execute(
+            """SELECT company->>'base_currency_code' AS base_currency,
+                      operaciones.pedidos_leer(%s::uuid,%s::uuid,NULL,1,NULL,NULL)->>'currency' AS order_currency
+               FROM jsonb_array_elements(plataforma.current_tenant_company_context()) AS companies(company)
+               WHERE company->>'id' = %s AND
+                 plataforma.has_current_tenant_capability('erp.finance','administration.sales.write',%s::uuid)""",
+            (company_id, order_id, company_id, company_id),
+        ).fetchone()
+        if not currencies or not currencies["base_currency"] or not currencies["order_currency"]:
+            return explicit
+        if currencies["base_currency"] == currencies["order_currency"]:
+            return explicit
+        rate = self.connection.execute(
+            "SELECT catalogo.tasa_cambio_actual(%s,%s) AS value",
+            (currencies["order_currency"], currencies["base_currency"]),
+        ).fetchone()["value"]
+        if rate is None:
+            raise HttpError(409, "No hay una tasa de cambio registrada para confirmar este pedido.",
+                            code="exchange_rate_unavailable")
+        return rate["rate"], rate["effectiveDate"], rate["source"]
+
     def transition(self, company_id: str, order_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         if payload["status"] == "CANCELLED":
             self.connection.execute(
@@ -113,11 +141,14 @@ class OrdersRepository:
                 (company_id, order_id, payload["version"], payload["reason"], payload.get("detail")),
             ).fetchone()["value"]
         if payload["status"] == "CONFIRMED":
-            origin = self.connection.execute(
-                "SELECT operaciones.pedido_origen_ecommerce(%s,%s) AS value",
+            requires_sale = self.connection.execute(
+                """SELECT CASE WHEN operaciones.pedido_origen_ecommerce(%s,%s)
+                   THEN (plataforma.current_frontend_context()->'modules') ? 'erp.finance'
+                   ELSE false END AS value""",
                 (company_id, order_id),
             ).fetchone()["value"]
-            if origin:
+            if requires_sale:
+                exchange = self._sale_exchange(company_id, order_id, payload)
                 self.connection.execute(
                     """SELECT set_config('app.current_operation',%s,true),
                     set_config('app.sale_confirmation_reason',%s,true),
@@ -129,9 +160,7 @@ class OrdersRepository:
                 sale = self.connection.execute(
                     """SELECT administracion.venta_desde_pedido(
                     %s,%s,%s,%s,%s::date,%s::numeric,%s::date,%s) AS value""",
-                    (company_id, order_id, payload["version"], key, payload.get("sale_date"),
-                     payload.get("exchange_rate"), payload.get("exchange_date"),
-                     payload.get("exchange_source")),
+                    (company_id, order_id, payload["version"], key, payload.get("sale_date"), *exchange),
                 ).fetchone()["value"]
                 self.connection.execute(
                     "SELECT set_config('app.current_operation',%s,true)",

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { PREDEFINED_AGENTS, MODE_LABEL, INTEGRATIONS, type Section as SectionModel, type SectionAction } from '../model/catalog';
 import { useAgentsStore } from '../model/store';
 import { AgentIcon, SheetHeader, initialOf } from './Parts';
@@ -12,12 +13,10 @@ export interface SectionViewProps {
 /** Inicio del Centro de Agentes: indicadores, primeros pasos y agentes listos. */
 function HomeBody({ onAction, onOpenAgent }: Pick<SectionViewProps, 'onAction' | 'onOpenAgent'>) {
   const drafts = useAgentsStore(state => state.drafts);
-  const requested = useAgentsStore(state => state.requested);
   const metrics = [
     { label: 'Agentes activos', value: PREDEFINED_AGENTS.length, note: 'Agentes predeterminados listos' },
     { label: 'Agentes personalizados', value: drafts.length, note: drafts.length ? 'Creados por tu equipo' : 'Crea el primero cuando quieras' },
     { label: 'Aprobaciones por revisar', value: 0, note: 'Nada requiere tu revisión' },
-    { label: 'Integraciones solicitadas', value: requested.length, note: requested.length ? 'Activación en curso' : 'Conecta tus sistemas cuando estés listo' },
   ];
   return (
     <>
@@ -63,30 +62,25 @@ function HomeBody({ onAction, onOpenAgent }: Pick<SectionViewProps, 'onAction' |
   );
 }
 
-/** Integraciones y canales: servicios disponibles y su solicitud de activación. */
+/**
+ * Integraciones y canales: se conectan como cualquier conector, sin solicitudes. Todavía no tienen
+ * conexión propia para los agentes: su botón lo explica en la ficha y no guarda nada.
+ */
 function IntegrationsBody() {
-  const requested = useAgentsStore(state => state.requested);
-  const requestActivation = useAgentsStore(state => state.requestActivation);
+  const [explained, setExplained] = useState<string | null>(null);
   return (
     <ul className="agents-integrations">
-      {INTEGRATIONS.map(item => {
-        const done = requested.includes(item.id);
-        return (
-          <li key={item.id} className="pim-card agents-integration">
-            <span className="agents-mark" aria-hidden="true">{initialOf(item.name)}</span>
-            <div>
-              <strong>{item.name}</strong>
-              <small>{item.platform} · {item.summary}</small>
-              {done ? <p className="agents-request-note" role="status">Solicitud registrada: activaremos esta conexión en tu espacio.</p> : null}
-            </div>
-            {done ? (
-              <span className="pim-badge pim-badge-blue">Solicitada</span>
-            ) : (
-              <button type="button" className="pim-btn pim-btn-outline pim-btn-sm" onClick={() => requestActivation(item.id)}>Solicitar activación</button>
-            )}
-          </li>
-        );
-      })}
+      {INTEGRATIONS.map(item => (
+        <li key={item.id} className="pim-card agents-integration">
+          <span className="agents-mark" aria-hidden="true">{initialOf(item.name)}</span>
+          <div>
+            <strong>{item.name}</strong>
+            <small>{item.platform} · {item.summary}</small>
+            {explained === item.id ? <p className="agents-integration-note" role="status">Esta conexión todavía no está disponible para tus agentes. Falta que Uonify termine de prepararla; no tienes que hacer nada. Vuelve a intentarlo más adelante.</p> : null}
+          </div>
+          <button type="button" className="pim-btn pim-btn-outline pim-btn-sm" onClick={() => setExplained(item.id)}>Conectar {item.name}</button>
+        </li>
+      ))}
     </ul>
   );
 }

@@ -19,10 +19,7 @@ export type NewDraft = Omit<AgentDraft, 'id' | 'createdAt'>;
 
 interface AgentsState {
   drafts: AgentDraft[];
-  /** Integraciones cuya activación se ha solicitado en esta sesión. */
-  requested: string[];
   addDraft: (draft: NewDraft) => AgentDraft;
-  requestActivation: (id: string) => void;
 }
 
 const slug = (text: string) =>
@@ -30,7 +27,6 @@ const slug = (text: string) =>
 
 export const useAgentsStore = create<AgentsState>((set, get) => ({
   drafts: [],
-  requested: [],
   addDraft: draft => {
     const taken = new Set(get().drafts.map(item => item.id));
     const base = slug(draft.name);
@@ -40,7 +36,6 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
     set(state => ({ drafts: [created, ...state.drafts] }));
     return created;
   },
-  requestActivation: id => set(state => (state.requested.includes(id) ? state : { requested: [...state.requested, id] })),
 }));
 
 export const findDraft = (drafts: readonly AgentDraft[], id: string | undefined) => drafts.find(item => item.id === id) ?? null;

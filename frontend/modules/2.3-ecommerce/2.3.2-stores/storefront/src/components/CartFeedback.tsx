@@ -1,0 +1,132 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
+import { AccessibilityInfo, Animated, Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { useBrand } from '../brand';
+
+type Rect = { x: number; y: number; width: number; height: number };
+type MeasureTarget = (callback: (rect: Rect) => void) => void;
+type ToastKind = 'success' | 'error';
+type CartFeedbackValue = {
+  registerCartTarget: (rect: Rect, onArrival?: () => void, measureTarget?: MeasureTarget) => void;
+  animateToCart: (origin: Rect, imageUrl?: string, onArrival?: () => void) => boolean;
+  showToast: (message: string, kind?: ToastKind) => void;
+  claimAdd: (key: string) => boolean;
+  releaseAdd: (key: string) => void;
+};
+
+const CartFeedbackContext = createContext<CartFeedbackValue | null>(null);
+
+export function useCartFeedback() {
+  const value = useContext(CartFeedbackContext);
+  if (!value) throw new Error('CartFeedbackProvider no está disponible.');
+  return value;
+}
+
+export function CartFeedbackProvider({ children }: PropsWithChildren) {
+  const brand = useBrand();
+  const containerRef = useRef<ComponentRef<typeof View>>(null);
+  const cartTarget = useRef<Rect | null>(null);
+  const measureCartTarget = useRef<MeasureTarget | undefined>(undefined);
+  const cartArrival = useRef<(() => void) | undefined>(undefined);
+  const pendingAdds = useRef(new Set<string>());
+  const [translate] = useState(() => new Animated.ValueXY());
+  const [scale] = useState(() => new Animated.Value(1));
+  const [opacity] = useState(() => new Animated.Value(1));
+  const [flight, setFlight] = useState<{ imageUrl?: string; imageFailed?: boolean } | null>(null);
+  const [toast, setToast] = useState<{ message: string; kind: ToastKind } | null>(null);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const reducedMotionRef = useRef(reducedMotion);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => { reducedMotionRef.current = reducedMotion; }, [reducedMotion]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.matchMedia) {
+      const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const update = () => { reducedMotionRef.current = preference.matches; setReducedMotion(preference.matches); };
+      update();
+      preference.addEventListener?.('change', update);
+      return () => preference.removeEventListener?.('change', update);
+    }
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (active) { reducedMotionRef.current = value; setReducedMotion(value); } });
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => { reducedMotionRef.current = value; setReducedMotion(value); });
+    return () => { active = false; subscription.remove(); };
+  }, []);
+
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  const showToast = useCallback((message: string, kind: ToastKind = 'success') => {
+    setToast({ message, kind });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 1800);
+  }, []);
+
+  const registerCartTarget = useCallback((rect: Rect, onArrival?: () => void, measureTarget?: MeasureTarget) => {
+    cartTarget.current = rect;
+    cartArrival.current = onArrival;
+    measureCartTarget.current = measureTarget;
+  }, []);
+  const animateToCart = useCallback((origin: Rect, imageUrl?: string, onArrival?: () => void) => {
+      if ((!cartTarget.current && !measureCartTarget.current) || !containerRef.current || origin.width <= 0 || origin.height <= 0) return false;
+      const reduce = reducedMotionRef.current;
+      const animate = (target: Rect) => containerRef.current?.measureInWindow((rootX, rootY) => {
+        const size = 42;
+        const startX = origin.x - rootX + origin.width / 2 - size / 2;
+        const startY = origin.y - rootY + origin.height / 2 - size / 2;
+        const endX = target.x - rootX + target.width / 2 - size / 2;
+        const endY = target.y - rootY + target.height / 2 - size / 2;
+        translate.setValue({ x: startX, y: startY });
+        scale.setValue(reduce ? 1 : .8);
+        opacity.setValue(1);
+        setFlight({ imageUrl });
+        requestAnimationFrame(() => Animated.parallel([
+          Animated.timing(translate, { toValue: { x: endX, y: endY }, duration: reduce ? 1 : 520, useNativeDriver: true }),
+          Animated.sequence([
+            Animated.timing(scale, { toValue: 1.05, duration: reduce ? 1 : 260, useNativeDriver: true }),
+            Animated.timing(scale, { toValue: .18, duration: reduce ? 1 : 260, useNativeDriver: true }),
+          ]),
+          Animated.timing(opacity, { toValue: 0, duration: reduce ? 1 : 520, useNativeDriver: true }),
+        ]).start(({ finished }) => {
+          if (!finished) return;
+          setFlight(null);
+          cartArrival.current?.();
+          onArrival?.();
+        }));
+      });
+      const measure = measureCartTarget.current;
+      if (measure) measure(animate);
+      else if (cartTarget.current) animate(cartTarget.current);
+      return true;
+    }, [opacity, scale, translate]);
+  const claimAdd = useCallback((key: string) => {
+      if (pendingAdds.current.has(key)) return false;
+      pendingAdds.current.add(key);
+      return true;
+    }, []);
+  const releaseAdd = useCallback((key: string) => { pendingAdds.current.delete(key); }, []);
+  const value = useMemo<CartFeedbackValue>(() => ({ registerCartTarget, animateToCart, showToast, claimAdd, releaseAdd }), [animateToCart, claimAdd, registerCartTarget, releaseAdd, showToast]);
+
+  return <CartFeedbackContext.Provider value={value}>
+    <View ref={containerRef} style={styles.container}>
+      {children}
+      <View pointerEvents="none" style={styles.overlay}>
+        {flight ? <Animated.View style={[styles.flight, { backgroundColor: brand.primarySoft, shadowColor: brand.primaryDark, opacity, transform: [{ translateX: translate.x }, { translateY: translate.y }, { scale }] }]}>
+          {flight.imageUrl && !flight.imageFailed ? <Image source={{ uri: flight.imageUrl }} style={styles.flightImage} resizeMode="cover" onError={() => setFlight(current => current ? { ...current, imageFailed: true } : null)} /> : <Ionicons name="cart-outline" size={23} color={brand.primaryDark} />}
+        </Animated.View> : null}
+        {toast ? <View style={[styles.toast, { backgroundColor: brand.primarySoft, shadowColor: brand.primaryDark }, toast.kind === 'error' && styles.toastError]}><Ionicons name={toast.kind === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color={toast.kind === 'success' ? brand.primaryDark : '#9b3125'} /><Text style={[styles.toastText, { color: brand.primaryInk }, toast.kind === 'error' && styles.toastErrorText]} accessibilityLiveRegion="polite">{toast.message}</Text></View> : null}
+      </View>
+    </View>
+  </CartFeedbackContext.Provider>;
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, position: 'relative' },
+  overlay: { ...StyleSheet.absoluteFill, zIndex: 100, elevation: 100 },
+  flight: { position: 'absolute', left: 0, top: 0, width: 42, height: 42, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff', borderRadius: 21, shadowOpacity: .25, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } },
+  flightImage: { width: '100%', height: '100%' },
+  toast: { position: 'absolute', left: 18, right: 18, bottom: 88, minHeight: 44, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 14, shadowOpacity: .16, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
+  toastError: { backgroundColor: '#fff1ed' },
+  toastText: { fontSize: 13, fontWeight: '800' },
+  toastErrorText: { color: '#9b3125' },
+});

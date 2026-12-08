@@ -1,12 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, usePathname, useRouter } from 'expo-router';
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import {useState} from 'react';
+import {useCallback, useRef, useState, type ComponentRef} from 'react';
 import { colors, contentWidth, radii, spacing } from '../theme';
 import { useStore } from '../store/StoreProvider';
 import { HeaderMenu } from './HeaderMenu';
 import { isTumandaitoStore, StoreWordmarkBlock } from './StoreWordmark';
 import { useBrand } from '../brand';
+import { useCartFeedback } from './CartFeedback';
+import { resolveStorefrontLayout } from '../storefront-layout';
 
 export function StoreHeader() {
   const router = useRouter();
@@ -14,8 +16,14 @@ export function StoreHeader() {
   const compact = Platform.OS === 'web' || width < 700;
   const pathname = usePathname();
   const { catalog, cart, selectedNode, selectNode, loading } = useStore();
+  const previewLayout = resolveStorefrontLayout(catalog?.store.configuration?.storefrontLayout);
   const brand = useBrand();
+  const { registerCartTarget } = useCartFeedback();
+  const [menu, setMenu] = useState(false);
   const [nodesOpen,setNodesOpen]=useState(false);
+  const [cartArrived,setCartArrived]=useState(false);
+  const cartTargetRef = useRef<ComponentRef<typeof View>>(null);
+  const cartArrivalTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const count = cart.reduce((total, line) => total + line.quantity, 0);
   const storeName = catalog?.store.name || '';
   const selectedNodeName = catalog?.store.nodes.find(item=>item.id===selectedNode)?.name||'Seleccionar nodo';
@@ -29,6 +37,41 @@ export function StoreHeader() {
   };
   const logoUrl = configuredLogoUrl?.startsWith('https://') ? configuredLogoUrl : '';
   const showConfiguredLogo = logoUrl && !isTumandaitoStore(storeName);
+  const pulseCart = useCallback(() => {
+    setCartArrived(true);
+    if (cartArrivalTimer.current) clearTimeout(cartArrivalTimer.current);
+    cartArrivalTimer.current = setTimeout(() => setCartArrived(false), 460);
+  }, []);
+  const measureCartTarget = useCallback(() => cartTargetRef.current?.measureInWindow((x, y, width, height) => registerCartTarget(
+    { x, y, width, height },
+    pulseCart,
+    callback => cartTargetRef.current?.measureInWindow((targetX, targetY, targetWidth, targetHeight) => callback({ x: targetX, y: targetY, width: targetWidth, height: targetHeight })),
+  )), [pulseCart, registerCartTarget]);
+  if (previewLayout?.header === 'compact') {
+    const ink = previewLayout.colors.background;
+    return <View style={styles.composedShell}>
+      <View style={styles.composedHeader}>
+        <Pressable style={styles.composedIdentity} accessibilityRole="link" onPress={() => router.push('/')}>
+          {showConfiguredLogo && <Image source={{ uri: logoUrl }} style={styles.composedLogo} resizeMode="contain" />}
+          <Text numberOfLines={1} style={[styles.composedName, { color: ink }]}>{storeName}</Text>
+        </Pressable>
+        <Pressable accessibilityLabel="Pesquisar" hitSlop={7} onPress={() => router.push('/catalog')}><Ionicons name="search" size={21} color={ink} /></Pressable>
+        <Pressable accessibilityLabel="Menu" accessibilityState={{ expanded: menu }} hitSlop={7} onPress={() => setMenu(value => !value)}><Ionicons name="menu" size={22} color={ink} /></Pressable>
+        <View ref={cartTargetRef} onLayout={measureCartTarget}><Pressable accessibilityRole="link" style={cartArrived && styles.cartArrived} accessibilityLabel={`Carrinho, ${count} produtos`} hitSlop={7} onPress={() => router.push('/cart')}>
+          <Ionicons name="cart" size={22} color={ink} />
+          {count > 0 && <Text style={styles.composedCount}>{count}</Text>}
+        </Pressable>
+        </View>
+        {previewLayout.countryMark && <Text style={[styles.composedCountry, { borderColor: ink }]}>{previewLayout.countryMark}</Text>}
+      </View>
+      {menu && <View style={styles.composedMenu}>
+        <Pressable onPress={() => { setMenu(false); router.push('/'); }}><Text style={{ color: ink }}>Início</Text></Pressable>
+        <Pressable onPress={() => { setMenu(false); router.push('/catalog'); }}><Text style={{ color: ink }}>Catálogo</Text></Pressable>
+        <Pressable onPress={() => { setMenu(false); router.push('/account'); }}><Text style={{ color: ink }}>A minha conta</Text></Pressable>
+        {(catalog?.store.nodes?.length ?? 0) > 1 && catalog?.store.nodes.map(node => <Pressable key={node.id} accessibilityRole="button" accessibilityState={{ selected: node.id === selectedNode }} onPress={() => { setMenu(false); switchNode(node.id); }}><Text style={{ color: ink }}>{node.name}</Text></Pressable>)}
+      </View>}
+    </View>;
+  }
   return (
     <View style={styles.shell}>
       <View style={styles.header}>
@@ -45,10 +88,12 @@ export function StoreHeader() {
           <Pressable style={[styles.actionButton, { backgroundColor: brand.primarySoft }]} onPress={() => router.push('/notifications')} accessibilityRole="link" accessibilityLabel="Notificaciones">
             <Ionicons name="notifications-outline" size={21} color={brand.primaryDark} />
           </Pressable>
-          <Pressable style={[styles.actionButton, { backgroundColor: brand.primary }]} onPress={() => router.push('/cart')} accessibilityRole="link" accessibilityLabel={`Carrito con ${count} productos`}>
-            <Ionicons name="cart-outline" size={21} color={brand.primaryDark} />
-            {count > 0 ? <View style={[styles.badge, { backgroundColor: brand.primaryDark }]}><Text style={styles.badgeText}>{count}</Text></View> : null}
-          </Pressable>
+          <View ref={cartTargetRef} onLayout={measureCartTarget}>
+            <Pressable style={[styles.actionButton, { backgroundColor: brand.primary }, cartArrived && styles.cartArrived]} onPress={() => router.push('/cart')} accessibilityRole="link" accessibilityLabel={`Carrito con ${count} productos`}>
+              <Ionicons name="cart-outline" size={21} color={brand.onPrimary} />
+              {count > 0 ? <View style={[styles.badge, { backgroundColor: brand.primaryDark }]}><Text style={styles.badgeText}>{count}</Text></View> : null}
+            </Pressable>
+          </View>
         </View>
       </View>
       <View style={styles.nodeWrap}>
@@ -72,6 +117,15 @@ export function StoreHeader() {
 }
 
 const styles = StyleSheet.create({
+  composedShell: { width: '100%', maxWidth: 620, alignSelf: 'center', backgroundColor: '#fff' },
+  composedHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#fff', paddingHorizontal: 22, paddingTop: 17, paddingBottom: 8, minHeight: 66 },
+  composedIdentity: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  composedLogo: { width: 40, height: 40 },
+  composedName: { flexShrink: 1, fontSize: 19, fontWeight: '900' },
+  composedCount: { position: 'absolute', right: -3, top: -2, backgroundColor: '#b10020', color: '#fff', borderRadius: 7, minWidth: 12, textAlign: 'center', fontSize: 9 },
+  composedCountry: { borderLeftWidth: 1, paddingLeft: 7, fontSize: 16 },
+  composedMenu: { backgroundColor: '#fff', padding: 18, gap: 18 },
+
   shell: { position: 'relative', zIndex: 1000, elevation: 20, overflow: 'visible', backgroundColor: '#fffffff7', borderBottomWidth: 1, borderBottomColor: '#edf0ed' },
   header: { position: 'relative', zIndex: 1001, width: '100%', maxWidth: contentWidth, minHeight: 82, alignSelf: 'center', overflow: 'visible', paddingHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   brand: { position: 'absolute', left: 72, right: 72, top: 13, minHeight: 55, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, minWidth: 0 },
@@ -95,6 +149,7 @@ const styles = StyleSheet.create({
   deliveryNode: { maxWidth: 110, color: '#1c7032', fontSize: 10, fontWeight: '900' }, deliveryTail: { color: '#526557', fontSize: 9, fontWeight: '600' },
   nodeMenu:{position:'absolute',zIndex:1003,elevation:22,top:32,right:spacing.md,left:spacing.md,padding:6,borderWidth:1,borderColor:colors.line,borderRadius:radii.md,backgroundColor:colors.surface,boxShadow:'0 10px 25px rgba(16,24,40,.14)'},nodeMenuHeading:{paddingHorizontal:11,paddingTop:8,paddingBottom:7,borderBottomWidth:1,borderBottomColor:colors.line},nodeMenuLabel:{color:colors.muted,fontSize:10,fontWeight:'700',textTransform:'uppercase'},nodeMenuCurrent:{marginTop:3,color:colors.ink,fontSize:12,fontWeight:'900'},nodeOption:{paddingHorizontal:11,paddingVertical:10,borderRadius:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},nodeSelected:{backgroundColor:colors.primarySoft},nodeOptionText:{color:colors.ink,fontSize:12,fontWeight:'700'},nodeSelectedText:{color:colors.primaryDark},
   actionButton: { position: 'relative', width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: colors.primary },
+  cartArrived: { transform: [{ scale: 1.18 }], borderWidth: 2, borderColor: colors.primaryDark },
   badge: { position: 'absolute', top: -5, right: -5, minWidth: 20, height: 20, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: colors.accent, borderWidth: 2, borderColor: colors.surface },
   badgeText: { color: colors.surface, fontSize: 10, fontWeight: '900' },
 });

@@ -6,10 +6,10 @@ import { api } from '@/shared/api/client';
 import { GoogleAiPicker } from '../components/composer/GoogleAiPicker';
 import { useGooglePreferences } from '../hooks/googlePreferences';
 import { useComposerStore } from '../hooks/composerStore';
+import { closeGoogleConnection, useConnectionRequest } from '../hooks/connectionRequest';
 import { setUi } from '../hooks/uiStore';
 import { useWorkspaceStore } from '../hooks/workspaceStore';
-const activation = vi.hoisted(() => vi.fn());
-vi.mock('@/modules/auth',()=>({currentAccountEmail:()=> 'picker@example.test',useSession:()=>({user:{email:'picker@example.test'}}),openConversationActivation:activation}));
+vi.mock('@/modules/auth',()=>({currentAccountEmail:()=> 'picker@example.test',useSession:()=>({user:{email:'picker@example.test'}})}));
 function Picker(){const form=useRef<HTMLFormElement>(null);return <form ref={form}><GoogleAiPicker form={form}/></form>;}
 it('guarda niveles reales y conserva la selección si falla el guardado',async()=>{
   const user=userEvent.setup();
@@ -44,7 +44,8 @@ it('guarda niveles reales y conserva la selección si falla el guardado',async()
   vi.restoreAllMocks();
 });
 
-it('sin modelos abre la preparación en el chat sin modal, navegación ni envío al modelo', async () => {
+it('sin modelos pide la conexión de Google en el chat, nunca el alta, sin modal, navegación ni envío al modelo', async () => {
+  closeGoogleConnection();
   const { workspaceRefs } = await import('../hooks/uiStore');
   const navigate = vi.fn(); workspaceRefs.navigate = navigate;
   useGooglePreferences.setState({ account: null, data: null, saving: false });
@@ -56,7 +57,7 @@ it('sin modelos abre la preparación en el chat sin modal, navegación ni envío
   expect(screen.queryByText('Modelos por comprobar')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Ajustar IA/ })).not.toBeInTheDocument();
   await userEvent.click(setup);
-  expect(activation).toHaveBeenCalledOnce();
+  expect(useConnectionRequest.getState()).toMatchObject({ account: 'picker@example.test', settled: false });
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(navigate).not.toHaveBeenCalled();
   expect(post).not.toHaveBeenCalled();

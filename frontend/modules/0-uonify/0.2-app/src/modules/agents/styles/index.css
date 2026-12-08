@@ -55,7 +55,7 @@
 
 .agents-workbench .agents-integrations { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .agents-workbench .agents-integration { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
-.agents-workbench .agents-request-note { margin: 8px 0 0; color: var(--pim-success); font-size: 12px; }
+.agents-workbench .agents-integration-note { margin: 8px 0 0; color: var(--pim-muted); font-size: 12px; }
 
 /* Formularios del asistente y de la ficha. */
 .agents-workbench .agents-choice { display: flex; flex-wrap: wrap; gap: 8px; }

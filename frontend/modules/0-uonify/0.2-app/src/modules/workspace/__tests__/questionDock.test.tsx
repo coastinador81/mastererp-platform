@@ -11,13 +11,16 @@ import type { Thread } from '../model/workspaceState';
 
 const session = vi.hoisted(() => ({ account: 'one@example.test', composerSubmits: vi.fn() }));
 vi.mock('@/shared/api/config', () => ({ USE_MOCKS: false, API_BASE: '/api' }));
-vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => session.account, ConversationActivationPanel: () => null, useConversationActivationOpen: () => false }));
+vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => session.account }));
 vi.mock('@/modules/catalog', () => ({ GuideCard: () => null }));
 vi.mock('../components/authBridge', () => ({ useSession: () => ({ user: { email: session.account } }) }));
 vi.mock('../hooks/liveConversation', () => ({ sendLivePrompt: vi.fn(), useConversationRecovery: () => null }));
 vi.mock('../hooks/conversation', () => ({ sendPrompt: vi.fn() }));
 vi.mock('../components/ConversationRecovery', () => ({ ConversationRecovery: () => null }));
-vi.mock('../components/ConversationConnection', () => ({ ConversationConnection: ({ provider }: { provider: string }) => <button type="button">Gestionar {provider}</button> }));
+vi.mock('../components/ConversationConnection', async () => {
+  const { useConversationShown } = await import('../hooks/conversationShown');
+  return { ConversationConnection: ({ provider }: { provider: string }) => <button type="button" data-a-la-vista={String(useConversationShown())}>Gestionar {provider}</button> };
+});
 vi.mock('../components/composer/Composer', () => ({ Composer: () => {
   const draft = useComposerStore(state => state.draft);
   const focusTick = useComposerStore(state => state.focusTick);
@@ -224,4 +227,11 @@ it('sustituye la revisión antigua de recursos y conserva el compositor disponib
   fireEvent.change(screen.getByLabelText('Escribe a Uony'), { target: { value: 'Mi borrador sigue disponible' } });
   expect(useComposerStore.getState().draft).toBe('Mi borrador sigue disponible');
   expect(sendLivePrompt).not.toHaveBeenCalled();
+});
+
+it('con el chat cerrado, las tarjetas de sus mensajes saben que no están a la vista', () => {
+  const view = render(<View hidden />);
+  expect(screen.getByRole('button', { name: 'Gestionar drive', hidden: true })).toHaveAttribute('data-a-la-vista', 'false');
+  view.rerender(<View />);
+  expect(screen.getByRole('button', { name: 'Gestionar drive' })).toHaveAttribute('data-a-la-vista', 'true');
 });
