@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { getPublisher, pimStore, type PimProduct } from '@/shared/pim';
 import { mock } from '@/shared/mocks/utils';
@@ -125,6 +125,18 @@ describe('Atributos · producto guardado', () => {
     expect(listingBodies[0]).toMatchObject({ sku: 'UON-1', item_name: 'Taza', bullet_points: ['Cerámica', 'Apta para lavavajillas'] });
     expect(JSON.stringify(listingBodies[0])).not.toMatch(/example\.com|Calle Ejemplo/);
     await waitFor(() => expect(ctx.persist).toHaveBeenCalled());
+  });
+
+  test('si se cae la red al enviar a Amazon, el aviso va en español y no se guarda nada', async () => {
+    const user = userEvent.setup();
+    server.use(http.put(mock('/amazon/products'), () => HttpResponse.error()));
+    const ctx = makeContext(product, { channels: () => ({ Amazon: true }) });
+    renderTab(tab, ctx);
+    await user.click(screen.getByRole('button', { name: /Guardar Cambios/ }));
+    expect(await screen.findByText('❌ Error al guardar producto')).toBeInTheDocument();
+    expect(screen.getByText('Sin conexión. Revisa tu red e inténtalo de nuevo.')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Failed to fetch|Network Error/i);
+    expect(ctx.persist).not.toHaveBeenCalled();
   });
 
   test('un producto de Amazon carga su stock y lo cambia por EDI', async () => {

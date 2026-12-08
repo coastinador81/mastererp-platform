@@ -6,6 +6,7 @@ import { useLatest } from '@/shared/hooks';
 import { toast } from '@/shared/ui';
 import { generateTitle } from '../api/atributosApi';
 import { syncChannels } from '../api/channelSync';
+import { localErrorText } from '../api/http';
 import { hasUnconfirmed } from '../model/fields';
 import { activeChannels, buildDataToSave, buildProductToCreate, currentValues, newProductDraft } from '../model/productValues';
 import { sheetShowsProduct } from '../model/sheet';
@@ -18,7 +19,7 @@ import type { CustomFieldsApi } from './useCustomFields';
  * (handleCreateProduct, E18) y «Guardar Cambios» (handleSaveChanges, E32).
  */
 
-const errorText = (error: unknown) => (error instanceof Error ? error.message : '');
+const errorText = localErrorText;
 const trimmed = (value: unknown) => String(value ?? '').trim();
 
 export function useAtributosActions(ctx: PimTabContext, fieldsApi: CustomFieldsApi, saveButtonRef: RefObject<HTMLButtonElement | null>) {
