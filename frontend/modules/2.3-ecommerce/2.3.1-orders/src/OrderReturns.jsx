@@ -91,10 +91,11 @@ function ReceiptForm({ record, nodes, submit, cancel }) {
     [detail, setDetail] = useState("Recepción física verificada"),
     [saving, setSaving] = useState(false);
   const change = (id, key, value) =>
-    setDraft((current) => ({
-      ...current,
-      [id]: { ...current[id], [key]: value },
-    }));
+    setDraft((current) => {
+      const line = { ...current[id], [key]: value };
+      if (line.condition === "DAMAGED") line.restocked = 0;
+      return { ...current, [id]: line };
+    });
   async function send(event) {
     event.preventDefault();
     setSaving(true);
@@ -135,7 +136,7 @@ function ReceiptForm({ record, nodes, submit, cancel }) {
           </label>
           <label>
             Reintegrar
-            <input type="number" min="0" max={draft[item.id].received} step="any" value={draft[item.id].restocked} onChange={(event) => change(item.id, "restocked", event.target.value)} />
+            <input type="number" min="0" max={draft[item.id].received} step="any" value={draft[item.id].restocked} disabled={draft[item.id].condition === "DAMAGED"} onChange={(event) => change(item.id, "restocked", event.target.value)} />
           </label>
           <label>
             Condición
