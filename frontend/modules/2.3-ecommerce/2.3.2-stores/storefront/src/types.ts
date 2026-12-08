@@ -12,7 +12,7 @@ export type Product = {
   available: number;
   attributes?: { _catalog?: { variants?: ProductVariant[]; original_presentation?: ProductVariant; presentation_group?: { key: string; name: string; label: string; combination?: { primary: string; secondary?: string; options: { variant_key?: string; value: string; secondary_value?: string }[] } } } };
 };
-export type ProductVariant = { key: string; available?: number; sale_unit?: string; label?: string; sku?: string; price_delta?: number; image_url?: string | null; image_kind?: 'specific' | 'compatible_cover' | null; active?: boolean; values?: Record<string, string> };
+export type ProductVariant = { key: string; available?: number; sale_unit?: string; label?: string; net_content?: string; sku?: string; price_delta?: number; image_url?: string | null; image_kind?: 'specific' | 'compatible_cover' | null; active?: boolean; values?: Record<string, string> };
 
 export type StorefrontCatalog = {
   store: {
@@ -46,6 +46,7 @@ export type DiscoveryConfiguration = {
   searchAliases?: Record<string, string[]>;
 };
 export type StoreConfiguration = {
+  storefrontLayout?: string;
   currency?: string;
   headline?: string;
   deliveryFee?: string | number;

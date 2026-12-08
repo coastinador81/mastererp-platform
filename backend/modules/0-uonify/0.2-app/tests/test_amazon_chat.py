@@ -152,9 +152,49 @@ def test_connection_cards_keep_session_origin_access_isolation_and_delete_rules(
             assert c.execute('SELECT connection_actions FROM uony_requests').fetchone()['connection_actions'] == []
 
 
+VENDOR_ACTION = {'provider': 'amazon-vendor', 'action': 'manage'}
+
+
+@pytest.mark.parametrize('connected', [False, True])
+def test_vendor_card_is_its_own_provider_and_never_touches_amazon(environment, connected):
+    # AMZ-11 (150): Uony muestra la tarjeta de Vendor con su estado; ni el id del grupo ni la llave llegan al modelo.
+    config, google, db = environment
+    amazon = Mock()
+    with client_for(config, google, cloud=Cloud(), amazon=amazon) as client:
+        ready(client, google, db)
+        connect(db, config)
+        if connected:
+            with db.connect() as c:
+                user = c.execute('SELECT id FROM users').fetchone()['id']
+                c.execute("INSERT INTO amazon_vendor_connections(user_id,vendor_group_id,refresh_encrypted) VALUES(%s,'amzn1.vg.GRUPO-FIXTURE','test-only-not-a-token')", (user,))
+        before = amazon_state(db)
+        card = response([{'functionCall': {'name': 'show_connection', 'args': {'provider': 'amazon-vendor'}}}])
+        with patch('app.uony_provider.requests.post', side_effect=[card, response([{'text': 'Aquí tienes la tarjeta.'}])]) as post:
+            result = client.post('/api/uony/messages', json={**message(), 'text': 'Quiero conectar mi Amazon Vendor Central.'})
+            assert result.status_code == 200, result.text
+            assert result.json()['connectionActions'] == [VENDOR_ACTION]
+            declared = post.call_args.kwargs['json']['tools'][0]['functionDeclarations']
+            show = next(d for d in declared if d['name'] == 'show_connection')
+            assert 'amazon-vendor' in show['parameters']['properties']['provider']['enum']
+            returned = post.call_args.kwargs['json']['contents'][-1]['parts'][0]['functionResponse']['response']
+            assert returned['observedConnectionStatus'] == ('connected' if connected else 'disconnected')
+            assert returned['primaryAction'] == ('Gestionar conexión' if connected else 'Conectar Amazon Vendor Central')
+            assert 'GRUPO-FIXTURE' not in str(post.call_args.kwargs['json']) and 'test-only' not in str(post.call_args.kwargs['json'])
+        assert amazon_state(db) == before and not amazon.mock_calls
+        assert client.get('/api/uony/services').json()['amazonVendorConnection'] == ('connected' if connected else 'disconnected')
+        assert 'GRUPO-FIXTURE' not in client.get('/api/uony/services').text
+        with db.connect() as c:
+            assert c.execute('SELECT connection_actions FROM uony_requests').fetchone()['connection_actions'] == [VENDOR_ACTION]
+            # Seller y Vendor caben juntos en un mismo mensaje, cada uno una vez.
+            c.execute('UPDATE uony_requests SET connection_actions=%s', (Jsonb([AMAZON_ACTION, VENDOR_ACTION]),))
+        assert client.get('/api/uony/threads').json()['threads'][0]['messages'][-1]['connectionActions'] == [AMAZON_ACTION, VENDOR_ACTION]
+
+
 @pytest.mark.parametrize('invalid', [
     [{'provider': 'google', 'action': 'manage'}],
     [{'provider': 'amazon', 'action': 'disconnect'}],
+    [{'provider': 'amazon-vendor', 'action': 'disconnect'}],
+    [VENDOR_ACTION, VENDOR_ACTION],
     [{'provider': 'amazon', 'action': 'manage', 'url': 'https://example.test'}],
     {'provider': 'amazon', 'action': 'manage'},
     [AMAZON_ACTION, AMAZON_ACTION],

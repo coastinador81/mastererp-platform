@@ -1,7 +1,7 @@
 import { ApiError } from '@/shared/api/client';
 import {
-  createEstudioElement, estudioElementOf, estudioElementServerError, estudioPhotoProblem, listEstudioElements,
-  validateEstudioElementDraft,
+  createEstudioElement, estudioElementOf, estudioElementServerError, estudioElementThumbUrl, estudioPhotoProblem,
+  estudioPhotoProblemOf, listEstudioElements, readEstudioElementPhoto, validateEstudioElementDraft,
 } from '../api/estudioElements';
 
 // Cliente de Elementos del Estudio (paso 4.1): contrato GET/POST /api/uony/estudio/elements, card-safe y fail-closed.
@@ -95,4 +95,47 @@ it('traduce cada código del servidor a un mensaje en llano y sin datos internos
   for (const code of ['element_name_taken', 'pilot_only', 'otro_codigo']) {
     expect(estudioElementServerError(failure(500, code)).message).not.toContain('gs://');
   }
+});
+
+// Fotos de un elemento (solo lectura): GET …/elements/{id}/photos/{pos}[?variant=thumb].
+it('la miniatura de una foto es una dirección opaca: solo el id del elemento y la posición', () => {
+  expect(estudioElementThumbUrl(ID1, 0)).toBe(`/api/uony/estudio/elements/${ID1}/photos/0?variant=thumb`);
+  expect(estudioElementThumbUrl(ID1, 2)).toBe(`/api/uony/estudio/elements/${ID1}/photos/2?variant=thumb`);
+});
+
+it('lee la foto completa con la sesión y solo acepta una imagen JPG o PNG con contenido', async () => {
+  const image = (type: string, size = 64) => vi.fn(async () => new Response(new Uint8Array(size), { status: 200, headers: { 'Content-Type': type } }));
+  const fetchMock = image('image/png');
+  vi.stubGlobal('fetch', fetchMock);
+  const read = await readEstudioElementPhoto(ID1, 1);
+  expect(read.type).toBe('image/png');
+  expect(read.size).toBe(64);
+  expect(fetchMock).toHaveBeenCalledWith(`/api/uony/estudio/elements/${ID1}/photos/1`, expect.objectContaining({ method: 'GET', credentials: 'include' }));
+  // Cualquier otra cosa falla cerrado: una página, un JSON con éxito, otro tipo de imagen o una imagen vacía.
+  for (const [type, size] of [['text/html', 64], ['application/json', 64], ['image/svg+xml', 64], ['image/jpeg', 0]] as const) {
+    vi.stubGlobal('fetch', image(type, size));
+    await expect(readEstudioElementPhoto(ID1, 0)).rejects.toMatchObject({ status: 502 });
+  }
+});
+
+it('si el servidor niega la foto, el motivo sale del código del contrato', async () => {
+  const cases = [
+    [404, 'element_not_found', 'missing'], [404, 'photo_not_found', 'missing'], [409, 'cloud_not_ready', 'cloud'],
+    [403, 'pilot_only', 'pilot'], [503, 'photo_unavailable', 'unavailable'],
+  ] as const;
+  for (const [status, error, problem] of cases) {
+    respond(status, { error, message: 'Motivo del servidor.' });
+    const failure = await readEstudioElementPhoto(ID1, 0).catch((caught: unknown) => caught);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).status).toBe(status);
+    expect((failure as ApiError).data).toEqual({ error, message: 'Motivo del servidor.' });
+    expect(estudioPhotoProblemOf(failure)).toBe(problem);
+  }
+  // Sin código legible vale el estado; lo desconocido y un corte de red son un fallo pasajero, que se puede reintentar.
+  expect(estudioPhotoProblemOf(new ApiError(404, null))).toBe('missing');
+  expect(estudioPhotoProblemOf(new ApiError(409, null))).toBe('cloud');
+  expect(estudioPhotoProblemOf(new ApiError(403, null))).toBe('pilot');
+  expect(estudioPhotoProblemOf(new ApiError(500, null))).toBe('unavailable');
+  expect(estudioPhotoProblemOf(new ApiError(403, { error: 'otra_cosa' }))).toBe('unavailable');
+  expect(estudioPhotoProblemOf(new TypeError('Failed to fetch'))).toBe('unavailable');
 });

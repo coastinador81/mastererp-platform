@@ -10,9 +10,16 @@ export function hasBasePresentation(product: Product) {
   return Boolean(!catalog?.variants?.length || catalog.original_presentation);
 }
 
+export function presentationLabel(product: Product, variant?: ProductVariant) {
+  const unit = variant ?? product.attributes?._catalog?.original_presentation;
+  if (unit?.sale_unit === 'UNIT' && unit.net_content?.trim()) return unit.net_content.trim();
+  const label = variant?.label || (variant && Object.values(variant.values || {}).join(' / '))
+    || productPresentation(product)?.label;
+  return unit?.sale_unit === 'UNIT' ? label?.replace(/\s+[x×]\s*\d+\s*$/i, '') : label;
+}
+
 export function presentationName(product: Product, variant?: ProductVariant) {
-  return variant?.label || (variant && Object.values(variant.values || {}).join(' / '))
-    || productPresentation(product)?.label || product.name;
+  return presentationLabel(product, variant) || product.name;
 }
 
 export function catalogPresentations(products: Product[]) {

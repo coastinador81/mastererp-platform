@@ -13,7 +13,11 @@ import '../styles/connection.css';
 export function ErpConversationConnection() {
   const status = useMastererp(state => state.status);
   const check = useMastererp(state => state.check);
+  const message = useMastererp(state => state.message);
   const [expanded, setExpanded] = useState(false);
+  const [settled, setSettled] = useState(false);
+  // Con la tarjeta abierta faltaba conectar o elegir espacio y empresa.
+  const [unfinished, setUnfinished] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -21,9 +25,17 @@ export function ErpConversationConnection() {
     if (status === 'idle') void check();
   }, [status, check]);
   const connected = status === 'connected';
+  const ready = connected && !message;
+  if (expanded && !ready && !unfinished && status !== 'idle' && status !== 'checking') setUnfinished(true);
+  // Ya no falta nada: la tarjeta lo dice y se recoge para que la conversación siga.
+  if (expanded && ready && unfinished) { setUnfinished(false); setSettled(true); setExpanded(false); }
+  useEffect(() => {
+    if (settled) trigger.current?.focus();
+  }, [settled]);
   const label = status === 'checking' || status === 'idle' ? 'Comprobando conexión' : connected ? 'Conectado' : status === 'error' ? 'No se pudo comprobar' : 'Sin conectar';
   const toggle = () => {
     setExpanded(value => !value);
+    setSettled(false); setUnfinished(false);
     requestAnimationFrame(() => (expanded ? trigger.current : panel.current)?.focus());
   };
   return (
@@ -39,7 +51,8 @@ export function ErpConversationConnection() {
       </header>
       {!expanded ? (
         <>
-          <p>{connected ? 'Tu cuenta del ERP está conectada. Gestiona el acceso sin salir de esta conversación.' : 'Conecta tu cuenta de MasterERP para que Uony consulte tus datos de Finanzas.'}</p>
+          {settled && ready ? <p className="conversation-connection-ready" role="status">Listo: ERP · Finanzas está conectado. Ya puedes seguir.</p>
+            : <p>{connected ? 'Tu cuenta del ERP está conectada. Gestiona el acceso sin salir de esta conversación.' : 'Conecta tu cuenta de MasterERP para que Uony consulte tus datos de Finanzas.'}</p>}
           <button type="button" ref={trigger} className="conversation-connection-manage" aria-controls={id} aria-expanded={false} onClick={toggle}>Gestionar ERP · Finanzas</button>
         </>
       ) : (

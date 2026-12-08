@@ -4,12 +4,13 @@ export const NEXUS_APPS = [
   { id: 'drive', name: 'Google Drive', description: 'Tus documentos, imágenes y archivos de producto.', category: 'Archivos y contenido', icon: 'google-drive.png', available: true },
   { id: 'blender', name: 'Blender', description: 'Tu escena y sus vistas previas, en tu ordenador.', category: 'Diseño y contenido 3D', icon: 'blender-logo.svg', available: true },
   { id: 'amazon', name: 'Amazon Seller Central', description: 'Tu catálogo y tus publicaciones en Amazon.', category: 'Canales de venta', icon: 'amazon-logo.svg', available: true },
+  { id: 'amazon-vendor', name: 'Amazon Vendor Central', description: 'Tu cuenta de proveedor de Amazon, en solo lectura.', category: 'Canales de venta', icon: 'amazon-logo.svg', available: true },
   { id: 'chatgpt', name: 'ChatGPT', description: 'Conecta tu cuenta con las herramientas de Uonify.', category: 'Inteligencia artificial', icon: 'openai-blossom.svg', available: true },
 ] as const;
 export type NexusApp = typeof NEXUS_APPS[number];
 
-/** Ficha de una conexión que se activa por solicitud: qué hace, qué hará Uony y qué permisos pide. */
-export interface NexusRequestDetails {
+/** Ficha de una conexión: qué hace, qué hará Uony y qué permisos pide. */
+export interface NexusConnectorDetails {
   does: string;
   uony: readonly string[];
   permissions: readonly string[];
@@ -17,7 +18,7 @@ export interface NexusRequestDetails {
 
 export type NexusPlatformId = 'meta' | 'microsoft' | 'google' | 'openai' | 'aws' | 'shipping' | 'payments' | 'custom';
 
-export interface NexusConnector extends NexusRequestDetails {
+export interface NexusConnector extends NexusConnectorDetails {
   id: string;
   platform: NexusPlatformId;
   name: string;
@@ -58,7 +59,7 @@ const meta = (id: string, name: string, does: string, uony: string[]): NexusConn
   permissions: ['Leer y enviar mensajes de los canales que autorices', 'Usar las plantillas aprobadas por Meta', 'Recibir avisos de nuevos mensajes'],
 });
 
-/** Catálogo Nexus, agrupado por plataforma; las tarjetas sin flujo propio registran una solicitud. */
+/** Catálogo Nexus, agrupado por plataforma; las tarjetas sin flujo propio lo explican en su ficha. */
 export const NEXUS_CONNECTORS: readonly NexusConnector[] = [
   meta('whatsapp', 'WhatsApp Business', 'Conecta tu número de WhatsApp Business para atender a clientes desde Uonify.', ['Responder consultas de producto y pedidos', 'Enviar avisos con plantillas aprobadas', 'Resumir conversaciones para tu equipo']),
   meta('instagram', 'Instagram', 'Conecta la cuenta profesional de Instagram de tu marca.', ['Responder mensajes directos', 'Preparar publicaciones con tu contenido de Estudio', 'Detectar consultas de compra']),
@@ -109,8 +110,7 @@ export const NEXUS_CONNECTOR_ICONS: Readonly<Record<string, string>> = {
   'custom-api': 'nexus/custom-api.svg', 'custom-webhook': 'nexus/custom-webhook.svg',
 };
 
-/** Ficha de solicitud de las conexiones destacadas sin flujo propio activo. */
-export const NEXUS_FEATURED_REQUEST: Record<'amazon' | 'chatgpt', NexusRequestDetails> = {
-  amazon: { does: 'Conecta tu cuenta de Amazon Seller Central para gestionar tu catálogo desde Uonify.', uony: ['Preparar y mejorar tus fichas de producto', 'Revisar el estado de tus publicaciones', 'Detectar fichas incompletas'], permissions: ['Leer tu catálogo y tus publicaciones', 'Actualizar fichas tras tu confirmación'] },
+/** Ficha de las conexiones destacadas que todavía no tienen flujo propio. */
+export const NEXUS_APP_DETAILS: Partial<Record<NexusApp['id'], NexusConnectorDetails>> = {
   chatgpt: { does: 'Conecta tu cuenta de ChatGPT con las herramientas de Uonify.', uony: ['Usar Uonify desde tus conversaciones en ChatGPT', 'Llevar tus resultados de ChatGPT a tu espacio'], permissions: ['Identificar tu cuenta de ChatGPT', 'Acceder solo a las herramientas de Uonify que autorices'] },
 };

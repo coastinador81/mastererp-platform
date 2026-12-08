@@ -35,6 +35,7 @@ from .mastererp_oauth import routes as erp_connection_routes
 from .erp_routes import routes as erp_routes
 from .amazon_provider import AmazonProvider
 from .amazon_routes import routes as amazon_routes
+from .amazon_vendor_read import routes as amazon_vendor_read_routes
 from .amazon_incidents_service import AmazonIncidents
 from .amazon_incidents_routes import routes as incident_routes
 from .blender_routes import routes as blender_routes
@@ -59,6 +60,7 @@ from .creative_clips_only_preview_route import routes as clips_only_preview_rout
 from .creative_clips_only_confirmation_route import routes as clips_only_confirmation_routes
 from .creative_clips_only_quote_route import routes as clips_only_quote_routes
 from .creative_estudio_elements_routes import routes as estudio_elements_routes
+from .creative_estudio_element_photos_routes import routes as estudio_element_photos_routes
 from .uony_monitoring_routes import routes as uony_monitoring_routes
 from .admin_auth import routes as admin_auth_routes
 from .admin_customers import routes as admin_customer_routes
@@ -79,7 +81,11 @@ async def private_responses(request: Request, call_next):
     if not length.isdigit() or int(length) > body_limit(request.url.path):
         return JSONResponse({'error': 'body_too_large', 'message': 'Petición demasiado grande.'}, status_code=413)
     response = await call_next(request)
-    response.headers['Cache-Control'] = 'no-store'
+    # Carve-out D1/C-CARVE (Elementos fotos, 07-12): no-store POR DEFECTO, pero una ruta que YA fijó su propio
+    # Cache-Control (p. ej. la foto inmutable: private, max-age, immutable) lo conserva. setdefault no toca lo
+    # ya puesto y deja TODO lo demás en no-store, sin lista de rutas que pueda crecer. Referrer-Policy / nosniff
+    # / X-Frame-Options se siguen estampando SIEMPRE abajo (también en la ruta de la foto).
+    response.headers.setdefault('Cache-Control', 'no-store')
     response.headers['Referrer-Policy'] = 'no-referrer'
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['X-Frame-Options'] = 'DENY'
@@ -132,6 +138,7 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     app.include_router(clips_only_confirmation_routes(settings, database))
     app.include_router(clips_only_quote_routes(settings, database))
     app.include_router(estudio_elements_routes(settings, database, cloud))
+    app.include_router(estudio_element_photos_routes(settings, database, cloud))
     app.include_router(google_billing_sync_routes(settings, database, cloud, billing_reports))
     app.include_router(product_intake_routes(settings, database, drive))
     app.include_router(material_routes(settings,database,materials))
@@ -155,6 +162,9 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     app.include_router(erp_routes(settings, database))
     app.include_router(google_setup_routes(settings, database, cloud))
     app.include_router(amazon_routes(settings, database, amazon))
+    # Amazon Vendor (149): misma app y mismo gateway; solo lectura y solo la lista piloto.
+    app.include_router(amazon_routes(settings, database, amazon, partner='vendor'))
+    app.include_router(amazon_vendor_read_routes(settings, database, amazon))
     app.include_router(incident_routes(settings, database, amazon, incidents=incidents))
     app.include_router(routes(settings, database, provider or GoogleProvider(settings), cloud_callback, drive_callback))
     app.include_router(onboarding_routes(settings, database))

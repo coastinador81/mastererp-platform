@@ -1,6 +1,6 @@
 /**
  * Servicio Agentes: apartados del menú, los 10 agentes predeterminados por módulo y las
- * integraciones que se pueden pedir para un agente. Textos y orden del Centro de Agentes
+ * integraciones que se pueden elegir para un agente. Textos y orden del Centro de Agentes
  * del equipo (frontend/modules/2.6-agent-center/agents-web: index.html,
  * agents-catalog-demo.mjs, configuracion.html y nexus-catalog.mjs).
  */

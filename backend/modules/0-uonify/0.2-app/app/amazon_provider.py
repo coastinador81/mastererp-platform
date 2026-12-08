@@ -9,8 +9,20 @@ import re
 LOGIN_PATH = '/integrations/amazon/login'
 CALLBACK_PATH = '/integrations/amazon/callback'
 SELLER_ORIGIN = 'https://sellercentral-europe.amazon.com'
+# Vendor (149): la misma app y el mismo retorno; el permiso se pide en Vendor Central de España,
+# donde entra el grupo Vendor del dueño (BORCELLE: tiendas DE, ES, FR e IT).
+VENDOR_ORIGIN = 'https://vendorcentral.amazon.es'
+CONSENT_ORIGINS = {'seller': SELLER_ORIGIN, 'vendor': VENDOR_ORIGIN}
+# selling_partner_id del retorno. Seller: el formato de siempre. Vendor: el formato real del grupo se
+# comprueba en la primera autorización (V2); hasta entonces solo letras, dígitos, punto, guion y guion
+# bajo, que nunca salen del servidor.
+PARTNER_ID_PATTERNS = {'seller': r'[A-Za-z0-9]{1,64}', 'vendor': r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}'}
 APP_PATTERN = r'amzn1\.(?:sellerapps\.app|sp\.solution)\.[A-Za-z0-9-]{8,100}'
 CLIENT_PATTERN = r'amzn1\.application-oa2-client\.[A-Za-z0-9-]{8,100}'
+
+
+def partner_id_valid(partner, value):
+    return isinstance(value, str) and re.fullmatch(PARTNER_ID_PATTERNS[partner], value) is not None
 
 
 def public_origin(value):
@@ -79,8 +91,8 @@ class AmazonProvider:
     def __init__(self, settings, config=None):
         self.config = config or load_config(settings)
 
-    def authorization_url(self, state):
-        return SELLER_ORIGIN + '/apps/authorize/consent?' + urlencode({
+    def authorization_url(self, state, partner='seller'):
+        return CONSENT_ORIGINS[partner] + '/apps/authorize/consent?' + urlencode({
             'application_id': self.config.application_id, 'state': state,
             'redirect_uri': self.config.redirect_uri, 'version': 'beta'})
 

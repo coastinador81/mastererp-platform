@@ -234,7 +234,7 @@ function CatalogSession({runtime, route}) {
   }
   return <section className="catalog-ui" aria-label={definition.title}>
     <Toast message={error} tone="error" onClose={() => setError('')}/><Toast message={!error && notice} tone="success" onClose={() => setNotice('')}/>
-    {location.mode === 'list' ? <CatalogListPage {...{definition, route, items, total, loading, busy, writable, refresh, publish, download, error, stockByProduct, stockLoading, stockError, onPublishRow: item => publish([item]), onDeleteRow: item => setConfirmation({kind: 'delete', item})}} serverOffset={query.offset} category={query.category} subcategory={query.subcategory} categoryOptions={categoryOptions}
+    {location.mode === 'list' ? <CatalogListPage {...{runtime, definition, route, items, total, loading, busy, writable, refresh, publish, download, error, stockByProduct, stockLoading, stockError, onPublishRow: item => publish([item]), onDeleteRow: item => setConfirmation({kind: 'delete', item})}} serverOffset={query.offset} category={query.category} subcategory={query.subcategory} categoryOptions={categoryOptions}
       onCategory={category => setQuery(current => ({...current, category, subcategory: '', offset: 0}))}
       onSubcategory={subcategory => setQuery(current => ({...current, subcategory, offset: 0}))}
       searchRemote={(search, status, page = 1) => setQuery(current => ({...current, search, status, offset: (page - 1) * 15}))}/>

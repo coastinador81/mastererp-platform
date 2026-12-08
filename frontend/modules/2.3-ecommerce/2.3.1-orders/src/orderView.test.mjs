@@ -13,7 +13,8 @@ test('offers cancellation before dispatch but not while goods are in route',()=>
 test('translates internal order event codes for users',()=>{
   assert.equal(eventReasonLabel('STOREFRONT_CHECKOUT'),'Pedido realizado en la tienda');
   assert.equal(eventReasonLabel('PAYMENT_VALIDATED'),'Pago validado');
-  assert.equal(eventReasonLabel('Manual operation'),'Pedido cancelado manualmente');
+  assert.equal(eventReasonLabel('Manual operation','CANCELLED'),'Pedido cancelado manualmente');
+  assert.equal(eventReasonLabel('MANUAL_OPERATION','CONFIRMED'),'Pedido confirmado manualmente');
   assert.equal(eventReasonLabel('PREPARATION_STARTED'),'Preparación iniciada');
   assert.equal(eventReasonLabel('ROUTE_STARTED'),'Ruta iniciada');
 });
@@ -70,4 +71,5 @@ test('external carrier ready order never points to internal routes',()=>{
   assert.match(handoff.note,/NEXUS/);
   assert.equal(handoffFor({status:'READY',delivery_method_snapshot:{type:'OWN_DELIVERY'}}).route,'routes');
   assert.equal(handoffFor({status:'READY',delivery_method_snapshot:{type:'OWN_DELIVERY'}}).label,'Enviar a despacho');
+  assert.equal(handoffFor({status:'READY',delivery_method_snapshot:{type:'PICKUP'}}),null);
 });

@@ -1,4 +1,5 @@
 import { ApiError, api } from '@/shared/api/client';
+import { apiUrl } from '@/shared/api/config';
 import { ESTUDIO_UPLOAD_MAX_MB } from './estudioUploads';
 
 /**
@@ -9,10 +10,15 @@ import { ESTUDIO_UPLOAD_MAX_MB } from './estudioUploads';
  *   GET  /api/uony/estudio/elements  → 200 {elements: [{id, type, name, photoCount}]}, solo los del dueño de sesión.
  *   POST /api/uony/estudio/elements  multipart: «type», «name» y de 1 a 3 partes «files» (JPG o PNG, 10 MB cada una)
  *                                     → 201 {element: {id, type, name, photoCount}}.
+ *   GET  /api/uony/estudio/elements/{id}/photos/{pos}[?variant=thumb]  (pos de 0 a 2)
+ *                                     → 200 con la foto (JPG o PNG), solo para el dueño de sesión; «thumb» = miniatura.
+ *                                     Errores {error}: 404 element_not_found / photo_not_found, 403 pilot_only,
+ *                                     409 cloud_not_ready, 503 photo_unavailable.
  *
  * Las fotos se guardan en el Google Cloud del propio cliente; no se llama a ningún modelo ni se cobra nada.
  * CARD-SAFE (D-PROTECCIÓN): la respuesta solo trae id opaco, tipo, nombre y número de fotos; el cliente copia SOLO
- * esos campos (nunca rutas, gs://, hashes ni URLs) y falla cerrado ante cualquier forma inesperada.
+ * esos campos (nunca rutas, gs://, hashes ni URLs) y falla cerrado ante cualquier forma inesperada. Una foto es
+ * una imagen opaca: su dirección solo lleva el id del elemento y la posición. Solo se lee; editar y borrar, no.
  * Persona real FUERA de 4.1: el backend guarda siempre is_real_person=false y sin voz.
  */
 
@@ -93,12 +99,57 @@ export async function createEstudioElement(draft: EstudioElementDraft, signal?: 
   return element;
 }
 
+const photoPath = (elementId: string, position: number) => `${PATH}/${elementId}/photos/${position}`;
+
+/** Dirección de la miniatura de una foto, para un <img>: la sesión viaja en la cookie. */
+export function estudioElementThumbUrl(elementId: string, position: number): string {
+  return apiUrl(`${photoPath(elementId, position)}?variant=thumb`);
+}
+
+/**
+ * Lee la foto completa de un elemento. Solo vale una imagen JPG o PNG con contenido: cualquier otra respuesta falla
+ * cerrado. Si el servidor la niega, el error lleva su código ({error}), para decir por qué no se ve.
+ */
+export async function readEstudioElementPhoto(elementId: string, position: number, signal?: AbortSignal): Promise<Blob> {
+  let photo: Blob;
+  try {
+    photo = await api.get<Blob>(photoPath(elementId, position), { responseType: 'blob', signal });
+  } catch (error) {
+    // Al pedir una imagen, el cuerpo de un rechazo llega también como binario: se recupera su {error, message}.
+    const body = error instanceof ApiError ? error.data as Partial<Blob> | null : null;
+    if (!(error instanceof ApiError) || typeof body?.text !== 'function') throw error;
+    let data: unknown = null;
+    try { data = JSON.parse(await body.text()); } catch { /* Sin cuerpo legible: vale el estado. */ }
+    throw new ApiError(error.status, data);
+  }
+  const type = typeof photo?.type === 'string' ? photo.type.split(';')[0].trim().toLowerCase() : '';
+  if (!PHOTO_TYPES.includes(type) || !photo.size) throw bad(null);
+  return photo;
+}
+
+/** Por qué no se ve una foto: ya no está, falta conectar Google Cloud, la cuenta no la tiene o no se pudo leer. */
+export type EstudioPhotoProblem = 'missing' | 'cloud' | 'pilot' | 'unavailable';
+
+/** Motivo según el código del contrato y, si no viene, el estado. Lo desconocido se trata como un fallo pasajero. */
+export function estudioPhotoProblemOf(error: unknown): EstudioPhotoProblem {
+  const status = error instanceof ApiError ? error.status : 0;
+  switch (estudioElementErrorCode(error)) {
+    case 'element_not_found':
+    case 'photo_not_found': return 'missing';
+    case 'cloud_not_ready': return 'cloud';
+    case 'pilot_only': return 'pilot';
+    case null: return status === 404 ? 'missing' : status === 409 ? 'cloud' : status === 403 ? 'pilot' : 'unavailable';
+    default: return 'unavailable';
+  }
+}
+
 /** Puerto inyectable: la app usa las rutas reales; las pruebas, un doble con respuestas del contrato. */
 export interface EstudioElementsClient {
   list(signal?: AbortSignal): Promise<EstudioElement[]>;
   create(draft: EstudioElementDraft, signal?: AbortSignal): Promise<EstudioElement>;
+  photo(elementId: string, position: number, signal?: AbortSignal): Promise<Blob>;
 }
-export const httpEstudioElementsClient: EstudioElementsClient = { list: listEstudioElements, create: createEstudioElement };
+export const httpEstudioElementsClient: EstudioElementsClient = { list: listEstudioElements, create: createEstudioElement, photo: readEstudioElementPhoto };
 
 /** Motivo en llano por el que una foto no vale (formato o tamaño), o null si vale. */
 export function estudioPhotoProblem(file: File): string | null {
