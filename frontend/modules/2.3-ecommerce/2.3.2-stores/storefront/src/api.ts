@@ -9,6 +9,9 @@ export type AssistantReply = {
   message: string;
   product_ids?: string[];
   mercado?: { producto: string; cantidad?: string; product_id?: string | null; quantity?: number }[];
+  accion?: string;
+  compra?: { paso?: string; metodo_entrega?: string; pago?: string };
+  receta_total?: number | null;
 };
 
 let checkoutKey = '';
@@ -110,10 +113,13 @@ export async function sendAssistantMessage(message: string, conversationId?: str
       texto?: string;
       detalle?: string;
       mensaje?: string;
+      accion?: string;
+      compra?: { paso?: string; metodo_entrega?: string; pago?: string };
       receta?: {
         nombre?: string;
         tiempoMinutos?: number;
         porciones?: number;
+        total?: number;
         mercado?: { producto?: string; cantidad?: string; product_id?: string | null; quantity?: number }[];
         pasos?: string[];
       } | null;
@@ -141,7 +147,8 @@ export async function sendAssistantMessage(message: string, conversationId?: str
       if (mercado.length) {
         text += '\n' + mercado.map(item => `• ${item.producto}${item.cantidad ? ` — ${item.cantidad}` : ''}`).join('\n');
       }
-      text += '\n\nSi te sirven, agrégalos al carrito desde las tarjetas de abajo.';
+      if (body.receta.total != null) text += `\nTotal estimado: $${body.receta.total}`;
+      text += '\n\nSi te sirven, agrégalos al carrito desde las tarjetas o di “agregar todo”.';
     }
     session.historial = [
       ...session.historial,
@@ -150,7 +157,15 @@ export async function sendAssistantMessage(message: string, conversationId?: str
     ].slice(-12);
     session.anterior = body.receta || session.anterior;
     agentSessions.set(id, session);
-    return { conversation_id: id, message: text, product_ids: uniqueIds, mercado };
+    return {
+      conversation_id: id,
+      message: text,
+      product_ids: uniqueIds,
+      mercado,
+      accion: body.accion,
+      compra: body.compra,
+      receta_total: body.receta?.total ?? null,
+    };
   }
   if (!assistantPath) throw new Error('assistant_not_configured');
   const path = assistantPath.startsWith('/') ? assistantPath : `/${assistantPath}`;
