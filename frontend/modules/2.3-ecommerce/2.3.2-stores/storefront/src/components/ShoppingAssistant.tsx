@@ -14,7 +14,7 @@ import { useCartFeedback } from './CartFeedback';
 
 const ASSISTANT_IDLE_MS = 45_000;
 const COLLAPSED_HEIGHT = 0;
-const EXPANDED_HEIGHT_DESKTOP = 560;
+const EXPANDED_HEIGHT_DESKTOP = 670;
 
 type AssistantMessage = {
   id: string;
@@ -74,9 +74,9 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   const lastProductIds = useRef<string[]>([]);
   const lastQuantities = useRef<Map<string, number>>(new Map());
   const [height] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
-  const expandedWidth = Math.min(360, Math.max(260, Math.min(width - 40, width * 0.76)));
+  const expandedWidth = Math.min(430, Math.max(300, Math.min(width - 28, width * 0.9)));
   const expandedHeight = width < 600
-    ? Math.max(420, Math.min(Math.round(windowHeight * 0.7), windowHeight - 140))
+    ? Math.max(500, Math.min(Math.round(windowHeight * 0.84), windowHeight - 110))
     : EXPANDED_HEIGHT_DESKTOP;
   const productById = useMemo(() => new Map((catalog?.products ?? []).map(product => [product.id, product])), [catalog?.products]);
   const currency = storeCurrency(catalog);
@@ -584,7 +584,7 @@ function AssistantProduct({ product, onAdd, onOpen }: { product: Product; onAdd:
 }
 
 const styles = StyleSheet.create({
-  root: { width: '100%', maxWidth: 360, flexDirection: 'column', backgroundColor: '#fff', shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, overflow: 'hidden', borderRadius: 26, elevation: 16 },
+  root: { width: '100%', maxWidth: 430, flexDirection: 'column', backgroundColor: '#fff', shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, overflow: 'hidden', borderRadius: 26, elevation: 16 },
   rootOpen: { padding: 14, borderWidth: 1, marginBottom: 8 },
   rootClosed: { padding: 0, borderWidth: 0 },
   topRow: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
