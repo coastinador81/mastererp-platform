@@ -6,8 +6,8 @@ import {fileURLToPath} from 'node:url';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
 const upstream = new URL('https://btqqku792c.execute-api.us-west-1.amazonaws.com');
-const port = 4173;
-const types = {'.css':'text/css','.html':'text/html','.js':'text/javascript','.json':'application/json','.png':'image/png','.ttf':'font/ttf','.webp':'image/webp'};
+const port = Number(process.env.STOREFRONT_PREVIEW_PORT || 4173);
+const types = {'.css':'text/css','.html':'text/html','.js':'text/javascript','.json':'application/json','.png':'image/png','.svg':'image/svg+xml','.ttf':'font/ttf','.webp':'image/webp'};
 
 function proxy(req, res) {
   const path = req.url.slice('/dev-api'.length) || '/';

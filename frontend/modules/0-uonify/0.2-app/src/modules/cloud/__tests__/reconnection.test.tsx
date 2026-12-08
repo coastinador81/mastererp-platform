@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, ApiError } from '@/shared/api/client';
@@ -11,19 +11,20 @@ const READY: ProjectChecks = { billing: 'enabled', vertex: 'enabled', permission
 const flowId = 'a'.repeat(64);
 /** Lo que guarda el servidor: el estado puede quedarse antiguo aunque el permiso ya no valga. */
 let google: { status: string; projectId: string | null; checks: ProjectChecks | null; permission: boolean; nextChecks: ProjectChecks; saved: unknown[]; listed: number;
-  access: boolean; outage: unknown; projects: { id: string; name: string }[] };
+  access: boolean; outage: unknown; projects: { id: string; name: string }[]; wait: Promise<void> | null };
 const expired = () => new ApiError(409, { error: 'reauthorize', message: 'Google necesita que vuelvas a autorizar esta conexión.' });
 const refuse = () => { google.status = 'reauthorize'; return expired(); };
 
 beforeEach(() => {
   google = { status: 'connected', projectId: 'customer-project', checks: READY, permission: true, nextChecks: READY, saved: [], listed: 0,
-    access: true, outage: null, projects: [{ id: 'customer-project', name: 'Mi proyecto' }] };
+    access: true, outage: null, projects: [{ id: 'customer-project', name: 'Mi proyecto' }], wait: null };
   vi.spyOn(window, 'focus').mockImplementation(() => undefined);
   vi.spyOn(window, 'open').mockReturnValue({ opener: window, document: { title: '', body: { textContent: '' } }, location: { replace: vi.fn() }, focus: vi.fn(), close: vi.fn(), closed: false } as unknown as Window);
   vi.spyOn(api, 'get').mockImplementation(async path => {
     if (path === '/connections/google-cloud') return { connection: { status: google.status, email: 'owner@example.test', projectId: google.projectId, projectName: google.projectId ? 'Mi proyecto' : null, checks: google.checks }, available: true, accessAllowed: google.access } as never;
     if (path === '/connections/google-cloud/projects') {
       google.listed += 1;
+      if (google.wait) await google.wait;
       if (google.outage) throw google.outage;
       if (!google.permission) throw refuse();
       return { projects: google.projects } as never;
@@ -45,8 +46,10 @@ type CardProps = { onReady?: () => void; checkPermission?: boolean; onUnconfirme
 /** Varias tarjetas a la vez comparten la misma consulta de la conexión, como en la conversación. */
 function mount(props: CardProps = {}, ...others: CardProps[]) {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={cache}>{[props, ...others].map((card, index) => <GoogleCloudConnection key={index} account="owner@example.test" {...card} />)}</QueryClientProvider>);
+  return Object.assign(render(<QueryClientProvider client={cache}>{[props, ...others].map((card, index) => <GoogleCloudConnection key={index} account="owner@example.test" {...card} />)}</QueryClientProvider>), { cache });
 }
+/** La conexión cambia por otro lado (otra pantalla, otra pestaña) y las tarjetas se enteran. */
+const refresh = (cache: QueryClient) => act(() => cache.invalidateQueries({ queryKey: ['google-cloud', 'owner@example.test'] }));
 const nothingVerified = () => {
   expect(screen.queryByText('Proyecto comprobado')).not.toBeInTheDocument();
   expect(screen.queryByText('Comprobado')).not.toBeInTheDocument();
@@ -141,8 +144,8 @@ it('con dos tarjetas a la vez, reautorizar en una no deja la otra en «Comproban
   expect(screen.queryByText('Comprobando tu conexión')).not.toBeInTheDocument();
   for (const button of screen.getAllByRole('button', { name: 'Revisar proyectos' })) expect(button).toBeEnabled();
   expect(screen.getAllByText('Conectada')).toHaveLength(2);
-  // La otra confirma el permiso con Google por su cuenta; no guarda nada ni se da por gestionada.
-  expect(google.listed).toBe(1);
+  // La otra no repite la pregunta: Google acaba de confirmar el permiso en la primera. No guarda nada ni se da por gestionada.
+  expect(google.listed).toBe(0);
   expect(google.saved).toEqual([{ projectId: 'customer-project' }]);
   expect(used).toHaveBeenCalledOnce();
   expect(other).not.toHaveBeenCalled();
@@ -250,4 +253,48 @@ it('si Google no respondía y al volver de la facturación sí da los proyectos,
   expect(screen.getByText('Cuenta de Google conectada')).toBeVisible();
   expect(screen.getByText('Conectada')).toBeVisible();
   expect(google.saved).toEqual([]);
+});
+
+it('varias tarjetas a la vista comparten una sola pregunta a Google, y la oculta no pregunta', async () => {
+  const { cache } = mount({ checkPermission: true }, { checkPermission: true }, { checkPermission: true, visible: false });
+  await waitFor(() => expect(screen.getAllByRole('heading', { name: 'Proyecto comprobado' })).toHaveLength(2));
+  expect(google.listed).toBe(1);
+  // La conexión deja de valer y vuelve por otro lado: una pregunta más para todas, ninguna de la oculta.
+  google.status = 'reauthorize';
+  await refresh(cache);
+  expect(await screen.findAllByRole('button', { name: 'Volver a autorizar Google' })).toHaveLength(3);
+  google.status = 'connected';
+  await refresh(cache);
+  await waitFor(() => expect(screen.getAllByRole('heading', { name: 'Proyecto comprobado' })).toHaveLength(2));
+  expect(google.listed).toBe(2);
+  expect(google.saved).toEqual([]);
+});
+
+it('con el permiso caducado y dos tarjetas a la vista, una sola pregunta deja a las dos pidiendo autorizar', async () => {
+  google.permission = false;
+  const first = vi.fn(), second = vi.fn();
+  mount({ checkPermission: true, onUnconfirmed: first }, { checkPermission: true, onUnconfirmed: second });
+  expect(await screen.findAllByRole('button', { name: 'Volver a autorizar Google' })).toHaveLength(2);
+  expect(google.listed).toBe(1);
+  // Ninguna pasa por «No he podido comprobar tu conexión» mientras se refresca el estado.
+  for (const doubt of [first, second]) expect(doubt.mock.calls.map(call => call[0])).not.toContain('failed');
+  expect(screen.queryByRole('heading', { name: 'No he podido comprobar tu conexión' })).not.toBeInTheDocument();
+  nothingVerified();
+});
+
+it('recogerla mientras pregunta no corta la pregunta ni la da por conectada sin confirmar', async () => {
+  let answer = () => {};
+  google.wait = new Promise<void>(resolve => { answer = resolve; });
+  const doubt = vi.fn();
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const card = (visible: boolean) => <QueryClientProvider client={cache}><GoogleCloudConnection account="owner@example.test" checkPermission onUnconfirmed={doubt} visible={visible} /></QueryClientProvider>;
+  const view = render(card(true));
+  await waitFor(() => expect(doubt).toHaveBeenLastCalledWith('checking'));
+  view.rerender(card(false));
+  expect(doubt).toHaveBeenLastCalledWith('checking');
+  answer();
+  await waitFor(() => expect(doubt).toHaveBeenLastCalledWith(null));
+  view.rerender(card(true));
+  expect(await screen.findByText('Proyecto comprobado')).toBeVisible();
+  expect(google.listed).toBe(1);
 });

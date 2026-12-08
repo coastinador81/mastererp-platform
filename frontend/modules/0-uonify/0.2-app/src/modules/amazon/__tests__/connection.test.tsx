@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, ApiError } from '@/shared/api/client';
 import type { AmazonState } from '../api/amazonApi';
 import { AmazonConnectionSettings } from '../components/AmazonConnectionSettings';
+import { AMAZON_UNAVAILABLE } from '../model/authorization';
 
 const base = '/connections/amazon';
 const flowId = 'b'.repeat(64);
@@ -43,17 +44,19 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-it.each(['available', 'httpsReady', 'applicationReady', 'credentialsReady'] as const)('no presenta conexión ni permite OAuth si falta %s', async missing => {
+it.each(['available', 'httpsReady', 'applicationReady', 'credentialsReady'] as const)('si falta %s ofrece «Conectar Amazon» y al pulsarlo lo explica, sin abrir Amazon ni iniciar OAuth', async missing => {
   const data = state();
   if (missing === 'available') data.available = false;
   else data.setup[missing] = false;
   vi.spyOn(api, 'get').mockResolvedValue(data);
   mount();
-  await screen.findByText('Configuración pendiente');
+  const button = await screen.findByRole('button', { name: 'Conectar Amazon' });
   expect(screen.getByText('Sin conectar')).toBeInTheDocument();
   expect(screen.queryByText('Conectado')).not.toBeInTheDocument();
-  const button = screen.queryByRole('button', { name: 'Conectar Amazon' });
-  if (button) expect(button).toBeDisabled();
+  expect(screen.queryByText(/Configuración pendiente|Solicitar activación/)).not.toBeInTheDocument();
+  expect(screen.queryByText(AMAZON_UNAVAILABLE)).not.toBeInTheDocument();
+  await userEvent.click(button);
+  expect(screen.getByRole('status')).toHaveTextContent(AMAZON_UNAVAILABLE);
   expect(window.open).not.toHaveBeenCalled();
   expect(api.post).not.toHaveBeenCalled();
 });

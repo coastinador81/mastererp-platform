@@ -13,6 +13,7 @@ const { domain, hostDomain, tenant } = resolveStorefrontContext({
 
 export const storefrontConfig = {
   api: (process.env.EXPO_PUBLIC_STOREFRONT_API_URL || '').replace(/\/$/, ''),
+  agent: (process.env.EXPO_PUBLIC_AGENT_URL || '').replace(/\/$/, ''),
   tenant,
   domain,
   hostDomain,

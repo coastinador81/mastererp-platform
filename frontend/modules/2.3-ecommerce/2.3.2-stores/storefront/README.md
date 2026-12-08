@@ -76,6 +76,8 @@ levanta el proxy local existente en `http://127.0.0.1:4173`. Esto evita enviar
 peticiones cross-origin desde localhost al API Gateway. Ejecutar `npx expo
 start --web` directamente no carga `.env.dev` y, aunque se cargue manualmente,
 el navegador rechazará el origen local por CORS.
+Si el puerto 4173 ya está ocupado, `preview-local.mjs` acepta
+`STOREFRONT_PREVIEW_PORT` para elegir otro puerto local.
 
 La exportación web usa `npm run build` y genera `dist/`. Android/iOS comparten
 los componentes React Native; el flujo Cognito universal y su almacenamiento
@@ -91,23 +93,26 @@ ubicación, pagos ni comportamiento simulado. La primera etapa conserva el nodo,
 la identidad de tienda, las categorías, los productos, el carrito y las acciones
 de inicio de sesión y registro provenientes de la implementación canónica.
 
-La portada móvil usa un carrusel horizontal de banners, búsqueda tradicional,
-categorías principales, destacados con ofertas reales y más productos disponibles.
-Las imágenes de producto, precios, disponibilidad, ofertas y categorías vienen
-del catálogo y del nodo elegidos; el prototipo del ZIP se usa solo como referencia
-visual. El botón IA ocupa el centro de la navegación inferior y abre el panel
-conversacional existente desde las pantallas del Storefront. Comprar conserva la
-búsqueda por catálogo; Perfil enlaza a la pantalla de perfil existente. El
-endpoint conversacional y la adición al carrito conservan sus contratos actuales.
-No hay un motor de recomendaciones de portada: los productos restantes se
-presentan como “Más productos disponibles”, sin afirmar que fueron recomendados.
+La portada móvil presenta un carrusel horizontal de banners, búsqueda tradicional
+y cuatro accesos circulares a Ofertas, Frescos, Recetas y Categorías. Ofertas y
+Frescos abren las vistas/categorías de catálogo existentes; Categorías abre el
+catálogo. Recetas abre el asistente con una consulta preparada, sin enviarla hasta
+que el cliente lo decida; las respuestas dependen del endpoint conversacional
+configurado y no hay una ruta ni catálogo de recetas independiente.
+
+“Destacados para ti” muestra un producto real de oferta si la tienda publica
+ofertas, o un producto disponible si no las hay, seguido de hasta tres tarjetas
+del catálogo. No existe un motor de recomendaciones de portada. Imágenes, precios,
+disponibilidad, ofertas y nodo vienen del catálogo seleccionado; no se agregan
+productos ni precios de muestra. El botón IA ocupa el centro de la navegación
+inferior, Comprar conserva el catálogo y el perfil abre la ruta existente.
 Las tarjetas mantienen la navegación a `/product/[id]` y agregan una unidad con
 el estado de carrito existente; la miniatura vuela al carrito y una confirmación
 breve informa el resultado. Imágenes ausentes o fallidas muestran la marca y las
 categorías reutilizan los recursos locales de frescos, despensa y hogar cuando
 no hay una imagen real disponible.
 
-Validación local de esta etapa: viewport web de 390 × 844 px, `typecheck`,
+Validación local de esta etapa: viewport web de 440 × 768 px, `typecheck`,
 `lint`, pruebas unitarias y exportación web local.
 
 ## Contrato pendiente del asistente de compra
@@ -146,3 +151,7 @@ base más su ajuste, como en el checkout canónico.
 Una ficha con original_presentation ofrece el producto original y sus alternativas.
 El original usa el precio base y puede comprarse sin enviar una clave de variante.
 Las alternativas conservan su clave y el checkout admite la clave histórica del original.
+
+En la ficha, «Productos sugeridos» reúne la imagen de la categoría exacta
+(`category.image_url`) y todas las fichas de esa categoría que devuelve el
+catálogo de la tienda. Incluye el producto abierto y los productos agotados.

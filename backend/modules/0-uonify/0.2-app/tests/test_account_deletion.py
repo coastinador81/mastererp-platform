@@ -91,9 +91,8 @@ def test_delete_private_graph_other_account_untouched_and_new_google_is_empty(en
         token = client.cookies.get(SESSION_COOKIE)
         with db.connect() as c:
             owner = c.execute('SELECT * FROM users').fetchone(); seed(c, owner)
-            owned = c.execute('''SELECT table_name FROM information_schema.columns WHERE table_schema=current_schema()
-                AND column_name='user_id' AND table_name<>'account_deletions' ''').fetchall()
-            assert {row['table_name'] for row in owned} == set(PRIVATE_TABLES)
+            # Qué tablas cubre la baja lo comprueba test_account_deletion_cobertura.py contra el
+            # catálogo: PRIVATE_TABLES o una cascada hasta users o hasta una de ellas.
             other = c.execute('''INSERT INTO users(id,google_subject,email,display_name)
                 VALUES(%s,'other','other@example.test','Other') RETURNING *''', (uuid4(),)).fetchone()
             seed(c, other)

@@ -69,6 +69,9 @@ class Settings:
     creative_provider_dispatch_pilot_user_ids: tuple[str, ...] = ()
     # Candado c2 (REA): allowlist por-usuario de la ruta de subida clips-only; fail-closed por ausencia.
     creative_upload_pilot_user_ids: tuple[str, ...] = ()
+    # Amazon Vendor (149): cuentas que pueden conectar y leer Vendor hasta la revisión de
+    # ciberseguridad; sin amazon-vendor-pilot-users.json, nadie (fail-closed por ausencia).
+    amazon_vendor_pilot_user_ids: tuple[str, ...] = ()
     # S4: las tarifas del clip ya no son configuración. Salen de la tabla de precios en código
     # (creative_price_table); el fichero de operador creative-clips-only-rate-snapshots.json no se lee.
     # Login simple de admin (correo+contraseña) SOLO local/desarrollo, detrás de flag; por defecto 2FA (prod).
@@ -161,6 +164,7 @@ def load_settings():
     creative_execution_pilot_user_ids = pilot_users('creative-execution-pilot-users.json')
     creative_provider_dispatch_pilot_user_ids = pilot_users('creative-provider-dispatch-pilot-users.json')
     creative_upload_pilot_user_ids = pilot_users('creative-upload-pilot-users.json')
+    amazon_vendor_pilot_user_ids = pilot_users('amazon-vendor-pilot-users.json')
     from .uony_semantic_model import load_semantic_model_pilot
     semantic_pilot = load_semantic_model_pilot(directory, pilot_user_ids, test_projects)
     return Settings(
@@ -192,6 +196,7 @@ def load_settings():
         creative_execution_pilot_user_ids=creative_execution_pilot_user_ids,
         creative_provider_dispatch_pilot_user_ids=creative_provider_dispatch_pilot_user_ids,
         creative_upload_pilot_user_ids=creative_upload_pilot_user_ids,
+        amazon_vendor_pilot_user_ids=amazon_vendor_pilot_user_ids,
         admin_dev_simple_login=(os.environ.get('UONIFY_ADMIN_DEV_SIMPLE_LOGIN', '') == '1'
                                 and urlsplit(origin).scheme == 'http'
                                 and urlsplit(origin).hostname in ('127.0.0.1', 'localhost', '::1')),

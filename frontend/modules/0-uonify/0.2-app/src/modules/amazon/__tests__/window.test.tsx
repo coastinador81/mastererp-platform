@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { api, ApiError } from '@/shared/api/client';
-import { useAmazonWindow } from '../hooks/useAmazonWindow';
+import { AMAZON_WINDOW_BUSY, useAmazonWindow } from '../hooks/useAmazonWindow';
 
 const base = '/connections/amazon';
 const flowId = 'a'.repeat(64);
@@ -13,6 +13,8 @@ function popup() {
   return child;
 }
 const poll = () => act(async () => { await vi.advanceTimersByTimeAsync(500); });
+/** Lo que da el navegador cuando vence AbortSignal.timeout: un Error con nombre «TimeoutError» y el texto en inglés. */
+const timedOut = (text = 'signal timed out') => Object.assign(new Error(text), { name: 'TimeoutError' });
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -113,7 +115,7 @@ it('cancela en el servidor, cierra y permite iniciar otro intento sin dar éxito
   const { result } = renderHook(() => useAmazonWindow(done, loginUri));
   await act(() => result.current.open());
   await act(() => result.current.cancel());
-  expect(api.delete).toHaveBeenCalledWith(`${base}/flows/${flowId}`);
+  expect(api.delete).toHaveBeenCalledWith(`${base}/flows/${flowId}`, expect.anything());
   expect(child.close).toHaveBeenCalled();
   expect(result.current.pending).toBeNull();
   expect(done).not.toHaveBeenCalled();
@@ -144,7 +146,7 @@ it('descarta y cancela una respuesta de inicio recibida después de cancelar', a
   act(() => { opening = result.current.open(); });
   await act(() => result.current.cancel());
   await act(async () => { finish({ authUrl, flowId }); await opening; });
-  expect(api.delete).toHaveBeenCalledWith(`${base}/flows/${flowId}`);
+  expect(api.delete).toHaveBeenCalledWith(`${base}/flows/${flowId}`, expect.anything());
   expect(child.location.replace).not.toHaveBeenCalled();
   expect(result.current.pending).toBeNull();
   expect(done).not.toHaveBeenCalled();
@@ -259,7 +261,7 @@ it.each([
   const { result } = renderHook(() => useAmazonWindow(done, loginUri));
   await act(() => result.current.open());
   expect(child.location.replace).not.toHaveBeenCalled();
-  expect(api.delete).toHaveBeenCalledWith(`${base}/flows/${flowId}`);
+  expect(api.delete).toHaveBeenCalledWith(`${base}/flows/${flowId}`, expect.anything());
   expect(child.close).toHaveBeenCalled();
   expect(result.current.pending).toBeNull();
   expect(done).not.toHaveBeenCalled();
@@ -280,4 +282,104 @@ it.each([
   expect(child.location.replace).not.toHaveBeenCalled();
   expect(result.current.pending).toBeNull();
   expect(done).not.toHaveBeenCalled();
+});
+
+it('si el inicio no responde a tiempo, lo dice en español, cierra la ventana y deja reintentar', async () => {
+  const child = popup();
+  const post = vi.spyOn(api, 'post').mockRejectedValueOnce(timedOut());
+  const { result } = renderHook(() => useAmazonWindow(vi.fn(), loginUri));
+  await act(async () => { expect(await result.current.open()).toBe(false); });
+  expect(result.current.pending).toBeNull();
+  expect(result.current.message).toBe('No se ha podido completar. Inténtalo de nuevo.');
+  expect(child.close).toHaveBeenCalled();
+  post.mockResolvedValue({ authUrl, flowId });
+  await act(async () => { expect(await result.current.open()).toBe(true); });
+});
+
+it('si una comprobación no responde a tiempo, no enseña el aviso en inglés y sigue esperando', async () => {
+  popup();
+  vi.spyOn(api, 'post').mockResolvedValue({ authUrl, flowId });
+  vi.mocked(api.get).mockRejectedValueOnce(timedOut('The operation timed out.'));
+  const { result } = renderHook(() => useAmazonWindow(vi.fn(), loginUri));
+  await act(() => result.current.open());
+  await poll();
+  expect(result.current.message).toBe('No podemos comprobar Amazon ahora. Reintentaremos automáticamente.');
+  expect(result.current.pending?.flowId).toBe(flowId);
+});
+
+it('cancelar antes de que el servidor dé el flujo no deja libre la ventana para otra tarjeta hasta que ese inicio termina y se cancela su flujo', async () => {
+  popup();
+  let finish!: (value: { authUrl: string; flowId: string }) => void;
+  const post = vi.spyOn(api, 'post').mockReturnValueOnce(new Promise<{ authUrl: string; flowId: string }>(resolve => { finish = resolve; }) as never);
+  const first = renderHook(() => useAmazonWindow(vi.fn(), loginUri));
+  const second = renderHook(() => useAmazonWindow(vi.fn(), loginUri));
+  let opening!: Promise<boolean>;
+  act(() => { opening = first.result.current.open(); });
+  await act(async () => { expect(await first.result.current.cancel()).toBe(true); });
+  expect(first.result.current.pending).toBeNull();
+  expect(first.result.current.message).toMatch(/Conexión cancelada/);
+  // El inicio sigue en curso en el servidor: si la otra tarjeta empezara ahora, la respuesta tardía anularía su flujo.
+  expect(second.result.current.blocked).toBe(true);
+  await act(async () => { expect(await second.result.current.open()).toBe(false); });
+  expect(second.result.current.message).toBe(AMAZON_WINDOW_BUSY);
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(api.delete).not.toHaveBeenCalled();
+  await act(async () => { finish({ authUrl, flowId }); await opening; await vi.advanceTimersByTimeAsync(0); });
+  expect(api.delete).toHaveBeenCalledWith(`${base}/flows/${flowId}`, expect.anything());
+  expect(second.result.current.blocked).toBe(false);
+  post.mockResolvedValue({ authUrl, flowId: 'b'.repeat(64) });
+  await act(async () => { expect(await second.result.current.open()).toBe(true); });
+  expect(post).toHaveBeenCalledTimes(2);
+});
+
+it('la ventana tampoco queda retenida si ese inicio cancelado acaba fallando', async () => {
+  popup();
+  let fail!: (error: Error) => void;
+  vi.spyOn(api, 'post').mockReturnValueOnce(new Promise<never>((_, reject) => { fail = reject; }) as never);
+  const first = renderHook(() => useAmazonWindow(vi.fn(), loginUri));
+  const second = renderHook(() => useAmazonWindow(vi.fn(), loginUri));
+  let opening!: Promise<boolean>;
+  act(() => { opening = first.result.current.open(); });
+  await act(() => first.result.current.cancel());
+  expect(second.result.current.blocked).toBe(true);
+  await act(async () => { fail(timedOut()); await opening; await vi.advanceTimersByTimeAsync(0); });
+  expect(second.result.current.blocked).toBe(false);
+  expect(api.delete).not.toHaveBeenCalled();
+  expect(first.result.current.message).toMatch(/Conexión cancelada/);
+});
+
+it('volver a conectar la misma tarjeta tras cancelar antes de arrancar espera a que el inicio anterior termine y se cancele', async () => {
+  popup();
+  let finish!: (value: { authUrl: string; flowId: string }) => void;
+  const post = vi.spyOn(api, 'post').mockReturnValueOnce(new Promise<{ authUrl: string; flowId: string }>(resolve => { finish = resolve; }) as never);
+  const { result } = renderHook(() => useAmazonWindow(vi.fn(), loginUri));
+  let opening!: Promise<boolean>;
+  act(() => { opening = result.current.open(); });
+  await act(() => result.current.cancel());
+  const nextId = 'b'.repeat(64);
+  post.mockResolvedValue({ authUrl, flowId: nextId });
+  let reopening!: Promise<boolean>;
+  act(() => { reopening = result.current.open(); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(post).toHaveBeenCalledTimes(1);
+  await act(async () => { finish({ authUrl, flowId }); await opening; expect(await reopening).toBe(true); });
+  expect(api.delete).toHaveBeenCalledWith(`${base}/flows/${flowId}`, expect.anything());
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(api.delete).mock.invocationCallOrder[0]).toBeLessThan(post.mock.invocationCallOrder[1]);
+  expect(result.current.pending?.flowId).toBe(nextId);
+});
+
+it('una tarjeta que desaparece mientras arranca retiene la ventana hasta que su inicio termina y se cancela su flujo', async () => {
+  popup();
+  let finish!: (value: { authUrl: string; flowId: string }) => void;
+  vi.spyOn(api, 'post').mockReturnValueOnce(new Promise<{ authUrl: string; flowId: string }>(resolve => { finish = resolve; }) as never);
+  const first = renderHook(() => useAmazonWindow(vi.fn(), loginUri));
+  const second = renderHook(() => useAmazonWindow(vi.fn(), loginUri));
+  let opening!: Promise<boolean>;
+  act(() => { opening = first.result.current.open(); });
+  first.unmount();
+  expect(second.result.current.blocked).toBe(true);
+  await act(async () => { finish({ authUrl, flowId }); await opening; await vi.advanceTimersByTimeAsync(0); });
+  expect(api.delete).toHaveBeenCalledWith(`${base}/flows/${flowId}`, expect.anything());
+  expect(second.result.current.blocked).toBe(false);
 });

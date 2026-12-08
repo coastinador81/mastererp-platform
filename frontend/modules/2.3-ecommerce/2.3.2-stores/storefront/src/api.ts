@@ -8,6 +8,7 @@ export type AssistantReply = {
   conversation_id: string;
   message: string;
   product_ids?: string[];
+  mercado?: { producto: string; cantidad?: string; product_id?: string | null; quantity?: number }[];
 };
 
 let checkoutKey = '';
@@ -78,10 +79,79 @@ export async function loadDeliveryQuote(nodeId: string, method: DeliveryMethod, 
 }
 
 const assistantPath = process.env.EXPO_PUBLIC_STOREFRONT_ASSISTANT_PATH?.trim() || '';
-export const assistantConfigured = Boolean(assistantPath);
+export const assistantConfigured = Boolean(assistantPath || storefrontConfig.agent);
+
+type AgentSession = {
+  historial: { rol: string; texto: string }[];
+  anterior: Record<string, unknown> | null;
+};
+
+const agentSessions = new Map<string, AgentSession>();
 
 export async function sendAssistantMessage(message: string, conversationId?: string, nodeId?: string): Promise<AssistantReply> {
   assertStorefrontContext();
+  if (storefrontConfig.agent) {
+    const id = conversationId || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `agent-${Date.now()}`);
+    const session = agentSessions.get(id) || { historial: [], anterior: null };
+    const response = await fetchWithTimeout(fetch, `${storefrontConfig.agent}/hablar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        domain: storefrontConfig.domain,
+        tenant_id: storefrontConfig.tenant,
+        empresa_id: '',
+        node_id: nodeId || '',
+        mensaje: message,
+        historial: session.historial.slice(-6),
+        anterior: session.anterior,
+      }),
+    });
+    const body = await response.json().catch(() => ({})) as {
+      texto?: string;
+      detalle?: string;
+      mensaje?: string;
+      receta?: {
+        nombre?: string;
+        tiempoMinutos?: number;
+        porciones?: number;
+        mercado?: { producto?: string; cantidad?: string; product_id?: string | null; quantity?: number }[];
+        pasos?: string[];
+      } | null;
+      productos?: { product_id?: string; quantity?: number }[];
+    };
+    if (!response.ok) throw new Error(body.detalle || body.mensaje || 'assistant_unavailable');
+    const mercado = (body.receta?.mercado || []).map(item => ({
+      producto: String(item.producto || ''),
+      cantidad: item.cantidad,
+      product_id: item.product_id || null,
+      quantity: item.quantity || 1,
+    })).filter(item => item.producto);
+    const productIds = [
+      ...(body.productos || []).map(item => item.product_id || ''),
+      ...mercado.map(item => item.product_id || ''),
+    ].filter(Boolean);
+    const uniqueIds = [...new Set(productIds)];
+    let text = String(body.texto || 'Listo.');
+    if (body.receta?.nombre) {
+      const meta = [
+        body.receta.tiempoMinutos ? `${body.receta.tiempoMinutos} min` : '',
+        body.receta.porciones ? `${body.receta.porciones} porciones` : '',
+      ].filter(Boolean).join(' · ');
+      text += `\n\n${body.receta.nombre}${meta ? ` (${meta})` : ''}`;
+      if (mercado.length) {
+        text += '\n' + mercado.map(item => `• ${item.producto}${item.cantidad ? ` — ${item.cantidad}` : ''}`).join('\n');
+      }
+      text += '\n\nSi te sirven, agrégalos al carrito desde las tarjetas de abajo.';
+    }
+    session.historial = [
+      ...session.historial,
+      { rol: 'usuario', texto: message },
+      { rol: 'cestia', texto: text },
+    ].slice(-12);
+    session.anterior = body.receta || session.anterior;
+    agentSessions.set(id, session);
+    return { conversation_id: id, message: text, product_ids: uniqueIds, mercado };
+  }
   if (!assistantPath) throw new Error('assistant_not_configured');
   const path = assistantPath.startsWith('/') ? assistantPath : `/${assistantPath}`;
   const response = await fetchWithTimeout(fetch, `${storefrontConfig.api}${path}`, {

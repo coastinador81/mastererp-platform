@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AccountDeletionControl, currentAccountEmail, useSession } from '@/modules/auth';
-import { AmazonConversationConnection } from '@/modules/amazon';
+import { AmazonConversationConnection, AmazonVendorConversationConnection } from '@/modules/amazon';
 import { CONNECTION_READY, GoogleCloudConnection } from '@/modules/cloud';
 import { DriveConnectionSettings } from '@/modules/drive';
 import { BlenderConnectionSettings } from '@/modules/blender';
 import { ErpConversationConnection } from '@/modules/erp';
 import { api } from '@/shared/api/client';
 import { Icon } from '@/shared/ui';
+import { useConversationShown } from '../hooks/conversationShown';
 import { isConnectionProvider, type ConnectionProvider } from '../model/connectionActions';
 import { NEXUS_APPS } from '../../../../../0.3-nexus/src/model/nexusCatalog';
 import '../styles/connection-center.css';
@@ -24,7 +25,7 @@ interface CardOptions {
   onDismiss?: () => void;
 }
 interface Props extends CardOptions { provider: ConnectionProvider; account: string }
-type LocalProvider = Exclude<ConnectionProvider, 'amazon' | 'account' | 'erp'>;
+type LocalProvider = Exclude<ConnectionProvider, 'amazon' | 'amazon-vendor' | 'account' | 'erp'>;
 interface Snapshot {
   status?: string;
   connection?: { status: string; projectId?: string | null; checks?: { ready: boolean } | null };
@@ -48,6 +49,7 @@ function AccountConnection({ provider, account, ...options }: Props) {
   }
   if (provider === 'account') return <AccountDeletionControl account={account} presentation="conversation" />;
   if (provider === 'erp') return <ErpConversationConnection />;
+  if (provider === 'amazon-vendor') return <AmazonVendorConversationConnection account={account} />;
   return provider === 'amazon' ? <AmazonConversationConnection account={account} /> : <ConnectionCard provider={provider} account={account} {...options} />;
 }
 
@@ -55,6 +57,8 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
   const app = NEXUS_APPS.find(item => item.id === provider)!;
   const resource = RESOURCES[provider];
   const cache = useQueryClient();
+  // Desplegada dentro de una conversación oculta tampoco está a la vista.
+  const inView = useConversationShown();
   const state = useQuery({
     queryKey: [resource.key, account],
     queryFn: ({ signal }) => {
@@ -130,7 +134,7 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
         : expanded && <button type="button" ref={trigger} className="conversation-connection-close" aria-label={`Cerrar configuración de ${app.name}`} aria-expanded={expanded} aria-controls={id} disabled={busy} onClick={toggle}><Icon name="x" /></button>}
     </header>
     {!expanded && <>
-      {settled && ready ? <p className="conversation-connection-ready" role="status">{CONNECTION_READY}</p> : <p>{provider === 'cloud' ? connected ? 'Gestiona tu cuenta de Google y el proyecto de IA sin salir de esta conversación.' : 'Configura tu cuenta de Google y el proyecto para trabajar con Uony.' : provider === 'drive' ? connected ? 'Tu Drive está conectado. Gestiona el acceso sin salir de esta conversación.' : 'Autoriza Drive aquí. Elegirás tus materiales cuando prepares un producto.' : 'Consulta y gestiona tu equipo. El trabajo 3D vive en la ficha del producto.'}</p>}
+      {settled && ready ? <p className="conversation-connection-ready" role="status">{provider === 'cloud' ? CONNECTION_READY : `Listo: ${app.name} está conectado. Ya puedes seguir.`}</p> : <p>{provider === 'cloud' ? connected ? 'Gestiona tu cuenta de Google y el proyecto de IA sin salir de esta conversación.' : 'Configura tu cuenta de Google y el proyecto para trabajar con Uony.' : provider === 'drive' ? connected ? 'Tu Drive está conectado. Gestiona el acceso sin salir de esta conversación.' : 'Autoriza Drive aquí. Elegirás tus materiales cuando prepares un producto.' : 'Consulta y gestiona tu equipo. El trabajo 3D vive en la ficha del producto.'}</p>}
       <button type="button" ref={trigger} className="conversation-connection-manage" aria-controls={id} aria-expanded={false} onClick={toggle}>Gestionar {app.name}</button>
     </>}
     {opened && <div id={id} ref={panel} className="conversation-connection-panel" tabIndex={-1} hidden={!expanded} onKeyDown={event => {
@@ -139,7 +143,7 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
       // La que el cliente abrió se retira entera, como con su aspa; las demás se recogen.
       if (!onDismiss) toggle(); else if (!busy) onDismiss();
     }}>
-      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} onReady={settle} checkPermission onUnconfirmed={setDoubt} visible={expanded} /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} />}
+      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} onReady={settle} checkPermission onUnconfirmed={setDoubt} visible={expanded && inView} /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} onConnected={settle} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} onConnected={settle} />}
     </div>}
   </section>;
 }

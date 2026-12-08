@@ -7,13 +7,15 @@ export default function GuidedHelp({createTour,tourKey,scope='anonymous',version
  const instance=useRef(null),trigger=useRef(null),persist=useRef(true);
  const start=useCallback(()=>{
   if(!createTour||!steps?.length)return;
+  const visibleSteps=steps.filter(step=>document.querySelector(step.target)?.getClientRects().length);
+  if(!visibleSteps.length)return;
   persist.current=true;
   const tour=createTour({
    animate:true,allowClose:true,showProgress:true,overlayOpacity:.62,
    stagePadding:7,stageRadius:12,popoverClass:'mastererp-product-tour',
    nextBtnText:'Siguiente',prevBtnText:'Anterior',doneBtnText:'Cerrar',
    progressText:'Paso {{current}} de {{total}}',
-   steps:steps.map(step=>({element:step.target,popover:{title:step.title,description:step.text,side:step.side||'bottom',align:step.align||'start'}})),
+   steps:visibleSteps.map(step=>({element:step.target,popover:{title:step.title,description:step.text,side:step.side||'bottom',align:step.align||'start'}})),
    onPopoverRender:popover=>{
     if(popover.footerButtons.querySelector('[data-tour-skip]'))return;
     const skip=document.createElement('button');skip.type='button';skip.textContent='Omitir';
@@ -22,13 +24,14 @@ export default function GuidedHelp({createTour,tourKey,scope='anonymous',version
     popover.footerButtons.prepend(skip);
    },
    onDestroyed:()=>{
-    if(persist.current)markTourSeen(localStorage,{tourKey,scope,version});
+    if(persist.current&&scope)markTourSeen(localStorage,{tourKey,scope,version});
     window.setTimeout(()=>trigger.current?.focus(),0);
    }
   });
   instance.current=tour;tour.drive();
  },[createTour,scope,steps,tourKey,version]);
  useEffect(()=>{
+  if(!scope)return;
   const seen=hasSeenTour(localStorage,{tourKey,scope,version});
   if(seen)return;const timer=window.setTimeout(start,450);return()=>window.clearTimeout(timer);
  },[scope,start,tourKey,version]);

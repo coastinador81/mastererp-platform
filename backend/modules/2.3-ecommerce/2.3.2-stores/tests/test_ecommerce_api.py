@@ -4,12 +4,32 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 from unittest.mock import patch
 
-from ecommerce_api.handler import HttpError, _checkout, _claim, _customer_portal, _database_failure, _declared_exchange_rate, _request, _validate_company_profile, _validate_customer_profile, _validate_discovery_configuration, _validate_payment_configuration, _validate_store_branding, _verified_profile, lambda_handler
+from ecommerce_api.handler import HttpError, _checkout, _claim, _customer_portal, _database_failure, _declared_exchange_rate, _public_delivery_quote, _request, _validate_company_profile, _validate_customer_profile, _validate_discovery_configuration, _validate_payment_configuration, _validate_store_branding, _verified_profile, lambda_handler
 from ecommerce_api.repository import EcommerceRepository
 
 
 class EcommerceApiTest(unittest.TestCase):
     NODE_ID = "00000000-0000-0000-0000-000000000010"
+
+    def test_pickup_quote_reports_the_currency_actually_used(self):
+        repository = Mock()
+        repository.delivery_quote.return_value = {
+            "method_type": "PICKUP", "fee": 0, "currency": "USD",
+            "rule": {"kind": "FREE", "currency": "VES"},
+        }
+        quote = _public_delivery_quote(repository, "shop", self.NODE_ID, "method", 10, {})
+        self.assertEqual(quote["fee"], 0)
+        self.assertEqual(quote["rule"], {"kind": "FREE", "currency": "USD"})
+
+    def test_distance_quote_rejects_null_distance_but_accepts_zero(self):
+        repository = Mock()
+        quote = {"method_type": "OWN_DELIVERY", "rule": {"kind": "DISTANCE"}, "distance_km": None}
+        repository.delivery_quote.return_value = quote
+        with self.assertRaises(HttpError) as raised:
+            _public_delivery_quote(repository, "shop", self.NODE_ID, "method", 10, {})
+        self.assertEqual(raised.exception.code, "invalid_delivery_address")
+        quote["distance_km"] = 0
+        self.assertEqual(_public_delivery_quote(repository, "shop", self.NODE_ID, "method", 10, {}), quote)
 
     def test_reported_payment_reference_conflict_is_specific(self):
         error = SimpleNamespace(sqlstate="23505", diag=SimpleNamespace(
