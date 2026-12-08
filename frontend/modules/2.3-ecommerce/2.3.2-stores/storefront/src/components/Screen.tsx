@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.surface },
   scroll: { flexGrow: 1, paddingBottom: 96 },
   content: { width: '100%', maxWidth: contentWidth, alignSelf: 'center', paddingHorizontal: spacing.md },
-  globalAssistantLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 76, zIndex: 100, elevation: 100, justifyContent: 'flex-end', alignItems: 'center' },
+  globalAssistantLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 72, zIndex: 100, elevation: 100, justifyContent: 'flex-end', alignItems: 'stretch' },
   offline: { width: '100%', maxWidth: contentWidth, minHeight: 48, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, backgroundColor: '#fff7ed', borderBottomWidth: 1, borderBottomColor: '#fed7aa' },
   offlineText: { flex: 1, color: '#9a3412', fontSize: 11, lineHeight: 16 },
   retry: { color: '#9a3412', fontSize: 11, fontWeight: '900' },

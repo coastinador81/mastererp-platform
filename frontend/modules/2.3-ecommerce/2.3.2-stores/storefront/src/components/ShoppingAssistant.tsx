@@ -12,9 +12,9 @@ import { ProductImage } from './ProductImage';
 import { useCartFeedback } from './CartFeedback';
 
 // Ajusta aquí el tiempo de cierre automático del asistente.
-const ASSISTANT_IDLE_MS = 30_000;
+const ASSISTANT_IDLE_MS = 45_000;
 const COLLAPSED_HEIGHT = 0;
-const EXPANDED_HEIGHT_DESKTOP = 480;
+const EXPANDED_HEIGHT_DESKTOP = 680;
 
 type AssistantMessage = {
   id: string;
@@ -57,8 +57,10 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const lastPromptRequest = useRef(0);
   const [height] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
-  const expandedHeight = width < 600 ? Math.max(280, Math.min(390, windowHeight - 360)) : EXPANDED_HEIGHT_DESKTOP;
-  const expandedWidth = Math.max(260, Math.min(320, width * 0.72));
+  const expandedHeight = width < 600
+    ? Math.max(460, Math.min(Math.round(windowHeight * 0.78), windowHeight - 100))
+    : EXPANDED_HEIGHT_DESKTOP;
+  const expandedWidth = width < 600 ? Math.min(width, 560) : Math.max(380, Math.min(480, width * 0.46));
   const productById = useMemo(() => new Map((catalog?.products ?? []).map(product => [product.id, product])), [catalog?.products]);
 
   const touch = () => setLastActivity(activity => activity + 1);
@@ -221,11 +223,13 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   };
 
   const suggestions = [
-    ...(catalog?.categories.slice(0, 2).map(category => ({ label: category.name, prompt: `Busca productos de ${category.name}` })) ?? []),
     ...(assistantConfigured ? [
-      { label: 'Ideas para una receta', prompt: 'Ayúdame con ideas para una receta' },
-      { label: 'Ayuda con mi compra', prompt: 'Necesito ayuda con mi compra' },
+      { label: 'Arepas de queso', prompt: 'Quiero hacer arepas de queso' },
+      { label: 'Sancocho para 6', prompt: 'Ármame el mercado de un sancocho para 6 personas' },
+      { label: 'Ideas de receta', prompt: 'Dame ideas de recetas con lo que hay en la tienda' },
+      { label: 'Buscar harina', prompt: 'Busca harina de maíz en el catálogo' },
     ] : []),
+    ...(catalog?.categories.slice(0, 2).map(category => ({ label: category.name, prompt: `Busca productos de ${category.name}` })) ?? []),
   ];
 
   return <Animated.View pointerEvents={expanded ? 'auto' : 'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'} style={[styles.root, expanded ? styles.rootOpen : styles.rootClosed, expanded && { width: expandedWidth }, { borderColor: brand.primarySoft, height, shadowColor: brand.primaryDark }]} accessibilityLabel="Asistente IA Tu Mandaito">
@@ -334,8 +338,8 @@ function AssistantProduct({ product, onAdd, onOpen }: { product: Product; onAdd:
 }
 
 const styles = StyleSheet.create({
-  root: { width: '100%', maxWidth: 520, flexDirection: 'column', backgroundColor: '#fff', shadowOpacity: 0.14, shadowRadius: 20, shadowOffset: { width: 0, height: -5 }, overflow: 'hidden', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
-  rootOpen: { padding: 12, borderWidth: 1, borderBottomWidth: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+  root: { width: '100%', maxWidth: 560, flexDirection: 'column', backgroundColor: '#fff', shadowOpacity: 0.16, shadowRadius: 22, shadowOffset: { width: 0, height: -6 }, overflow: 'hidden', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+  rootOpen: { padding: 14, borderWidth: 1, borderBottomWidth: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   rootClosed: { padding: 0, borderWidth: 0 },
   topRow: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   heading: { minWidth: 0, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
