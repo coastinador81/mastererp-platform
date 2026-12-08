@@ -58,9 +58,9 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   const lastPromptRequest = useRef(0);
   const [height] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
   const expandedHeight = width < 600
-    ? Math.max(460, Math.min(Math.round(windowHeight * 0.78), windowHeight - 100))
+    ? Math.max(520, Math.min(Math.round(windowHeight * 0.86), windowHeight - 88))
     : EXPANDED_HEIGHT_DESKTOP;
-  const expandedWidth = width < 600 ? Math.min(width, 560) : Math.max(380, Math.min(480, width * 0.46));
+  const expandedWidth = width < 600 ? width : Math.max(400, Math.min(520, width * 0.48));
   const productById = useMemo(() => new Map((catalog?.products ?? []).map(product => [product.id, product])), [catalog?.products]);
 
   const touch = () => setLastActivity(activity => activity + 1);
