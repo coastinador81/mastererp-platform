@@ -82,7 +82,7 @@ describe('Productos', () => {
     // El mismo panel que la portada, con el primero enfocado. Sin sesión, los 10 servicios son
     // botones que abren «Iniciar sesión»; el único enlace es «Conocer Uonify».
     expect(within(panel).getByRole('button', { name: 'Producto' })).toHaveFocus();
-    expect(within(panel).getAllByRole('button')).toHaveLength(10);
+    expect(within(panel).getAllByRole('button')).toHaveLength(11);
     expect(within(panel).getAllByRole('link')).toHaveLength(1);
     expect(within(panel).getByRole('link', { name: 'Conocer Uonify' })).toHaveAttribute('href', '/productos');
     await user.keyboard('{Escape}');
@@ -123,7 +123,8 @@ describe('Productos', () => {
     expect(within(panel).getByRole('link', { name: 'Producto' })).toHaveAttribute('href', '/espacio?service=producto');
     expect(within(panel).getByRole('link', { name: 'Estudio' })).toHaveAttribute('href', '/espacio?service=estudio');
     // 5 servicios activos y «Conocer Uonify».
-    expect(within(panel).getAllByRole('link')).toHaveLength(6);
+    expect(within(panel).getByRole('link', { name: 'Ecommerce' })).toHaveAttribute('href', '/espacio?service=ecommerce');
+    expect(within(panel).getAllByRole('link')).toHaveLength(7);
     await user.click(within(panel).getByRole('link', { name: 'ERP' }));
     expect(openSignIn).not.toHaveBeenCalled();
     expect(`${router.state.location.pathname}${router.state.location.search}`).toBe('/espacio?service=erp');
