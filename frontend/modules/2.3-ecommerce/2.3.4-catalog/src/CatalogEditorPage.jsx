@@ -252,6 +252,11 @@ export default function CatalogEditorPage({definition, route, record, writable, 
         </CatalogFormSection>}
         {key === 'price' && <CatalogProductPriceSection draft={draft} disabled={disabled} update={update} applyPricingFields={applyPricingFields} notify={notify} financePricingConfig={financePricingConfig}/>}
         {key === 'images' && <CatalogFormSection title="Imágenes">
+          <label className="cat-full">
+            URL del modelo 3D (GLB)
+            <input type="url" value={draft.attributes?._catalog?.model_url || ''} disabled={disabled}
+              onChange={event => update('attributes', {...draft.attributes, _catalog: {...draft.attributes?._catalog, model_url: event.target.value.trim()}})}/>
+          </label>
           {galleryVariants.length > 0 && <label>
             Presentación
             <select value={galleryVariant?.key || ''} onChange={event => setGallerySelection(event.target.value)} aria-label="Presentación de la galería">
