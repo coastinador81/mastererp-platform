@@ -146,7 +146,17 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
     try {
       const result = await sendAssistantMessage(normalized, conversationId, selectedNode || undefined);
       setConversationId(result.conversation_id);
-      const productIds = (result.product_ids ?? []).filter(id => productById.has(id));
+      const fromAgent = (result.product_ids ?? []).filter(id => productById.has(id));
+      const fromMercado = (result.mercado ?? []).flatMap(item => {
+        if (item.product_id && productById.has(item.product_id)) return [item.product_id];
+        const needle = item.producto.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+        const hit = (catalog?.products ?? []).find(product => {
+          const name = product.name.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+          return name.includes(needle) || needle.split(/\s+/).filter(part => part.length > 3).every(part => name.includes(part));
+        });
+        return hit ? [hit.id] : [];
+      });
+      const productIds = [...new Set([...fromAgent, ...fromMercado])];
       setMessages(current => [...current, { id: createId(), role: 'assistant', text: result.message, productIds }]);
       touch();
     } catch {
