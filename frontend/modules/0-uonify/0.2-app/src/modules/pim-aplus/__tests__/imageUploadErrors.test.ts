@@ -40,8 +40,8 @@ const shown = async (failure: unknown) => {
 };
 
 it.each([
-  ['Amazon no contesta a tiempo (Chrome)', Object.assign(new Error('signal timed out'), { name: 'TimeoutError' }), 'Error al preparar imagen'],
-  ['Amazon no contesta a tiempo (Firefox)', Object.assign(new Error('The operation timed out.'), { name: 'TimeoutError' }), 'Error al preparar imagen'],
+  ['Amazon no contesta a tiempo (Chrome)', Object.assign(new Error('signal timed out'), { name: 'TimeoutError' }), 'La operación ha superado el tiempo máximo de espera (300 s).'],
+  ['Amazon no contesta a tiempo (Firefox)', Object.assign(new Error('The operation timed out.'), { name: 'TimeoutError' }), 'La operación ha superado el tiempo máximo de espera (300 s).'],
   ['sin conexión', new TypeError('Failed to fetch'), 'Sin conexión. Revisa tu red e inténtalo de nuevo.'],
   ['fallo sin texto del servidor', new ApiError(500, {}), 'La petición ha fallado (500).'],
   ['algo que no es un error', 'boom', 'Error al preparar imagen'],

@@ -1,6 +1,7 @@
 import { MARKETPLACE } from '@/shared/pim';
 import { ApiError, errorMessage } from '@/shared/api/client';
 import { toast } from '@/shared/ui';
+import { REQUEST_TIMEOUT } from '../model/constants';
 import { imageDimensionErrors, imageFileErrors } from '../model/imageRules';
 import { bytesToBase64, hexToBase64, md5Hex } from '../model/md5';
 import type { AplusImage, ImageDimensions } from '../model/types';
@@ -95,6 +96,10 @@ export async function uploadAPlusImage(file: File, minWidth: number, minHeight: 
   };
 }
 
+/** Tiempo agotado de AbortSignal.timeout: el mismo aviso que en Atributos y GPSR. */
+const timeoutText = `La operación ha superado el tiempo máximo de espera (${REQUEST_TIMEOUT / 1000} s).`;
+const isTimeout = (error: unknown) => (error as { name?: unknown } | null)?.name === 'TimeoutError';
+
 // utils/aplusImageUpload.ts 154-180
 export async function handleImageUploadWithToast(file: File, minWidth: number, minHeight: number, altText = 'Imagen'): Promise<AplusImage> {
   const toastId = toast.loading('Validando imagen...');
@@ -107,7 +112,7 @@ export async function handleImageUploadWithToast(file: File, minWidth: number, m
     const data = errorBody(error);
     const bodyError = data.body?.error || data.body?.message;
     // Lo que no redacta el servidor lo redacta la web: nunca el texto en inglés del navegador («signal timed out»).
-    const message = bodyError || data.error || data.message || (error instanceof ApiError ? error.message : errorMessage(error, 'Error al preparar imagen'));
+    const message = bodyError || data.error || data.message || (error instanceof ApiError ? error.message : errorMessage(error, isTimeout(error) ? timeoutText : 'Error al preparar imagen'));
     toast.error(message, { id: toastId });
     throw error;
   }
