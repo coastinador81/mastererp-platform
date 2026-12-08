@@ -14,10 +14,11 @@ const connected = {
   status: 'connected', deviceName: 'Mac', blenderVersion: '5.2', lastSeenAt: null,
   costPolicy: { execution: 'local', billing: 'included_subscription', extraCharge: 0 },
 };
-const entries: { name: string; Component: ComponentType<{ account: string }>; disconnect: string; method: 'delete' | 'post'; connectedLabel: string }[] = [
-  { name: 'Cloud', Component: GoogleCloudConnection, disconnect: 'Desconectar Google', method: 'delete', connectedLabel: 'Cuenta de Google conectada' },
-  { name: 'Drive', Component: DriveConnectionSettings, disconnect: 'Desconectar Google Drive', method: 'delete', connectedLabel: 'Conectado' },
-  { name: 'Blender', Component: BlenderConnectionSettings, disconnect: 'Desconectar Blender', method: 'post', connectedLabel: 'Conectado' },
+/** `reads`: consultas que hace cada tarjeta al abrir. La de Google lee la conexión y la preparación de proyecto vigente. */
+const entries: { name: string; Component: ComponentType<{ account: string }>; disconnect: string; method: 'delete' | 'post'; connectedLabel: string; reads: number }[] = [
+  { name: 'Cloud', Component: GoogleCloudConnection, disconnect: 'Desconectar Google', method: 'delete', connectedLabel: 'Cuenta de Google conectada', reads: 2 },
+  { name: 'Drive', Component: DriveConnectionSettings, disconnect: 'Desconectar Google Drive', method: 'delete', connectedLabel: 'Conectado', reads: 1 },
+  { name: 'Blender', Component: BlenderConnectionSettings, disconnect: 'Desconectar Blender', method: 'post', connectedLabel: 'Conectado', reads: 1 },
 ];
 beforeEach(() => { identity.account = 'owner@example.test'; });
 afterEach(() => vi.restoreAllMocks());
@@ -30,7 +31,7 @@ it.each(entries)('$name conserva su consulta inicial al repetir efectos con Stri
   expect(screen.queryByText(/No hemos podido recuperar/)).not.toBeInTheDocument();
 });
 
-it.each(entries)('$name no refresca ni muestra una respuesta tardía bajo la cuenta siguiente', async ({ name, Component, disconnect, method }) => {
+it.each(entries)('$name no refresca ni muestra una respuesta tardía bajo la cuenta siguiente', async ({ name, Component, disconnect, method, reads }) => {
   const get = vi.spyOn(api, 'get').mockResolvedValue(connected);
   let finish: (value: never) => void = () => {};
   const mutation = vi.spyOn(api, method).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
@@ -39,10 +40,12 @@ it.each(entries)('$name no refresca ni muestra una respuesta tardía bajo la cue
   fireEvent.click(await screen.findByRole('button', { name: disconnect }));
   fireEvent.click(screen.getByRole('button', { name: 'Confirmar desconexión' }));
   await waitFor(() => expect(mutation).toHaveBeenCalledOnce());
+  expect(get).toHaveBeenCalledTimes(reads);
   const options = mutation.mock.calls[0][method === 'post' ? 2 : 1] as { signal: AbortSignal };
   act(() => { identity.account = 'new@example.test'; window.dispatchEvent(new Event('uonify:identity-changed')); });
   expect(options.signal.aborted).toBe(true);
   await act(async () => { finish({} as never); });
-  expect(get).toHaveBeenCalledOnce();
+  // Ni una consulta más que las de apertura: nada se refresca bajo la cuenta siguiente.
+  expect(get).toHaveBeenCalledTimes(reads);
   expect(screen.queryByText(/se ha desconectado|ha eliminado esta conexión/)).not.toBeInTheDocument();
 });
