@@ -61,6 +61,7 @@ class FakeErp:
         self.refresh_error, self.rotate, self.revoke_mode, self.spaces_mode = None, False, 'ok', 'ok'
         self.id_claims, self.access_claims, self.signer = {}, {}, KEYS
         self.spaces = [{'id': TENANT, 'name': 'Espacio demo'}]
+        self.permissions = ['administration.purchases.read']
         self.contexts = {TENANT: (['erp.finance'], [{'id': COMPANY, 'name': 'Empresa demo'}])}
 
     def authorize(self, auth_url):
@@ -145,7 +146,7 @@ class FakeErp:
         if tenant:
             modules, companies = self.contexts[tenant]
             body['context'] = {'tenant_id': tenant, 'modules': modules, 'companies': companies,
-                               'permissions': ['administration.purchases.read']}
+                               'permissions': self.permissions}
         return httpx.Response(200, json=body)
 
 
@@ -276,7 +277,7 @@ def test_id_and_access_tokens_are_validated_with_a_cached_jwks(erp):
     assert erp.jwks_calls == 1  # Pedido una vez; un kid desconocido no lo vuelve a pedir enseguida.
 
 
-def test_other_account_is_account_mismatch_until_disconnected(environment, erp):
+def test_other_account_is_rejected_and_preserves_original_connection(environment, erp):
     config, google, db = environment
     with client_for(config, google) as client:
         ready(client, google, db); connect(client, erp)
@@ -284,14 +285,12 @@ def test_other_account_is_account_mismatch_until_disconnected(environment, erp):
         erp.sub, erp.email = 'cognito-sub-two', 'erp-two@example.test'
         start, _, _ = connect(client, erp)
         assert flow(client, start) == {'status': 'error', 'error': 'account_mismatch'}
-        assert client.get(BASE).json()['connection']['status'] == 'account_mismatch'
+        assert client.get(BASE).json()['connection']['status'] == 'connected'
         mismatch = row(db)
         assert (mismatch['cognito_sub'], mismatch['refresh_encrypted'], mismatch['email']) == (
             first['cognito_sub'], first['refresh_encrypted'], first['email'])
         assert erp.revoked and erp.refresh_sub.get(erp.revoked[-1]) is None
-        with pytest.raises(ErpError) as rejected:
-            store.credential_provider(db, config, user_id(db))()
-        assert rejected.value.code == 'erp_reconnect'
+        assert store.credential_provider(db, config, user_id(db))().company_id == COMPANY
         erp.sub, erp.email = 'cognito-sub-one', 'erp-one@example.test'
         start, _, _ = connect(client, erp)
         assert flow(client, start) == {'status': 'success'} and row(db)['company_id'] is not None
@@ -354,6 +353,24 @@ def test_selection_is_checked_against_the_erp_and_drops_foreign_refs(environment
             assert [r['ref'] for r in c.execute('SELECT ref FROM uony_erp_refs').fetchall()] == ['A-1']
         credential = store.credential_provider(db, config, user_id(db))()
         assert (credential.tenant_id, credential.company_id) == (TENANT, COMPANY) and 'refresh' not in repr(credential)
+
+
+def test_ecommerce_without_finance_can_link_and_select_its_company(environment, erp):
+    config, google, db = environment
+    erp.contexts[TENANT] = (['digital_sales.ecommerce'], [{'id': COMPANY, 'name': 'Solo Ecommerce'}])
+    erp.permissions = ['operations.orders.read']
+    with client_for(config, google) as client:
+        ready(client, google, db)
+        connect(client, erp)
+        connected = client.get(BASE).json()['connection']
+        assert connected['companyId'] == COMPANY
+        assert connected['modules'] == ['digital_sales.ecommerce']
+        assert connected['permissions'] == ['operations.orders.read']
+        assert client.post(BASE + '/selection', json={'tenantId': TENANT, 'companyId': COMPANY}).status_code == 200
+        assert client.post(BASE + '/selection', json={'tenantId': TENANT, 'companyId': OTHER_COMPANY}).status_code == 403
+        erp.permissions = []
+        assert client.get(BASE).json()['connection']['companies'] == []
+        assert client.post(BASE + '/selection', json={'tenantId': TENANT, 'companyId': COMPANY}).status_code == 403
 
 
 def test_access_token_lives_at_most_240_seconds_and_invalid_grant_asks_to_reconnect(environment, erp, monkeypatch):

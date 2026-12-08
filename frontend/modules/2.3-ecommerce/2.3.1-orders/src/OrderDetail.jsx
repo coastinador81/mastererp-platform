@@ -15,10 +15,30 @@ const fieldLabels={name:'Nombre',email:'Correo',phone:'Teléfono',document:'Docu
 const snapshotValue=(key,value)=>/(?:^|_)at$/.test(key)&&!Number.isNaN(Date.parse(value))?dateTime(value):String(value);
 function SnapshotFields({value,exclude=[]}){const fields=Object.entries(value||{}).filter(([key,item])=>!exclude.includes(key)&&!/(^id$|_id$|uuid|customer.?id)/i.test(key)&&item!=null&&item!==''&&typeof item!=='object'&&!/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(String(item)));return fields.length?<dl className="snapshot-fields">{fields.map(([key,item])=><div key={key}><dt>{fieldLabels[key]||key.replaceAll('_',' ')}</dt><dd>{snapshotValue(key,item)}</dd></div>)}</dl>:null}
 
-const paymentKeys=['method','status','provider','paid_at','currency','amount','amountUSD','amountVES','reference','exchangeRate','exchangeRateSource','exchangeRateEffectiveDate','paymentDate'];
+const paymentKeys=['method','status','provider','paid_at','currency','amount','amounts_by_currency','reference','exchangeRate','exchangeRateSource','exchangeRateEffectiveDate','paymentDate'];
 const deliveryKeys=['address','address_line_1','zone','label','latitude','longitude'];
 const decimal=value=>new Intl.NumberFormat('es-VE',{maximumFractionDigits:4}).format(Number(value));
-function PaymentDetails({payment}){const currency=payment.currency||'USD',amount=payment.amount??payment[`amount${currency}`],date=value=>new Intl.DateTimeFormat('es-VE',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(`${value}T00:00:00Z`));return <><dl className="snapshot-fields">{amount!=null&&<div><dt>Monto pagado</dt><dd>{money(amount,currency)}</dd></div>}{payment.amountUSD!=null&&currency!=='USD'&&<div><dt>Equivalente en dólares</dt><dd>{money(payment.amountUSD,'USD')}</dd></div>}{payment.amountVES!=null&&currency!=='VES'&&<div><dt>Equivalente en bolívares</dt><dd>{money(payment.amountVES,'VES')}</dd></div>}{payment.reference&&<div><dt>Referencia</dt><dd>{payment.reference}</dd></div>}{payment.exchangeRate&&<div><dt>Tasa de cambio</dt><dd>{decimal(payment.exchangeRate)} VES/USD</dd></div>}{payment.exchangeRateEffectiveDate&&<div><dt>Fecha de la tasa</dt><dd>{date(payment.exchangeRateEffectiveDate)}</dd></div>}{payment.paymentDate&&<div><dt>Fecha del pago</dt><dd>{date(payment.paymentDate)}</dd></div>}{!payment.paymentDate&&payment.paid_at&&<div><dt>Fecha del pago</dt><dd>{dateTime(payment.paid_at)}</dd></div>}</dl><SnapshotFields value={payment} exclude={paymentKeys}/></>}
+function PaymentDetails({payment}) {
+  const currency = payment.currency || 'USD';
+  const legacy = Object.entries(payment).filter(([key]) => /^amount[A-Z]{3}$/.test(key));
+  const amounts = payment.amounts_by_currency ?? Object.fromEntries(
+    legacy.map(([key, value]) => [key.slice('amount'.length), value]),
+  );
+  const amount = payment.amount ?? amounts[currency];
+  const date = value => new Intl.DateTimeFormat('es-VE', {
+    dateStyle: 'medium', timeZone: 'UTC',
+  }).format(new Date(`${value}T00:00:00Z`));
+  return <><dl className="snapshot-fields">
+    {amount != null && <div><dt>Monto pagado</dt><dd>{money(amount,currency)}</dd></div>}
+    {amounts.USD != null && currency !== 'USD' && <div><dt>Equivalente en dólares</dt><dd>{money(amounts.USD,'USD')}</dd></div>}
+    {amounts.VES != null && currency !== 'VES' && <div><dt>Equivalente en bolívares</dt><dd>{money(amounts.VES,'VES')}</dd></div>}
+    {payment.reference && <div><dt>Referencia</dt><dd>{payment.reference}</dd></div>}
+    {payment.exchangeRate && <div><dt>Tasa de cambio</dt><dd>{decimal(payment.exchangeRate)} VES/USD</dd></div>}
+    {payment.exchangeRateEffectiveDate && <div><dt>Fecha de la tasa</dt><dd>{date(payment.exchangeRateEffectiveDate)}</dd></div>}
+    {payment.paymentDate && <div><dt>Fecha del pago</dt><dd>{date(payment.paymentDate)}</dd></div>}
+    {!payment.paymentDate && payment.paid_at && <div><dt>Fecha del pago</dt><dd>{dateTime(payment.paid_at)}</dd></div>}
+  </dl><SnapshotFields value={payment} exclude={[...paymentKeys, ...legacy.map(([key]) => key)]}/></>;
+}
 function DeliveryDetails({delivery}){return <><dl className="snapshot-fields">{delivery.label&&<div><dt>Tipo de dirección</dt><dd>{delivery.label}</dd></div>}{delivery.zone&&<div><dt>Zona</dt><dd>{delivery.zone}</dd></div>}{delivery.latitude!=null&&delivery.longitude!=null&&<div><dt>Ubicación</dt><dd>Ubicación registrada</dd></div>}</dl><SnapshotFields value={delivery} exclude={deliveryKeys}/></>}
 
 function Progress({ status }) {

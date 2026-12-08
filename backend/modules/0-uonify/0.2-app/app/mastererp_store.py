@@ -148,16 +148,15 @@ def _drop_refs(connection, user_id, tenant_id, company_id):
 
 def save(connection, user_id, issuer, identity, refresh_encrypted, scope, status, tenant_id, company_id):
     """Guarda la conexión con la regla de cuenta: el sub de Cognito se fija en la primera conexión;
-    otra cuenta deja 'account_mismatch' sin tocar la credencial guardada (desconectar para cambiar).
+    otra cuenta devuelve 'account_mismatch' y conserva íntegro el vínculo anterior.
     Devuelve el estado resultante."""
     if status not in ('connected', 'not_linked'):
         raise ValueError('estado no admitido')
     current = connection.execute('SELECT issuer,cognito_sub FROM erp_connections WHERE user_id=%s FOR UPDATE',
                                  (user_id,)).fetchone()
-    forget(user_id)
     if current and (current['issuer'], current['cognito_sub']) != (issuer, identity['sub']):
-        connection.execute("UPDATE erp_connections SET status='account_mismatch' WHERE user_id=%s", (user_id,))
         return 'account_mismatch'
+    forget(user_id)
     if status != 'connected':
         tenant_id = company_id = None
     connection.execute('''INSERT INTO erp_connections(user_id,issuer,cognito_sub,email,refresh_encrypted,scope,

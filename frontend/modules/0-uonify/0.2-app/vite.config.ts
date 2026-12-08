@@ -16,6 +16,7 @@ const VENDOR = /node_modules[\\/](react|react-dom|scheduler|react-router|@tansta
 export default defineConfig(({ isSsrBuild }) => ({
   plugins: [react()],
   resolve: {
+    dedupe: ['react', 'react-dom', 'driver.js', 'jspdf'],
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   server: { host: '127.0.0.1', port: 5173, strictPort: true, proxy: {

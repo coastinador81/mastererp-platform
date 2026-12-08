@@ -7,6 +7,7 @@
  */
 export type ServiceId =
   | 'erp'
+  | 'ecommerce'
   | 'producto'
   | 'analitica'
   | 'auditoria'
@@ -29,6 +30,7 @@ export interface ServiceInfo {
 }
 
 export const SERVICES: Record<ServiceId, ServiceInfo> = {
+  ecommerce: { name: 'Ecommerce', icon: 'ecommerce.png', description: 'Consulta los pedidos de tu empresa.' },
   erp: { name: 'ERP', icon: 'erp.png', description: 'Inventario, compras, ventas y finanzas coordinados en un mismo lugar.', title: 'Conecta tu operación', detail: 'Empieza vinculando las fuentes con las que trabaja tu empresa.', capabilities: ['Inventario y existencias por almacén', 'Compras, ventas y proveedores', 'Finanzas y tesorería', 'Informes de operación'] },
   producto: { name: 'Producto', icon: 'catalogo.png', description: 'Crea, importa y prepara tus fichas de producto para cada canal.' },
   analitica: { name: 'Analítica', icon: 'analitica.png', description: 'Consulta el rendimiento de tus productos, canales y operaciones.', title: 'Reúne tus datos', detail: 'Conecta tus canales para ver sus resultados en una misma vista.', capabilities: ['Rendimiento por producto y canal', 'Ventas, márgenes y tendencias', 'Alertas cuando algo cambia', 'Informes listos para compartir'] },
@@ -94,7 +96,7 @@ export function catalogIconSrc(id: CatalogServiceId): string {
   return serviceIcon(id);
 }
 
-const ACTIVE_CATALOG: CatalogServiceId[] = ['producto', 'estudio', 'erp', 'nexus', 'agentes'];
+const ACTIVE_CATALOG: CatalogServiceId[] = ['producto', 'estudio', 'erp', 'ecommerce', 'nexus', 'agentes'];
 const SOON_CATALOG: CatalogServiceId[] = ['analitica', 'auditoria', 'academy', 'logistica', 'fabrica'];
 
 /**
@@ -114,7 +116,7 @@ export const SERVICE_CATALOG: ServiceCatalogEntry[] = [...ACTIVE_CATALOG, ...SOO
 
 /** Aplicaciones del equipo que el menú de servicios abre en su propio dominio. */
 export interface ExternalAppEntry {
-  id: 'sistemas' | 'ecommerce';
+  id: 'sistemas';
   name: string;
   href: string;
   iconSrc: string;
@@ -124,12 +126,12 @@ export interface ExternalAppEntry {
 
 export const EXTERNAL_APPS: readonly ExternalAppEntry[] = [
   { id: 'sistemas', name: 'Sistemas', href: 'https://argos-dev.uonify.com/', iconSrc: '/assets/product-icons/sistemas.png', label: 'Abrir Sistemas, gestión de infraestructura' },
-  { id: 'ecommerce', name: 'Ecommerce', href: 'https://ecom-dev.uonify.com/', iconSrc: '/assets/product-icons/ecommerce.png', label: 'Abrir Ecommerce, tu tienda online' },
 ];
 
 const SERVICE_MODULES: Partial<Record<CatalogServiceId, readonly string[]>> = {
   producto: ['erp.catalog', 'digital_sales.product_content', 'digital_sales.marketplaces', 'digital_sales.ecommerce'],
   erp: ['erp.'],
+  ecommerce: ['digital_sales.ecommerce'],
   logistica: ['erp.transport', 'erp.operations', 'digital_sales.ecommerce'],
   estudio: ['video.creation'],
 };

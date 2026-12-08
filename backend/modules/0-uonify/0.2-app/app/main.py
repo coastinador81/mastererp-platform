@@ -33,6 +33,7 @@ from .google_drive_routes import routes as drive_routes
 from .google_cloud_routes import routes as cloud_routes
 from .mastererp_oauth import routes as erp_connection_routes
 from .erp_routes import routes as erp_routes
+from .ecommerce_routes import routes as ecommerce_routes
 from .amazon_provider import AmazonProvider
 from .amazon_routes import routes as amazon_routes
 from .amazon_vendor_read import routes as amazon_vendor_read_routes
@@ -160,6 +161,7 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     # ERP · Finanzas: conexión como Drive (incluye /api/auth/mastererp/callback) y sus pantallas.
     app.include_router(erp_connection_routes(settings, database))
     app.include_router(erp_routes(settings, database))
+    app.include_router(ecommerce_routes(settings, database))
     app.include_router(google_setup_routes(settings, database, cloud))
     app.include_router(amazon_routes(settings, database, amazon))
     # Amazon Vendor (149): misma app y mismo gateway; solo lectura y solo la lista piloto.

@@ -44,10 +44,9 @@ function fromLive(live: LiveStatus): Patch {
   const companies = (live.companies ?? []).filter(company => typeof company?.id === 'string' && typeof company?.name === 'string');
   // Si el servidor no trae los permisos, el menú no los adivina: deja abrir y la API decide (403 → «Acceso denegado.»).
   const context: SpaceContext = { tenant_id: tenant, modules: live.modules ?? [MODULE], permissions: live.permissions ?? READ_PERMISSIONS, companies };
-  if (live.modules && !live.modules.includes(MODULE)) return { spaces, tenant, context, company: '', moduleCatalog: live.moduleCatalog, status: 'no-access', message: 'No tienes acceso a Finanzas en este espacio.' };
   if (!companies.length) return { spaces, tenant, context, company: '', moduleCatalog: live.moduleCatalog, status: 'no-access', message: 'No hay empresas activas autorizadas para este módulo.' };
-  const company = live.companyId ?? '';
-  return { spaces, tenant, context, company, moduleCatalog: live.moduleCatalog, status: 'connected', message: company ? null : 'Selecciona una empresa para trabajar con Finanzas.' };
+  const company = companies.find(item => item.id === live.companyId)?.id ?? '';
+  return { spaces, tenant, context, company, moduleCatalog: live.moduleCatalog, status: 'connected', message: company ? null : 'Selecciona una empresa para continuar.' };
 }
 
 const failure = (error: unknown): Patch =>
@@ -83,6 +82,7 @@ export const useMastererp = create<MastererpState>((set, get) => ({
   selectCompany: company => {
     const { tenant, context } = get();
     if (!context?.companies.some(item => item.id === company)) return;
+    set({ status: 'checking', message: 'Validando espacio y permisos…', company: '' });
     void liveSelect(tenant, company).then(live => set(fromLive(live)), error => set(failure(error)));
   },
   disconnect: () => {
@@ -93,5 +93,5 @@ export const useMastererp = create<MastererpState>((set, get) => ({
 }));
 
 /** Lista para pedir datos reales: conectado, con espacio y empresa. */
-export const readyScope = (state: Pick<MastererpState, 'status' | 'tenant' | 'company'>): { tenant: string; company: string } | null =>
-  state.status === 'connected' && state.tenant && state.company ? { tenant: state.tenant, company: state.company } : null;
+export const readyScope = (state: Pick<MastererpState, 'status' | 'tenant' | 'company' | 'context'>): { tenant: string; company: string } | null =>
+  state.status === 'connected' && state.context?.modules.includes(MODULE) && state.tenant && state.company ? { tenant: state.tenant, company: state.company } : null;

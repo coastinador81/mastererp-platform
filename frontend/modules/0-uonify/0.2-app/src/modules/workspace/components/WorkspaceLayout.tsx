@@ -45,7 +45,7 @@ import '../styles/index.css';
  */
 
 /** Servicios con mesa propia también en vivo: su módulo pinta la vista en el <Outlet/>. */
-const MODULE_WORKBENCHES: readonly string[] = ['producto', 'erp', 'agentes', 'estudio'];
+const MODULE_WORKBENCHES: readonly string[] = ['producto', 'erp', 'agentes', 'estudio', 'ecommerce'];
 function WorkspaceShell() {
   useLiveHistory();
   useDurableRecovery();
@@ -174,7 +174,7 @@ function WorkspaceShell() {
 
 /**
  * Reglas de recarga: recargar (o entrar directamente en) el espacio lleva al
- * lienzo limpio, salvo `?service=`, que abre ese servicio (ver model/entry.ts).
+ * lienzo limpio o conserva un enlace directo según model/entry.ts.
  */
 export function WorkspaceLayout() {
   const location = useLocation();

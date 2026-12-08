@@ -13,7 +13,8 @@ from fastapi.responses import JSONResponse
 
 from . import mastererp_store as store
 from .google_drive_oauth import entitled
-from .mastererp_api import get_record, list_records
+from .mastererp_api import get_record, list_records, spaces
+from .mastererp_oauth import FINANCE_MODULE
 from .mastererp_config import load_mastererp_config
 from .mastererp_refs import project_item, project_record, remember, remember_page, resolve
 from .mastererp_types import COLLECTIONS, ErpError
@@ -49,7 +50,12 @@ def routes(settings, database) -> APIRouter:
             user = entitled(connection, request)
         if kind not in COLLECTIONS:
             raise ErpError('erp_not_found')
-        return user['id'], store.credential_provider(database, settings, user['id'])()
+        credential = store.credential_provider(database, settings, user['id'])()
+        context = upstream(user['id'], credential, lambda: spaces(config, credential, credential.tenant_id))['context']
+        if (FINANCE_MODULE not in context['modules']
+                or not any(company['id'] == credential.company_id for company in context['companies'])):
+            raise ErpError('erp_denied')
+        return user['id'], credential
 
     def upstream(user_id, credential, call):
         try:

@@ -7,7 +7,7 @@ import { isServiceId, servicePath, WORKSPACE_PATH } from './services';
  * vuelve SIEMPRE al lienzo limpio, como una entrada nueva, aunque la URL fuera la
  * de un servicio o una ficha. Excepción: `?service=<id>` abre ese servicio (enlace
  * profundo del PROTO `index.html?view=espacio&service=…`, aquí /espacio?service=…).
- * Las páginas que no son servicios (Configuración, facturación) se quedan donde están.
+ * Configuración, facturación y Ecommerce conservan su URL al entrar o recargar.
  *
  * Devuelve a dónde redirigir en la primera pintura del documento, o null si la
  * URL ya es la correcta.
@@ -20,6 +20,11 @@ export function entryRedirect(pathname: string, search: string): string | null {
   if (clean === servicePath('nexus') && new URLSearchParams(search).get('blenderPair')) return null;
   if (clean === WORKSPACE_PATH && !search) return null;
   if (workspacePageOf(clean)) return null;
+  // Pedidos admite enlaces directos al listado y a cada ficha.
+  const ecommerce = servicePath('ecommerce');
+  const orders = ecommerce + '/pedidos';
+  if (clean === ecommerce || clean === orders) return null;
+  if (clean.startsWith(orders + '/') && !clean.slice(orders.length + 1).includes('/')) return null;
   return WORKSPACE_PATH;
 }
 

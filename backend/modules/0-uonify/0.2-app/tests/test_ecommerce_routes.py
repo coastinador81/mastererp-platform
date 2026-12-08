@@ -1,0 +1,54 @@
+from uuid import uuid4
+
+from conftest import client_for
+from test_mastererp_connection import BASE, COMPANY, OTHER_COMPANY, TENANT, connect, ready
+from test_mastererp_connection import erp  # noqa: F401
+from app import ecommerce_routes
+
+
+def test_orders_read_requires_current_context_and_permission(environment, erp, monkeypatch):
+    config, google, db = environment
+    erp.contexts[TENANT] = (['digital_sales.ecommerce'], [{'id': COMPANY, 'name': 'Solo Ecommerce'}])
+    erp.permissions = ['operations.orders.read']
+    order_id = str(uuid4())
+    calls = []
+    switch_to = None
+
+    def read(config, credential, order_id=None, filters=None):
+        calls.append((credential.tenant_id, credential.company_id, order_id, filters))
+        if switch_to:
+            with db.connect() as connection:
+                connection.execute('UPDATE erp_connections SET company_id=%s WHERE tenant_id=%s',
+                                   (switch_to, TENANT))
+        return {'id': order_id, 'payment_snapshot': {
+            'currency': 'USD', 'amountUSD': '1.18', 'amountVES': '440', 'status': 'PAID',
+        }} if order_id else {'items': []}
+
+    monkeypatch.setattr(ecommerce_routes, 'read_orders', read)
+    monkeypatch.setattr(ecommerce_routes, 'spaces', lambda config, credential, tenant: {
+        'context': {'modules': erp.contexts[tenant][0], 'companies': erp.contexts[tenant][1],
+                    'permissions': erp.permissions},
+    })
+    path = f'/api/ecommerce/v1/companies/{COMPANY}/orders'
+    headers = {'X-Tenant-Id': TENANT}
+    with client_for(config, google) as client:
+        ready(client, google, db)
+        connect(client, erp)
+        assert client.get(path + '?limit=10', headers=headers).json() == {'items': []}
+        assert client.get(path + '/' + order_id, headers=headers).json() == {
+            'id': order_id, 'payment_snapshot': {
+                'currency': 'USD', 'status': 'PAID', 'amounts_by_currency': {'USD': '1.18', 'VES': '440'},
+            },
+        }
+        assert client.post(path, headers=headers, json={}).status_code == 405
+        assert client.get(path, headers={'X-Tenant-Id': str(uuid4())}).status_code == 409
+        switch_to = OTHER_COMPANY
+        assert client.get(path + '/' + order_id, headers=headers).status_code == 409
+        assert client.post(BASE + '/selection', json={'tenantId': TENANT, 'companyId': COMPANY}).status_code == 200
+        erp.permissions = []
+        response = client.get(path, headers=headers)
+        assert response.status_code == 403
+        assert response.headers['cache-control'] == 'no-store'
+        assert client.get(BASE).json()['connection']['companies'] == []
+    assert calls == [(TENANT, COMPANY, None, {'limit': '10'}), (TENANT, COMPANY, order_id, None),
+                     (TENANT, COMPANY, order_id, None)]
