@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCanDismiss, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '@/store/StoreProvider';
 import { activePresentations, hasBasePresentation, presentationLabel } from '@/standalone-presentations';
@@ -66,7 +66,12 @@ export default function ProductPage() {
     ? catalog?.products.filter(item => item.category_ref === categoryRef) ?? []
     : [];
   const panelWidth = Math.min(360, Math.max(260, Math.min(width - 40, width * 0.76))) + 15;
-  const panelStyle = { width: panelWidth, maxHeight: '94%' as const };
+  // A 5 px shorter centered sheet starts 2.5 px lower before translation.
+  const panelStyle: ViewStyle = {
+    width: panelWidth,
+    maxHeight: Platform.OS === 'web' ? 'calc(94% - 5px)' as ViewStyle['maxHeight'] : '94%',
+    transform: [{ translateY: Platform.OS === 'web' ? 17.5 : 15 }],
+  };
   const imageWidth = Math.max(0, panelWidth - 32);
 
   if (!product) return <SafeAreaView style={styles.overlay}>
