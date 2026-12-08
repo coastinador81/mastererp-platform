@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import { completeLoginIfNeeded, isAuthenticated } from '../auth';
 import { loadCatalog } from '../api';
 import { readCatalogCache, writeCatalogCache } from '../catalog-cache.mjs';
@@ -29,9 +29,6 @@ function initialNode() { return typeof localStorage === 'undefined' ? '' : local
 const cachedCatalog = () => typeof localStorage === 'undefined'
   ? null
   : readCatalogCache(localStorage, storefrontScope()) as StorefrontCatalog | null;
-async function loadCatalogWithRate(nodeId?: string, onCatalogProgress?: (catalog: StorefrontCatalog) => void) {
-  return loadCatalog(nodeId, onCatalogProgress);
-}
 function initialCart(): CartLine[] {
   if (typeof sessionStorage === 'undefined') return [];
   try { return JSON.parse(sessionStorage.getItem(cartKey()) || '[]'); }
@@ -56,44 +53,54 @@ export function StoreProvider({ children }: PropsWithChildren) {
   const [error, setError] = useState('');
   const [selectedNode, setSelectedNode] = useState(initialSelectedNode);
 
-  const refreshCatalog = useCallback(async () => {
-    setLoading(true);
+  const catalogRequest = useRef(0);
+
+  const requestCatalog = useCallback(async (
+    node: string,
+    options: { background?: boolean; errorMessage?: string; onComplete?: (catalog: StorefrontCatalog) => void } = {},
+  ) => {
+    const request = ++catalogRequest.current;
+    if (!options.background) setLoading(true);
     setError('');
+    const publish = (next: StorefrontCatalog) => {
+      setCatalog(next);
+      setSelectedNode(next.store.node_id);
+      setLoading(false);
+    };
     try {
-      const nextCatalog = await loadCatalogWithRate(selectedNode || undefined, progressCatalog => {
-        setCatalog(progressCatalog);
-        setSelectedNode(progressCatalog.store.node_id);
-        setLoading(false);
+      const next = await loadCatalog(node || undefined, progress => {
+        if (request === catalogRequest.current) publish(progress);
       });
-      setCatalog(nextCatalog);
-      setSelectedNode(nextCatalog.store.node_id);
-      if (typeof localStorage !== 'undefined') localStorage.setItem(nodeKey(), nextCatalog.store.node_id);
-      if (typeof localStorage !== 'undefined') writeCatalogCache(localStorage, storefrontScope(), nextCatalog);
+      if (request !== catalogRequest.current) return;
+      publish(next);
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(nodeKey(), next.store.node_id);
+        writeCatalogCache(localStorage, storefrontScope(), next);
+      }
+      options.onComplete?.(next);
+    } catch (reason) {
+      if (request === catalogRequest.current && !options.background) {
+        setError(friendlyCatalogError(reason, options.errorMessage));
+      }
+    } finally {
+      if (request === catalogRequest.current) setLoading(false);
     }
-    catch (reason) {
-      setError(friendlyCatalogError(reason));
-    } finally { setLoading(false); }
-  }, [selectedNode]);
+  }, []);
+
+  const refreshCatalog = useCallback(() => requestCatalog(selectedNode), [requestCatalog, selectedNode]);
+
+  useEffect(() => {
+    const request = catalogRequest.current;
+    queueMicrotask(() => {
+      if (request === catalogRequest.current) {
+        void requestCatalog(initialSelectedNode, { background: initialCatalog !== null });
+      }
+    });
+    return () => { catalogRequest.current += 1; };
+  }, [initialCatalog, initialSelectedNode, requestCatalog]);
 
   useEffect(() => {
     let cancelled = false;
-    if (!initialCatalog) {
-      loadCatalogWithRate(initialSelectedNode || undefined, progressCatalog => {
-        if (cancelled) return;
-        setCatalog(progressCatalog);
-        setSelectedNode(progressCatalog.store.node_id);
-        setLoading(false);
-      })
-        .then(nextCatalog => {
-          if (cancelled) return;
-          setCatalog(nextCatalog);
-          setSelectedNode(nextCatalog.store.node_id);
-          if (typeof localStorage !== 'undefined') localStorage.setItem(nodeKey(), nextCatalog.store.node_id);
-          if (typeof localStorage !== 'undefined') writeCatalogCache(localStorage, storefrontScope(), nextCatalog);
-        })
-        .catch(reason => { if (!cancelled) setError(friendlyCatalogError(reason)); })
-        .finally(() => { if (!cancelled) setLoading(false); });
-    }
     completeLoginIfNeeded()
       .then(session => { if (!cancelled) setAuthenticated(session); })
       .catch(reason => {
@@ -103,7 +110,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
       })
       .finally(() => { if (!cancelled) setSessionLoading(false); });
     return () => { cancelled = true; };
-  }, [initialCatalog, initialSelectedNode]);
+  }, []);
 
   useEffect(() => {
     if (!authenticated) return;
@@ -130,29 +137,19 @@ export function StoreProvider({ children }: PropsWithChildren) {
     clearCart: () => setCart([]),
     selectNode: async id => {
       if (!id || id === selectedNode) return;
-      setLoading(true); setError('');
-      try {
-        const next = await loadCatalogWithRate(id, progressCatalog => {
-          setCatalog(progressCatalog);
-          setSelectedNode(progressCatalog.store.node_id);
-          setLoading(false);
-        });
-        // El cambio de nodo no invalida el carrito. Conservamos sus líneas para que
-        // el cliente pueda decidir qué retirar o cambiar; Checkout valida el stock
-        // contra el catálogo del nodo nuevo y muestra el aviso correspondiente.
-        setCatalog(next); setSelectedNode(next.store.node_id);
-        const unavailable = cart.filter(line => {
-          const product = next.products.find(item => item.id === line.product.id);
-          return !product || product.available < line.quantity;
-        });
-        if (unavailable.length) {
-          const names = unavailable.map(line => `“${line.product.name}”`).join(', ');
-          setError(`${names} ${unavailable.length === 1 ? 'no está disponible' : 'no están disponibles'} en este nodo. Puedes cambiar de nodo o ajustar el carrito.`);
-        }
-        if (typeof localStorage !== 'undefined') localStorage.setItem(nodeKey(), next.store.node_id);
-        if (typeof localStorage !== 'undefined') writeCatalogCache(localStorage, storefrontScope(), next);
-      } catch (reason) { setError(friendlyCatalogError(reason, 'No se pudo cambiar el nodo.')); }
-      finally { setLoading(false); }
+      await requestCatalog(id, {
+        errorMessage: 'No se pudo cambiar el nodo.',
+        onComplete: next => {
+          const unavailable = cart.filter(line => {
+            const product = next.products.find(item => item.id === line.product.id);
+            return !product || product.available < line.quantity;
+          });
+          if (unavailable.length) {
+            const names = unavailable.map(line => `“${line.product.name}”`).join(', ');
+            setError(`${names} ${unavailable.length === 1 ? 'no está disponible' : 'no están disponibles'} en este nodo. Puedes cambiar de nodo o ajustar el carrito.`);
+          }
+        },
+      });
     },
     refreshCatalog,
     refreshSession: async () => {
@@ -160,7 +157,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
       try { setAuthenticated(await completeLoginIfNeeded()); }
       finally { setSessionLoading(false); }
     },
-  }), [authenticated, cart, catalog, error, loading, refreshCatalog, selectedNode, sessionError, sessionLoading]);
+  }), [authenticated, cart, catalog, error, loading, refreshCatalog, requestCatalog, selectedNode, sessionError, sessionLoading]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
