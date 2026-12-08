@@ -46,6 +46,7 @@ export type DiscoveryConfiguration = {
   searchAliases?: Record<string, string[]>;
 };
 export type StoreConfiguration = {
+  storefrontLayout?: string;
   currency?: string;
   headline?: string;
   deliveryFee?: string | number;

@@ -7,18 +7,21 @@ type SmartSearchProps = {
   onChangeText: (value: string) => void;
   onSearch?: () => void;
   placeholder?: string;
-  presentation?: 'home' | 'catalog';
+  presentation?: 'home' | 'catalog' | 'compact-outline';
   grocery?: boolean;
 };
 
 export function SmartSearch({ value, onChangeText, onSearch, placeholder = 'Buscar productos o marcas', presentation = 'catalog', grocery = false }: SmartSearchProps) {
   const home = presentation === 'home';
+  const outline = presentation === 'compact-outline';
   const brand = useBrand();
   return <View style={[styles.shell, home && styles.homeShell, home && { backgroundColor: brand.primarySoft, borderColor: brand.primary }]}>
     {home ? <><Text style={[styles.title, { color: brand.primaryInk }]}>¿Qué necesitas hoy?</Text><View style={styles.label}><View style={[styles.dot, { backgroundColor: brand.secondary }]} /><Text style={[styles.hint, { color: brand.primaryDark }]}>{grocery ? 'Busca un producto o cuéntanos qué quieres preparar.' : 'Busca por producto, marca o categoría.'}</Text></View></> : null}
-    <View style={[styles.inputRow, home && styles.homeInputRow]}>
-      <Ionicons name="search-outline" size={home ? 18 : 20} color={home ? brand.primaryDark : '#69726e'} />
-      <TextInput value={value} onChangeText={onChangeText} onSubmitEditing={onSearch} returnKeyType="search" placeholder={placeholder} placeholderTextColor="#87938c" style={[styles.input, home && styles.homeInput]} accessibilityLabel="Buscar productos o ingredientes" />
+    <View style={[styles.inputRow, home && styles.homeInputRow, outline && styles.outlineRow]}>
+      {outline ? <Pressable accessibilityRole="button" accessibilityLabel="Pesquisar" onPress={onSearch}>
+        <Ionicons name="search-outline" size={14} color="#fff" />
+      </Pressable> : <Ionicons name="search-outline" size={home ? 18 : 20} color={home ? brand.primaryDark : '#69726e'} />}
+      <TextInput value={value} onChangeText={onChangeText} onSubmitEditing={onSearch} returnKeyType="search" placeholder={placeholder} placeholderTextColor={outline ? '#e8edf9' : '#87938c'} style={[styles.input, home && styles.homeInput, outline && styles.outlineInput]} accessibilityLabel={outline ? placeholder : 'Buscar productos o ingredientes'} />
       {home ? <Pressable style={[styles.voiceButton, { backgroundColor: brand.primarySoft }]} onPress={() => onChangeText('')} accessibilityLabel="Limpiar búsqueda"><Ionicons name="mic-outline" size={17} color={brand.primaryDark} /></Pressable> : null}
       {home && onSearch ? <Pressable style={[styles.searchButton, { backgroundColor: brand.primary }]} onPress={onSearch} accessibilityLabel="Buscar"><Text style={styles.searchButtonText}>Buscar</Text></Pressable> : null}
     </View>
@@ -37,6 +40,8 @@ const styles = StyleSheet.create({
   homeInputRow: { minHeight: 45, marginTop: 9, paddingLeft: 10, paddingRight: 4, borderWidth: 1, borderColor: '#dceadd', borderRadius: 13, backgroundColor: '#fff', gap: 7 },
   input: { flex: 1, minWidth: 0, color: '#18201e', fontSize: 14, outlineStyle: 'none' } as never,
   homeInput: { color: '#12362b', fontSize: 12 },
+  outlineRow: { minHeight: 25, paddingHorizontal: 8, borderWidth: 1, borderColor: '#e8edf9', borderRadius: 20, backgroundColor: 'transparent', gap: 5 },
+  outlineInput: { color: '#fff', fontSize: 10, paddingVertical: 0, minHeight: 23 },
   voiceButton: { width: 35, height: 35, borderRadius: 11, backgroundColor: '#edf6e9', alignItems: 'center', justifyContent: 'center' },
   searchButton: { minWidth: 58, height: 35, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#176b4a' },
   searchButtonText: { color: '#fff', fontSize: 11, fontWeight: '900' },

@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+
+test('pickup from the order list points to counter collection rather than routes', () => {
+  const entry = { order: { delivery_snapshot: { kind: 'PICKUP' } }, stage: 'READY' };
+  assert.equal(readyStep(entry).route, 'orders');
+  assert.equal(readyStep(entry).title, 'Listo para retirar');
+});
 import { buildQueue, canComplete, progressOf, readyStep, stageLabelFor } from './preparationQueue.mjs';
 
 const order = (id, status, created_at) => ({ id, status, created_at, items: [{ id: `${id}-l1` }, { id: `${id}-l2` }] });
