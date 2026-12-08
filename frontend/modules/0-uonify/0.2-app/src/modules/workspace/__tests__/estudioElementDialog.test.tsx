@@ -28,6 +28,7 @@ function fakeClient(initial: EstudioElement[]) {
       stored = [...stored, created];
       return created;
     }),
+    photo: vi.fn(async () => new Blob(['foto'], { type: 'image/jpeg' })),
   };
   return client;
 }
