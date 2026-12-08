@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import EcommerceHelp from '../../src/EcommerceHelp.jsx';
 import { MODULES } from '../../../../shared/module-launcher/module-launcher.mjs';
 import { detailHref, listHref } from '../../../../app-shell/src/detailRoutes.mjs';
 import { FLOW, NEXT, dateTime, eventReasonLabel, handoffFor, money, operationalHistory, paymentMethodLabel, paymentStatusLabel, statusLabel } from './orderView.js';
@@ -121,7 +122,7 @@ function FailedDeliveryReceipt({order, submit}) {
   </form>;
 }
 
-export default function OrderDetail({ order, companyProfile, writable, transition, addNote, correctAddress, completePickup, canCorrectAddress, requestReturn, decideReturn, receiveReturn, permissions, nodes, close, nodeName, canOpenCustomer }) {
+export default function OrderDetail({ runtime, order, companyProfile, writable, transition, addNote, correctAddress, completePickup, canCorrectAddress, requestReturn, decideReturn, receiveReturn, permissions, nodes, close, nodeName, canOpenCustomer }) {
   const delivery = order.delivery_snapshot || {}, customer = order.customer_snapshot || {}, payment = order.payment_snapshot || {};
   const isPickup=order.delivery_method_snapshot?.type==='PICKUP',paymentReady=['VALIDATED','PENDING_COLLECTION'].includes(payment.status),refundRequired=order.status==='CANCELLED'&&!payment.refunded_at&&payment.status!=='REFUNDED'&&(['VALIDATED','PAID'].includes(payment.status)||Boolean(payment.paid_at)),next=(NEXT[order.status]||[]).filter(value=>value!=='CANCELLED'&&(!isPickup||value!=='OUT_FOR_DELIVERY')&&(value!=='CONFIRMED'||paymentReady)),handoff=handoffFor(order),address=delivery.address||delivery.address_line_1||'';
   const failedDelivery=order.status==='READY'&&(
@@ -135,7 +136,17 @@ export default function OrderDetail({ order, companyProfile, writable, transitio
   const financeUrl=MODULES.find(module=>module.id==='finance')?.href,customerUrl=canOpenCustomer&&financeUrl&&order.customer_id?`${financeUrl}#/modulos/finanzas/administracion/clientes/${encodeURIComponent(order.customer_id)}`:'',paymentReviewUrl=financeUrl?`${financeUrl}#/modulos/finanzas/administracion/cobros/${encodeURIComponent(order.id)}`:'';
   return <div className="figma-order-detail">
     <button type="button" className="od-back" onClick={close}><FinanceIcon name="arrow"/>Volver a pedidos</button>
-    <div className="od-header"><div><div className="od-breadcrumb">E-commerce <span>/</span> Pedidos <span>/</span> {order.number}</div><h1>Pedido {order.number}</h1><p>Creado el {dateTime(order.created_at)} · Última actualización {dateTime(order.updated_at)}</p></div><div className="od-header-actions"><button type="button" className="od-button secondary" onClick={()=>window.print()}>Imprimir</button><OrderInvoicePreview key={order.id} order={order} companyProfile={companyProfile}/></div></div>
+    <div className="od-header"><div><div className="od-breadcrumb">E-commerce <span>/</span> Pedidos <span>/</span> {order.number}</div><h1>Pedido {order.number}</h1><p>Creado el {dateTime(order.created_at)} · Última actualización {dateTime(order.updated_at)}</p></div><div className="od-header-actions"><EcommerceHelp runtime={runtime} tourKey="order-detail" steps={[
+      {target:'.od-status-heading',title:'Estado y total',text:'Comprueba el estado actual y el importe antes de actuar.'},
+      {target:'.od-status-action',title:'Siguiente acción',text:'Sigue la indicación de esta etapa. Según el pedido, puedes confirmar, preparar, despachar, confirmar retiro o esperar la revisión del pago.'},
+      {target:'.od-products',title:'Productos e importes',text:'Verifica las cantidades, precios, entrega y total.'},
+      {target:'.od-side',title:'Cliente, entrega y pago',text:canCorrectAddress?'Consulta la información guardada. Si aparece Corregir dirección, puedes actualizar la ubicación operativa del pedido.':'Consulta los datos guardados del cliente, la entrega y el pago.'},
+      {target:'.od-history',title:'Historial',text:'Consulta los cambios de estado y quién realizó cada operación.'},
+      {target:'.order-returns',title:'Devoluciones y reembolsos',text:permissions.some(p=>['operations.returns.write','operations.returns.authorize','catalog.inventory.returns.receive'].includes(p))?'Abre esta sección para consultar devoluciones y realizar las acciones disponibles: solicitar, decidir o registrar la recepción.':'Consulta el seguimiento de las devoluciones y los reembolsos.'},
+      {target:'#order-note',title:'Nota interna',text:'Escribe una observación de operación y guárdala en el pedido.'},
+      ...(writable?[{target:'.od-cancel',title:'Cancelar o registrar un retorno',text:'Revisa la etapa del pedido. En una entrega fallida, registra las cantidades y la evidencia antes de cerrar el retorno.'}]:[]),
+      {target:'.od-header-actions > button:not(.guided-help-trigger)',title:'Imprime el pedido',text:'Usa Imprimir o abre la vista previa del documento disponible para este pedido.'},
+    ]}/><button type="button" className="od-button secondary" onClick={()=>window.print()}>Imprimir</button><OrderInvoicePreview key={order.id} order={order} companyProfile={companyProfile}/></div></div>
     <div className="od-layout">
       <div className="od-main">
         <section className="od-card"><div className="od-status-heading"><div><span>ESTADO ACTUAL</span><StatusBadge status={order.status}>{statusLabel(order.status)}</StatusBadge></div><strong>{money(order.total,order.currency)}</strong></div>
