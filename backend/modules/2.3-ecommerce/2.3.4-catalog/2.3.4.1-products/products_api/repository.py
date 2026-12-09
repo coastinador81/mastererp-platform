@@ -19,6 +19,15 @@ class ProductsRepository:
         ).fetchone()["value"]
         return {**product, **relations}
 
+    def require_category_write(self) -> None:
+        allowed = self.connection.execute(
+            "SELECT plataforma.has_current_tenant_capability('erp.catalog','catalog.categories.write') AS allowed"
+        ).fetchone()["allowed"]
+        if allowed is not True:
+            error = PermissionError("Category media write denied")
+            error.sqlstate = "42501"
+            raise error
+
     def require_write(self) -> None:
         allowed = self.connection.execute(
             "SELECT plataforma.has_current_tenant_capability('erp.catalog','catalog.products.write') AS allowed"

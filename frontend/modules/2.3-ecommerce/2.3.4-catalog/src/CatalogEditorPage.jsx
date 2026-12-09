@@ -25,7 +25,7 @@ export function CatalogPublishPanel({record, status, setStatus, disabled, canSet
   return <div className="cat-editor-side"><section className="cat-surface"><h2 className="cat-panel-title">Publicación</h2><div className="cat-panel-body"><label className="cat-switch-row"><span>Visible / activo<small>Estado del registro en el catálogo</small></span><input type="checkbox" role="switch" checked={status === 'ACTIVE'} disabled={disabled || !canSetStatus} onChange={e => setStatus(e.target.checked ? 'ACTIVE' : 'INACTIVE')}/></label>{!canSetStatus && <p>Los nuevos registros se crean activos. Puedes cambiar su estado después de guardarlos.</p>}<dl><dt>Estado</dt><dd><CatalogStatusBadge status={status}/></dd><dt>Creado</dt><dd>{dateText(record?.created_at)}</dd><dt>Actualizado</dt><dd>{dateText(record?.updated_at)}</dd></dl></div></section></div>;
 }
 
-export default function CatalogEditorPage({runtime, catalogLink = catalogHref, definition, route, record, writable, busy, save, notify, categoryOptions = [], brandOptions = [], supplierOptions = [], attributeOptions = [], uploadProductImage, createVariantAttribute, canCreateAttributes = false, companyCurrency = 'USD', financePricingConfig = {sale_tax_rate: '', cost_tax_rate: '', usd_exchange_rate: '', eur_exchange_rate: ''}}) {
+export default function CatalogEditorPage({runtime, catalogLink = catalogHref, definition, route, record, writable, busy, save, notify, categoryOptions = [], brandOptions = [], supplierOptions = [], attributeOptions = [], uploadProductImage, uploadCategoryImage, createVariantAttribute, canCreateAttributes = false, companyCurrency = 'USD', financePricingConfig = {sale_tax_rate: '', cost_tax_rate: '', usd_exchange_rate: '', eur_exchange_rate: ''}}) {
   const [draft, setDraft] = useState(() => ({
     name: '', status: 'ACTIVE', description: '', type: 'TEXT', required: false, options: [], category_slugs: [], sort_order: 0, contact: {}, terms: {},
     ...record,
@@ -34,6 +34,7 @@ export default function CatalogEditorPage({runtime, catalogLink = catalogHref, d
     ...productPricingFromRecord(record, companyCurrency),
   }));
   const [tab, setTab] = useState('general'), [dirty, setDirty] = useState(false);
+  const [categoryImageError, setCategoryImageError] = useState('');
   const [variantUploading, setVariantUploading] = useState(false);
   const [gallerySelection, setGallerySelection] = useState(null);
   const disabled = !writable || busy || variantUploading;
@@ -47,6 +48,23 @@ export default function CatalogEditorPage({runtime, catalogLink = catalogHref, d
     }));
     setDirty(true);
   };
+  async function selectCategoryImage(file) {
+    if (!file || disabled || !uploadCategoryImage) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !file.size || file.size > 5 * 1024 * 1024) {
+      setCategoryImageError('Elige una imagen JPG, PNG o WebP de hasta 5 MB.');
+      return;
+    }
+    setCategoryImageError('');
+    setVariantUploading(true);
+    try {
+      const image = await uploadCategoryImage(file);
+      update('image_url', image.url);
+    } catch {
+      setCategoryImageError('No se pudo subir la imagen. Inténtalo de nuevo.');
+    } finally {
+      setVariantUploading(false);
+    }
+  }
   const applyPricingFields = patch => {
     setDraft(current => ({...current, ...patch}));
     setDirty(true);
@@ -223,7 +241,18 @@ export default function CatalogEditorPage({runtime, catalogLink = catalogHref, d
           {route === 'suppliers' && <>{['email', 'phone'].map(name => <label key={name}>{name === 'email' ? 'Correo de contacto' : 'Teléfono'}<input type={name === 'email' ? 'email' : 'tel'} disabled={disabled} value={draft.contact?.[name] || ''} onChange={e => update('contact', {...draft.contact, [name]: e.target.value})}/></label>)}<label>Plazo de pago (días)<input type="number" min="0" disabled={disabled} value={draft.terms?.payment_days ?? ''} onChange={e => update('terms', {...draft.terms, payment_days: Number(e.target.value)})}/></label></>}
           {route === 'attributes' && <><label>Tipo<select value={draft.type} disabled={disabled || Boolean(record)} onChange={e => update('type', e.target.value)}>{['TEXT', 'NUMBER', 'BOOLEAN', 'SELECT', 'MULTISELECT'].map(type => <option key={type}>{type}</option>)}</select></label>{field('unit', 'Unidad')}<label className="cat-switch-row">Obligatorio<input type="checkbox" role="switch" checked={Boolean(draft.required)} disabled={disabled} onChange={e => update('required', e.target.checked)}/></label><label className="cat-full">Valores (uno por línea)<textarea value={(draft.options || []).join('\n')} disabled={disabled} onChange={e => update('options', e.target.value.split('\n'))}/></label></>}
           {route === 'attributes' && field('sort_order', 'Orden de visualización', {type: 'number', min: 0})}
-          {route === 'categories' && <><label>Categoría padre<select value={draft.parent_slug || ''} disabled={disabled} onChange={e => update('parent_slug', e.target.value)}><option value="">Sin categoría padre</option>{categoryOptions.filter(item => item.slug !== record?.slug).map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}</select></label>{field('sort_order', 'Orden de visualización', {type: 'number', min: 0})}{field('image_url', 'URL de imagen', {type: 'url', wide: true})}</>}
+          {route === 'categories' && <><label>Categoría padre<select value={draft.parent_slug || ''} disabled={disabled} onChange={e => update('parent_slug', e.target.value)}><option value="">Sin categoría padre</option>{categoryOptions.filter(item => item.slug !== record?.slug).map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}</select></label>{field('sort_order', 'Orden de visualización', {type: 'number', min: 0})}<div className="cat-full">
+            <strong>Imagen de la categoría</strong>
+            {draft.image_url && <div><img src={draft.image_url} alt="Vista previa de la categoría"
+              width={96} height={96} style={{objectFit: 'contain'}} /></div>}
+            {writable && <label className="cat-full" onDragOver={event => event.preventDefault()}
+              onDrop={event => {event.preventDefault(); void selectCategoryImage(event.dataTransfer.files[0]);}}>
+              {variantUploading ? 'Subiendo imagen…' : 'Selecciona o arrastra una imagen'}
+              <input type="file" accept="image/jpeg,image/png,image/webp" disabled={disabled}
+                onChange={event => {const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; void selectCategoryImage(file);}} />
+            </label>}
+            {categoryImageError && <p role="alert">{categoryImageError}</p>}
+          </div></>}
         </CatalogFormSection>}
         {key === 'organization' && <CatalogFormSection title="Clasificación" description="Ubica el producto en la categoría principal que verá el cliente.">
           <label>Categoría principal<select value={draft.category_ref || ''} disabled={disabled} onChange={e => update('category_ref', e.target.value)}><option value="">Sin categoría</option>{categoryOptions.map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}</select></label>
