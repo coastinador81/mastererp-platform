@@ -26,7 +26,6 @@ function StorefrontContent() {
   if (!catalog && loading) return <StorefrontSkeleton />;
   return <StoreAssistantHost>
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface } }}>
-      <Stack.Screen name="product/[id]" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent' } }} />
     </Stack>
   </StoreAssistantHost>;
 }
