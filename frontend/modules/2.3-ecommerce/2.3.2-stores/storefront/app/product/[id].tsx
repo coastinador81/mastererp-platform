@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCanDismiss, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '@/store/StoreProvider';
 import { activePresentations, hasBasePresentation, presentationLabel } from '@/standalone-presentations';
 import { cartLinePrice, saleAvailability, saleUnitLabel, variantImageUrl } from '@/types';
@@ -13,7 +13,6 @@ import { ProductImage } from '@/components/ProductImage';
 import { ProductModel } from '@/components/ProductModel';
 import { useCartFeedback } from '@/components/CartFeedback';
 import { storefrontScope } from '@/config';
-import { PRODUCT_FOOTER_HEIGHT, PRODUCT_SHEET_PADDING, productPanelSize } from '@/storefront-panels';
 
 const brandGreen = '#1C7021';
 const lime = '#ACC70D';
@@ -32,8 +31,7 @@ export default function ProductPage() {
   const canDismiss = useCanDismiss();
   const feedback = useCartFeedback();
   const brand = useBrand();
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const { catalog, add } = useStore();
   const [quantity, setQuantity] = useState(1);
   const [activeImage, setActiveImage] = useState(0);
@@ -67,18 +65,16 @@ export default function ProductPage() {
   const categoryProducts = categoryRef
     ? catalog?.products.filter(item => item.category_ref === categoryRef) ?? []
     : [];
-  const panelSize = productPanelSize(width, height, insets);
-  const panelWidth = panelSize.width;
+  const panelWidth = Math.min(360, Math.max(260, Math.min(width - 40, width * 0.76))) + 15;
+  // A 5 px shorter centered sheet starts 2.5 px lower before translation.
   const panelStyle: ViewStyle = {
     width: panelWidth,
-    height: panelSize.height,
-    flex: 0,
-    transform: [{ translateY: panelSize.translateY }],
+    maxHeight: Platform.OS === 'web' ? 'calc(94% - 5px)' as ViewStyle['maxHeight'] : '94%',
+    transform: [{ translateY: Platform.OS === 'web' ? 17.5 : 15 }],
   };
   const imageWidth = Math.max(0, panelWidth - 32);
 
   if (!product) return <SafeAreaView style={styles.overlay}>
-    <View pointerEvents="none" style={styles.backdrop} />
     <View style={[styles.sheet, panelStyle]}>
       <View style={styles.topBar}><View /><Pressable onPress={close} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Cerrar detalle"><Ionicons name="close" size={22} color={brandGreen} /></Pressable></View>
       <View style={styles.empty}><Text style={styles.emptyTitle}>Producto no disponible</Text><Text style={styles.emptyText}>No encontramos este producto en el catálogo actual.</Text><Pressable onPress={close}><Text style={styles.backLink}>Volver a la tienda</Text></Pressable></View>
@@ -141,7 +137,6 @@ export default function ProductPage() {
   };
 
   return <SafeAreaView style={styles.overlay}>
-    <View pointerEvents="none" style={styles.backdrop} />
     <View style={[styles.sheet, panelStyle]}>
       <View style={styles.topBar}>
         <Text style={styles.topLabel}>Detalle del producto</Text>
@@ -219,9 +214,8 @@ export default function ProductPage() {
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: PRODUCT_SHEET_PADDING, backgroundColor: 'transparent' },
-  backdrop: { ...StyleSheet.absoluteFillObject, bottom: PRODUCT_FOOTER_HEIGHT, backgroundColor: '#11221838' },
-  sheet: { flex: 1, overflow: 'hidden', alignSelf: 'center', borderRadius: 26, backgroundColor: '#fff', shadowColor: '#12251a', shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 16 },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 10, backgroundColor: '#11221838' },
+  sheet: { flex: 1, overflow: 'hidden', alignSelf: 'center', borderRadius: 26, backgroundColor: '#fff', shadowColor: '#12251a', shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 16, transform: [{ translateY: 15 }] },
   topBar: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: '#eef1ec' },
   topLabel: { color: brandGreen, fontSize: 13, fontWeight: '900' },
   topActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
