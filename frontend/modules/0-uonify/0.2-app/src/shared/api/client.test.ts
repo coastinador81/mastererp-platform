@@ -1,4 +1,4 @@
-import { api, errorMessage } from './client';
+import { api, errorMessage, request } from './client';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -29,4 +29,19 @@ test('un tiempo agotado nunca enseña el aviso en inglés del navegador: vale el
   }
   // Un aviso propio, escrito en español, se sigue enseñando.
   expect(errorMessage(new Error('La sesión ha cambiado.'))).toBe('La sesión ha cambiado.');
+});
+
+test.each(['POST', 'PUT', 'PATCH', 'DELETE'])('envía un único Content-Type JSON al escribir con %s', async method => {
+  const fetch = vi.fn(async (_url: string, options?: RequestInit) => {
+    expect(new Headers(options?.headers).get('content-type')).toBe('application/json');
+    expect(options?.method).toBe(method);
+    expect(options?.body).toBe(JSON.stringify({ version: 1 }));
+    return Response.json({ ok: true });
+  });
+  vi.stubGlobal('fetch', fetch);
+  await request(method, '/ecommerce/v1/companies/company/stores/store', {
+    headers: { 'content-type': 'application/json' },
+    body: { version: 1 },
+  });
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
