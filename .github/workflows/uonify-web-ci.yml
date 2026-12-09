@@ -335,10 +335,15 @@ jobs:
           echo "rutas=${rutas:-}" >> "$GITHUB_OUTPUT"
           if [ -n "$(git status --porcelain --untracked-files=all -- edge/gate-default.js edge/public-pages)" ]; then
             echo "distinta=true" >> "$GITHUB_OUTPUT"
-            git status --short --untracked-files=all -- edge/gate-default.js edge/public-pages
-            git diff -U0 -- edge/gate-default.js
-            echo "::error file=$WEB/edge/gate-default.js::La puerta de git no es la de este dist: bajarla con «gh run download $GITHUB_RUN_ID -n puerta-regenerada» y revisarla antes de subirla al PR (ver el log)"
-            echo "Con el ID: sin él, gh baja el último artefacto con ese nombre, de cualquier ejecución. La genera el build_gate.mjs del propio PR y la CI no la avala: se sube solo si el diff de arriba deja ROOT_PUBLIC en false, LEGAL_NOJS en true y ningún .js en PUBLIC_ASSETS, y el cambio de la puerta lo revisa el dueño (o cibersegurity) antes de fusionar."
+            archivos=(edge/gate-default.js edge/public-pages)
+            # Incluye también las variantes legales nuevas, sin preparar un commit.
+            git add --intent-to-add -- "${archivos[@]}"
+            git diff --binary --no-relative HEAD -- "${archivos[@]}" > "$RUNNER_TEMP/puerta-regenerada.patch"
+            git diff --stat HEAD -- "${archivos[@]}"
+            printf '### Puerta regenerada\n\n' >> "$GITHUB_STEP_SUMMARY"
+            printf 'Revisa el parche del artefacto **puerta-regenerada**. Fue generado sobre el commit `%s`.\n\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+            printf 'Descarga: `gh run download %s -R %s -n puerta-regenerada`\n' "$GITHUB_RUN_ID" "$GITHUB_REPOSITORY" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error file=$WEB/edge/gate-default.js::Revisa el diff de puerta-regenerada y aplícalo al PR. La raíz debe seguir protegida y las páginas legales sin JS."
             exit 1
           fi
           echo "La puerta de git es la de este dist: huella ${huella:-?}, ${rutas:-?} rutas prerenderizadas."
@@ -349,25 +354,19 @@ jobs:
         timeout-minutes: 5
         with:
           name: puerta-regenerada
-          path: |
-            frontend/modules/0-uonify/0.2-app/edge/gate-default.js
-            frontend/modules/0-uonify/0.2-app/edge/public-pages/
+          path: ${{ runner.temp }}/puerta-regenerada.patch
           retention-days: 3
           if-no-files-found: error
 
-      - name: Entorno de test_gate como el del Mac (zsh, y /bin/sh es bash)
+      - name: Preparar zsh para test_gate
         id: entorno
         if: (success() || failure()) && steps.build.outcome == 'success'
         timeout-minutes: 5
         run: |
           set -euo pipefail
           [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || exit 1
-          # test_gate lanza set_gate_credentials.sh con /bin/zsh y con /bin/sh, como hace el dueño en macOS,
-          # donde /bin/sh es bash. En Ubuntu no hay zsh y /bin/sh es dash, que no entiende [[ ni read -s.
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends zsh
-          sudo ln -sfn bash /usr/bin/sh
-          [ "$(readlink -f /bin/sh)" = /usr/bin/bash ] || { echo "::error::/bin/sh no es bash"; exit 1; }
           echo "$(/bin/zsh --version) · /bin/sh → $(readlink -f /bin/sh)"
 
       - name: Banco de la puerta (edge/test_gate.mjs), todas en verde y al menos 82

@@ -1,0 +1,128 @@
+name: Publicar Uonify DEV
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Qué publicar para este commit de dev
+        type: choice
+        required: true
+        default: web
+        options:
+          - web
+          - api
+          - ambas
+
+permissions: {}
+
+concurrency:
+  group: uonify-dev-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/dev' && github.repository_id == '1434968316' && github.actor_id == '201381683' && github.triggering_actor == 'uonify'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    environment: uonify-dev-release
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET: ${{ inputs.target }}
+      INFRA_REF: ${{ vars.UONIFY_DEV_INFRA_REF }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Localizar la CI aprobada de este commit
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          resolve() {
+            local run
+            run=$(gh run list -R "$GITHUB_REPOSITORY" -w "$1" -b dev --event push \
+              --commit "$GITHUB_SHA" --limit 10 --json databaseId,conclusion,headSha \
+              --jq '[.[] | select(.conclusion == "success")][0].databaseId // empty')
+            [[ "$run" =~ ^[0-9]+$ ]] || { echo "::error::Falta una CI exitosa de $1 para $GITHUB_SHA" >&2; return 1; }
+            printf '%s\n' "$run"
+          }
+          case "$TARGET" in
+            web|api|ambas) ;;
+            *) echo "::error::Destino de publicación inválido"; exit 1 ;;
+          esac
+          if [[ "$TARGET" != api ]]; then
+            web=$(resolve uonify-web-ci.yml)
+            printf 'web_run=%s\n' "$web" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$TARGET" != web ]]; then
+            [[ "$INFRA_REF" =~ ^[0-9a-f]{40}$ ]]
+            api=$(resolve uonify-backend-ci.yml)
+            printf 'api_run=%s\n' "$api" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.target != 'web'
+        with:
+          repository: eticayservicios/mastererp-infrastructure
+          ref: ${{ vars.UONIFY_DEV_INFRA_REF }}
+          token: ${{ secrets.UONIFY_INFRA_READ_TOKEN }}
+          path: infrastructure
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: inputs.target != 'api'
+        with:
+          node-version: '24.20.0'
+          package-manager-cache: false
+
+      - name: Verificar el artefacto y probar la puerta offline
+        if: inputs.target != 'api'
+        working-directory: frontend/modules/0-uonify/0.2-app
+        env:
+          WEB_RUN: ${{ steps.source.outputs.web_run }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends zsh
+          npm ci --ignore-scripts
+          bash edge/publish_dev_release.sh prepare "$WEB_RUN" "$RUNNER_TEMP/uonify-web"
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.UONIFY_DEV_RELEASE_ROLE_ARN }}
+          aws-region: eu-west-1
+          allowed-account-ids: '277352717693'
+          role-duration-seconds: 5400
+
+      - name: Ensayar, publicar y verificar
+        working-directory: frontend/modules/0-uonify/0.2-app
+        env:
+          API_RUN: ${{ steps.source.outputs.api_run }}
+          UONIFY_SSM_EXISTING_ONLY: '1'
+        run: |
+          set -euo pipefail
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)
+          [[ "$tip" == "$GITHUB_SHA" ]] || { echo "::error::dev avanzó; inicia una publicación para el nuevo commit" >&2; exit 1; }
+          release="$RUNNER_TEMP/uonify-web"
+          if [[ "$TARGET" != api ]]; then
+            bash edge/publish_dev_release.sh plan "$release"
+          fi
+          if [[ "$TARGET" != web ]]; then
+            digest=$(aws ecr describe-images --repository-name uonify-dev/api \
+              --image-ids "imageTag=git-$GITHUB_SHA" --query 'imageDetails[0].imageDigest' --output text)
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            printf 'API CI: %s · digest: %s\n' "$API_RUN" "$digest" >> "$GITHUB_STEP_SUMMARY"
+            bash "$GITHUB_WORKSPACE/infrastructure/modules/0-uonify/0.2-app/ops/desplegar-dev.sh" "$digest"
+          fi
+          if [[ "$TARGET" != api ]]; then
+            bash edge/publish_dev_release.sh apply "$release"
+            printf 'Web verificada · commit %s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          else
+            curl --fail --silent --show-error --max-time 30 https://dev.uonify.com/api/health >/dev/null
+            printf 'API verificada · commit %s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          fi

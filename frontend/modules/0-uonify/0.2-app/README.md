@@ -62,7 +62,7 @@ Paso F1.3 del plan F1. `.github/workflows/uonify-web-ci.yml` comprueba, compila 
   - Las 3 huellas públicas de los textos de consentimiento, que se revisan cada año.
 
   Es una red contra descuidos, no un cortafuegos: no ve lo que la API manda en ejecución (la fuga de `pim-video` con un id desconocido es de esas). El primer run (21-11-2026) mostró además que el build de producción emite como trozo descargable los datos simulados (MSW, `shared/mocks/browser.ts`) aunque no los ejecute: sacarlos va en su propio PR, con su puerta. El workflow ya tiene 498 líneas: lo que se añada va en `scripts/`.
-- Si la puerta de git no es la de ese dist, falla y deja el artefacto `puerta-regenerada` (3 días), que se baja con el ID de esa ejecución. Lo genera el código del propio PR: su `gate-default.js` y su `public-pages/` se suben al PR solo si la puerta sigue cerrada, y el dueño (o cibersegurity) revisa ese cambio antes de fusionar.
+- Si la puerta de git no coincide con el dist, CI genera el artefacto `puerta-regenerada` (3 días) con un parche de la puerta y sus variantes legales. Descárgalo con el ID que aparece en el resumen de CI, revisa el diff y comprueba con `git apply --check puerta-regenerada.patch` que aplica a la rama del PR. Después aplícalo con `git apply puerta-regenerada.patch` y súbelo para correr CI otra vez. El dueño o cibersegurity revisa que la raíz siga protegida, las legales queden sin JavaScript de la app y los assets públicos no incluyan JavaScript.
 - Sin pasar, exactamente 2 pruebas: la e2e de `conversationCards.contract.e2e.test.ts`, que solo corre con una URL viva, y «cada imagen, modelo y vídeo del ejemplo existe con su peso y sus medidas» (`src/modules/catalog/__tests__/sampleProduct.test.ts`), que mide 3 GLB y 1 MP4 que no están en git; esta se arregla en su propio PR, que quita también la omisión del workflow.
 - Pendiente: no pasa `check:contract` («Pendientes»). Hueco conocido: un cambio solo de `backend/modules/0-uonify/0.2-app/app` no lanza esta CI, aunque `test_gate.mjs` lee esa carpeta.
 - Entorno fijo: Node 24.20.0, `TZ=Europe/Madrid`, Vitest con 2 procesos y sin caché. Solo para `test_gate.mjs` instala zsh y hace de `/bin/sh` un bash, como en macOS.
@@ -113,7 +113,24 @@ El dist aprobado se compiló con `VITE_SITE_URL=https://dev.uonify.com npm run b
 
 ## Publicación en dev.uonify.com
 
-Decisión del dueño (08-11-2026, `b555b94`): se publica a mano, con su usuario de AWS, desde un clon de este repo en `dev`, nunca desde un árbol local suelto, y solo tras su OK visual. GitHub no publica: no hay workflow ni rol de CI, y crearlos lo decide el dueño. Desde esta carpeta:
+El workflow **Publicar Uonify DEV** permite publicar con un solo disparo desde
+`dev` como `uonify`. Elige **web**, **api** o **ambas**. Cada modo
+busca únicamente las CI correspondientes al commit de `dev`. La web usa el
+artefacto `uonify-web-dist` y la API usa la imagen existente por digest. En modo
+API, la publicación comprueba `/api/health` después del despliegue.
+
+Configuración inicial del entorno `uonify-dev-release` en Platform:
+
+- Limitar ramas de despliegue a `dev` y configurar el rol OIDC de
+  `mastererp-infrastructure/modules/0-uonify/0.2-app/ops/release-role.yml`.
+  Guardar su ARN en `UONIFY_DEV_RELEASE_ROLE_ARN`.
+- Para publicar la API, fijar `UONIFY_DEV_INFRA_REF` al commit aprobado de
+  Infrastructure que incluye el modo SSM de solo documentos existentes. Guardar
+  una credencial de solo lectura de ese repo en `UONIFY_INFRA_READ_TOKEN`.
+- La verificación usa el destino de los scripts de publicación (`dev.uonify.com`).
+  El cambio de dominio a `ai-dev.uonify.com` se coordina aparte.
+
+Publicación manual desde el clon de `dev`, con el perfil AWS del dueño:
 
 1. Media: restaurar los ficheros de `media-fuera-de-git.sha256` desde el bucket `uonify-dev-web-277352717693` (clave = ruta sin `public/`) y comprobarlos con `shasum -a 256 -c media-fuera-de-git.sha256`.
 2. `npm ci` y, sin `VITE_USE_MOCKS` ni `VITE_INDEXING` en el entorno, `VITE_SITE_URL=https://dev.uonify.com npm run build`.
@@ -122,7 +139,7 @@ Decisión del dueño (08-11-2026, `b555b94`): se publica a mano, con su usuario 
 5. Publicar: `node edge/upload_dist.mjs --dist dist --apply`; si cambió la puerta, `node edge/deploy_edge.mjs functions --apply` y `publish --apply`; después, `upload_dist.mjs --dist dist --root --apply` y `deploy_edge.mjs legal --apply`.
 6. Verificar: `node edge/deploy_edge.mjs verify` y prueba por la UI real, con evidencia (Reglas comunes, sección 9).
 
-- Solo en `https://dev.uonify.com`, detrás de la puerta de acceso de DEV: el JavaScript de la app nunca queda público. Nunca con el workflow ni el hosting del equipo.
+- Solo en `https://dev.uonify.com`, detrás de la puerta de acceso de DEV: el JavaScript de la app nunca queda público. Se publica con el workflow de release de Uonify o con el perfil del dueño.
 - Orden con el backend del vídeo desde texto (pieza 5, rama `uonify/paso-video-uony`): esta web se publica antes que ese backend, o en la misma ventana. La web publicada hoy copia del historial el mensaje entero y, al recargar, pintaría la tarjeta de ese backend con la suya antigua: un «Crear» que manda «Sí, crea la pieza.» al chat y el «o contesta «sí»».
 - Excepción del dueño del 10-11-2026, ya cerrada:
   - Para un demo abrió DEV a cualquiera: la puerta de la web en vivo dejaba pasar todas las páginas (un cambio a mano del equipo) y `API_OPEN = true`.
