@@ -88,7 +88,7 @@ export default function ProductPage() {
   const presentationText = presentationLabel(product, selectedVariant);
   const shareMessage = [product.name, presentationText !== product.name ? presentationText : undefined, money(finalPrice)].filter(Boolean).join(' · ');
   const onOffer = !selectedVariant && finalPrice < product.price;
-  const suggestedProducts = categoryProducts.map(item => {
+  const suggestedProducts = categoryProducts.filter(item => item.id !== product.id).map(item => {
     const variant = hasBasePresentation(item) ? undefined : activePresentations(item)[0];
     return {
       product: item,
@@ -107,7 +107,7 @@ export default function ProductPage() {
     setFavoriteState({ id: product.id, value: nextFavorite });
     feedback.showToast(nextFavorite ? 'Agregado a favoritos' : 'Quitado de favoritos');
   };
-  const addProductToCart = (checkout = false) => {
+  const addProductToCart = () => {
     if (!available || addingRef.current) return;
     addingRef.current = true;
     setAdding(true);
@@ -118,11 +118,7 @@ export default function ProductPage() {
       feedback.showToast('No se pudo agregar el producto. Inténtalo de nuevo.', 'error');
       return;
     }
-    if (checkout) {
-      router.replace('/checkout');
-      return;
-    }
-    feedback.showToast('Agregado al carrito');
+    feedback.showToast(isSalas ? 'Adicionado ao carrinho' : 'Agregado al carrito');
     let navigated = false;
     let navigationTimer: ReturnType<typeof setTimeout> | undefined;
     const returnToStore = () => {
@@ -140,6 +136,20 @@ export default function ProductPage() {
     else returnToStore();
   };
 
+  const recommendations = suggestedProducts.length ? <View style={[styles.categoryBanner, { backgroundColor: brand.primarySoft }]}>
+          {!isSalas && category?.image_url ? <Image source={{ uri: category.image_url }} style={styles.categoryImage} resizeMode="cover" accessibilityLabel={category.name} /> : null}
+          <Text style={[styles.sectionTitle, styles.suggestedHeading, { color: brand.primaryDark }]} accessibilityRole="header">{isSalas ? 'Produtos sugeridos' : 'Productos sugeridos'}</Text>
+          <View style={styles.suggestedGrid}>
+            {suggestedProducts.map(({ product: item, variant, presentation, image, price, inStock }) => <Pressable key={item.id} style={styles.suggestedCard} onPress={() => router.push({ pathname: '/product/[id]', params: { id: item.id, ...(variant ? { presentation: variant.key } : {}) } })} accessibilityRole="button" accessibilityLabel={`Ver ${item.name}, ${money(price)}${inStock ? '' : (isSalas ? ', esgotado' : ', agotado')}`}>
+              <ProductImage uri={image} style={[styles.suggestedImage, { backgroundColor: brand.primarySoft }]} resizeMode="contain" iconSize={30} />
+              <Text style={styles.suggestedName}>{item.name}</Text>
+              {presentation && presentation !== item.name ? <Text style={styles.suggestedAvailability}>{presentation}</Text> : null}
+              <Text style={[styles.suggestedPrice, { color: brand.primaryDark }]}>{money(price)}</Text>
+              {!inStock ? <Text style={styles.suggestedAvailability}>{isSalas ? 'Esgotado' : 'Agotado'}</Text> : null}
+            </Pressable>)}
+          </View>
+        </View> : null;
+
   if (isSalas) return <SafeAreaView style={styles.overlay}>
     <View style={[styles.sheet, panelStyle]}>
     <View style={salasStyles.header}>
@@ -154,7 +164,7 @@ export default function ProductPage() {
       </Pressable>
     </View>
     <ScrollView style={styles.scroll} contentContainerStyle={salasStyles.content}>
-      <View style={[salasStyles.cover, { backgroundColor: brand.primarySoft }]}>
+      <View ref={productImageRef} style={[salasStyles.cover, { backgroundColor: brand.primarySoft }]}>
         <ProductImage uri={images[activeImage] || images[0]} style={salasStyles.photo} resizeMode="contain" iconSize={54} />
       </View>
       {images.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false}
@@ -197,11 +207,12 @@ export default function ProductPage() {
           <Ionicons name={descriptionExpanded ? 'chevron-up' : 'chevron-down'} size={14} color={brand.primaryDark} />
         </Pressable>}
       </View>}
-      <Pressable onPress={() => addProductToCart(true)} disabled={!available || adding}
+      <Pressable onPress={addProductToCart} disabled={!available || adding}
         style={[salasStyles.pay, { backgroundColor: brand.primary }, (!available || adding) && styles.disabled]}
         accessibilityRole="button" accessibilityState={{ disabled: !available || adding, busy: adding }}>
-        <Text style={[salasStyles.payText, { color: brand.onPrimary }]}>{available ? 'Pagar' : 'Produto esgotado'}</Text>
+        <Text style={[salasStyles.payText, { color: brand.onPrimary }]}>{!available ? 'Produto esgotado' : adding ? 'A adicionar…' : 'Adicionar ao carrinho'}</Text>
       </Pressable>
+      {recommendations}
     </ScrollView>
     </View>
   </SafeAreaView>;
@@ -250,19 +261,7 @@ export default function ProductPage() {
           <Text style={styles.description}>{product.description?.trim() || (isSalas ? 'Sem detalhes adicionais.' : 'Sin detalles adicionales publicados.')}</Text>
         </View>
 
-        {suggestedProducts.length ? <View style={[styles.categoryBanner, { backgroundColor: brand.primarySoft }]}>
-          {!isSalas && category?.image_url ? <Image source={{ uri: category.image_url }} style={styles.categoryImage} resizeMode="cover" accessibilityLabel={category.name} /> : null}
-          <Text style={[styles.sectionTitle, styles.suggestedHeading, { color: brand.primaryDark }]} accessibilityRole="header">{isSalas ? 'Produtos sugeridos' : 'Productos sugeridos'}</Text>
-          <View style={styles.suggestedGrid}>
-            {suggestedProducts.map(({ product: item, variant, presentation, image, price, inStock }) => <Pressable key={item.id} style={styles.suggestedCard} onPress={() => router.push({ pathname: '/product/[id]', params: { id: item.id, ...(variant ? { presentation: variant.key } : {}) } })} accessibilityRole="button" accessibilityLabel={`Ver ${item.name}, ${money(price)}${inStock ? '' : ', agotado'}`}>
-              <ProductImage uri={image} style={[styles.suggestedImage, { backgroundColor: brand.primarySoft }]} resizeMode="contain" iconSize={30} />
-              <Text style={styles.suggestedName}>{item.name}</Text>
-              {presentation && presentation !== item.name ? <Text style={styles.suggestedAvailability}>{presentation}</Text> : null}
-              <Text style={[styles.suggestedPrice, { color: brand.primaryDark }]}>{money(price)}</Text>
-              {!inStock ? <Text style={styles.suggestedAvailability}>{isSalas ? 'Esgotado' : 'Agotado'}</Text> : null}
-            </Pressable>)}
-          </View>
-        </View> : null}
+        {recommendations}
       </ScrollView>
 
       <View style={styles.footer}>
@@ -274,7 +273,7 @@ export default function ProductPage() {
             <Pressable style={styles.stepButton} disabled={!available || orderQuantity >= maxQuantity} onPress={() => setQuantity(value => Math.min(maxQuantity, value + 1))} accessibilityRole="button" accessibilityLabel="Aumentar cantidad"><Ionicons name="add" size={18} color={!available || orderQuantity >= maxQuantity ? colors.muted : brand.primaryDark} /></Pressable>
           </View>
         </View>
-        <Pressable style={[styles.addButton, { backgroundColor: brand.primary }, (!available || adding) && styles.disabled]} disabled={!available || adding} onPress={() => addProductToCart()} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${orderQuantity} al carrito` : 'Producto agotado'} accessibilityState={{ disabled: !available || adding, busy: adding }}>
+        <Pressable style={[styles.addButton, { backgroundColor: brand.primary }, (!available || adding) && styles.disabled]} disabled={!available || adding} onPress={addProductToCart} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${orderQuantity} al carrito` : 'Producto agotado'} accessibilityState={{ disabled: !available || adding, busy: adding }}>
           {adding ? <ActivityIndicator size="small" color={brand.onPrimary} /> : <Ionicons name="bag-add-outline" size={19} color={brand.onPrimary} />}
           <Text style={[styles.addText, { color: brand.onPrimary }]}>{isSalas ? (!available ? 'Produto esgotado' : adding ? 'A adicionar…' : 'Adicionar ao carrinho') : (!available ? 'Producto agotado' : adding ? 'Agregando…' : 'Agregar al carrito')}</Text>
         </Pressable>
