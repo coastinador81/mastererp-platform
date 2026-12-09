@@ -104,8 +104,10 @@ def load_settings():
     if storefront_api_url and storefront_api_url != 'https://btqqku792c.execute-api.us-west-1.amazonaws.com':
         raise RuntimeError('UONIFY_STOREFRONT_API_URL no permitido')
     # Orígenes permitidos de forma explícita: el local y DEV (D-DEV-HOSTING-20261107).
+    # ai-dev.uonify.com es el dominio de la app de DEV desde el 09-12-2026; dev.uonify.com
+    # se mantiene mientras dura el paso y pasará a servir la web pública.
     # Producción necesita otra configuración.
-    if origin not in ('http://127.0.0.1:5173', 'https://dev.uonify.com'):
+    if origin not in ('http://127.0.0.1:5173', 'https://dev.uonify.com', 'https://ai-dev.uonify.com'):
         raise RuntimeError('Origen no permitido')
     email_transport = os.environ.get('UONIFY_ADMIN_EMAIL_TRANSPORT', 'mailpit').strip().lower()
     email_from = os.environ.get('UONIFY_ADMIN_EMAIL_FROM', 'Uonify <acceso@uonify.test>').strip()
