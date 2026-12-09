@@ -90,7 +90,7 @@ def spaces(config, credential_or_token, tenant_id: str | None = None, *, client:
         raise _invalid('spaces')
     result = {'spaces': _names(found), 'context': None if tenant_id is None else {
         'tenant_id': params['tenant_id'], 'modules': list(context['modules']),
-        'permissions': list(context['permissions']), 'companies': _names(context['companies'])}}
+        'permissions': list(context['permissions']), 'companies': _company_names(context['companies'])}}
     if result['context'] is not None and 'module_catalog' in context:
         result['context']['module_catalog'] = [dict(item) for item in context['module_catalog']]
     return result
@@ -300,6 +300,15 @@ def _named(values):
 
 def _names(values):
     return [{'id': uuid_text(value['id']), 'name': value['name']} for value in values]
+
+
+def _company_names(values):
+    companies = _names(values)
+    for source, company in zip(values, companies):
+        currency = source.get('base_currency_code')
+        if isinstance(currency, str) and len(currency) == 3 and currency.isascii() and currency.isalpha():
+            company['base_currency_code'] = currency.upper()
+    return companies
 
 
 def _context(context, tenant):

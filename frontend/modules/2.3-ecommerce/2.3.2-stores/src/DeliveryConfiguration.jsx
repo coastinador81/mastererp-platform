@@ -25,6 +25,7 @@ function DeliverySession({runtime}){
  const configurationReady=Boolean(store&&methodStatus==='ready'&&storeStatus==='ready');
  const loading=methodStatus==='loading'||Boolean(store&&storeStatus==='loading');
  function reloadConfiguration(){
+  runtime.invalidateReads?.();
   setError('');setMessage('');setMethodStatus('loading');setStoreStatus('loading');
   setReload(current=>current+1);
  }
@@ -79,7 +80,7 @@ function DeliverySession({runtime}){
  <div className="panel delivery-config-panel"><div className="delivery-store-bar" data-tour="store"><label className="delivery-store"><span>Tienda que estás configurando</span><select value={store} disabled={selecting||saving} onChange={event=>void changeStore(event.target.value)}>{stores.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label><div className="delivery-store-summary"><span>{published}</span><div><strong>{published===1?'opción publicada':'opciones publicadas'}</strong><small>en {activeStore?.name||'esta tienda'}</small></div></div></div>
  <div className="delivery-config-intro"><div><h2>Opciones disponibles para el cliente</h2><p>Marca “Disponible en checkout” para publicar una combinación de método y nodo. Luego elige una sola opción predeterminada.</p></div><a href="https://transporte-dev.uonify.com/#/delivery-methods">Administrar en Transportes →</a></div>
  {store&&loading&&methodStatus!=='error'&&storeStatus!=='error'?<LoadingState label="Cargando métodos de entrega…"/>:configurationReady&&methods.length?<div className="delivery-method-list" data-tour="methods">{methods.map(method=>{const nodes=method.configuration?.node_ids||[],enabled=nodes.filter(node=>current(method.id,node)).length;return <details key={method.id} className="delivery-method-card"><summary><span className="delivery-method-icon"><FinanceIcon name={icon(method.type)}/></span><div><span className="delivery-method-type">{label(method.type)}</span><h2>{method.name}</h2><p>{method.description||'Sin descripción adicional.'}</p></div><span className={`delivery-method-count ${enabled?'active':''}`}>{enabled} de {nodes.length}</span><span className="delivery-accordion-chevron" aria-hidden="true">›</span></summary>{nodes.length?<div className="delivery-node-list">{nodes.map((node,index)=>{const item=current(method.id,node),name=nodeLabel(method,node,index);return <div className={`delivery-node-row ${item?'enabled':''}`} key={node}><label className="delivery-node-toggle"><input type="checkbox" checked={Boolean(item)} disabled={!writable||saving} onChange={event=>toggle(method.id,node,event.target.checked)}/><span className="delivery-switch" aria-hidden="true"/><span><strong>{name}</strong><small>{nodeDetail(method,node)}</small></span></label>{item?<label className="delivery-default" data-tour="default"><input type="radio" name="defaultDelivery" checked={Boolean(item.default)} disabled={!writable||saving} onChange={()=>makeDefault(method.id,node)}/><span>{item.default?'Predeterminada':'Usar como predeterminada'}</span></label>:<span className="delivery-hidden">No disponible en checkout</span>}</div>})}</div>:<p className="notice error">Este método todavía no tiene nodos elegibles. Configúralos primero en Transportes.</p>}</details>;})}</div>:configurationReady?<div className="operation-empty delivery-config-empty"><FinanceIcon name="route"/><h2>No hay métodos activos</h2><p>Crea y activa un método en Transportes; luego aparecerá aquí para asociarlo con la tienda.</p><a className="ops-button primary" href="https://transporte-dev.uonify.com/#/delivery-methods">+ Crear método en Transportes</a></div>:null}
- {configurationReady&&selected.length>0&&<section aria-labelledby="delivery-publication-order">
+ {configurationReady&&selected.length>0&&<section className="delivery-publication" aria-labelledby="delivery-publication-order">
   <h2 id="delivery-publication-order">Orden de publicación</h2>
   <ol>{selected.map((item,index)=>{
    const optionKey=key(item.method_id,item.node_id);
@@ -91,11 +92,17 @@ function DeliverySession({runtime}){
     onDragOver={event=>{if(canReorder&&dragged){event.preventDefault();event.dataTransfer.dropEffect='move';}}}
     onDrop={event=>{if(!dragged)return;event.preventDefault();moveOption(dragged,index);setDragged('');}}
     onDragEnd={()=>setDragged('')}>
-    <span>{title}{item.default?' (predeterminada)':''}</span>
-    {writable&&selected.length>1&&<div>
-     <button type="button" className="ops-button secondary" aria-label={'Subir '+title} disabled={!canReorder||index===0} onClick={()=>moveOption(optionKey,index-1)}>Subir</button>
-     <button type="button" className="ops-button secondary" aria-label={'Bajar '+title} disabled={!canReorder||index===selected.length-1} onClick={()=>moveOption(optionKey,index+1)}>Bajar</button>
-    </div>}
+    <div className="delivery-publication-row">
+     <div className="delivery-publication-copy">
+      <strong>{method?.name||'Método publicado'}</strong>
+      {method&&<small>{nodeLabel(method,item.node_id,nodeIndex)}</small>}
+      {item.default&&<span className="delivery-publication-default">Predeterminada</span>}
+     </div>
+     {writable&&selected.length>1&&<div className="delivery-publication-actions">
+      <button type="button" className="ops-button secondary" aria-label={'Subir '+title} disabled={!canReorder||index===0} onClick={()=>moveOption(optionKey,index-1)}>Subir</button>
+      <button type="button" className="ops-button secondary" aria-label={'Bajar '+title} disabled={!canReorder||index===selected.length-1} onClick={()=>moveOption(optionKey,index+1)}>Bajar</button>
+     </div>}
+    </div>
    </li>;
   })}</ol>
  </section>}

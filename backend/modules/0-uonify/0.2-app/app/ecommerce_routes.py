@@ -52,8 +52,15 @@ STORE_OPERATIONS = {
     'PATCH': rf'stores/{ID}',
     'DELETE': rf'stores/{ID}',
 }
+CATALOG_RECORD = r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}'
+CATALOG_COLLECTION = r'(?:products|catalog/(?:categories|attributes|brands|suppliers))'
+CATALOG_OPERATIONS = {
+    'GET': rf'{CATALOG_COLLECTION}(?:/{CATALOG_RECORD})?',
+    'POST': rf'{CATALOG_COLLECTION}|products/{ID}/images/upload-request',
+    'PATCH': rf'{CATALOG_COLLECTION}/{CATALOG_RECORD}',
+}
 OPERATIONS = {
-    'GET': rf'preparations|drivers|nodes|routes(?:/{ID})?|orders/{ID}/returns',
+    'GET': rf'preparations|drivers|nodes|routes(?:/{ID})?|orders/{ID}/returns|nodes/{ID}/inventory|finance/configuration',
     'POST': (
         rf'nodes(?:/{ID}/(?:archive|restore|transitions))?|routes(?:/{ID}/(?:archive|transitions))?'
         rf'|orders/bulk-transitions|orders/{ID}/(?:notes|transitions|address-corrections|pickup-completion'
@@ -111,6 +118,22 @@ def routes(settings, database):
         store_operation = re.fullmatch(STORE_OPERATIONS.get(request.method, r'(?!)'), operation) is not None
         if uuid_text(company) is None or not (store_operation or re.fullmatch(OPERATIONS[request.method], operation)):
             raise HTTPException(405 if operation == "orders" else 404)
+        catalog_inventory = request.method == 'GET' and re.fullmatch(rf'nodes/{ID}/inventory', operation)
+        module = 'digital_sales.ecommerce' if store_operation else (
+            'erp.catalog' if catalog_inventory else 'erp.finance' if operation == 'finance/configuration' else 'erp.operations')
+        return await forward_request(request, company, '/v1/companies/' + company + '/' + operation,
+                                     module, store_operation=store_operation)
+
+    @router.api_route('/v1/{operation:path}', methods=list(CATALOG_OPERATIONS))
+    async def catalog_operation(request: Request, operation: str):
+        company = request.headers.get('x-ecommerce-company-id', '')
+        if not re.fullmatch(CATALOG_OPERATIONS[request.method], operation):
+            raise HTTPException(404)
+        if uuid_text(company) is None:
+            raise HTTPException(400, detail='Selecciona una empresa.')
+        return await forward_request(request, company, '/v1/' + operation, 'erp.catalog')
+
+    async def forward_request(request, company, path, module, *, store_operation=False):
         if request.method != 'GET':
             require_origin(request, settings.origin)
         body = None
@@ -123,9 +146,9 @@ def routes(settings, database):
                 if len(body) > 256 * 1024:
                     raise HTTPException(413)
             body = bytes(body)
-        return await run_in_threadpool(forward, request, company, operation, body, store_operation)
+        return await run_in_threadpool(forward, request, company, path, module, body, store_operation)
 
-    def forward(request, company, operation, body, store_operation):
+    def forward(request, company, path, module, body, store_operation):
         with database.connect() as connection:
             user = entitled(connection, request)
         try:
@@ -134,7 +157,7 @@ def routes(settings, database):
                 raise ErpError('erp_changed')
             context = spaces(config, credential, credential.tenant_id)['context']
             if ('digital_sales.ecommerce' not in context['modules']
-                    or (not store_operation and 'erp.operations' not in context['modules'])
+                    or module not in context['modules']
                     or not any(item['id'] == company for item in context['companies'])):
                 raise ErpError('erp_denied')
             if store_operation:
@@ -154,7 +177,7 @@ def routes(settings, database):
             # La API canónica valida permisos, versiones e idempotencia de cada acción.
             with http_client() as client:
                 upstream = client.request(
-                    request.method, f'{config.admin_api}/v1/companies/{company}/{operation}',
+                    request.method, config.admin_api + path,
                     params=request.query_params.multi_items(), content=body, headers=headers,
                     timeout=TIMEOUT, follow_redirects=False,
                 )

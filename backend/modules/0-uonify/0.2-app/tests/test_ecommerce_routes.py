@@ -121,3 +121,32 @@ def test_store_operations_use_ecommerce_permissions_and_selected_company(environ
         assert client.put(base + f'/stores/{store_id}/delivery-methods', headers=headers, json={'items': []}).status_code == 200
         assert upstream.request.call_args.args[0] == 'PUT'
         assert upstream.request.call_args.args[1].endswith(f'/v1/companies/{COMPANY}/stores/{store_id}/delivery-methods')
+
+
+def test_catalog_passes_only_supported_routes_for_active_company(environment, erp, monkeypatch):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    import httpx
+
+    config, google, db = environment
+    erp.contexts[TENANT] = (['digital_sales.ecommerce', 'erp.catalog'], [{'id': COMPANY, 'name': 'Ecommerce'}])
+    erp.permissions = ['catalog.categories.read']
+    upstream = Mock()
+    upstream.request.side_effect = [
+        httpx.Response(200, json={'items': []}),
+        httpx.Response(403, json={'error': {'code': 'forbidden', 'message': 'Permiso insuficiente'}}),
+    ]
+    monkeypatch.setattr(ecommerce_routes, 'http_client', lambda: nullcontext(upstream))
+    headers = {'X-Tenant-Id': TENANT, 'X-Ecommerce-Company-Id': COMPANY}
+    base = '/api/ecommerce/v1/catalog/categories'
+    with client_for(config, google) as client:
+        ready(client, google, db)
+        connect(client, erp)
+        assert client.get(base, headers={**headers, 'X-Ecommerce-Company-Id': OTHER_COMPANY}).status_code == 409
+        assert client.get(base + '/bebidas/private', headers=headers).status_code == 404
+        assert client.patch(base + '/bebidas', headers={**headers, 'Origin': 'https://other.example'}, json={}).status_code == 403
+        upstream.request.assert_not_called()
+        assert client.get(base + '?limit=15', headers=headers).status_code == 200
+        assert client.patch(base + '/bebidas', headers=headers, json={'version': 1}).status_code == 403
+        assert upstream.request.call_args.args[1].endswith('/v1/catalog/categories/bebidas')
