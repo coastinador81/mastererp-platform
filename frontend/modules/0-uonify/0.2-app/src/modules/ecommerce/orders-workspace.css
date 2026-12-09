@@ -1,3 +1,16 @@
+.workspace-column.is-module > .workspace:has(> .ecommerce-workbench) {
+  place-self: stretch;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  margin: 0;
+}
+
+.ecommerce-workbench {
+  align-self: stretch;
+  height: 100%;
+}
+
 .ecommerce-workbench .erp-menu-item { text-decoration: none; }
 .ecommerce-workbench .product-center { right: 0; }
 
@@ -75,4 +88,31 @@
 
 @media (max-width: 760px) {
   .ecommerce-orders-workspace .orders-filters > * { width: 100%; }
+}
+
+.ecommerce-orders-workspace :is(.nodes-module, .routes-module).operation-directory .operation-master-detail {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 16px;
+}
+
+.ecommerce-orders-workspace .nodes-module .operation-list-item {
+  grid-template-columns: 38px minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 6px;
+}
+
+.ecommerce-orders-workspace .nodes-module .operation-list-item .row-action {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.ecommerce-orders-workspace .nodes-module .row-action > i { margin-inline-start: auto; }
+
+@container module (max-width: 980px) {
+  .ecommerce-orders-workspace :is(.nodes-module, .routes-module).operation-directory .operation-master-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

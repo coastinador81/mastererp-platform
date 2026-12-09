@@ -15,7 +15,7 @@ function show(path: string, permissions = ['operations.orders.read'], status: ty
     check: async () => {},
     status, tenant: 'tenant', company: 'one',
     context: {
-      tenant_id: 'tenant', modules: ['digital_sales.ecommerce'], permissions,
+      tenant_id: 'tenant', modules: ['digital_sales.ecommerce', 'erp.operations'], permissions,
       companies: [{ id: 'one', name: 'Tienda 1' }, { id: 'two', name: 'Tienda 2' }],
     },
   });
@@ -61,7 +61,7 @@ test('abre la ficha por URL, vuelve al listado y monta solo la empresa elegida',
 test('sin lectura de pedidos no llama a la API', async () => {
   const get = vi.spyOn(api, 'get');
   show(list, []);
-  expect(await screen.findByText('Tu cuenta no tiene acceso a Pedidos en este espacio.')).toBeVisible();
+  expect(await screen.findByText('Tu cuenta no tiene acceso a esta sección en este espacio.')).toBeVisible();
   expect(get).not.toHaveBeenCalled();
 });
 

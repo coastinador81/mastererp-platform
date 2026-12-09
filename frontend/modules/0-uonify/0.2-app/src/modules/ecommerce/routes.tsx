@@ -8,5 +8,6 @@ export const workspaceRoutes: RouteObject[] = [{
   children: [
     { index: true, element: null },
     { path: 'pedidos/:orderId?', element: null },
+    ...['resumen', 'preparacion/:recordId?', 'rutas/:recordId?', 'nodos'].map(path => ({ path, element: null })),
   ],
 }];

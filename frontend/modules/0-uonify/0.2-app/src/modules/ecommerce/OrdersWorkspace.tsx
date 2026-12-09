@@ -1,14 +1,21 @@
-import { useEffect, useState } from 'react';
-import { api, errorMessage } from '@/shared/api/client';
-import { Link, useMatch, useNavigate } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { api, request as apiRequest, errorMessage } from '@/shared/api/client';
+import { USE_MOCKS } from '@/shared/api/config';
+import { Link, useLocation, useMatch, useNavigate } from 'react-router';
 import { ConversationDock, TopbarCenter, useWorkspaceUi } from '@/modules/workspace';
 import { DrawerHeader } from '../erp/components/DrawerHeader';
 import { RailIcon } from '../erp/components/RailIcon';
 import { useFinanceDrawer } from '../erp/hooks/useFinanceDrawer';
 import { Icon } from '@/shared/ui';
+import { canOpenOperationsRoute } from '../../../../../2.3-ecommerce/src/access.mjs';
 import { catalog, operations } from '../../../../../2.3-ecommerce/src/navigation.mjs';
 import { ErpConnectionCard } from '../erp/components/ErpConnectionCard';
 import { useMastererp } from '../erp/hooks/useMastererp';
+import Summary from '../../../../../2.3-ecommerce/src/EcommerceSummary.jsx';
+import Preparation from '../../../../../2.1-inventory/2.1.3-preparation/src/Preparation.jsx';
+import Routes from '../../../../../2.10-transport/2.10.5-routes/src/Routes.jsx';
+import Nodes from '../../../../../2.1-inventory/2.1.2-nodes/src/Nodes.jsx';
+import '../../../../../2.3-ecommerce/src/operations.css';
 import Orders from '../../../../../2.3-ecommerce/2.3.1-orders/src/Orders.jsx';
 
 import '../catalog/styles/workbench.css';
@@ -16,9 +23,12 @@ import '../catalog/styles/sheet.css';
 import '../erp/styles/index.css';
 import './orders-workspace.css';
 
-const BASE = '/espacio/ecommerce/pedidos';
+const ROOT = '/espacio/ecommerce';
+const BASE = ROOT + '/pedidos';
+const preview = import.meta.env.DEV && USE_MOCKS && import.meta.env.VITE_ECOMMERCE_PREVIEW === 'true';
+const sections: Record<string, string> = { summary: 'resumen', orders: 'pedidos', preparation: 'preparacion', routes: 'rutas', nodes: 'nodos' };
+const screens = { preparacion: Preparation, rutas: Routes, nodos: Nodes };
 const DRAWER = 'ecommerce-drawer';
-const READ = 'operations.orders.read';
 const storeRoutes = new Set(['payments', 'delivery']);
 const groups = [
   { title: 'Operaciones', icon: 'grid', items: operations.filter(([route]) => !storeRoutes.has(route)) },
@@ -32,9 +42,15 @@ const icons: Record<string, string> = {
 const orderHref = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
 
 async function request(url: string, options: RequestInit) {
-  if (options.method && options.method !== 'GET') throw new Error('Esta vista solo permite consultar pedidos.');
   try {
-    return await api.get(url, { headers: Object.fromEntries(new Headers(options.headers).entries()) });
+    const headers = Object.fromEntries(new Headers(options.headers).entries());
+    const signal = options.signal ?? undefined;
+    if (!options.method || options.method === 'GET') return await api.get(url, { headers, signal });
+    return await apiRequest(options.method, url, {
+      headers,
+      body: typeof options.body === 'string' ? JSON.parse(options.body) : undefined,
+      signal,
+    });
   } catch (error) {
     throw new Error(errorMessage(error), { cause: error });
   }
@@ -43,6 +59,9 @@ async function request(url: string, options: RequestInit) {
 export function OrdersWorkspace() {
   const orders = useMatch(`${BASE}/:orderId?`);
   const orderId = orders?.params.orderId;
+  const section = useLocation().pathname.split('/')[3];
+  const recordId = useMatch(ROOT + '/:section/:recordId')?.params.recordId ?? '';
+  const Screen = screens[section as keyof typeof screens];
   const { isNavigationOpen } = useWorkspaceUi();
   const { drawer, narrow, workbenchRef, toggleRef, railMainRef, onRailClick, onToggleClick, collapseUnpinned } =
     useFinanceDrawer(orderId ?? 'none', Boolean(orderId), DRAWER, 'ecommerce');
@@ -56,13 +75,19 @@ export function OrdersWorkspace() {
     return () => { active = false; };
   }, [check]);
 
-  const allowed = context?.modules.includes('digital_sales.ecommerce') && context.permissions.includes(READ);
+  const route = Object.keys(sections).find(key => sections[key] === section);
+  const allowed = Boolean(route && context?.modules.includes('digital_sales.ecommerce') && canOpenOperationsRoute(context, route));
+  const runtime = useMemo(() => ({
+    api: '/ecommerce', tenant, company, request, orderHref,
+    companyProfile: context?.companies.find(item => item.id === company),
+    permissions: preview ? (context?.permissions ?? []).filter(permission => permission.endsWith('.read')) : (context?.permissions ?? []),
+  }), [tenant, company, context]);
   const ready = checked && status === 'connected' && allowed && tenant && company;
 
   return (
     <>
       <TopbarCenter>
-        {status === 'connected' && <span className="live-product-channel">Datos reales de Ecommerce</span>}
+        {status === 'connected' && <span className="live-product-channel">{USE_MOCKS ? 'Vista local · Pedidos de prueba' : 'Datos reales de Ecommerce'}</span>}
       </TopbarCenter>
       <section
         ref={workbenchRef}
@@ -98,12 +123,12 @@ export function OrdersWorkspace() {
                       <span>{group.title}</span>
                     </summary>
                     <ul className="erp-menu-list">
-                      {group.items.map(([route, label, icon]) => (
+                      {group.items.filter(([key]) => !sections[key] || !context || canOpenOperationsRoute(context, key)).map(([route, label, icon]) => (
                         <li key={route}>
-                          {route === 'orders' ? (
-                            <Link to={BASE} data-product-drawer="ecommerce"
-                              className={`erp-menu-item${orders ? ' is-active' : ''}`}
-                              aria-current={orders ? 'page' : undefined}>
+                          {sections[route] ? (
+                            <Link to={ROOT + '/' + sections[route]} data-product-drawer="ecommerce"
+                              className={`erp-menu-item${section === sections[route] ? ' is-active' : ''}`}
+                              aria-current={section === sections[route] ? 'page' : undefined}>
                               <Icon name={icons[icon]} /> {label}
                             </Link>
                           ) : (
@@ -124,12 +149,25 @@ export function OrdersWorkspace() {
           onPointerDown={event => {
             if (!(event.target instanceof Element) || !event.target.closest('[data-product-drawer]')) collapseUnpinned();
           }}>
-          {orders ? (
-            <div className="ecommerce-orders-workspace">
-              {context && !allowed && <p role="status">Tu cuenta no tiene acceso a Pedidos en este espacio.</p>}
-              {ready && <Orders
+          {orders || (Screen || section === 'resumen') ? (
+            <div className="ecommerce-orders-workspace ecommerce-app" onClick={event => {
+              if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+              const href = event.target instanceof Element ? event.target.closest('a')?.getAttribute('href') : null;
+              const match = href?.match(/^#\/([a-z]+)(?:\/([^/]+)\/view)?$/);
+              if (!match || !sections[match[1]]) return;
+              event.preventDefault();
+              void navigate(ROOT + '/' + sections[match[1]] + (match[2] ? '/' + match[2] : ''));
+            }}>
+              {!checked || status === 'checking' ? (
+                <p className="product-pim-loading" role="status">Cargando operaciones…</p>
+              ) : !allowed ? (
+                <p role="status">{context ? 'Tu cuenta no tiene acceso a esta sección en este espacio.' : 'Consulta el acceso desde el menú de Ecommerce.'}</p>
+              ) : !company ? (
+                <p role="status">Selecciona una empresa en el menú de Ecommerce.</p>
+              ) : null}
+              {ready && orders && <Orders
                 key={JSON.stringify([tenant, company, orderId])}
-                runtime={{ api: '/ecommerce', tenant, company, permissions: [READ], request }}
+                runtime={runtime}
                 navigation={{
                   orderId,
                   href: orderHref,
@@ -137,6 +175,11 @@ export function OrdersWorkspace() {
                   close: () => { void navigate(BASE); },
                 }}
               />}
+              {ready && context && section === 'resumen' && <Summary
+                runtime={runtime} context={context} cache={false}
+                navigate={(route: string) => { if (sections[route]) void navigate(ROOT + '/' + sections[route]); }}
+              />}
+              {ready && Screen && <Screen key={JSON.stringify([tenant, company, recordId])} runtime={runtime} recordId={recordId} />}
             </div>
           ) : (
             <div className="product-chat-anchor"><ConversationDock /></div>

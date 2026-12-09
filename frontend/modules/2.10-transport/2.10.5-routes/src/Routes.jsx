@@ -58,7 +58,7 @@ function RouteStops({ runtime, route }) {
             <span className="stop-number">{stop.sequence || index + 1}</span>
             <div>
               <strong>
-                Parada {stop.sequence || index + 1} · {canReadOrders ? <a href={detailHref("orders", stop.order_id)}>Pedido {order?.number || shortReference(stop.order_id, "#")}</a> : `Pedido ${shortReference(stop.order_id, "#")}`}
+                Parada {stop.sequence || index + 1} · {canReadOrders ? <a href={runtime.orderHref?.(stop.order_id) ?? detailHref("orders", stop.order_id)}>Pedido {order?.number || shortReference(stop.order_id, "#")}</a> : `Pedido ${shortReference(stop.order_id, "#")}`}
               </strong>
               <small>{[order?.customer_snapshot?.name, address].filter(Boolean).join(" · ") || "Sin datos de entrega"}</small>
             </div>
@@ -274,7 +274,7 @@ function RouteActions({ route, drivers, writable, canReadDrivers, saving, onAssi
   return null;
 }
 
-export default function Routes({ runtime }) {
+export default function Routes({ runtime, recordId }) {
   const [items, setItems] = useState([]),
     [selected, setSelected] = useState(null),
     [orders, setOrders] = useState([]),
@@ -295,7 +295,7 @@ export default function Routes({ runtime }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const requested = detailFromHash("routes"),
+      const requested = recordId ?? detailFromHash("routes"),
         [directory, orderRows, nodeRows, driverRows, requestedRoute] = await Promise.all([call(runtime, `/v1/companies/${runtime.company}/routes?limit=25&offset=${offset}${query.trim()?`&query=${encodeURIComponent(query.trim())}`:""}`), canPlan ? collectCursorPages((cursor,limit)=>call(runtime,`/v1/companies/${runtime.company}/orders?status=READY&limit=${limit}${cursor?`&cursor=${encodeURIComponent(cursor)}`:""}`)) : [], canPlan ? call(runtime, `/v1/companies/${runtime.company}/nodes`).then((value) => value.items) : [], canReadDrivers ? call(runtime, `/v1/companies/${runtime.company}/drivers`).then((value) => value.items) : [], requested ? call(runtime, `/v1/companies/${runtime.company}/routes/${requested}`) : null]),
         listed=directory.items,
         rows = newestRoutes(requestedRoute && !listed.some((item) => item.id === requestedRoute.id) ? [requestedRoute, ...listed] : listed);
@@ -311,7 +311,7 @@ export default function Routes({ runtime }) {
     } finally {
       setLoading(false);
     }
-  }, [runtime, canPlan, canReadDrivers,offset,query]);
+  }, [runtime, canPlan, canReadDrivers,offset,query,recordId]);
   useEffect(() => {
     if (runtime.company) void load();
   }, [runtime.company, load]);

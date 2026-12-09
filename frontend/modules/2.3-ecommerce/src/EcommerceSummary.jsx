@@ -17,8 +17,8 @@ export default function EcommerceSummary(props){
   const {runtime,context}=props;
   return <SummarySession key={`${runtime.api}:${runtime.tenant}:${runtime.company}:${Object.keys(endpoints).map(route=>canOpenOperationsRoute(context,route)).join(':')}`} {...props}/>;
 }
-function SummarySession({context,runtime,navigate}){
-  const cacheKey=`${runtime.tenant}:${runtime.company}`,cached=summaryCache.get(cacheKey);
+function SummarySession({context,runtime,navigate,cache=true}){
+  const cacheKey=`${runtime.tenant}:${runtime.company}`,cached=cache?summaryCache.get(cacheKey):undefined;
   const[data,setData]=useState(cached?.data||{orders:[],preparation:[],routes:[]}),[loading,setLoading]=useState(!cached),[error,setError]=useState(cached?.error||''),[failed,setFailed]=useState(cached?.failed||[]),[updated,setUpdated]=useState(cached?new Date(cached.updated):null);
   const refs=useRef({context,runtime}),active=useRef(false),pending=useRef(false);
   refs.current={context,runtime};
@@ -26,7 +26,7 @@ function SummarySession({context,runtime,navigate}){
     if(pending.current)return;
     const {runtime,context}=refs.current;
     if(!runtime.company){setLoading(false);setError('Selecciona una empresa para consultar su operación.');return;}
-    const available=summaryCache.get(`${runtime.tenant}:${runtime.company}`);
+    const available=cache?summaryCache.get(`${runtime.tenant}:${runtime.company}`):undefined;
     if(!force&&available){setData(available.data);setFailed(available.failed);setError(available.error);setUpdated(new Date(available.updated));setLoading(false);return;}
     pending.current=true;setLoading(true);setError('');
     try{
@@ -40,11 +40,12 @@ function SummarySession({context,runtime,navigate}){
         const next={orders:[],preparation:[],routes:[]},failed=[];
         settled.forEach((result,index)=>{const route=Object.keys(endpoints)[index];if(result.status==='fulfilled')next[result.value[0]]=result.value[1];else failed.push(route);});
         const error=failed.length?`No se pudo actualizar: ${failed.map(value=>({orders:'Pedidos',preparation:'Preparación',routes:'Rutas'}[value])).join(', ')}. Los demás datos sí están actualizados.`:'',updated=Date.now();
-        summaryCache.set(`${runtime.tenant}:${runtime.company}`,{data:next,failed,error,updated});setData(next);setFailed(failed);setUpdated(new Date(updated));setError(error);
+        if(cache)summaryCache.set(`${runtime.tenant}:${runtime.company}`,{data:next,failed,error,updated});
+        setData(next);setFailed(failed);setUpdated(new Date(updated));setError(error);
       }
     }catch{if(active.current)setError('No pudimos actualizar el resumen. Intenta de nuevo.');}
     finally{pending.current=false;if(active.current)setLoading(false);}
-  },[]);
+  },[cache]);
   useEffect(()=>{active.current=true;void load();return()=>{active.current=false;};},[load]);
   const orders=data.orders,summary=summarizeOperations(data),available=!loading&&updated;
   const value=(route,result)=>!canOpenOperationsRoute(context,route)?'Sin acceso':failed.includes(route)?'No disponible':available?result:'—';
@@ -56,7 +57,7 @@ function SummarySession({context,runtime,navigate}){
     {error?<p className="notice error" role="alert">{error}</p>:null}{updated&&!error&&!loading?<p>Actualizado a las {updated.toLocaleTimeString('es')}.</p>:null}<div className="ops-metrics">{metrics.map(([label,value,meta,icon,tone])=><article key={label}><span className={`ops-metric-icon ${tone}`}><FinanceIcon name={icon}/></span><div><small>{label}</small><strong>{value}</strong><em>{meta}</em></div></article>)}</div>
     {loading?<LoadingState label="Actualizando resumen…"/>:null}
     {available&&!failed.includes('orders')&&canOpenOperationsRoute(context,'orders')?<>
-    <div className="ops-dashboard-grid"><article className="ops-panel"><header><div><h2>Pedidos recientes</h2><p>Últimos movimientos registrados</p></div><button onClick={()=>navigate('orders')}>Ver todos →</button></header><div className="ops-recent-orders">{orders.slice(0,5).map(order=><a key={order.id} href={`#/orders/${encodeURIComponent(order.id)}/view`}><span className="ops-row-icon"><FinanceIcon name="order"/></span><span><strong>{order.number}</strong><small>{order.customer_snapshot?.name||'Cliente del pedido'} · {order.items?.length||0} productos</small></span><b>{money(order.total,order.currency)}</b><StatusBadge status={order.status}>{statusLabel(order.status)}</StatusBadge><span>›</span></a>)}{!orders.length&&!loading?<p className="ops-empty">No hay pedidos registrados.</p>:null}</div></article>
+    <div className="ops-dashboard-grid"><article className="ops-panel"><header><div><h2>Pedidos recientes</h2><p>Últimos movimientos registrados</p></div><button onClick={()=>navigate('orders')}>Ver todos →</button></header><div className="ops-recent-orders">{orders.slice(0,5).map(order=><a key={order.id} href={runtime.orderHref?.(order.id) ?? `#/orders/${encodeURIComponent(order.id)}/view`}><span className="ops-row-icon"><FinanceIcon name="order"/></span><span><strong>{order.number}</strong><small>{order.customer_snapshot?.name||'Cliente del pedido'} · {order.items?.length||0} productos</small></span><b>{money(order.total,order.currency)}</b><StatusBadge status={order.status}>{statusLabel(order.status)}</StatusBadge><span>›</span></a>)}{!orders.length&&!loading?<p className="ops-empty">No hay pedidos registrados.</p>:null}</div></article>
       <article className="ops-panel ops-flow"><header><div><h2>Flujo de pedidos</h2><p>Distribución actual</p></div></header><div className="ops-donut-wrap"><div className="ops-donut" style={{background:donutGradient(flow,counts,total)}}><span><strong>{total}</strong><small>pedidos</small></span></div><div className="ops-legend">{flow.map(([key,label,tone])=><span key={key}><i className={tone}/>{label}<b>{counts[key]||0}</b></span>)}</div></div>{canOpenOperationsRoute(context,'preparation')?<button className="ops-button secondary full" onClick={()=>navigate('preparation')}>Gestionar preparación</button>:null}</article></div>
     </>:null}<article className="ops-panel ops-quick"><header><div><h2>Accesos rápidos</h2><p>Continúa con tus tareas frecuentes</p></div></header><div>{visible.map(([route,icon,title,description])=><button key={route} onClick={()=>navigate(route)}><span className="ops-row-icon"><FinanceIcon name={icon}/></span><span><strong>{title}</strong><small>{description}</small></span><b>›</b></button>)}</div></article></section>;
 }
