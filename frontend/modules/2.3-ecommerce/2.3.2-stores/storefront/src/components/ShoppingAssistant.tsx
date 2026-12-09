@@ -5,7 +5,6 @@ import { AccessibilityInfo, ActivityIndicator, Animated, Platform, Pressable, Sc
 import { assistantConfigured, sendAssistantMessage } from '../api';
 import { formatStoreMoney, storeCurrency } from '../money';
 import { presentationLabel } from '../standalone-presentations';
-import { blurFocusedElement } from '../product-navigation';
 import { cartLineKey, cartLinePrice, saleAvailability, type Product } from '../types';
 import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
@@ -501,7 +500,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
           <Text style={[styles.messageText, message.role === 'user' && { color: brand.primaryDark }]}>{message.text}</Text>
           {message.productIds?.map(id => {
             const product = productById.get(id);
-            return product ? <AssistantProduct key={`${message.id}:${id}`} product={product} onAdd={() => { add(product); touch(); }} onOpen={() => { touch(); blurFocusedElement(); router.push({ pathname: '/product/[id]', params: { id } }); }} /> : null;
+            return product ? <AssistantProduct key={`${message.id}:${id}`} product={product} onAdd={() => { add(product); touch(); }} onOpen={() => { touch(); router.push({ pathname: '/product/[id]', params: { id } }); }} /> : null;
           })}
           {message.showAddAll && message.productIds?.length ? <Pressable style={[styles.actionChip, { borderColor: brand.primary }]} onPress={() => { const added = addProductsById(message.productIds || []); pushAssistant(added ? `Agregué ${added} productos al carrito.` : 'No pude agregar esos productos.'); touch(); }} accessibilityRole="button">
             <Text style={[styles.actionChipText, { color: brand.primaryDark }]}>Agregar todo al carrito</Text>

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCanDismiss, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '@/store/StoreProvider';
@@ -13,7 +13,6 @@ import { ProductImage } from '@/components/ProductImage';
 import { ProductModel } from '@/components/ProductModel';
 import { useCartFeedback } from '@/components/CartFeedback';
 import { storefrontScope } from '@/config';
-import { blurFocusedElement } from '@/product-navigation';
 
 const brandGreen = '#1C7021';
 const lime = '#ACC70D';
@@ -32,7 +31,7 @@ export default function ProductPage() {
   const canDismiss = useCanDismiss();
   const feedback = useCartFeedback();
   const brand = useBrand();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const { catalog, add } = useStore();
   const [quantity, setQuantity] = useState(1);
   const [activeImage, setActiveImage] = useState(0);
@@ -40,14 +39,6 @@ export default function ProductPage() {
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
   const productImageRef = useRef<ComponentRef<typeof View>>(null);
-  const closeButtonRef = useRef<ComponentRef<typeof Pressable>>(null);
-  useEffect(() => {
-    if (Platform.OS !== 'web') return;
-    const frame = requestAnimationFrame(() => {
-      (closeButtonRef.current as unknown as { focus?: () => void } | null)?.focus?.();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, []);
   const close = () => canDismiss ? router.dismiss() : router.replace('/');
   const product = catalog?.products.find(item => item.id === id);
   const money = (value: number) => formatStoreMoney(value, storeCurrency(catalog));
@@ -75,19 +66,18 @@ export default function ProductPage() {
     ? catalog?.products.filter(item => item.category_ref === categoryRef) ?? []
     : [];
   const panelWidth = Math.min(360, Math.max(260, Math.min(width - 40, width * 0.76))) + 15;
-  const panelHeight = Math.min(height * 0.72, Math.max(240, height - 220));
   // Keep more clearance for the fixed footer and position the sheet slightly lower.
   const panelStyle: ViewStyle = {
     width: panelWidth,
-    height: panelHeight,
-    maxHeight: panelHeight,
+    height: '72%',
+    maxHeight: '72%',
     transform: [{ translateY: 18 }],
   };
   const imageWidth = Math.max(0, panelWidth - 32);
 
   if (!product) return <SafeAreaView style={styles.overlay}>
-    <View style={[styles.sheet, panelStyle]} accessibilityViewIsModal>
-      <View style={styles.topBar}><View /><Pressable ref={closeButtonRef} onPress={close} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Cerrar detalle"><Ionicons name="close" size={22} color={brandGreen} /></Pressable></View>
+    <View style={[styles.sheet, panelStyle]}>
+      <View style={styles.topBar}><View /><Pressable onPress={close} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Cerrar detalle"><Ionicons name="close" size={22} color={brandGreen} /></Pressable></View>
       <View style={styles.empty}><Text style={styles.emptyTitle}>Producto no disponible</Text><Text style={styles.emptyText}>No encontramos este producto en el catálogo actual.</Text><Pressable onPress={close}><Text style={styles.backLink}>Volver a la tienda</Text></Pressable></View>
     </View>
   </SafeAreaView>;
@@ -148,12 +138,12 @@ export default function ProductPage() {
   };
 
   return <SafeAreaView style={styles.overlay}>
-    <View style={[styles.sheet, panelStyle]} accessibilityViewIsModal>
+    <View style={[styles.sheet, panelStyle]}>
       <View style={styles.topBar}>
         <Text style={styles.topLabel}>Detalle del producto</Text>
         <View style={styles.topActions}>
           <Pressable onPress={() => void Share.share({ title: product.name, message: shareMessage })} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Compartir producto"><Ionicons name="share-social-outline" size={20} color={brandGreen} /></Pressable>
-          <Pressable ref={closeButtonRef} onPress={close} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Cerrar detalle"><Ionicons name="close" size={22} color={brandGreen} /></Pressable>
+          <Pressable onPress={close} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Cerrar detalle"><Ionicons name="close" size={22} color={brandGreen} /></Pressable>
         </View>
       </View>
 
@@ -195,7 +185,7 @@ export default function ProductPage() {
           {category?.image_url ? <Image source={{ uri: category.image_url }} style={styles.categoryImage} resizeMode="cover" accessibilityLabel={category.name} /> : null}
           <Text style={[styles.sectionTitle, styles.suggestedHeading]} accessibilityRole="header">Productos sugeridos</Text>
           <View style={styles.suggestedGrid}>
-            {suggestedProducts.map(({ product: item, variant, presentation, image, price, inStock }) => <Pressable key={item.id} style={styles.suggestedCard} onPress={() => { blurFocusedElement(); router.push({ pathname: '/product/[id]', params: { id: item.id, ...(variant ? { presentation: variant.key } : {}) } }); }} accessibilityRole="button" accessibilityLabel={`Ver ${item.name}, ${money(price)}${inStock ? '' : ', agotado'}`}>
+            {suggestedProducts.map(({ product: item, variant, presentation, image, price, inStock }) => <Pressable key={item.id} style={styles.suggestedCard} onPress={() => router.push({ pathname: '/product/[id]', params: { id: item.id, ...(variant ? { presentation: variant.key } : {}) } })} accessibilityRole="button" accessibilityLabel={`Ver ${item.name}, ${money(price)}${inStock ? '' : ', agotado'}`}>
               <ProductImage uri={image} style={styles.suggestedImage} resizeMode="contain" iconSize={30} />
               <Text style={styles.suggestedName}>{item.name}</Text>
               {presentation && presentation !== item.name ? <Text style={styles.suggestedAvailability}>{presentation}</Text> : null}

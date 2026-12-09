@@ -1,5 +1,4 @@
 import { catalogPresentations, presentationLabel } from '@/standalone-presentations';
-import { blurFocusedElement } from '@/product-navigation';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ComposedStoreFrame } from '@/components/ComposedStoreFrame';
@@ -137,7 +136,7 @@ export default function CatalogPage() {
             ? <ProductCard key={product.id + ':' + (variant?.key || '')} product={product} standaloneVariant={variant} width="100%" row rowAccent={accent} />
             : <Pressable key={product.id + ':' + (variant?.key || '')} accessibilityRole="link"
                 accessibilityLabel={`Ver ${product.name}`}
-                onPress={() => { blurFocusedElement(); router.push({pathname:'/product/[id]',params:{id:product.id,...(variant ? {presentation:variant.key} : {})}}); }}
+                onPress={() => router.push({pathname:'/product/[id]',params:{id:product.id,...(variant ? {presentation:variant.key} : {})}})}
                 style={{width:'44%',gap:5,alignItems:'center'}}>
                 <View style={{width:'100%',height:88,borderRadius:9,borderWidth:2,borderColor:'#fff',overflow:'hidden'}}>
                   <ProductImage uri={variantImageUrl({product,variant})} style={{width:'100%',height:'100%'}} />
