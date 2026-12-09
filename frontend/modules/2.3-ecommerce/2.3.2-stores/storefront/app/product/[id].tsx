@@ -220,7 +220,7 @@ export default function ProductPage() {
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: PRODUCT_SHEET_PADDING, backgroundColor: 'transparent' },
-  backdrop: { ...StyleSheet.absoluteFill, bottom: PRODUCT_FOOTER_HEIGHT, backgroundColor: '#11221838' },
+  backdrop: { ...StyleSheet.absoluteFillObject, bottom: PRODUCT_FOOTER_HEIGHT, backgroundColor: '#11221838' },
   sheet: { flex: 1, overflow: 'hidden', alignSelf: 'center', borderRadius: 26, backgroundColor: '#fff', shadowColor: '#12251a', shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 16 },
   topBar: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: '#eef1ec' },
   topLabel: { color: brandGreen, fontSize: 13, fontWeight: '900' },
