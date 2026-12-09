@@ -83,6 +83,7 @@ def test_operations_preserve_canonical_response_and_scope(environment, erp, monk
         assert response.status_code == 403
         assert response.json()['error']['code'] == 'forbidden'
         assert response.json()['message'] == 'Permiso insuficiente'
+        assert response.headers['cache-control'] == 'no-store'
         args, kwargs = upstream.request.call_args
         assert args[0] == 'POST'
         assert args[1].endswith(f'/v1/companies/{COMPANY}/nodes')
