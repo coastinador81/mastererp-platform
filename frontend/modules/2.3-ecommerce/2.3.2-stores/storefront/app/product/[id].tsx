@@ -69,9 +69,9 @@ export default function ProductPage() {
   // Keep more clearance for the fixed footer and position the sheet slightly lower.
   const panelStyle: ViewStyle = {
     width: panelWidth,
-    height: '72%',
-    maxHeight: '72%',
-    transform: [{ translateY: 18 }],
+    height: '88%',
+    maxHeight: '88%',
+    transform: [{ translateY: 12 }],
   };
   const imageWidth = Math.max(0, panelWidth - 32);
 
