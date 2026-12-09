@@ -4,7 +4,7 @@ type Release = { component: string; commit: string; built_at: string; workflow_r
 type Target = { name: string; url: string };
 
 const TARGETS: Target[] = [
-  { name: 'Superadmin / Uonify', url: 'https://dev.uonify.com/release.json' },
+  { name: 'Superadmin / Uonify', url: 'https://ai-dev.uonify.com/release.json' },
   { name: 'Ecommerce', url: 'https://ecom-dev.uonify.com/release.json' },
   { name: 'Inventario', url: 'https://inventario-dev.uonify.com/release.json' },
   { name: 'Finanzas', url: 'https://finanzas-dev.uonify.com/release.json' },
