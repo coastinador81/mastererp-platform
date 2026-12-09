@@ -496,3 +496,5 @@ jobs:
             echo "- Ficha uonify-backend-ficha (90 días), sha256 del zip: ${DIGEST:-sin subir}. Se baja con el ID del run: gh run download $GITHUB_RUN_ID -n uonify-backend-ficha"
             echo "- ECR (F1.5b, api, clips y conv): ${ECR:-nada subido (solo en un push a dev con todo en verde)}. Desde aquí no se despliega nada."
           } >> "$GITHUB_STEP_SUMMARY"
+
+# Reconstruye la imagen DEV tras integrar Ecommerce.

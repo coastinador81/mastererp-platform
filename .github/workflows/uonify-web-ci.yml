@@ -495,3 +495,5 @@ jobs:
               echo "- Sin artefacto: solo se sube en los push a dev en verde."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+# Reconstruye el artefacto web DEV para el mismo commit.
