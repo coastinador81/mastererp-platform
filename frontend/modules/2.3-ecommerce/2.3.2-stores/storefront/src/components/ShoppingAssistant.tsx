@@ -1,3 +1,4 @@
+import { storefrontConfig } from '@/config';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
@@ -58,6 +59,9 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   const router = useRouter();
   const { width, height: windowHeight } = useWindowDimensions();
   const { catalog, selectedNode, add, cart, setQuantity, clearCart } = useStore();
+  const isSalas = storefrontConfig.domain === 'salascorreia.pt';
+  const storeName = catalog?.store.name?.trim();
+  const assistantTitle = storeName ? `IA ${storeName}` : isSalas ? 'Assistente IA' : 'Asistente IA';
   const brand = useBrand();
   const [query, setQuery] = useState('');
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
@@ -463,26 +467,30 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   };
 
   const suggestions = [
-    ...(assistantConfigured ? [
+    ...(assistantConfigured && isSalas ? [
+      { label: 'Receita rápida', prompt: 'Sugere uma receita rápida com produtos da loja.' },
+      { label: 'Ver carrinho', prompt: 'Ver carrito' },
+      { label: 'Finalizar compra', prompt: 'Quiero pagar' },
+    ] : assistantConfigured ? [
       { label: 'Arepas de queso', prompt: 'Quiero hacer arepas de queso' },
       { label: 'Receta rápida', prompt: 'Dame una receta rápida con pollo' },
       { label: 'Buscar harina', prompt: 'Busca harina de maíz en el catálogo' },
       { label: 'Ver carrito', prompt: 'Ver carrito' },
       { label: 'Quiero pagar', prompt: 'Quiero pagar' },
     ] : []),
-    ...(catalog?.categories.slice(0, 2).map(category => ({ label: category.name, prompt: `Busca productos de ${category.name}` })) ?? []),
+    ...(catalog?.categories.slice(0, 2).map(category => ({ label: category.name, prompt: isSalas ? `Procura produtos de ${category.name}` : `Busca productos de ${category.name}` })) ?? []),
   ];
 
-  return <Animated.View pointerEvents={expanded ? 'auto' : 'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'} style={[styles.root, expanded ? styles.rootOpen : styles.rootClosed, expanded && { width: expandedWidth }, { borderColor: brand.primarySoft, height, shadowColor: brand.primaryDark }]} accessibilityLabel="Asistente IA Tu Mandaito">
+  return <Animated.View pointerEvents={expanded ? 'auto' : 'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'} style={[styles.root, expanded ? styles.rootOpen : styles.rootClosed, expanded && { width: expandedWidth }, { borderColor: brand.primarySoft, height, shadowColor: brand.primaryDark }]} accessibilityLabel={assistantTitle}>
     {expanded ? <View style={styles.topRow}>
       <Pressable style={styles.heading} onPress={expand} accessibilityRole="button" accessibilityLabel={expanded ? 'Asistente expandido' : 'Expandir asistente'} accessibilityState={{ expanded }}>
         <View style={[styles.icon, { backgroundColor: brand.primarySoft }]}><Ionicons name="sparkles" size={19} color={brand.primaryDark} /></View>
         <View style={styles.headingCopy}>
-          <Text style={[styles.title, { color: brand.primaryDark }]}>IA Tu Mandaito</Text>
-          {cart.length ? <Text style={styles.cartHint}>{cart.length} en carrito · {formatStoreMoney(cartTotal, currency)}</Text> : null}
+          <Text style={[styles.title, { color: brand.primaryDark }]}>{assistantTitle}</Text>
+          {cart.length ? <Text style={styles.cartHint}>{cart.length} {isSalas ? 'no carrinho' : 'en carrito'} · {formatStoreMoney(cartTotal, currency)}</Text> : null}
         </View>
       </Pressable>
-      {expanded ? <Pressable style={styles.minimize} onPress={minimize} accessibilityRole="button" accessibilityLabel="Minimizar asistente IA">
+      {expanded ? <Pressable style={[styles.minimize, { backgroundColor: brand.primarySoft }]} onPress={minimize} accessibilityRole="button" accessibilityLabel="Minimizar asistente IA">
         <Ionicons name="chevron-down" size={19} color={brand.primaryDark} />
       </Pressable> : null}
     </View> : null}
@@ -495,7 +503,9 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={touch}
       >
-        {!messages.length ? <Text style={styles.emptyPrompt}>{assistantConfigured ? 'Puedo armarte recetas, buscar productos del catálogo y ayudarte a comprar por el chat.' : 'El asistente no está conectado. Puedes buscar productos del catálogo.'}</Text> : null}
+        {!messages.length ? <Text style={styles.emptyPrompt}>{isSalas
+          ? assistantConfigured ? 'Posso sugerir receitas, procurar produtos e ajudar-te a fazer compras.' : 'O assistente está indisponível. Podes procurar produtos no catálogo.'
+          : assistantConfigured ? 'Puedo armarte recetas, buscar productos del catálogo y ayudarte a comprar por el chat.' : 'El asistente no está conectado. Puedes buscar productos del catálogo.'}</Text> : null}
         {messages.map(message => <View key={message.id} style={[styles.message, message.role === 'user' ? styles.userMessage : styles.assistantMessage, message.role === 'user' && { backgroundColor: brand.primarySoft }]}>
           <Text style={[styles.messageText, message.role === 'user' && { color: brand.primaryDark }]}>{message.text}</Text>
           {message.productIds?.map(id => {
@@ -530,7 +540,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         onChangeText={value => { setQuery(value); expand(); }}
         onSubmitEditing={() => void send()}
         editable={!sending}
-        placeholder="Recetas, productos o compra…"
+        placeholder={isSalas ? 'Receitas, produtos ou compras…' : 'Recetas, productos o compra…'}
         placeholderTextColor="#69766d"
         style={styles.input}
         returnKeyType="send"
@@ -611,7 +621,7 @@ const styles = StyleSheet.create({
   headingCopy: { minWidth: 0, flex: 1 },
   title: { fontSize: 15, lineHeight: 20, fontWeight: '800' },
   cartHint: { marginTop: 1, color: '#5b6b60', fontSize: 10, fontWeight: '700' },
-  minimize: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#f2f6df' },
+  minimize: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
   composer: { minHeight: 48, marginTop: 8, flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 12, paddingRight: 5, borderWidth: 1, borderColor: '#d7e4cd', borderRadius: 14, backgroundColor: '#fbfdf8' },
   input: { minWidth: 0, flex: 1, color: '#20362a', fontSize: 13, outlineStyle: 'none' } as never,
   voice: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: '#f0f5e7' },

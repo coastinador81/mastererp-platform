@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -23,6 +24,12 @@ export default function RootLayout() {
 
 function StorefrontContent() {
   const { catalog, loading } = useStore();
+  const storeName = catalog?.store.name?.trim();
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined' && storeName) {
+      document.title = storeName;
+    }
+  }, [storeName]);
   if (!catalog && loading) return <StorefrontSkeleton />;
   return <StoreAssistantHost>
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface } }}>
