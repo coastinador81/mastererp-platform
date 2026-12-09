@@ -9,6 +9,7 @@ import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
 import { formatStoreMoney, storeCurrency } from '../money';
 import { ProductImage } from './ProductImage';
+import { blurFocusedElement } from '../product-navigation';
 import { useCartFeedback } from './CartFeedback';
 
 export function ProductCard({ product, standaloneVariant, width, featured = false, compact = false, row = false, rowAccent, alternate = false }: { product: Product; standaloneVariant?: ProductVariant; width: number | string; featured?: boolean; compact?: boolean; row?: boolean; rowAccent?: string; alternate?: boolean }) {
@@ -25,7 +26,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
   const addButtonRef = useRef<ComponentRef<typeof View>>(null);
   const addLock = useRef(false);
   const [adding, setAdding] = useState(false);
-  const openProduct = () => router.push({ pathname: '/product/[id]', params: { id: product.id, ...(variant ? { presentation: variant.key } : {}) } });
+  const openProduct = () => { blurFocusedElement(); router.push({ pathname: '/product/[id]', params: { id: product.id, ...(variant ? { presentation: variant.key } : {}) } }); };
   const available = Boolean((variant || hasBasePresentation(product)) && saleAvailability(product, variant) > 0);
   const price = cartLinePrice({ product, variant });
   const onOffer = !variant && price < product.price;
