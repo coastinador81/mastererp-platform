@@ -22,7 +22,6 @@ on:
       - '.github/workflows/uonify-web-ci.yml'
       - 'frontend/modules/2.3-ecommerce/2.3.4-catalog/src/CatalogListPage.jsx'
       - 'backend/modules/0-uonify/0.2-app/app/creative_google_capabilities.py'
-
 permissions: {}
 
 # Un PR cancela su ejecución anterior; cada push a dev corre entero, porque su artefacto es el que se publica.
