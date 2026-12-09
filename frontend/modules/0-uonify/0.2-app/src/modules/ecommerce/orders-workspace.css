@@ -95,6 +95,50 @@
   gap: 16px;
 }
 
+/* Keep the directory usable when the assistant narrows the workspace. */
+.ecommerce-orders-workspace .nodes-module .operation-list {
+  max-block-size: max(420px, 65dvh);
+  overflow-y: auto;
+  align-self: start;
+  scrollbar-gutter: stable;
+}
+
+.ecommerce-orders-workspace .nodes-module .operation-list > header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--uon-theme-surface, #fff);
+}
+
+.ecommerce-orders-workspace .routes-module .operation-list-item {
+  align-items: start;
+  grid-template-columns: 38px minmax(0, 1fr);
+}
+
+.ecommerce-orders-workspace .routes-module .operation-list-item > .ops-row-icon {
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.ecommerce-orders-workspace .routes-module .operation-list-item > span:nth-child(2) {
+  grid-area: 1 / 2;
+  min-width: 0;
+}
+
+.ecommerce-orders-workspace .routes-module .operation-list-item > .row-action {
+  position: static;
+  grid-area: 2 / 2;
+  min-width: 0;
+  white-space: normal;
+}
+
+.ecommerce-orders-workspace .delivery-publication > ol {
+  max-block-size: 24rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-inline-end: 12px;
+}
+
 .ecommerce-orders-workspace .nodes-module .operation-list-item {
   grid-template-columns: 38px minmax(0, 1fr);
   column-gap: 12px;

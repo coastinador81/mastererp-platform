@@ -3,7 +3,7 @@ import DeliveryConfiguration from '../../../../../2.3-ecommerce/2.3.2-stores/src
 import PaymentConfiguration from '../../../../../2.3-ecommerce/2.3.2-stores/src/PaymentConfiguration.jsx';
 import type { StoreSummary, StoreWorkspaceRuntime } from '../../../../../2.3-ecommerce/2.3.2-stores/src/storeWorkspace';
 
-type BaseRuntime = Pick<StoreWorkspaceRuntime, 'api' | 'tenant' | 'company' | 'request' | 'permissions'>;
+type BaseRuntime = Pick<StoreWorkspaceRuntime, 'api' | 'tenant' | 'company' | 'request' | 'permissions'> & { invalidateReads?: () => void };
 
 export function StoresWorkspace({ runtime, section }: { runtime: BaseRuntime; section: 'payments' | 'delivery' }) {
   const { api, tenant, company, request, permissions } = runtime;
@@ -56,7 +56,10 @@ export function StoresWorkspace({ runtime, section }: { runtime: BaseRuntime; se
     <button className="ops-button secondary" onClick={() => { setState('loading'); void refresh(); }}>Reintentar</button>
   </div>;
 
-  const storeRuntime = { ...runtime, stores, store, setStores, selectStore, refresh: () => refresh() };
+  const storeRuntime = { ...runtime, stores, store, setStores, selectStore, refresh: (force = false) => {
+    if (force) runtime.invalidateReads?.();
+    return refresh();
+  } };
   return section === 'payments'
     ? <PaymentConfiguration runtime={storeRuntime} />
     : <DeliveryConfiguration runtime={storeRuntime} />;
