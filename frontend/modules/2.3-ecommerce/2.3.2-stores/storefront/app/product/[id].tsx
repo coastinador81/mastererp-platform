@@ -66,11 +66,11 @@ export default function ProductPage() {
     ? catalog?.products.filter(item => item.category_ref === categoryRef) ?? []
     : [];
   const panelWidth = Math.min(360, Math.max(260, Math.min(width - 40, width * 0.76))) + 15;
-  // A 5 px shorter centered sheet starts 2.5 px lower before translation.
+  // Keep more clearance for the fixed footer and position the sheet slightly lower.
   const panelStyle: ViewStyle = {
     width: panelWidth,
-    maxHeight: Platform.OS === 'web' ? 'calc(94% - 5px)' as ViewStyle['maxHeight'] : '94%',
-    transform: [{ translateY: Platform.OS === 'web' ? 17.5 : 15 }],
+    maxHeight: Platform.OS === 'web' ? '88%' as ViewStyle['maxHeight'] : '88%',
+    transform: [{ translateY: 12 }],
   };
   const imageWidth = Math.max(0, panelWidth - 32);
 
