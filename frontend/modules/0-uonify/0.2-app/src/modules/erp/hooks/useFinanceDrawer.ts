@@ -33,7 +33,9 @@ const usable = (element: HTMLElement | null): element is HTMLElement =>
  * si la columna del módulo es ancha, se pliega al abrir una compra en una columna
  * estrecha y vuelve a abrirse fijada al cerrarla. El estado es propio de Finanzas.
  */
-export function useFinanceDrawer(sheet: string, hasSheet: boolean) {
+export function useFinanceDrawer(
+  sheet: string, hasSheet: boolean, drawerId = FINANCE_DRAWER_ID, sidebar = FINANCE_SIDEBAR,
+) {
   const [drawer, setState] = useState<DrawerState>({ open: false, pinned: false });
   const current = useRef(drawer);
   const setDrawer = useCallback((next: DrawerState) => {
@@ -77,15 +79,15 @@ export function useFinanceDrawer(sheet: string, hasSheet: boolean) {
       const now = measure();
       const crossed = now && !wasNarrow;
       wasNarrow = now;
-      if (crossed) setDrawer(layoutOnNarrow(current.current, hasEditingFocus(element.querySelector(`#${FINANCE_DRAWER_ID}`))));
+      if (crossed) setDrawer(layoutOnNarrow(current.current, hasEditingFocus(element.querySelector(`#${drawerId}`))));
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [measure, setDrawer]);
+  }, [drawerId, measure, setDrawer]);
 
   const apply = useCallback((next: DrawerState, { trigger = null, restoreFocus = true }: SetOptions = {}) => {
     if (next.open && trigger) origin.current = trigger;
-    const panel = workbench.current?.querySelector(`#${FINANCE_DRAWER_ID}`);
+    const panel = workbench.current?.querySelector(`#${drawerId}`);
     const focusWasInside = Boolean(panel?.contains(document.activeElement));
     flushSync(() => setDrawer(next));
     if (next.open) {
@@ -96,12 +98,12 @@ export function useFinanceDrawer(sheet: string, hasSheet: boolean) {
     // El botón de la cabecera se oculta al plegar: el foco vuelve al icono del raíl.
     const back = origin.current;
     (usable(back) ? back : railMain.current)?.focus({ preventScroll: true });
-  }, [setDrawer]);
+  }, [drawerId, setDrawer]);
 
   const setOpen = useCallback((open: boolean, options?: SetOptions) => {
     apply(applyDrawer(current.current, open, measure()), options);
   }, [apply, measure]);
-  useFinanceKeyboard(FINANCE_SIDEBAR, () => current.current, setOpen);
+  useFinanceKeyboard(sidebar, () => current.current, setOpen);
 
   const onRailClick = useCallback((trigger: HTMLElement) => {
     apply(toggleFromRail(current.current, measure(), true), { trigger });

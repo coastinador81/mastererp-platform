@@ -15,7 +15,7 @@ function show(path: string, permissions = ['operations.orders.read'], status: ty
     check: async () => {},
     status, tenant: 'tenant', company: 'one',
     context: {
-      tenant_id: 'tenant', modules: ['digital_sales.ecommerce'], permissions,
+      tenant_id: 'tenant', modules: ['digital_sales.ecommerce', 'erp.operations'], permissions,
       companies: [{ id: 'one', name: 'Tienda 1' }, { id: 'two', name: 'Tienda 2' }],
     },
   });
@@ -46,6 +46,12 @@ test('abre la ficha por URL, vuelve al listado y monta solo la empresa elegida',
   await user.click(screen.getByRole('button', { name: 'Volver a pedidos' }));
   const order = await screen.findByRole('link', { name: 'ORD-UNO' });
   expect(order).toHaveAttribute('href', list + '/pedido');
+  expect(screen.getByText('Tiendas').closest('summary')).toBeInTheDocument();
+  expect(screen.getByText('Catálogo').closest('summary')).toBeInTheDocument();
+  expect(screen.getByText('Entrega por tienda').closest('[aria-disabled="true"]')).not.toBeNull();
+  expect(screen.getByRole('link', { name: 'Pedidos', hidden: true })).toHaveAttribute('aria-current', 'page');
+  expect(screen.queryByRole('checkbox', { name: 'Seleccionar todos' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: 'Acción agrupada' })).not.toBeInTheDocument();
   act(() => useMastererp.setState({ company: 'two' }));
   expect(screen.queryByRole('link', { name: 'ORD-UNO' })).not.toBeInTheDocument();
   expect(await screen.findByRole('link', { name: 'ORD-DOS' })).toBeVisible();
@@ -55,7 +61,7 @@ test('abre la ficha por URL, vuelve al listado y monta solo la empresa elegida',
 test('sin lectura de pedidos no llama a la API', async () => {
   const get = vi.spyOn(api, 'get');
   show(list, []);
-  expect(await screen.findByText('Tu cuenta no tiene acceso a Pedidos en este espacio.')).toBeVisible();
+  expect(await screen.findByText('Tu cuenta no tiene acceso a esta sección en este espacio.')).toBeVisible();
   expect(get).not.toHaveBeenCalled();
 });
 

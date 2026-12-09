@@ -3,17 +3,8 @@ import {canOpenOperationsRoute} from './access.mjs';
 import FinanceIcon from '../../2.2-finance/src/FinanceIcon.jsx';
 import WorkspaceCard from '../../../shared/workspace/WorkspaceCard.jsx';
 
-const operations = [
-  ['summary', 'Resumen', 'summary'], ['orders', 'Pedidos', 'order'],
-  ['preparation', 'Preparación', 'document'], ['routes', 'Rutas', 'route'],
-  ['nodes', 'Nodos', 'location'], ['payments', 'Configuración de tienda', 'invoice'],
-  ['delivery', 'Entrega por tienda', 'route'],
-];
-const catalog = [
-  ['products', 'Productos', 'package'], ['categories', 'Categorías', 'order'],
-  ['attributes', 'Atributos', 'quote'], ['brands', 'Marcas', 'quote'],
-  ['suppliers', 'Proveedores', 'supplier'],
-];
+import { operations, catalog } from './navigation.mjs';
+
 export default function OperationsNavigation({context, route, navigate}) {
   const operationLinks = operations.filter(([value]) => canOpenOperationsRoute(context, value));
   const catalogLinks = catalog.filter(([value]) => canOpenOperationsRoute(context, value));

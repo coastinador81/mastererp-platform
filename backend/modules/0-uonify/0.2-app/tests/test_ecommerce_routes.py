@@ -52,3 +52,40 @@ def test_orders_read_requires_current_context_and_permission(environment, erp, m
         assert client.get(BASE).json()['connection']['companies'] == []
     assert calls == [(TENANT, COMPANY, None, {'limit': '10'}), (TENANT, COMPANY, order_id, None),
                      (TENANT, COMPANY, order_id, None)]
+
+
+def test_operations_preserve_canonical_response_and_scope(environment, erp, monkeypatch):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    import httpx
+
+    config, google, db = environment
+    erp.contexts[TENANT] = (
+        ['digital_sales.ecommerce', 'erp.operations'], [{'id': COMPANY, 'name': 'Ecommerce'}],
+    )
+    erp.permissions = ['operations.orders.read', 'operations.nodes.read']
+    upstream = Mock()
+    upstream.request.return_value = httpx.Response(
+        403, json={'error': {'code': 'forbidden', 'message': 'Permiso insuficiente'}},
+    )
+    monkeypatch.setattr(ecommerce_routes, 'http_client', lambda: nullcontext(upstream))
+    headers = {'X-Tenant-Id': TENANT, 'Idempotency-Key': 'node-create-qa'}
+    base = f'/api/ecommerce/v1/companies/{COMPANY}'
+    with client_for(config, google) as client:
+        ready(client, google, db)
+        connect(client, erp)
+        assert client.post(base + '/nodes', headers={**headers, 'Origin': 'https://other.example'}, json={}).status_code == 403
+        assert client.post(base.replace(COMPANY, OTHER_COMPANY) + '/nodes', headers=headers, json={}).status_code == 409
+        assert client.post(base + '/drivers', headers=headers, json={}).status_code == 404
+        upstream.request.assert_not_called()
+        response = client.post(base + '/nodes', headers=headers, json={'name': 'QA'})
+        assert response.status_code == 403
+        assert response.json()['error']['code'] == 'forbidden'
+        assert response.json()['message'] == 'Permiso insuficiente'
+        assert response.headers['cache-control'] == 'no-store'
+        args, kwargs = upstream.request.call_args
+        assert args[0] == 'POST'
+        assert args[1].endswith(f'/v1/companies/{COMPANY}/nodes')
+        assert kwargs['headers']['X-Tenant-Id'] == TENANT
+        assert kwargs['headers']['Idempotency-Key'] == 'node-create-qa'

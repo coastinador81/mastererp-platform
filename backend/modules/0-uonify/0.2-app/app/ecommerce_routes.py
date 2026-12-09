@@ -1,28 +1,31 @@
-"""Lectura de Pedidos con la conexión de MasterERP de la sesión de Uonify."""
+"""Operaciones de Ecommerce con la conexión de MasterERP de la sesión de Uonify."""
 import re
 
-from fastapi import APIRouter, Request
+import httpx
+
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 from . import mastererp_store as store
 from .erp_routes import NO_STORE, STATUS
 from .google_drive_oauth import entitled
-from .mastererp_api import read_orders, spaces
+from .mastererp_api import TIMEOUT, http_client, read_orders, spaces, uuid_text
 from .mastererp_config import load_mastererp_config
-from .mastererp_oauth import can_read_orders
+from .security import require_origin
 from .mastererp_types import ErpError
 
 FILTERS = frozenset(('limit', 'sort', 'status', 'q', 'payment', 'node_id', 'date_from',
-                     'date_to', 'after', 'after_id'))
+                     'date_to', 'after', 'after_id', 'cursor'))
 MESSAGES = {
     'erp_reconnect': 'Vuelve a conectar tu cuenta de MasterERP.',
     'erp_not_linked': 'Tu cuenta aún no tiene acceso a MasterERP.',
     'erp_selection_required': 'Selecciona un espacio y una empresa.',
     'erp_changed': 'La empresa activa cambió. Actualiza la página.',
-    'erp_denied': 'No tienes permiso para consultar pedidos en esta empresa.',
+    'erp_denied': 'No tienes permiso para realizar esta operación en la empresa.',
     'erp_not_found': 'El pedido no está disponible en esta empresa.',
     'erp_invalid': 'Revisa los filtros o el enlace del pedido.',
-    'erp_unavailable': 'No pudimos consultar los pedidos. Inténtalo de nuevo.',
+    'erp_unavailable': 'No pudimos completar la operación en MasterERP.',
 }
 
 
@@ -41,6 +44,29 @@ def detail_for_workspace(data):
     return {**data, 'payment_snapshot': {**payment, 'amounts_by_currency': amounts}}
 
 
+ID = r'[0-9a-fA-F-]{36}'
+OPERATIONS = {
+    'GET': rf'preparations|drivers|nodes|routes(?:/{ID})?|orders/{ID}/returns',
+    'POST': (
+        rf'nodes(?:/{ID}/(?:archive|restore|transitions))?|routes(?:/{ID}/(?:archive|transitions))?'
+        rf'|orders/bulk-transitions|orders/{ID}/(?:notes|transitions|address-corrections|pickup-completion'
+        rf'|returns(?:/{ID}/(?:decision|receipt))?|preparation/(?:start|complete))'
+    ),
+    'PUT': rf'nodes/{ID}|routes/{ID}/driver',
+    'PATCH': rf'orders/{ID}/preparation/items/{ID}',
+    'DELETE': rf'nodes/{ID}',
+}
+
+
+def require_active_selection(database, user_id, credential):
+    with database.connect() as connection:
+        active = store.load(connection, user_id)
+    if (not active or active['status'] != 'connected' or str(active['tenant_id']) != credential.tenant_id
+            or str(active['company_id']) != credential.company_id
+            or store.refresh_fingerprint(active['refresh_encrypted']) != credential.fingerprint):
+        raise ErpError('erp_changed')
+
+
 def routes(settings, database):
     router = APIRouter(prefix='/api/ecommerce')
     config = load_mastererp_config()
@@ -57,22 +83,83 @@ def routes(settings, database):
                     or credential.tenant_id != request.headers.get('x-tenant-id')):
                 raise ErpError('erp_changed')
             context = spaces(config, credential, credential.tenant_id)['context']
-            if not can_read_orders(context) or not any(item['id'] == company for item in context['companies']):
+            if ('digital_sales.ecommerce' not in context['modules']
+                    or 'operations.orders.read' not in context['permissions']
+                    or not any(item['id'] == company for item in context['companies'])):
                 raise ErpError('erp_denied')
             filters = {name: value for name, value in request.query_params.items() if name in FILTERS}
             data = read_orders(config, credential, order_id, filters if order_id is None else None)
             # La selección puede cambiar mientras responde la API de Pedidos.
-            with database.connect() as connection:
-                active = store.load(connection, user['id'])
-            if (not active or active['status'] != 'connected' or str(active['tenant_id']) != credential.tenant_id
-                    or str(active['company_id']) != credential.company_id
-                    or store.refresh_fingerprint(active['refresh_encrypted']) != credential.fingerprint):
-                raise ErpError('erp_changed')
+            require_active_selection(database, user['id'], credential)
             return JSONResponse(detail_for_workspace(data) if order_id else data, headers=NO_STORE)
         except ErpError as error:
             if credential and error.code in ('erp_reconnect', 'erp_not_linked'):
                 status = 'reauthorize' if error.code == 'erp_reconnect' else 'not_linked'
                 store.mark(database, user['id'], status, credential.fingerprint)
+            return JSONResponse({'error': error.code, 'message': MESSAGES[error.code]},
+                                status_code=STATUS[error.code], headers=NO_STORE)
+
+    @router.api_route('/v1/companies/{company}/{operation:path}', methods=list(OPERATIONS))
+    async def operation(request: Request, company: str, operation: str):
+        if uuid_text(company) is None or not re.fullmatch(OPERATIONS[request.method], operation):
+            raise HTTPException(405 if operation == "orders" else 404)
+        if request.method != 'GET':
+            require_origin(request, settings.origin)
+        body = None
+        if request.method != 'GET':
+            if request.headers.get('content-type', '').split(';')[0] != 'application/json':
+                raise HTTPException(415)
+            body = bytearray()
+            async for chunk in request.stream():
+                body.extend(chunk)
+                if len(body) > 256 * 1024:
+                    raise HTTPException(413)
+            body = bytes(body)
+        return await run_in_threadpool(forward, request, company, operation, body)
+
+    def forward(request, company, operation, body):
+        with database.connect() as connection:
+            user = entitled(connection, request)
+        try:
+            credential = store.credential_provider(database, settings, user['id'])()
+            if credential.company_id != company or credential.tenant_id != request.headers.get('x-tenant-id'):
+                raise ErpError('erp_changed')
+            context = spaces(config, credential, credential.tenant_id)['context']
+            if ('digital_sales.ecommerce' not in context['modules']
+                    or 'erp.operations' not in context['modules']
+                    or not any(item['id'] == company for item in context['companies'])):
+                raise ErpError('erp_denied')
+            headers = {
+                'Authorization': 'Bearer ' + credential.access_token,
+                'X-Tenant-Id': credential.tenant_id,
+                'Accept': 'application/json',
+            }
+            if body is not None:
+                headers['Content-Type'] = 'application/json'
+                if key := request.headers.get('idempotency-key'):
+                    headers['Idempotency-Key'] = key
+            require_active_selection(database, user['id'], credential)
+            # La API canónica valida permisos, versiones e idempotencia de cada acción.
+            with http_client() as client:
+                upstream = client.request(
+                    request.method, f'{config.admin_api}/v1/companies/{company}/{operation}',
+                    params=request.query_params.multi_items(), content=body, headers=headers,
+                    timeout=TIMEOUT, follow_redirects=False,
+                )
+            if request.method == 'GET':
+                require_active_selection(database, user['id'], credential)
+            if upstream.status_code == 204:
+                return Response(status_code=204, headers=NO_STORE)
+            if upstream.status_code not in (200, 201, 202, 400, 401, 403, 404, 409, 422, 429):
+                raise ErpError('erp_unavailable')
+            data = upstream.json()
+            if isinstance(data, dict) and isinstance(data.get('error'), dict):
+                data = {**data, 'message': data['error'].get('message')}
+            return JSONResponse(data, status_code=upstream.status_code, headers=NO_STORE)
+        except (httpx.HTTPError, ValueError):
+            return JSONResponse({'error': 'erp_unavailable', 'message': MESSAGES['erp_unavailable']},
+                                status_code=503, headers=NO_STORE)
+        except ErpError as error:
             return JSONResponse({'error': error.code, 'message': MESSAGES[error.code]},
                                 status_code=STATUS[error.code], headers=NO_STORE)
 
