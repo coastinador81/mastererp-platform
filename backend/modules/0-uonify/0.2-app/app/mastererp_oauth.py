@@ -64,7 +64,15 @@ def selectable_companies(context):
     )
     has_store_access = (ECOMMERCE_MODULE in context['modules']
                         and 'digital_sales.ecommerce.read' in context['permissions'])
-    if FINANCE_MODULE in context['modules'] or can_read_orders(context) or has_ecommerce_operations or has_store_access:
+    has_catalog_access = (
+        ECOMMERCE_MODULE in context['modules'] and 'erp.catalog' in context['modules']
+        and any(permission in context['permissions'] for permission in (
+            'catalog.products.read', 'catalog.categories.read', 'catalog.attributes.read',
+            'catalog.brands.read', 'catalog.suppliers.read',
+        ))
+    )
+    if (FINANCE_MODULE in context['modules'] or can_read_orders(context)
+            or has_ecommerce_operations or has_store_access or has_catalog_access):
         return context['companies']
     return []
 

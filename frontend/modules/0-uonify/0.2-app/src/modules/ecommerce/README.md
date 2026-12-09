@@ -19,5 +19,18 @@ de la pantalla. Los métodos de Transporte y los proveedores de pago se
 consultan por las APIs existentes. La carga de logo usa la autorización
 temporal de la API de tiendas y el CORS del bucket de Ecommerce.
 
-Catálogo requiere migración y pruebas propias.
+Catálogo reutiliza Productos, Categorías, Atributos, Marcas y Proveedores.
+El puente usa los permisos de Catálogo y la sesión activa. La consulta de
+stock sigue asociada a la empresa elegida. Las imágenes usan la carga
+temporal del bucket de Ecommerce y requieren su CORS para Uonify.
 La entrada por subdominio sigue disponible hasta verificar la paridad completa.
+
+Las pantallas de Ecommerce reutilizan respuestas de lectura durante cinco minutos
+al volver a abrirlas. La caché es de memoria y conserva solo el contexto activo
+de cuenta, espacio, empresa y permisos. Guardar o pulsar Actualizar descarta
+las lecturas anteriores.
+
+Resumen conserva en memoria la última respuesta completa durante cinco minutos
+por cuenta, tenant, empresa y permisos del espacio. Actualizar consulta la
+API en el momento. Una escritura invalida el resumen. Los primeros pedidos
+pueden aparecer mientras terminan de cargar las métricas.

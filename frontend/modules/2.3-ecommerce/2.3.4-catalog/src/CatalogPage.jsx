@@ -46,14 +46,17 @@ function productSearchResults(products, terms) {
   }).sort((left, right) => Number(right.status === 'ACTIVE') - Number(left.status === 'ACTIVE'));
 }
 
-export default function CatalogPage({runtime, route}) {
+export default function CatalogPage({runtime, route, navigation}) {
   // Context changes unmount all drafts, pending responses and local previews.
-  return <CatalogSession key={`${route}:${runtime.api}:${runtime.tenant}:${runtime.company}:${(runtime.permissions || []).join(',')}`} runtime={runtime} route={route}/>;
+  return <CatalogSession key={`${route}:${runtime.api}:${runtime.tenant}:${runtime.company}:${(runtime.permissions || []).join(',')}`} runtime={runtime} route={route} navigation={navigation}/>;
 }
-function CatalogSession({runtime, route}) {
+function CatalogSession({runtime, route, navigation}) {
   const definition = definitions[route], writable = runtime.permissions?.includes(`catalog.${route}.write`) === true;
   const canCreateAttributes = runtime.permissions?.includes('catalog.attributes.create') === true || runtime.permissions?.includes('catalog.attributes.write') === true;
-  const [location, setLocation] = useState(() => locationFor(route));
+  const [legacyLocation, setLocation] = useState(() => navigation ? {mode: 'list'} : locationFor(route));
+  const location = navigation?.location ?? legacyLocation;
+  const href = navigation?.href ?? catalogHref;
+  const open = navigation?.open ?? ((path) => { window.location.hash = path; });
   const [items, setItems] = useState([]), [total, setTotal] = useState(0), [record, setRecord] = useState(null), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [categoryOptions, setCategoryOptions] = useState([]), [brandOptions, setBrandOptions] = useState([]), [supplierOptions, setSupplierOptions] = useState([]), [attributeOptions, setAttributeOptions] = useState([]), [allAttributeOptions, setAllAttributeOptions] = useState([]);
   const [confirmation, setConfirmation] = useState(null);
@@ -66,10 +69,11 @@ function CatalogSession({runtime, route}) {
   runtimeRef.current = runtime;
   useEffect(() => {alive.current = true; return () => {alive.current = false;};}, []);
   useEffect(() => {
+    if (route !== 'products' || runtime.financePricingAvailable === false) return;
     let active = true;
     loadFinanceConfig(runtimeRef.current).then(config => { if (active) setFinancePricingConfig(config); });
     return () => { active = false; };
-  }, [runtime.tenant, runtime.company, runtime.api]);
+  }, [route, runtime.tenant, runtime.company, runtime.api, runtime.financePricingAvailable]);
   useEffect(() => {
     const refresh = event => {
       if (event?.detail?.tenant && event.detail.tenant !== runtime.tenant) return;
@@ -78,7 +82,7 @@ function CatalogSession({runtime, route}) {
     window.addEventListener(financeTaxConfigEvent, refresh);
     return () => window.removeEventListener(financeTaxConfigEvent, refresh);
   }, [runtime.tenant]);
-  useEffect(() => {const change = () => {setLocation(locationFor(route)); setRecord(null); setError(''); setLoading(true);}; window.addEventListener('hashchange', change); return () => window.removeEventListener('hashchange', change);}, [route]);
+  useEffect(() => {if(navigation)return; const change = () => {setLocation(locationFor(route)); setRecord(null); setError(''); setLoading(true);}; window.addEventListener('hashchange', change); return () => window.removeEventListener('hashchange', change);}, [route, navigation]);
   useEffect(() => {
     const controller = new AbortController(); let active = true;
     setError(''); setLoading(true);
@@ -119,6 +123,10 @@ function CatalogSession({runtime, route}) {
       setStockByProduct({}); setStockError(false); setStockLoading(false);
       return undefined;
     }
+    if (navigation && !['catalog.inventory.read','operations.nodes.read'].every(permission=>runtime.permissions?.includes(permission))) {
+      setStockByProduct({}); setStockError(true); setStockLoading(false);
+      return undefined;
+    }
     const controller = new AbortController();
     let active = true;
     setStockLoading(true); setStockError(false); setStockByProduct({});
@@ -141,7 +149,7 @@ function CatalogSession({runtime, route}) {
       if (active && error?.name !== 'AbortError') { setStockByProduct({}); setStockError(true); }
     }).finally(() => { if (active) setStockLoading(false); });
     return () => { active = false; controller.abort(); };
-  }, [route, location.mode, runtime.company, runtime.tenant, runtime.api, items]);
+  }, [route, location.mode, runtime.company, runtime.tenant, runtime.api, runtime.permissions, navigation, items]);
   useEffect(() => {
     if (route !== 'products' && (route !== 'categories' || location.mode === 'list')) return;
     const controller = new AbortController();
@@ -165,7 +173,7 @@ function CatalogSession({runtime, route}) {
     });
     return () => controller.abort();
   }, [location.mode, route, revision]);
-  const refresh = () => setRevision(value => value + 1);
+  const refresh = () => {runtime.invalidateReads?.();setRevision(value => value + 1);};
   async function uploadProductImage(productId, file) {
     const ticket = await catalogRequest(runtime, `${definition.path}/${encodeURIComponent(productId)}/images/upload-request`, {method: 'POST', body: JSON.stringify({filename: file.name, content_type: file.type, size: file.size})});
     const form = new FormData(); Object.entries(ticket.upload.fields).forEach(([key, value]) => form.append(key, value)); form.append('file', file);
@@ -204,7 +212,7 @@ function CatalogSession({runtime, route}) {
         ? 'Producto guardado. Para verlo en Storefront debe estar activo y tener existencias disponibles con ventas habilitadas en el nodo de la tienda.'
         : 'Registro guardado correctamente.');
       setRecord(saved); idempotency.current = null;
-      if (!record) window.location.hash = catalogHref(route, saved[definition.key]);
+      if (!record) open(href(route, saved[definition.key]));
       return true;
     } catch {if (alive.current) setError('No se pudo guardar. Revisa los datos y permisos. Si otra persona modificó el registro, vuelve a abrirlo antes de reintentar.'); return false;}
     finally {lock.current = false; if (alive.current) setBusy(false);}
@@ -234,13 +242,14 @@ function CatalogSession({runtime, route}) {
   }
   return <section className="catalog-ui" aria-label={definition.title}>
     <Toast message={error} tone="error" onClose={() => setError('')}/><Toast message={!error && notice} tone="success" onClose={() => setNotice('')}/>
-    {location.mode === 'list' ? <CatalogListPage {...{runtime, definition, route, items, total, loading, busy, writable, refresh, publish, download, error, stockByProduct, stockLoading, stockError, onPublishRow: item => publish([item]), onDeleteRow: item => setConfirmation({kind: 'delete', item})}} serverOffset={query.offset} category={query.category} subcategory={query.subcategory} categoryOptions={categoryOptions}
+    {location.mode === 'list' ? <CatalogListPage catalogLink={href} openCatalog={open} {...{runtime, definition, route, items, total, loading, busy, writable, refresh, publish, download, error, stockByProduct, stockLoading, stockError, onPublishRow: item => publish([item]), onDeleteRow: item => setConfirmation({kind: 'delete', item})}} serverOffset={query.offset} category={query.category} subcategory={query.subcategory} categoryOptions={categoryOptions}
       onCategory={category => setQuery(current => ({...current, category, subcategory: '', offset: 0}))}
       onSubcategory={subcategory => setQuery(current => ({...current, subcategory, offset: 0}))}
       searchRemote={(search, status, page = 1) => setQuery(current => ({...current, search, status, offset: (page - 1) * 15}))}/>
       : loading ? <LoadingState label="Cargando ficha…"/>
-      : location.mode === 'invalid' || (location.mode === 'view' && !record) ? <a href={catalogHref(route)}>Volver a {definition.title.toLowerCase()}</a>
+      : location.mode === 'invalid' || (location.mode === 'view' && !record) ? <a href={href(route)}>Volver a {definition.title.toLowerCase()}</a>
       : <CatalogEditorPage
+          catalogLink={href}
           runtime={runtime}
           key={`${location.mode}:${record?.[definition.key] || 'new'}:${record?.version || ''}`}
           {...{definition, route, record, writable, busy, save, categoryOptions, brandOptions, supplierOptions, attributeOptions, uploadProductImage, createVariantAttribute, canCreateAttributes, financePricingConfig: route === 'products' ? financePricingConfig : undefined}}
@@ -248,6 +257,6 @@ function CatalogSession({runtime, route}) {
           companyCurrency={runtime.companyProfile?.base_currency_code || 'USD'}
         />}
     <ActionDialog open={confirmation?.kind === 'publish'} title="Publicar selección" description={`Se activarán ${confirmation?.selected?.length || 0} registros en el catálogo.`} confirmLabel="Publicar" busy={busy} onCancel={() => setConfirmation(null)} onConfirm={() => confirmPublish(confirmation?.selected)}/>
-    <ActionDialog open={confirmation?.kind === 'delete'} title="Eliminar producto" description={`${confirmation?.item?.name || 'Este producto'} no se puede eliminar de forma permanente: el catálogo DEV no expone DELETE. Puedes inactivarlo o descontinuarlo desde Editar.`} confirmLabel="Ir a editar" busy={busy} onCancel={() => setConfirmation(null)} onConfirm={() => {const item = confirmation?.item; setConfirmation(null); if (item) window.location.hash = catalogHref(route, item[definition.key]);}}/>
+    <ActionDialog open={confirmation?.kind === 'delete'} title="Eliminar producto" description={`${confirmation?.item?.name || 'Este producto'} no se puede eliminar de forma permanente: el catálogo DEV no expone DELETE. Puedes inactivarlo o descontinuarlo desde Editar.`} confirmLabel="Ir a editar" busy={busy} onCancel={() => setConfirmation(null)} onConfirm={() => {const item = confirmation?.item; setConfirmation(null); if (item) open(href(route, item[definition.key]));}}/>
   </section>;
 }

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, request as apiRequest, errorMessage } from '@/shared/api/client';
+import { currentAccountEmail } from '@/modules/auth';
 import { USE_MOCKS } from '@/shared/api/config';
 import { Link, useLocation, useMatch, useNavigate } from 'react-router';
 import { ConversationDock, TopbarCenter, useWorkspaceUi } from '@/modules/workspace';
@@ -22,9 +23,12 @@ import '../catalog/styles/workbench.css';
 import '../catalog/styles/sheet.css';
 import '../erp/styles/index.css';
 import './orders-workspace.css';
-import { ECOMMERCE_ROOT as ROOT, ecommerceSections, ecommerceSectionPath } from './navigation';
+import { ECOMMERCE_ROOT as ROOT, ecommerceSections, ecommerceSectionPath, isCatalogSection } from './navigation';
 import { StoresWorkspace } from './StoresWorkspace';
 
+import { workspaceCache } from './workspaceCache';
+
+const CatalogWorkspace = lazy(() => import('./CatalogWorkspace').then(module => ({ default: module.CatalogWorkspace })));
 const BASE = ecommerceSectionPath('orders');
 const preview = import.meta.env.DEV && USE_MOCKS && import.meta.env.VITE_ECOMMERCE_PREVIEW === 'true';
 const sections: Readonly<Record<string, string>> = ecommerceSections;
@@ -62,7 +66,9 @@ async function request(url: string, options: RequestInit) {
 export function OrdersWorkspace() {
   const orders = useMatch(`${BASE}/:orderId?`);
   const orderId = orders?.params.orderId;
-  const section = useLocation().pathname.split('/')[3];
+  const pathname = useLocation().pathname;
+  const segments = pathname.slice(ROOT.length + 1).split('/');
+  const section = segments[0] === 'catalogo' ? segments.slice(0, 2).join('/') : segments[0];
   const recordId = useMatch(ROOT + '/:section/:recordId')?.params.recordId ?? '';
   const Screen = screens[section as keyof typeof screens];
   const { isNavigationOpen } = useWorkspaceUi();
@@ -79,13 +85,37 @@ export function OrdersWorkspace() {
   }, [check]);
 
   const route = Object.keys(sections).find(key => sections[key] === section);
+  const catalogSection = isCatalogSection(route) ? route : null;
   const storeSection = route === 'payments' || route === 'delivery' ? route : null;
   const allowed = Boolean(route && context?.modules.includes('digital_sales.ecommerce') && canOpenOperationsRoute(context, route));
+  const account = currentAccountEmail();
+  const connectedAccount = status === 'connected' || status === 'checking' ? account : null;
+  const scope = JSON.stringify([tenant, company, context?.permissions, context?.modules]);
+  const cache = useMemo(() => workspaceCache(connectedAccount, scope), [connectedAccount, scope]);
   const runtime = useMemo(() => ({
-    api: '/ecommerce', tenant, company, request, orderHref,
+    api: '/ecommerce', tenant, company, orderHref,
+    async request(url: string, options: RequestInit) {
+      const headers = new Headers(options.headers);
+      headers.set('X-Ecommerce-Company-Id', company);
+      const scopedOptions = { ...options, headers };
+      const reading = !options.method || options.method === 'GET';
+      try {
+        if (account && reading) return await cache.read(url, scopedOptions, () => request(url, scopedOptions));
+        const result = await request(url, scopedOptions);
+        if (!reading) cache.invalidate();
+        return result;
+      } catch (error) {
+        if (error && typeof error === 'object' && 'status' in error && (error.status === 401 || error.status === 403)) {
+          cache.invalidate();
+        }
+        throw error;
+      }
+    },
+    invalidateReads: () => cache.invalidate(),
+    financePricingAvailable: context?.modules.includes('erp.finance') ?? false,
     companyProfile: context?.companies.find(item => item.id === company),
     permissions: preview ? (context?.permissions ?? []).filter(permission => permission.endsWith('.read')) : (context?.permissions ?? []),
-  }), [tenant, company, context]);
+  }), [tenant, company, context, cache, account]);
   const ready = checked && status === 'connected' && allowed && tenant && company;
 
   return (
@@ -153,7 +183,7 @@ export function OrdersWorkspace() {
           onPointerDown={event => {
             if (!(event.target instanceof Element) || !event.target.closest('[data-product-drawer]')) collapseUnpinned();
           }}>
-          {orders || Screen || storeSection || section === 'resumen' ? (
+          {orders || Screen || storeSection || catalogSection || section === 'resumen' ? (
             <div className="ecommerce-orders-workspace ecommerce-app" onClick={event => {
               if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
               const href = event.target instanceof Element ? event.target.closest('a')?.getAttribute('href') : null;
@@ -180,9 +210,15 @@ export function OrdersWorkspace() {
                 }}
               />}
               {ready && context && section === 'resumen' && <Summary
-                runtime={runtime} context={context} cache={false}
+                runtime={runtime} context={context} cache={account ? cache.summary : false}
                 navigate={(route: string) => { if (sections[route]) void navigate(ROOT + '/' + sections[route]); }}
               />}
+              {ready && catalogSection && (
+                <Suspense fallback={<p className="product-pim-loading" role="status">Cargando catálogo…</p>}>
+                  <CatalogWorkspace key={JSON.stringify([tenant, company, catalogSection])}
+                    runtime={runtime} section={catalogSection} />
+                </Suspense>
+              )}
               {ready && storeSection && <StoresWorkspace key={JSON.stringify([tenant, company])}
                 runtime={runtime} section={storeSection} />}
               {ready && Screen && <Screen key={JSON.stringify([tenant, company, recordId])} runtime={runtime} recordId={recordId} />}

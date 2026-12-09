@@ -5,7 +5,7 @@ declare const View: ComponentType<{
   runtime: ComponentProps<typeof Orders>['runtime'] & { orderHref?: (id: string) => string };
   context: { modules: string[]; permissions: string[] };
   navigate: (route: string) => void;
-  cache?: boolean;
+  cache?: boolean | { maxAge: number; get: (key: string) => unknown; set: (key: string, value: unknown) => void };
 }>;
 
 export default View;

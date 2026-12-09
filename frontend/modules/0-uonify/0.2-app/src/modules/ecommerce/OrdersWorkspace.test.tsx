@@ -10,12 +10,12 @@ const initial = useMastererp.getState();
 const list = '/espacio/ecommerce/pedidos';
 const at = '2026-12-08T13:00:00Z';
 
-function show(path: string, permissions = ['operations.orders.read'], status: typeof initial.status = 'connected') {
+function show(path: string, permissions = ['operations.orders.read'], status: typeof initial.status = 'connected', modules = ['digital_sales.ecommerce', 'erp.operations']) {
   useMastererp.setState({
     check: async () => {},
     status, tenant: 'tenant', company: 'one',
     context: {
-      tenant_id: 'tenant', modules: ['digital_sales.ecommerce', 'erp.operations'], permissions,
+      tenant_id: 'tenant', modules, permissions,
       companies: [{ id: 'one', name: 'Tienda 1' }, { id: 'two', name: 'Tienda 2' }],
     },
   });
@@ -100,4 +100,55 @@ test('consulta entrega de otra tienda como lector sin persistir la selección', 
   expect(get).toHaveBeenCalledWith(expect.stringContaining('/stores/two/delivery-methods'), expect.anything());
   expect(screen.queryByRole('button', { name: 'Guardar configuración' })).not.toBeInTheDocument();
   expect(fetchSpy.mock.calls.some(([url, options]) => String(url).endsWith('/selection') && options?.method === 'PUT')).toBe(false);
+});
+
+test('Rutas carga los datos de planificación al pulsar Nueva ruta', async () => {
+  const user = userEvent.setup();
+  const get = vi.spyOn(api, 'get').mockResolvedValue({ items: [] } as never);
+  show('/espacio/ecommerce/rutas', [
+    'operations.routes.read', 'operations.routes.write', 'operations.orders.read', 'operations.nodes.read',
+  ]);
+  expect(await screen.findByText('No hay rutas planificadas.')).toBeVisible();
+  expect(get.mock.calls.some(([path]) => path.includes('/orders?status=READY') || path.endsWith('/nodes'))).toBe(false);
+  await user.click(screen.getByRole('button', { name: /Nueva ruta/ }));
+  expect(get).toHaveBeenCalledWith(expect.stringContaining('/orders?status=READY'), expect.anything());
+  expect(get).toHaveBeenCalledWith(expect.stringContaining('/nodes'), expect.anything());
+});
+
+test('Entrega conserva la predeterminada al reordenar las opciones', async () => {
+  const user = userEvent.setup();
+  const methods = [
+    { id: 'pickup', name: 'Retiro en tienda', type: 'PICKUP', configuration: { node_ids: ['north'] } },
+    { id: 'delivery', name: 'Reparto propio', type: 'OWN_DELIVERY', configuration: { node_ids: ['north'] } },
+  ];
+  vi.spyOn(api, 'get').mockImplementation(async path => {
+    if (path.endsWith('/stores')) return { items: [{ id: 'one', name: 'Tienda Norte' }] } as never;
+    if (path.endsWith('/selection')) return { store_id: 'one' } as never;
+    if (path.includes('/delivery-methods?')) return { items: methods } as never;
+    return { items: [
+      { method_id: 'pickup', node_id: 'north', default: true, position: 10 },
+      { method_id: 'delivery', node_id: 'north', default: false, position: 20 },
+    ] } as never;
+  });
+  show('/espacio/ecommerce/entrega-por-tienda', ['digital_sales.ecommerce.read', 'digital_sales.ecommerce.write']);
+  const region = await screen.findByRole('region', { name: 'Orden de publicación' });
+  await user.click(screen.getByRole('button', { name: /Subir Reparto propio/ }));
+  const rows = region.querySelectorAll('li');
+  expect(rows[0]).toHaveTextContent('Reparto propio');
+  expect(rows[1]).toHaveTextContent('Predeterminada');
+});
+
+test('abre una categoría del catálogo y vuelve a su directorio dentro del espacio', async () => {
+  const user = userEvent.setup();
+  const category = { slug: 'bebidas', name: 'Bebidas', status: 'ACTIVE', version: 1 };
+  const get = vi.spyOn(api, 'get').mockImplementation(async path =>
+    (path.endsWith('/categories/bebidas') ? category : { items: [category], total: 1 }) as never,
+  );
+  show('/espacio/ecommerce/catalogo/categorias/bebidas', ['catalog.categories.read'], 'connected',
+    ['digital_sales.ecommerce', 'erp.catalog']);
+  expect(await screen.findByRole('heading', { name: 'Bebidas' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Guardar/ })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('link', { name: /Volver a categorías/i }));
+  expect(await screen.findByRole('link', { name: 'Bebidas' })).toHaveAttribute('href', '/espacio/ecommerce/catalogo/categorias/bebidas');
+  expect(get).toHaveBeenCalledWith(expect.stringContaining('/v1/catalog/categories/bebidas'), expect.anything());
 });
