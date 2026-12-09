@@ -25,12 +25,12 @@ stock sigue asociada a la empresa elegida. Las imágenes usan la carga
 temporal del bucket de Ecommerce y requieren su CORS para Uonify.
 La entrada por subdominio sigue disponible hasta verificar la paridad completa.
 
-Las pantallas de Ecommerce reutilizan respuestas de lectura durante cinco minutos
+Las pantallas de Ecommerce reutilizan respuestas de lectura durante treinta minutos
 al volver a abrirlas. La caché es de memoria y conserva solo el contexto activo
 de cuenta, espacio, empresa y permisos. Guardar o pulsar Actualizar descarta
-las lecturas anteriores.
+las lecturas anteriores. Recargar la página también descarta la caché en memoria.
 
-Resumen conserva en memoria la última respuesta completa durante cinco minutos
+Resumen conserva en memoria la última respuesta completa durante treinta minutos
 por cuenta, tenant, empresa y permisos del espacio. Actualizar consulta la
 API en el momento. Una escritura invalida el resumen. Los primeros pedidos
 pueden aparecer mientras terminan de cargar las métricas.

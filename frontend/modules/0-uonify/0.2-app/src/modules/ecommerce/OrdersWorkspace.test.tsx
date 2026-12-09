@@ -131,8 +131,9 @@ test('Entrega conserva la predeterminada al reordenar las opciones', async () =>
     ] } as never;
   });
   show('/espacio/ecommerce/entrega-por-tienda', ['digital_sales.ecommerce.read', 'digital_sales.ecommerce.write']);
-  const region = await screen.findByRole('region', { name: 'Orden de publicación' });
-  await user.click(screen.getByRole('button', { name: /Subir Reparto propio/ }));
+  const region = await screen.findByRole('list', { name: 'Opciones publicadas' });
+  screen.getByRole('button', { name: /Reordenar Reparto propio/ }).focus();
+  await user.keyboard('{ArrowUp}');
   const rows = region.querySelectorAll('li');
   expect(rows[0]).toHaveTextContent('Reparto propio');
   expect(rows[1]).toHaveTextContent('Predeterminada');

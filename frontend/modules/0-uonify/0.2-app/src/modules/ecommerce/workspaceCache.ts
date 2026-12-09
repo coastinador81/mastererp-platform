@@ -2,7 +2,7 @@ import { currentAccountEmail } from '@/modules/auth';
 import { queryClient } from '@/shared/api/queryClient';
 
 const MAX_READS = 120;
-const FRESH_MS = 5 * 60_000;
+const FRESH_MS = 30 * 60_000;
 type Read = { value: unknown; expires: number };
 
 export function createEcommerceCache() {

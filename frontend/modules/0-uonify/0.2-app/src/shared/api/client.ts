@@ -48,11 +48,11 @@ export function errorMessage(error: unknown, fallback = 'No se ha podido complet
  * 'include'); el navegador nunca guarda tokens de terceros.
  */
 export async function request<T = unknown>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { ...(options.headers ?? {}) };
+  const headers = new Headers(options.headers);
   let body: BodyInit | undefined;
   if (options.body instanceof FormData || options.body instanceof Blob) body = options.body;
   else if (options.body !== undefined) {
-    headers['Content-Type'] = headers['Content-Type'] ?? 'application/json';
+    if (!headers.has('content-type')) headers.set('content-type', 'application/json');
     body = JSON.stringify(options.body);
   }
   const response = await fetch(withParams(apiUrl(path), options.params), {

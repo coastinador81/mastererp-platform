@@ -16,7 +16,7 @@ test('agrupa lecturas idénticas, protege las copias y expira las respuestas', a
   await cache.read('/orders?status=NEW', {}, fetch);
   expect(fetch).toHaveBeenCalledTimes(2);
 
-  vi.advanceTimersByTime(299_999);
+  vi.advanceTimersByTime(1_799_999);
   await cache.read('/orders?status=READY', {}, fetch);
   expect(fetch).toHaveBeenCalledTimes(2);
   vi.advanceTimersByTime(1);
