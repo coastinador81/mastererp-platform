@@ -26,7 +26,7 @@ export function ComposedHome({ catalog, layout }: { catalog: StorefrontCatalog; 
   const products = catalogPresentations(catalog.products).slice(0, 6);
   const blocks = {
     hero: <View style={styles.hero}>
-      <Text accessibilityRole="header" style={styles.title}>{layout.headline}</Text>
+      <Text accessibilityRole="header" style={[styles.title, { color: layout.colors.background }]}>{layout.headline}</Text>
       {layout.banners.length > 0 && <>
         <View style={styles.banner}>
           <Image source={layout.banners[bannerIndex] ?? layout.banners[0]} resizeMode="cover" style={styles.bannerImage} />
@@ -75,7 +75,7 @@ export function ComposedHome({ catalog, layout }: { catalog: StorefrontCatalog; 
 const styles = StyleSheet.create({
   page: { gap: 25, paddingBottom: 24 },
   hero: { backgroundColor: '#fff', borderBottomLeftRadius: 26, borderBottomRightRadius: 26, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 8, gap: 8, alignItems: 'center' },
-  title: { color: '#0d174c', fontFamily: 'Georgia', fontSize: 26, fontWeight: '800', textAlign: 'center' },
+  title: { fontFamily: 'Georgia', fontSize: 26, fontWeight: '800', textAlign: 'center' },
   banner: { alignSelf: 'stretch', aspectRatio: 2.15, maxHeight: 220, borderRadius: 18, overflow: 'hidden', position: 'relative' },
   bannerImage: { position: 'absolute', width: '100%', height: '100%' },
   button: { position: 'absolute', left: 12, bottom: 12, borderRadius: 24, borderWidth: 2, borderColor: '#fff', paddingHorizontal: 14, paddingVertical: 5 },

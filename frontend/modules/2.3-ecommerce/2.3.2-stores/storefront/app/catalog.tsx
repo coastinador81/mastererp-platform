@@ -1,6 +1,7 @@
 import { catalogPresentations, presentationLabel } from '@/standalone-presentations';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ComposedSearchResults } from '@/components/ComposedSearchResults';
 import { ComposedStoreFrame } from '@/components/ComposedStoreFrame';
 import { ProductImage } from '@/components/ProductImage';
 import { variantImageUrl } from '@/types';
@@ -25,7 +26,7 @@ const PAGE_SIZE = 12;
 const effectivePrice = (product: { price: number; offer_price?: number }) => product.offer_price != null && product.offer_price < product.price ? product.offer_price : product.price;
 
 export default function CatalogPage() {
-  const params = useLocalSearchParams<{ category?: string; q?: string; offers?: string; minPrice?: string; maxPrice?: string; brand?: string; availableOnly?: string }>();
+  const params = useLocalSearchParams<{ category?: string; q?: string; search?: string; offers?: string; minPrice?: string; maxPrice?: string; brand?: string; availableOnly?: string }>();
   const router = useRouter();
   const width = useLayoutWidth();
   const theme = useBrand();
@@ -39,6 +40,7 @@ export default function CatalogPage() {
     setCategory(params.category || '');
   }
   const [query, setQuery] = useState(params.q || '');
+  const [categoryQuery, setCategoryQuery] = useState('');
   const [requestedQuery, setRequestedQuery] = useState(params.q);
   if (params.q !== requestedQuery) {
     setRequestedQuery(params.q);
@@ -95,9 +97,9 @@ export default function CatalogPage() {
     });
     if (sort === 'priceAsc') return filtered.sort((left, right) => effectivePrice(left.details) - effectivePrice(right.details));
     if (sort === 'priceDesc') return filtered.sort((left, right) => effectivePrice(right.details) - effectivePrice(left.details));
-    if (sort === 'name') return filtered.sort((left, right) => left.details.name.localeCompare(right.details.name, 'es'));
+    if (sort === 'name') return filtered.sort((left, right) => previewLayout ? left.product.name.localeCompare(right.product.name, 'pt-PT') : left.details.name.localeCompare(right.details.name, 'es'));
     return filtered;
-  }, [availableOnly, brand, catalog?.products, categories, category, discovery, maxPrice, minPrice, params.offers, query, selectedCategorySlugs, sort]);
+  }, [availableOnly, brand, catalog?.products, categories, category, discovery, maxPrice, minPrice, params.offers, previewLayout, query, selectedCategorySlugs, sort]);
   const brands = useMemo(() => [...new Set((catalog?.products || []).map(product => product.brand_ref).filter(Boolean))] as string[], [catalog?.products]);
   const layout = query.trim() ? previewLayout?.search : previewLayout?.category;
   const cardWidth = layout === 'list' ? '100%' : width < 520 ? '47%' : '31%';
@@ -107,6 +109,23 @@ export default function CatalogPage() {
   const pagedProducts = products.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const changeCategory = (value: string) => { setCategory(value); setPage(1); };
   const changeQuery = (value: string) => { setQuery(value); setPage(1); };
+
+  if (previewLayout?.search === 'results' && (params.search === '1' || params.q?.trim()) && catalog) {
+    return <ComposedStoreFrame layout={previewLayout} background="#f7f7f7">
+      <ComposedSearchResults query={query} ink={previewLayout.colors.background} products={pagedProducts}
+        categories={catalog.categories ?? []} alphabetical={sort === 'name'} changeQuery={changeQuery}
+        toggleOrder={() => { setSort(sort === 'name' ? 'relevance' : 'name'); setPage(1); }}
+        showAll={() => {
+          changeQuery('');
+          setCategoryQuery('');
+          changeCategory('');
+          setSort('relevance');
+          router.replace('/catalog');
+        }} />
+      {products.length > PAGE_SIZE && <Pagination page={currentPage} pageSize={PAGE_SIZE}
+        totalItems={products.length} onPageChange={setPage} />}
+    </ComposedStoreFrame>;
+  }
 
   if (previewLayout && catalog) {
     const accent = theme.secondary;
@@ -120,8 +139,12 @@ export default function CatalogPage() {
       <View style={{paddingHorizontal: '10%', paddingTop: 24, gap: 20}}>
         {description && <Text style={{color: '#fff', fontSize: 14, lineHeight: 19}}>{description}</Text>}
         <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', width: '100%', maxWidth: 178, gap: 6, marginTop: -12 }}>
-          <SmartSearch presentation="compact-outline" value={query} onChangeText={changeQuery}
-            onSearch={Keyboard.dismiss} placeholder="Procure algo no cardápio" />
+          <SmartSearch presentation="compact-outline" value={previewLayout.search === 'results' ? categoryQuery : query}
+            onChangeText={previewLayout.search === 'results' ? setCategoryQuery : changeQuery} onSearch={() => {
+              Keyboard.dismiss();
+              if (previewLayout.search === 'results') router.push({ pathname: '/catalog',
+                params: { search: '1', q: categoryQuery.trim(), ...(category ? { category } : {}) } });
+            }} placeholder="Procure algo no cardápio" />
           <Pressable accessibilityRole="link" accessibilityLabel="Métodos de pagamento" hitSlop={6}
             onPress={() => router.push('/payment-methods')}>
             <Ionicons name="wallet-outline" size={23} color="#fff" />
@@ -131,14 +154,14 @@ export default function CatalogPage() {
           <FilterChip label="Todos" active={!category} onPress={() => changeCategory('')} />
           {rootCategories.map(item => <FilterChip key={item.slug} label={item.name} active={mainCategory === item.slug} onPress={() => changeCategory(item.slug)} />)}
         </ScrollView>
-        <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap: 28}}>
+        <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap: 28, paddingTop: 10}}>
           {pagedProducts.map(({product, variant}) => layout === 'list'
             ? <ProductCard key={product.id + ':' + (variant?.key || '')} product={product} standaloneVariant={variant} width="100%" row rowAccent={accent} />
             : <Pressable key={product.id + ':' + (variant?.key || '')} accessibilityRole="link"
                 accessibilityLabel={`Ver ${product.name}`}
                 onPress={() => router.push({pathname:'/product/[id]',params:{id:product.id,...(variant ? {presentation:variant.key} : {})}})}
                 style={{width:'44%',gap:5,alignItems:'center'}}>
-                <View style={{width:'100%',height:88,borderRadius:9,borderWidth:2,borderColor:'#fff',overflow:'hidden'}}>
+                <View style={{width:'100%',maxWidth: 160, aspectRatio: 1.32,borderRadius:9,borderWidth:2,borderColor:'#fff',overflow:'hidden'}}>
                   <ProductImage uri={variantImageUrl({product,variant})} style={{width:'100%',height:'100%'}} />
                 </View>
                 <Text numberOfLines={2} style={{color:'#fff',fontSize:12,fontWeight:'900',textAlign:'center'}}>{product.name}</Text>
