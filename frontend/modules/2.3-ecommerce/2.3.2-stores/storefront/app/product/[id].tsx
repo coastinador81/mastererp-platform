@@ -69,7 +69,8 @@ export default function ProductPage() {
   // Keep more clearance for the fixed footer and position the sheet slightly lower.
   const panelStyle: ViewStyle = {
     width: panelWidth,
-    maxHeight: Platform.OS === 'web' ? '88%' as ViewStyle['maxHeight'] : '88%',
+    height: '88%',
+    maxHeight: '88%',
     transform: [{ translateY: 12 }],
   };
   const imageWidth = Math.max(0, panelWidth - 32);
@@ -215,7 +216,7 @@ export default function ProductPage() {
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 10, backgroundColor: '#11221838' },
-  sheet: { flex: 1, overflow: 'hidden', alignSelf: 'center', borderRadius: 26, backgroundColor: '#fff', shadowColor: '#12251a', shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 16, transform: [{ translateY: 15 }] },
+  sheet: { flex: 0, overflow: 'hidden', alignSelf: 'center', borderRadius: 26, backgroundColor: '#fff', shadowColor: '#12251a', shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 16 },
   topBar: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: '#eef1ec' },
   topLabel: { color: brandGreen, fontSize: 13, fontWeight: '900' },
   topActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
