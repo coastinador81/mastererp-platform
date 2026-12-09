@@ -6,10 +6,10 @@ import { StoreHeader } from './StoreHeader';
 import { BottomNav } from './BottomNav';
 import { useAssistantControls } from './Screen';
 
-export function ComposedStoreFrame({ layout, children }: PropsWithChildren<{ layout: StorefrontLayout }>) {
+export function ComposedStoreFrame({ layout, children, background }: PropsWithChildren<{ layout: StorefrontLayout; background?: string }>) {
   const { assistantOpen, toggleAssistant } = useAssistantControls();
   const { error, loading, refreshCatalog } = useStore();
-  const ink = layout.colors.background;
+  const ink = background ?? layout.colors.background;
   return <View style={styles.shell}>
     <ScrollView style={{ backgroundColor: ink }} contentContainerStyle={styles.scroll}>
     <View style={styles.page}>

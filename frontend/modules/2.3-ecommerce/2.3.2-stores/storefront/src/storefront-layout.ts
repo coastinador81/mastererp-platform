@@ -1,3 +1,5 @@
+import { storefrontConfig } from "./config";
+
 type HomeBlock = 'hero' | 'categories' | 'products';
 type Display = 'list' | 'grid';
 type StorefrontLayout = {
@@ -11,7 +13,7 @@ type StorefrontLayout = {
   banners: readonly number[];
   home: readonly HomeBlock[];
   category: Display;
-  search: Display;
+  search: Display | 'results';
 };
 
 const bebidasArtwork = require("../public/storefront/salas-categories/bebidas.png");
@@ -43,16 +45,18 @@ const previews: Readonly<Record<string, StorefrontLayout>> = {
     banners: [
       require('../public/storefront/salas-preview-wildz.jpg'),
       require('../public/storefront/salas-preview-banner.webp'),
+      require('../public/storefront/salas-preview-krambals.webp'),
     ],
     home: ['hero', 'categories', 'products'],
     category: 'grid',
-    search: 'list',
+    search: 'results',
   },
 };
 
 const key = process.env.EXPO_PUBLIC_STOREFRONT_PREVIEW_LAYOUT;
 export function resolveStorefrontLayout(preset: unknown): StorefrontLayout | undefined {
   const selected = key || preset;
+  if (selected === "salas-correia" && storefrontConfig.domain !== "salascorreia.pt") return undefined;
   return typeof selected === 'string' && Object.prototype.hasOwnProperty.call(previews, selected)
     ? previews[selected]
     : undefined;

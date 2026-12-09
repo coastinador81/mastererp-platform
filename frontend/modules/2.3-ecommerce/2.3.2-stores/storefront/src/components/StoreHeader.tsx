@@ -55,7 +55,7 @@ export function StoreHeader() {
           {showConfiguredLogo && <Image source={{ uri: logoUrl }} style={styles.composedLogo} resizeMode="contain" />}
           <Text numberOfLines={1} style={[styles.composedName, { color: ink }]}>{storeName}</Text>
         </Pressable>
-        <Pressable accessibilityLabel="Pesquisar" hitSlop={7} onPress={() => router.push('/catalog')}><Ionicons name="search" size={21} color={ink} /></Pressable>
+        <Pressable accessibilityLabel="Pesquisar" hitSlop={7} onPress={() => router.push({ pathname: '/catalog', params: { search: '1' } })}><Ionicons name="search" size={21} color={ink} /></Pressable>
         <Pressable accessibilityLabel="Menu" accessibilityState={{ expanded: menu }} hitSlop={7} onPress={() => setMenu(value => !value)}><Ionicons name="menu" size={22} color={ink} /></Pressable>
         <View ref={cartTargetRef} onLayout={measureCartTarget}><Pressable accessibilityRole="link" style={cartArrived && styles.cartArrived} accessibilityLabel={`Carrinho, ${count} produtos`} hitSlop={7} onPress={() => router.push('/cart')}>
           <Ionicons name="cart" size={22} color={ink} />

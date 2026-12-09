@@ -11,7 +11,7 @@ import { formatStoreMoney, storeCurrency } from '../money';
 import { ProductImage } from './ProductImage';
 import { useCartFeedback } from './CartFeedback';
 
-export function ProductCard({ product, standaloneVariant, width, featured = false, compact = false, row = false, rowAccent, alternate = false }: { product: Product; standaloneVariant?: ProductVariant; width: number | string; featured?: boolean; compact?: boolean; row?: boolean; rowAccent?: string; alternate?: boolean }) {
+export function ProductCard({ product, standaloneVariant, width, featured = false, compact = false, row = false, rowAccent, alternate = false, searchResult }: { product: Product; standaloneVariant?: ProductVariant; width: number | string; featured?: boolean; compact?: boolean; row?: boolean; rowAccent?: string; alternate?: boolean; searchResult?: { favorite: boolean; toggleFavorite: () => void; ink: string } }) {
   const router = useRouter();
   const { catalog, add } = useStore();
   const feedback = useCartFeedback();
@@ -53,6 +53,35 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       feedback.showToast('No se pudo agregar el producto. Inténtalo de nuevo.', 'error');
     }
   };
+
+  if (searchResult) return <View style={styles.searchCard}>
+    <Pressable style={styles.searchImage} accessibilityRole="link" accessibilityLabel={`Ver ${name}`} onPress={openProduct}>
+      <ProductImage uri={image} style={styles.image} iconSize={28} />
+    </Pressable>
+    <View style={styles.searchBody}>
+      <View style={styles.searchHeading}>
+        <Pressable style={styles.searchName} accessibilityRole="link" onPress={openProduct}>
+          <Text style={styles.searchTitle} numberOfLines={2}>{name}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityState={{ selected: searchResult.favorite }}
+          accessibilityLabel={searchResult.favorite ? `Remover ${name} dos favoritos` : `Guardar ${name} nos favoritos`}
+          onPress={searchResult.toggleFavorite} hitSlop={6}>
+          <Ionicons name={searchResult.favorite ? 'heart' : 'heart-outline'} size={25}
+            color={searchResult.favorite ? '#c92d32' : searchResult.ink} />
+        </Pressable>
+      </View>
+      {presentation && <Text style={styles.searchDescription}>{presentation}</Text>}
+      {product.description?.trim() ? <Text style={styles.searchDescription} numberOfLines={2}>{product.description.trim()}</Text> : null}
+      <View style={styles.searchPriceRow}>
+        <Pressable ref={addButtonRef} accessibilityRole="button" disabled={!available || adding}
+          accessibilityState={{ disabled: !available || adding, busy: adding }} style={styles.searchBuy} onPress={addOne}>
+          <Ionicons name="cart-outline" size={15} color={searchResult.ink} />
+          <Text style={styles.searchBuyText}>{!available ? 'Esgotado' : adding ? 'A adicionar…' : 'Adicionar ao carrinho'}</Text>
+        </Pressable>
+        <Text style={styles.searchBuyText}>{money(price)}</Text>
+      </View>
+    </View>
+  </View>;
 
   if (row) return <View style={[styles.card, styles.listCard, alternate && styles.listCardAlternate, { width }]}>
     <Pressable style={styles.listImage} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver foto de ${name}`}>
@@ -107,6 +136,17 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
 }
 
 const styles = StyleSheet.create({
+  searchCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 16, paddingVertical: 16 },
+  searchImage: { width: '25%', maxWidth: 100, aspectRatio: 1, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.surface },
+  searchBody: { flex: 1, minWidth: 0, gap: 5 },
+  searchHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  searchName: { flex: 1, minWidth: 0 },
+  searchTitle: { color: colors.ink, fontSize: 20, fontWeight: '600' },
+  searchDescription: { color: '#555', fontSize: 13, lineHeight: 17 },
+  searchPriceRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, gap: 6 },
+  searchBuy: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36 },
+  searchBuyText: { color: colors.ink, fontSize: 12 },
+
   card: { position: 'relative', overflow: 'hidden', backgroundColor: colors.surface, borderRadius: 18 },
   listCard: { flexDirection: 'row', minHeight: 96, borderRadius: 12, backgroundColor: '#fff' },
   listCardAlternate: { backgroundColor: '#effafd' },
