@@ -19,6 +19,10 @@
 # ni a la pantalla; el hash y la clave tampoco se imprimen. Viajan a AWS en un fichero temporal
 # 0600 dentro de un directorio 0700 que se borra al salir, pase lo que pase.
 set +x
+# Una invocación explícita con sh o zsh ignora el shebang.
+if [ -z "${BASH_VERSION:-}" ]; then
+  exec bash "$0" "$@"
+fi
 set -u -o pipefail
 umask 077
 ulimit -c 0 2>/dev/null || true
