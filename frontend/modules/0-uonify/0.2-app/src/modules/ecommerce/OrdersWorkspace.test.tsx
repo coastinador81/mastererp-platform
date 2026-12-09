@@ -48,7 +48,7 @@ test('abre la ficha por URL, vuelve al listado y monta solo la empresa elegida',
   expect(order).toHaveAttribute('href', list + '/pedido');
   expect(screen.getByText('Tiendas').closest('summary')).toBeInTheDocument();
   expect(screen.getByText('Catálogo').closest('summary')).toBeInTheDocument();
-  expect(screen.getByText('Entrega por tienda').closest('[aria-disabled="true"]')).not.toBeNull();
+  expect(screen.queryByText('Entrega por tienda')).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Pedidos', hidden: true })).toHaveAttribute('aria-current', 'page');
   expect(screen.queryByRole('checkbox', { name: 'Seleccionar todos' })).not.toBeInTheDocument();
   expect(screen.queryByRole('combobox', { name: 'Acción agrupada' })).not.toBeInTheDocument();
@@ -72,4 +72,32 @@ test('una sesión sin vínculo válido no ofrece otro inicio de sesión ni consu
   expect(await screen.findByText(/aún no tiene acceso verificado a Pedidos/)).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Conectar MasterERP' })).not.toBeInTheDocument();
   expect(get).not.toHaveBeenCalled();
+});
+
+
+test('consulta configuración de tienda con lectura Ecommerce y sin acceso a nodos', async () => {
+  const get = vi.spyOn(api, 'get').mockImplementation(async path =>
+    (path.endsWith('/selection') ? { store_id: null } : { items: [] }) as never,
+  );
+  show('/espacio/ecommerce/configuracion-tienda', ['digital_sales.ecommerce.read']);
+  expect(await screen.findByText('Aún no hay tiendas en esta empresa')).toBeVisible();
+  expect(screen.getByRole('button', { name: /Nueva tienda/ })).toBeDisabled();
+  expect(get).toHaveBeenCalledWith(expect.stringContaining('/stores/payment-providers'), expect.anything());
+  expect(get.mock.calls.some(([path]) => path.endsWith('/nodes'))).toBe(false);
+});
+
+test('consulta entrega de otra tienda como lector sin persistir la selección', async () => {
+  const user = userEvent.setup();
+  const get = vi.spyOn(api, 'get').mockImplementation(async path => {
+    if (path.endsWith('/stores')) return { items: [{ id: 'one', name: 'Tienda Norte' }, { id: 'two', name: 'Tienda Sur' }] } as never;
+    if (path.endsWith('/selection')) return { store_id: 'one' } as never;
+    return { items: [] } as never;
+  });
+  const fetchSpy = vi.spyOn(globalThis, 'fetch');
+  show('/espacio/ecommerce/entrega-por-tienda', ['digital_sales.ecommerce.read', 'transport.delivery_methods.read']);
+  expect(await screen.findByText('No hay métodos activos')).toBeVisible();
+  await user.selectOptions(screen.getByLabelText('Tienda que estás configurando'), 'two');
+  expect(get).toHaveBeenCalledWith(expect.stringContaining('/stores/two/delivery-methods'), expect.anything());
+  expect(screen.queryByRole('button', { name: 'Guardar configuración' })).not.toBeInTheDocument();
+  expect(fetchSpy.mock.calls.some(([url, options]) => String(url).endsWith('/selection') && options?.method === 'PUT')).toBe(false);
 });

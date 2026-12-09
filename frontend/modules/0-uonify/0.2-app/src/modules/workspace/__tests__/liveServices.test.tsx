@@ -71,7 +71,7 @@ it('el menú abre Ecommerce dentro de Espacios', () => {
   const ecommerce = screen.getByRole('button', { name: 'Ecommerce' });
   expect(ecommerce).toHaveTextContent('Ecommerce');
   fireEvent.click(ecommerce);
-  expect(navigate).toHaveBeenCalledWith('/espacio/ecommerce', undefined);
+  expect(navigate).toHaveBeenCalledWith('/espacio/ecommerce/resumen', undefined);
   const icono = ecommerce.querySelector('img');
   expect(icono).toHaveAttribute('src', '/assets/product-icons/ecommerce.png');
   expect(icono).toHaveAttribute('alt', '');

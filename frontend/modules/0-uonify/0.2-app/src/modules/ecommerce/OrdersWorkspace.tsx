@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, request as apiRequest, errorMessage } from '@/shared/api/client';
+import { api, ApiError, request as apiRequest, errorMessage } from '@/shared/api/client';
 import { USE_MOCKS } from '@/shared/api/config';
 import { Link, useLocation, useMatch, useNavigate } from 'react-router';
 import { ConversationDock, TopbarCenter, useWorkspaceUi } from '@/modules/workspace';
@@ -22,11 +22,12 @@ import '../catalog/styles/workbench.css';
 import '../catalog/styles/sheet.css';
 import '../erp/styles/index.css';
 import './orders-workspace.css';
+import { ECOMMERCE_ROOT as ROOT, ecommerceSections, ecommerceSectionPath } from './navigation';
+import { StoresWorkspace } from './StoresWorkspace';
 
-const ROOT = '/espacio/ecommerce';
-const BASE = ROOT + '/pedidos';
+const BASE = ecommerceSectionPath('orders');
 const preview = import.meta.env.DEV && USE_MOCKS && import.meta.env.VITE_ECOMMERCE_PREVIEW === 'true';
-const sections: Record<string, string> = { summary: 'resumen', orders: 'pedidos', preparation: 'preparacion', routes: 'rutas', nodes: 'nodos' };
+const sections: Readonly<Record<string, string>> = ecommerceSections;
 const screens = { preparacion: Preparation, rutas: Routes, nodos: Nodes };
 const DRAWER = 'ecommerce-drawer';
 const storeRoutes = new Set(['payments', 'delivery']);
@@ -52,7 +53,9 @@ async function request(url: string, options: RequestInit) {
       signal,
     });
   } catch (error) {
-    throw new Error(errorMessage(error), { cause: error });
+    throw Object.assign(new Error(errorMessage(error), { cause: error }), {
+      status: error instanceof ApiError ? error.status : undefined,
+    });
   }
 }
 
@@ -76,6 +79,7 @@ export function OrdersWorkspace() {
   }, [check]);
 
   const route = Object.keys(sections).find(key => sections[key] === section);
+  const storeSection = route === 'payments' || route === 'delivery' ? route : null;
   const allowed = Boolean(route && context?.modules.includes('digital_sales.ecommerce') && canOpenOperationsRoute(context, route));
   const runtime = useMemo(() => ({
     api: '/ecommerce', tenant, company, request, orderHref,
@@ -149,7 +153,7 @@ export function OrdersWorkspace() {
           onPointerDown={event => {
             if (!(event.target instanceof Element) || !event.target.closest('[data-product-drawer]')) collapseUnpinned();
           }}>
-          {orders || (Screen || section === 'resumen') ? (
+          {orders || Screen || storeSection || section === 'resumen' ? (
             <div className="ecommerce-orders-workspace ecommerce-app" onClick={event => {
               if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
               const href = event.target instanceof Element ? event.target.closest('a')?.getAttribute('href') : null;
@@ -179,6 +183,8 @@ export function OrdersWorkspace() {
                 runtime={runtime} context={context} cache={false}
                 navigate={(route: string) => { if (sections[route]) void navigate(ROOT + '/' + sections[route]); }}
               />}
+              {ready && storeSection && <StoresWorkspace key={JSON.stringify([tenant, company])}
+                runtime={runtime} section={storeSection} />}
               {ready && Screen && <Screen key={JSON.stringify([tenant, company, recordId])} runtime={runtime} recordId={recordId} />}
             </div>
           ) : (

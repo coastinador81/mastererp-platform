@@ -1,3 +1,4 @@
+import { ECOMMERCE_ROOT, isEcommerceScreen } from '../../ecommerce/navigation';
 import { workspacePageOf } from './pages';
 import { isServiceId, servicePath, WORKSPACE_PATH } from './services';
 
@@ -20,11 +21,8 @@ export function entryRedirect(pathname: string, search: string): string | null {
   if (clean === servicePath('nexus') && new URLSearchParams(search).get('blenderPair')) return null;
   if (clean === WORKSPACE_PATH && !search) return null;
   if (workspacePageOf(clean)) return null;
-  // Pedidos admite enlaces directos al listado y a cada ficha.
-  const ecommerce = servicePath('ecommerce');
-  const orders = ecommerce + '/pedidos';
-  if (clean === ecommerce || clean === orders) return null;
-  if (clean.startsWith(orders + '/') && !clean.slice(orders.length + 1).includes('/')) return null;
+  if (clean === ECOMMERCE_ROOT) return servicePath('ecommerce');
+  if (isEcommerceScreen(clean)) return null;
   return WORKSPACE_PATH;
 }
 

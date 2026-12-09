@@ -45,6 +45,13 @@ def detail_for_workspace(data):
 
 
 ID = r'[0-9a-fA-F-]{36}'
+STORE_OPERATIONS = {
+    'GET': rf'stores(?:/selection|/payment-providers|/{ID}/(?:domains|delivery-methods))?|delivery-methods',
+    'POST': rf'stores|stores/{ID}/logo/upload-request',
+    'PUT': rf'stores/selection|stores/{ID}/(?:domains|delivery-methods)',
+    'PATCH': rf'stores/{ID}',
+    'DELETE': rf'stores/{ID}',
+}
 OPERATIONS = {
     'GET': rf'preparations|drivers|nodes|routes(?:/{ID})?|orders/{ID}/returns',
     'POST': (
@@ -101,7 +108,8 @@ def routes(settings, database):
 
     @router.api_route('/v1/companies/{company}/{operation:path}', methods=list(OPERATIONS))
     async def operation(request: Request, company: str, operation: str):
-        if uuid_text(company) is None or not re.fullmatch(OPERATIONS[request.method], operation):
+        store_operation = re.fullmatch(STORE_OPERATIONS.get(request.method, r'(?!)'), operation) is not None
+        if uuid_text(company) is None or not (store_operation or re.fullmatch(OPERATIONS[request.method], operation)):
             raise HTTPException(405 if operation == "orders" else 404)
         if request.method != 'GET':
             require_origin(request, settings.origin)
@@ -115,9 +123,9 @@ def routes(settings, database):
                 if len(body) > 256 * 1024:
                     raise HTTPException(413)
             body = bytes(body)
-        return await run_in_threadpool(forward, request, company, operation, body)
+        return await run_in_threadpool(forward, request, company, operation, body, store_operation)
 
-    def forward(request, company, operation, body):
+    def forward(request, company, operation, body, store_operation):
         with database.connect() as connection:
             user = entitled(connection, request)
         try:
@@ -126,9 +134,13 @@ def routes(settings, database):
                 raise ErpError('erp_changed')
             context = spaces(config, credential, credential.tenant_id)['context']
             if ('digital_sales.ecommerce' not in context['modules']
-                    or 'erp.operations' not in context['modules']
+                    or (not store_operation and 'erp.operations' not in context['modules'])
                     or not any(item['id'] == company for item in context['companies'])):
                 raise ErpError('erp_denied')
+            if store_operation:
+                permission = 'digital_sales.ecommerce.read' if request.method == 'GET' else 'digital_sales.ecommerce.write'
+                if permission not in context['permissions']:
+                    raise ErpError('erp_denied')
             headers = {
                 'Authorization': 'Bearer ' + credential.access_token,
                 'X-Tenant-Id': credential.tenant_id,

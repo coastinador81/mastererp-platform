@@ -62,7 +62,9 @@ def selectable_companies(context):
             'operations.nodes.read', 'operations.routes.read', 'operations.preparation.read',
         ))
     )
-    if FINANCE_MODULE in context['modules'] or can_read_orders(context) or has_ecommerce_operations:
+    has_store_access = (ECOMMERCE_MODULE in context['modules']
+                        and 'digital_sales.ecommerce.read' in context['permissions'])
+    if FINANCE_MODULE in context['modules'] or can_read_orders(context) or has_ecommerce_operations or has_store_access:
         return context['companies']
     return []
 

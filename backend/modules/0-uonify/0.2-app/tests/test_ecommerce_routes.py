@@ -89,3 +89,35 @@ def test_operations_preserve_canonical_response_and_scope(environment, erp, monk
         assert args[1].endswith(f'/v1/companies/{COMPANY}/nodes')
         assert kwargs['headers']['X-Tenant-Id'] == TENANT
         assert kwargs['headers']['Idempotency-Key'] == 'node-create-qa'
+
+
+def test_store_operations_use_ecommerce_permissions_and_selected_company(environment, erp, monkeypatch):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    import httpx
+
+    config, google, db = environment
+    erp.contexts[TENANT] = (['digital_sales.ecommerce'], [{'id': COMPANY, 'name': 'Ecommerce'}])
+    erp.permissions = ['digital_sales.ecommerce.read']
+    upstream = Mock()
+    upstream.request.return_value = httpx.Response(200, json={'items': []})
+    monkeypatch.setattr(ecommerce_routes, 'http_client', lambda: nullcontext(upstream))
+    headers = {'X-Tenant-Id': TENANT}
+    base = f'/api/ecommerce/v1/companies/{COMPANY}'
+    store_id = str(uuid4())
+    with client_for(config, google) as client:
+        ready(client, google, db)
+        connect(client, erp)
+        assert client.get(base + '/stores/payment-providers', headers=headers).status_code == 200
+        assert client.get(base + '/delivery-methods?active=true&limit=100', headers=headers).status_code == 200
+        assert upstream.request.call_args.kwargs['params'] == [('active', 'true'), ('limit', '100')]
+        upstream.reset_mock()
+        assert client.put(base + f'/stores/{store_id}/delivery-methods', headers=headers, json={'items': []}).status_code == 403
+        assert client.get(base.replace(COMPANY, OTHER_COMPANY) + '/stores', headers=headers).status_code == 409
+        assert client.post(base + f'/stores/{store_id}/invitations', headers=headers, json={}).status_code == 404
+        upstream.request.assert_not_called()
+        erp.permissions.append('digital_sales.ecommerce.write')
+        assert client.put(base + f'/stores/{store_id}/delivery-methods', headers=headers, json={'items': []}).status_code == 200
+        assert upstream.request.call_args.args[0] == 'PUT'
+        assert upstream.request.call_args.args[1].endswith(f'/v1/companies/{COMPANY}/stores/{store_id}/delivery-methods')
