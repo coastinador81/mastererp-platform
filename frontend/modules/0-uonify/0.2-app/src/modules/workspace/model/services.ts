@@ -1,3 +1,4 @@
+import { ecommerceSectionPath } from '../../ecommerce/navigation';
 /**
  * Servicios de Uonify y su correspondencia con las rutas del espacio de trabajo.
  * Origen: `services` de app-shell.js del prototipo. En el PROTO el servicio activo
@@ -160,6 +161,7 @@ export function servicePath(service: ServiceId | null, view: string = DEFAULT_VI
   if (!service) return WORKSPACE_PATH;
   const base = `${WORKSPACE_PATH}/${service}`;
   if (service === 'producto') return view === NEW_PRODUCT_VIEW ? `${base}/${PRODUCT_NEW_SEGMENT}` : base;
+  if (service === 'ecommerce') return ecommerceSectionPath('summary');
   if (service === 'nexus' && isNexusChannel(view)) return `${base}/${view}`;
   return base;
 }

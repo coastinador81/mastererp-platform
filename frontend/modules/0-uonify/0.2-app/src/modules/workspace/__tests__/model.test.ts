@@ -43,8 +43,15 @@ describe('reglas de recarga (workspace-clean-home)', () => {
 
   it('recargar dentro de un servicio vuelve al lienzo; ?service= abre ese servicio', () => {
     expect(entryRedirect('/espacio', '')).toBeNull();
-    expect(entryRedirect('/espacio/ecommerce', '')).toBeNull();
+    expect(entryRedirect('/espacio/ecommerce', '')).toBe('/espacio/ecommerce/resumen');
+    expect(entryRedirect('/espacio/ecommerce/resumen', '')).toBeNull();
+    expect(entryRedirect('/espacio', '?service=ecommerce')).toBe('/espacio/ecommerce/resumen');
     expect(entryRedirect('/espacio/ecommerce/pedidos', '')).toBeNull();
+    expect(entryRedirect('/espacio/ecommerce/preparacion/pedido-123', '')).toBeNull();
+    expect(entryRedirect('/espacio/ecommerce/rutas/ruta-123', '')).toBeNull();
+    expect(entryRedirect('/espacio/ecommerce/nodos', '')).toBeNull();
+    expect(entryRedirect('/espacio/ecommerce/configuracion-tienda', '')).toBeNull();
+    expect(entryRedirect('/espacio/ecommerce/entrega-por-tienda', '')).toBeNull();
     expect(entryRedirect('/espacio/ecommerce/pedidos/pedido-123', '')).toBeNull();
     expect(entryRedirect('/espacio/ecommerce/no-existe', '')).toBe('/espacio');
     expect(entryRedirect('/espacio/erp', '')).toBe('/espacio');

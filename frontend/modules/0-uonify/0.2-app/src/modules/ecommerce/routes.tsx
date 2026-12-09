@@ -1,4 +1,5 @@
 import type { RouteObject } from 'react-router';
+import { ecommerceSections } from './navigation';
 
 export const workspaceRoutes: RouteObject[] = [{
   id: 'ecommerce',
@@ -7,7 +8,10 @@ export const workspaceRoutes: RouteObject[] = [{
   lazy: async () => ({ Component: (await import('./OrdersWorkspace')).OrdersWorkspace }),
   children: [
     { index: true, element: null },
-    { path: 'pedidos/:orderId?', element: null },
-    ...['resumen', 'preparacion/:recordId?', 'rutas/:recordId?', 'nodos'].map(path => ({ path, element: null })),
+    ...Object.entries(ecommerceSections).map(([key, path]) => ({
+      path: key === 'orders' ? path + '/:orderId?'
+        : key === 'preparation' || key === 'routes' ? path + '/:recordId?' : path,
+      element: null,
+    })),
   ],
 }];
