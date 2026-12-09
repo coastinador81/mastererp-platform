@@ -44,11 +44,17 @@ function CatalogRowActions({item, href, writable, busy, onPublish, onDelete}) {
     </div>
   </td>;
 }
-function ProductThumbnail({item, icon}) {
+function CatalogThumbnail({image, icon, contain = false}) {
   const [failed, setFailed] = useState(false);
-  const image = item.image_url || item.attributes?._media?.images?.find(entry => entry.cover)?.url || item.attributes?._media?.images?.[0]?.url;
   useEffect(() => setFailed(false), [image]);
-  return <span className={`cat-icon cat-product-thumbnail ${image && !failed ? 'has-image' : ''}`}>{image && !failed ? <img src={image} alt="" loading="lazy" onError={() => setFailed(true)}/> : <FinanceIcon name={icon}/>}</span>;
+  return <span className={`cat-icon cat-product-thumbnail ${image && !failed ? 'has-image' : ''}`}>{image && !failed ? <img src={image} alt="" loading="lazy" style={contain ? {objectFit: 'contain'} : undefined} onError={() => setFailed(true)}/> : <FinanceIcon name={icon}/>}</span>;
+}
+function catalogThumbnailUrl(route, item) {
+  if (route === 'categories') return item.image_url;
+  if (route === 'brands') return item.logo_url;
+  if (route !== 'products') return undefined;
+  const images = item.attributes?._media?.images;
+  return item.image_url || images?.find(entry => entry.cover)?.url || images?.[0]?.url;
 }
 export function CatalogTable({definition, route, rows, selection, setSelection, busy, rowOffset = 0, writable = false, onPublishRow, onDeleteRow, stockByProduct = {}, stockLoading = false, stockError = false, catalogLink = catalogHref, openCatalog = path => {window.location.hash = path;}}) {
   const checkbox = useRef(null);
@@ -60,10 +66,10 @@ export function CatalogTable({definition, route, rows, selection, setSelection, 
   useEffect(() => {if (checkbox.current) checkbox.current.indeterminate = !all && rows.some(item => selection.has(item[definition.key]));}, [all, rows, selection, definition]);
   const toggle = (key, checked) => setSelection(current => {const next = new Set(current); checked ? next.add(key) : next.delete(key); return next;});
   return <div className="cat-table-scroll" role="region" aria-label={`Tabla de ${definition.title.toLowerCase()}`} tabIndex={0}><table className="cat-table"><thead><tr><th><input ref={checkbox} type="checkbox" aria-label="Seleccionar esta página" checked={all} disabled={busy || !rows.length} onChange={e => {const checked = e.target.checked; setSelection(current => {const next = new Set(current); rows.forEach(item => checked ? next.add(item[definition.key]) : next.delete(item[definition.key])); return next;});}}/></th>{numbered && <th className="cat-row-number" scope="col">Nº</th>}{supplierRoute?<><th>Código</th><th>Nombre</th><th>Identificación fiscal</th><th>Correo</th><th>Teléfono</th><th>Condiciones comerciales</th><th>Estado</th></>:<><th>{route === 'products' ? 'Producto' : 'Nombre'}</th><th>Referencia</th>{definition.columns.map(([key, label]) => <th key={key}>{label}</th>)}{route === 'products' && <th scope="col" title="Suma de existencias físicas en los nodos de esta empresa">Stock total</th>}<th>Estado</th></>}{actionColumn && <th>Acciones</th>}</tr></thead>
-    <tbody>{tableRows.map((item, index) => {const id = item[definition.key], href = catalogLink(route, id); return <tr key={id} onClick={e => {if (busy || e.target.closest('a,button,input,select,.cat-row-actions') || e.ctrlKey || e.metaKey || e.shiftKey || window.getSelection()?.toString()) return; openCatalog(href);}}>
+    <tbody>{tableRows.map((item, index) => {const id = item[definition.key], href = catalogLink(route, id); const image = catalogThumbnailUrl(route, item); return <tr key={id} onClick={e => {if (busy || e.target.closest('a,button,input,select,.cat-row-actions') || e.ctrlKey || e.metaKey || e.shiftKey || window.getSelection()?.toString()) return; openCatalog(href);}}>
       <td><input type="checkbox" aria-label={`Seleccionar ${item.name}`} checked={selection.has(id)} disabled={busy} onChange={e => toggle(id, e.target.checked)}/></td>
       {numbered && <td className="cat-row-number">{rowOffset + index + 1}</td>}
-      {supplierRoute?<><td>{item.code||'—'}</td><td><div className="cat-name"><span className="cat-icon"><FinanceIcon name={definition.icon}/></span><a href={href}>{item.name}</a></div></td><td>{item.contact?.numero_identificacion||'—'}</td><td>{item.contact?.email||'—'}</td><td>{item.contact?.telefono||'—'}</td><td>{cellText(item,'terms')}</td><td><CatalogStatusBadge status={item.status}/></td></>:<><td><div className="cat-name">{route === 'products' ? <ProductThumbnail item={item} icon={definition.icon}/> : <span className="cat-icon"><FinanceIcon name={definition.icon}/></span>}<a href={href}>{item.name}</a></div></td><td>{item[definition.reference] || '—'}</td>{definition.columns.map(([field]) => <td key={field}>{field === 'price' && item.matchingVariants?.length
+      {supplierRoute?<><td>{item.code||'—'}</td><td><div className="cat-name"><span className="cat-icon"><FinanceIcon name={definition.icon}/></span><a href={href}>{item.name}</a></div></td><td>{item.contact?.numero_identificacion||'—'}</td><td>{item.contact?.email||'—'}</td><td>{item.contact?.telefono||'—'}</td><td>{cellText(item,'terms')}</td><td><CatalogStatusBadge status={item.status}/></td></>:<><td><div className="cat-name">{route === 'products' || image ? <CatalogThumbnail image={image} icon={definition.icon} contain={route !== 'products'}/> : <span className="cat-icon"><FinanceIcon name={definition.icon}/></span>}<a href={href}>{item.name}</a></div></td><td>{item[definition.reference] || '—'}</td>{definition.columns.map(([field]) => <td key={field}>{field === 'price' && item.matchingVariants?.length
         ? item.matchingVariants.map(variant => <div key={variant.key}>
           <strong>{cellText({...item, price: Number(item.price) + Number(variant.price_delta || 0)}, field)}</strong>
           <div>{variant.label || variant.sku}</div>

@@ -13,7 +13,7 @@
     "web": {
       "bundler": "metro",
       "output": "single",
-      "name": "Tienda MasterERP",
+      "name": "Tienda",
       "shortName": "Tienda"
     }
   }
