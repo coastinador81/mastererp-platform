@@ -209,3 +209,55 @@ def test_a_voiceover_goes_from_generation_staging_to_its_canonical_audio_asset()
     succeeded = adopt_journal.events[-1]
     assert succeeded[0] == 'succeeded' and succeeded[4].kind == 'audio'
     assert succeeded[4].mime_type == 'audio/mpeg'
+
+
+# --- Piloto automático: lectura de las piezas del hilo ------------------------------------------------------
+
+from contextlib import contextmanager  # noqa: E402
+
+from app import creative_estudio_progress_tool as progress  # noqa: E402
+
+
+class _Rows:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def fetchall(self):
+        return self.rows
+
+
+class _ProgressDB:
+    def __init__(self, rows):
+        self.rows, self.queries = rows, []
+
+    @contextmanager
+    def connect(self):
+        db = self
+
+        class _C:
+            def execute(self, sql, params):
+                db.queries.append((sql, params))
+                return _Rows(db.rows)
+        yield _C()
+
+
+def test_progress_lists_the_pieces_in_order_with_spanish_states_and_no_internals(monkeypatch):
+    rows = [  # el más reciente primero, como lo devuelve la consulta
+        {'id': 'q2', 'expires_at': None, 'quote_snapshot': {'execution': {'requestOperations': [
+            {'kind': 'music_generation', 'model': 'lyria-3-clip-preview'}]}}},
+        {'id': 'q1', 'expires_at': None, 'quote_snapshot': {'execution': {'requestOperations': [
+            {'kind': 'image_generation', 'model': 'x'}]}}},
+    ]
+    states = {'q1': 'ready', 'q2': 'quoted'}
+    monkeypatch.setattr(progress, 'quote_job_status', lambda c, user, row, now: {'status': states[row['id']]})
+    db = _ProgressDB(rows)
+    tools = progress.EstudioProgressTools(db, USER, CHAT_THREAD)
+    assert tools.call({})['error'] == 'not_available'
+    tools.enable(_settings(), USER)
+    result = tools.call({})
+    assert result == {'count': 2, 'pieces': [
+        {'order': 1, 'kind': 'imagen', 'state': 'lista y guardada en su Drive'},
+        {'order': 2, 'kind': 'música', 'state': 'esperando que pulse «Crear»'}]}
+    assert db.queries[0][1][1] == f'estudio-clip:{CHAT_THREAD}' or db.queries[0][1][1].endswith(CHAT_THREAD)
+    assert 'lyria' not in str(result) and 'q1' not in str(result)
+    assert tools.call({'x': 1})['error'] == 'invalid_tool'

@@ -14,6 +14,8 @@ from .creative_text_video_tool import (DECLARATION as TEXT_VIDEO_DECLARATION, PE
                                        READS_AFTER_VIDEO, TOOL_NAME as TEXT_VIDEO_TOOL, TextVideoTools)
 from .creative_text_image_tool import (DECLARATION as TEXT_IMAGE_DECLARATION, PENDING_REPLY as TEXT_IMAGE_PENDING,
                                        TOOL_NAME as TEXT_IMAGE_TOOL, TextImageTools)
+from .creative_estudio_progress_tool import (DECLARATION as ESTUDIO_PROGRESS_DECLARATION, TOOL_NAME as ESTUDIO_PROGRESS_TOOL,
+                                             EstudioProgressTools)
 from .creative_audio_tools import (MUSIC_DECLARATION, MUSIC_PENDING, MUSIC_TOOL, VOICE_DECLARATION, VOICE_PENDING,
                                    VOICE_TOOL, MusicTools, VoiceoverTools)
 from .products import find, fail
@@ -68,7 +70,7 @@ def form_requested(user_text):
 
 
 class BusinessTools(ProductTools):
-    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,VOICE_DECLARATION,MUSIC_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
+    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
 
     def __init__(self,status,database,user,active,request_id,incidents=None,materials=None,thread_id=None,user_text=''):
         super().__init__(status,database,user,active)
@@ -97,6 +99,8 @@ class BusinessTools(ProductTools):
         # Voz en off y música (paso 2, 10-12): mismas reglas.
         self.voiceover=VoiceoverTools(thread_id)
         self.music=MusicTools(thread_id)
+        # Piloto automático (10-12): Uony lee en qué punto están las piezas del hilo. Solo lectura.
+        self.estudio_progress=EstudioProgressTools(database,user,thread_id)
         # Texto fijo que cierra el turno sin otra llamada al modelo (ADK y clásico); finish() pone el definitivo.
         self.final_reply=None
         self.incidents=IncidentTools(incidents,user['id'],request_id)
@@ -124,6 +128,8 @@ class BusinessTools(ProductTools):
     def call(self,name,args):
         if name in DRIVE_READ_NAMES:
             return self.drive_read.call(name,args)
+        if name==ESTUDIO_PROGRESS_TOOL:  # Solo lectura, como Drive: no prepara ninguna acción.
+            return self.estudio_progress.call(args)
         if name in FINANCE_READ_NAMES:  # Solo lectura, como Drive: no prepara ninguna acción.
             return self.finance_read.call(name,args)
         if name in ESTUDIO_PIECES:  # Una sola acción por mensaje, como el plan creativo.
