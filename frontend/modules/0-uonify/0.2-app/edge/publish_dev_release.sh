@@ -58,7 +58,7 @@ case "${1:-}:$#" in
       node edge/deploy_edge.mjs publish --apply
       node edge/upload_dist.mjs --dist "$dist" --root --apply
       node edge/deploy_edge.mjs legal --apply
-      node edge/deploy_edge.mjs verify
+      node edge/deploy_edge.mjs verify --base-url https://ai-dev.uonify.com --http-url http://ai-dev.uonify.com
     fi
     ;;
   *)

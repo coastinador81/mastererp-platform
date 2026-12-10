@@ -217,7 +217,9 @@ jobs:
             bash edge/publish_dev_release.sh apply "$release"
             printf 'Web verificada · commit %s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
           else
-            curl --fail --silent --show-error --max-time 30 https://dev.uonify.com/api/health >/dev/null
+            health=$(curl --silent --show-error --max-time 30 --output /dev/null \
+              --write-out '%{http_code}' https://ai-dev.uonify.com/api/health)
+            [[ "$health" == 200 ]] || { echo "::error::La API de ai-dev respondió HTTP $health"; exit 1; }
             printf 'API verificada · commit %s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
           fi
 
