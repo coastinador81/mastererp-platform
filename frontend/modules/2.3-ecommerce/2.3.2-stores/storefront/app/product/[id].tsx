@@ -36,6 +36,7 @@ export default function ProductPage() {
   const [activeImage, setActiveImage] = useState(0);
   const [favoriteState, setFavoriteState] = useState(() => ({ id: String(id), value: readFavoriteIds().includes(String(id)) }));
   const [adding, setAdding] = useState(false);
+  const [swipeResult, setSwipeResult] = useState<'add' | 'discard' | null>(null);
   const addingRef = useRef(false);
   const productImageRef = useRef<ComponentRef<typeof View>>(null);
   const [swipeX] = useState(() => new Animated.Value(0));
@@ -142,15 +143,19 @@ export default function ProductPage() {
     const swipeRight = dx > threshold || (dx > 36 && velocityX > 0.75);
     const swipeLeft = dx < -threshold || (dx < -36 && velocityX < -0.75);
     if (swipeRight && available && !addingRef.current) {
+      setSwipeResult('add');
+      setTimeout(() => setSwipeResult(null), 850);
       // Keep the modal in place while the product image flies to the cart target.
       Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start();
       addProductToCart();
       return;
     }
     if (swipeLeft) {
-      Animated.timing(swipeX, { toValue: -width - panelWidth, duration: 190, useNativeDriver: true }).start(({ finished }) => {
+      setSwipeResult('discard');
+      setTimeout(() => setSwipeResult(null), 850);
+      setTimeout(() => Animated.timing(swipeX, { toValue: -width - panelWidth, duration: 190, useNativeDriver: true }).start(({ finished }) => {
         if (finished) close();
-      });
+      }), 340);
       return;
     }
     if (swipeRight && !available) feedback.showToast(isSalas ? 'Este produto não está disponível' : 'Este producto no está disponible', 'error');
@@ -172,6 +177,12 @@ export default function ProductPage() {
     <Animated.View style={[styles.swipeHint, styles.addHint, { opacity: addHintOpacity }]}><Text style={[styles.swipeHintText, { color: brand.primaryDark }]}>{isSalas ? 'ADICIONAR' : 'AL CARRITO'}</Text></Animated.View>
     <Animated.View style={[styles.swipeHint, styles.discardHint, { opacity: discardHintOpacity }]}><Ionicons name="close" size={20} color={colors.danger} /><Text style={[styles.swipeHintText, { color: colors.danger }]}>DESCARTAR</Text></Animated.View>
   </View>;
+  const swipeDecision = swipeResult ? <View pointerEvents="none" style={styles.swipeDecisionOverlay}>
+    <View style={[styles.swipeDecisionBadge, swipeResult === 'add' ? styles.swipeDecisionAdd : styles.swipeDecisionDiscard]}>
+      <Ionicons name={swipeResult === 'add' ? 'checkmark-circle' : 'close-circle'} size={34} color={swipeResult === 'add' ? colors.success : '#e87925'} />
+      <Text style={[styles.swipeDecisionText, { color: swipeResult === 'add' ? colors.success : '#e87925' }]}>{swipeResult === 'add' ? (isSalas ? 'ADICIONADO' : 'AL CARRITO') : 'DESCARTADO'}</Text>
+    </View>
+  </View> : null;
 
   const recommendations = suggestedProducts.length ? <View style={[styles.categoryBanner, { backgroundColor: brand.primarySoft }]}>
           {!isSalas && category?.image_url ? <Image source={{ uri: category.image_url }} style={styles.categoryImage} resizeMode="cover" accessibilityLabel={category.name} /> : null}
@@ -253,6 +264,7 @@ export default function ProductPage() {
       {recommendations}
     </ScrollView>
     </Animated.View>
+    {swipeDecision}
   </SafeAreaView>;
   return <SafeAreaView style={styles.overlay}>
     <Animated.View {...panResponder.panHandlers} style={animatedSheetStyle}>
@@ -317,6 +329,7 @@ export default function ProductPage() {
         </Pressable>
       </View>
     </Animated.View>
+    {swipeDecision}
   </SafeAreaView>;
 }
 
@@ -332,6 +345,11 @@ const styles = StyleSheet.create({
   addHint: { borderColor: colors.success, transform: [{ rotate: '-8deg' }] },
   discardHint: { borderColor: colors.danger, flexDirection: 'row', alignItems: 'center', gap: 4, transform: [{ rotate: '8deg' }] },
   swipeHintText: { fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+  swipeDecisionOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 20, elevation: 20, alignItems: 'center', justifyContent: 'center' },
+  swipeDecisionBadge: { minWidth: 170, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 14, borderWidth: 3, borderRadius: 18, backgroundColor: '#ffffffef' },
+  swipeDecisionAdd: { borderColor: colors.success },
+  swipeDecisionDiscard: { borderColor: '#e87925' },
+  swipeDecisionText: { fontSize: 15, fontWeight: '900', letterSpacing: 1 },
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: 18 },
   gallery: { height: 260, marginHorizontal: 16, marginTop: 14, overflow: 'hidden', borderRadius: 20 },
