@@ -259,11 +259,11 @@ echo "Humo del worker de conversación: en verde; latido a los $latido ms, renov
 # 6b. Pruebas pytest de una lista explícita (primera pieza de F1.10; tests/ entero aún no es puerta), en
 #     un contenedor nuevo de esta imagen y contra esta base desechable: tests/conftest.py crea y borra un
 #     esquema test_<uuid> por prueba, así que no toca public. Sin caché de pytest (raíz de solo lectura).
-#     Amazon Vendor (AMZ-11), la regresión de Seller y el borrado de cuenta.
+#     Amazon Vendor (AMZ-11), la regresión de Seller, el borrado de cuenta y el acceso con Google (web y app).
 # Los que no estén en la imagen se omiten (por ejemplo, en un commit anterior a Vendor); se anota cuáles corren.
 mapfile -t PYTEST_LISTA < <(docker run --rm --entrypoint sh "$IMAGEN" -c 'ls tests/test_amazon_vendor_oauth.py \
   tests/test_amazon_vendor_read.py tests/test_amazon_oauth.py tests/test_amazon_provider.py tests/test_amazon_catalog.py \
-  tests/test_amazon_chat.py tests/test_account_deletion*.py 2>/dev/null')
+  tests/test_amazon_chat.py tests/test_account_deletion*.py tests/test_access.py tests/test_auth_entrar.py 2>/dev/null')
 [ "${#PYTEST_LISTA[@]}" -gt 0 ] || fallo "ningún fichero de la lista de pytest está en la imagen"
 echo "Pytest de la lista: ${PYTEST_LISTA[*]}"
 # Base propia para pytest (alias dbpytest): cada prueba aplica la cadena entera en su esquema y el WAL no cabe

@@ -30,6 +30,27 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
             raise HTTPException(400, detail={'error': 'invalid_return_to', 'message': 'Dirección de vuelta no válida.'})
         if not settings.google_ready:
             raise HTTPException(503, detail={'error': 'google_not_configured', 'message': 'El acceso con Google aún no está disponible. Inténtalo más tarde.'})
+        authUrl, browser = begin(request)
+        response = JSONResponse({'authUrl': authUrl})
+        set_cookie(response, OAUTH_COOKIE, browser, 600, '/api/auth')
+        return response
+
+    @router.get('/google/entrar')
+    def enter(request: Request):
+        # Entrada desde la web pública (uonify.com / dev.uonify.com), como claude.com → claude.ai.
+        # Solo navegación de nivel superior: nada de iframes ni peticiones en segundo plano.
+        if request.headers.get('sec-fetch-mode', 'navigate') != 'navigate' or request.headers.get('sec-fetch-dest', 'document') != 'document':
+            raise HTTPException(400, detail={'error': 'invalid_request', 'message': 'Entra desde la web de Uonify.'})
+        if current_user_id(request):
+            return RedirectResponse(settings.return_url, status_code=303)
+        if not settings.google_ready:
+            return failed('google_not_configured')
+        authUrl, browser = begin(request)
+        response = RedirectResponse(authUrl, status_code=303)
+        set_cookie(response, OAUTH_COOKIE, browser, 600, '/api/auth')
+        return response
+
+    def begin(request):
         limit_start(database, request)
         state, browser, nonce, verifier = [random_token() for _ in range(4)]
         expires = datetime.now(timezone.utc) + timedelta(minutes=10)
@@ -38,9 +59,16 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
             connection.execute('DELETE FROM oauth_attempts WHERE expires_at < now() OR browser_hash=%s', (digest(previous),))
             connection.execute('INSERT INTO oauth_attempts VALUES (%s,%s,%s,%s,%s)',
                                (digest(state), digest(browser), nonce, cipher.encrypt(verifier.encode()).decode(), expires))
-        response = JSONResponse({'authUrl': google.authorization_url(state, nonce, verifier)})
-        set_cookie(response, OAUTH_COOKIE, browser, 600, '/api/auth')
-        return response
+        return google.authorization_url(state, nonce, verifier), browser
+
+    def current_user_id(request):
+        token = request.cookies.get(SESSION_COOKIE, '')
+        if not token or len(token) > 256:
+            return None
+        with database.connect() as connection:
+            row = connection.execute('SELECT user_id FROM sessions WHERE token_hash=%s AND expires_at>now()',
+                                     (digest(token),)).fetchone()
+        return row['user_id'] if row else None
 
     @router.get('/google/callback')
     def callback(request: Request):
