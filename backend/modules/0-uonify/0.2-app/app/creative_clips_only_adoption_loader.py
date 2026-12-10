@@ -46,7 +46,13 @@ from .creative_google_adoption_runner import AdoptionContext
 from .creative_google_generation_authority import (GoogleGenerationAuthority,
                                                    GoogleGenerationFence)
 from .creative_google_provider_namespace import google_provider_output_uri
+from .creative_cloud_tts_contracts import ENDPOINT as CLOUD_TTS_ENDPOINT
+from .creative_google_capabilities import ModelId
 from .creative_image_contracts import IMAGE_MODELS
+from .model_catalog import canonical_model
+
+# Piezas SÍNCRONAS del Estudio (sin operación LRO): imagen, voz en off (Chirp 3 HD) y música (Lyria 3 Clip).
+_INLINE_MODELS = frozenset({*IMAGE_MODELS, ModelId.CHIRP_3_HD.value, ModelId.LYRIA_3.value})
 
 _VEO_LOCATION = 'us-central1'
 # Imagen del Estudio: endpoint global (generateContent síncrono, sin operación LRO). El bucket de salida sigue
@@ -60,6 +66,8 @@ class ClipsOnlyAdoptionLoaderError(ValueError):
 
 
 def _location_from_endpoint(endpoint: object, *, inline: bool = False) -> str:
+    if inline and endpoint == CLOUD_TTS_ENDPOINT:
+        return _IMAGE_LOCATION   # Cloud TTS: host fijo sin región; autoridad global, como su catálogo.
     match = _ENDPOINT_LOCATION.search(endpoint) if isinstance(endpoint, str) else None
     location = match.group(1) if match else None
     if location != (_IMAGE_LOCATION if inline else _VEO_LOCATION):
@@ -124,7 +132,7 @@ class ClipsOnlyAdoptionLoader:
         if not isinstance(operation, dict) or not isinstance(operation.get('model'), str):
             raise ClipsOnlyAdoptionLoaderError('La operación del padre no es verificable.')
         model = operation['model']
-        inline = model in IMAGE_MODELS
+        inline = model in _INLINE_MODELS or canonical_model(model) in _INLINE_MODELS
         google_location = _location_from_endpoint(operation.get('endpoint'), inline=inline)
         # Intento SUCCEEDED del padre: operation_name (providerOperation) + output_prefix §6.
         # BELT (Consultor, opción b): la unicidad «≤1 succeeded por paso» es invariante de CONTROL-FLOW

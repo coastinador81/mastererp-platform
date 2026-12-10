@@ -23,7 +23,13 @@ function isImage(card: EstudioCard): boolean {
   // La imagen de Nano Banana (10-12) viaja como tarjeta «plan»/«creating»/«result» con formato «Imagen».
   return card.kind === 'images' || (card.meta ?? card.imageMeta)?.format === 'Imagen';
 }
+function isAudio(card: EstudioCard): boolean {
+  // Voz en off y música (10-12): tarjeta «plan»/«creating»/«result» con formato «Voz en off» o «Música».
+  const format = (card.meta ?? card.imageMeta)?.format;
+  return format === 'Voz en off' || format === 'Música';
+}
 function engineLabel(card: EstudioCard): string {
+  if (isAudio(card)) return 'Audio con IA de Google';
   return isImage(card) ? 'Imagen con IA de Google' : 'Vídeo con IA de Google';
 }
 
@@ -229,7 +235,7 @@ export function ConversationEstudioCard({ card, active, handlers, planState, res
           // (el dueño confundía el reproductor del modal + este de fondo con «dos vídeos / dos cobros»).
           <iframe className="estudio-viewer-drive" src={drivePreviewUrl(card.previewFileId as string)} title={card.title} allow="autoplay" />
         ) : (
-          <button type="button" className="estudio-player-trigger" onClick={playInline} disabled={!canPlay} aria-label={isImage(card) ? 'Ver la imagen aquí' : 'Reproducir el vídeo aquí'}>
+          <button type="button" className="estudio-player-trigger" onClick={playInline} disabled={!canPlay} aria-label={isImage(card) ? 'Ver la imagen aquí' : isAudio(card) ? 'Escuchar el audio aquí' : 'Reproducir el vídeo aquí'}>
             {first?.posterUrl ? <img src={first.posterUrl} alt="" /> : null}
             <span className="estudio-player-play"><Icon name="play" size={22} /></span>
             <span className="estudio-player-title">{card.title}</span>

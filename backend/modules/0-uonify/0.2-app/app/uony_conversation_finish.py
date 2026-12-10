@@ -57,6 +57,11 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
         # Imagen (paso 1, 10-12): igual que el vídeo. BusinessTools solo deja preparar una de las dos por mensaje.
         text_video=text_video or context.text_image.commit(c,settings=worker.settings,user=user,
                                                            request_id=job['request_id'])
+        # Voz en off y música (paso 2, 10-12): igual. Solo una pieza preparada por mensaje.
+        text_video=text_video or context.voiceover.commit(c,settings=worker.settings,user=user,
+                                                          request_id=job['request_id'])
+        text_video=text_video or context.music.commit(c,settings=worker.settings,user=user,
+                                                      request_id=job['request_id'])
         # A model-produced create/update is only a proposal. A separate
         # owner-bound typed decision may apply it after customer review.
         proposal=prepare_product_proposal(c,user,body.threadId,body.requestId,context.pending)

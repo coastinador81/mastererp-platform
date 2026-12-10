@@ -9,7 +9,9 @@ from .creative_google_generation_authority import (
     google_generation_authority_snapshot, google_generation_fence_snapshot)
 from .creative_google_provider_namespace import (
     GoogleProviderOutputNamespace, google_provider_output_namespace)
+from .creative_cloud_tts_contracts import ENDPOINT as CLOUD_TTS_ENDPOINT, CloudTtsRequest
 from .creative_image_contracts import IMAGE_MODELS, ImageRequest
+from .creative_music_contracts import MusicRequest
 from .creative_request_fingerprint import fingerprint
 from .creative_video_contracts import VideoRequest
 
@@ -33,7 +35,8 @@ def bind_google_provider_request(
     owner = google_generation_authority_snapshot(authority)
     attempt = google_generation_fence_snapshot(fence)
     namespace = google_provider_output_namespace(bucket, authority, fence)
-    exact = (fingerprint(request) if isinstance(request, (VideoRequest, ImageRequest))
+    exact = (fingerprint(request)
+             if isinstance(request, (VideoRequest, ImageRequest, CloudTtsRequest, MusicRequest))
              else None)
     if (exact is None or request.model != owner["model"]
             or exact.sha256 != owner["requestSha256"]):
@@ -48,6 +51,20 @@ def bind_google_provider_request(
                  and owner["googleLocation"] == "global"
                  and request.endpoint == endpoint
                  and request.input_manifest == ())
+    elif isinstance(request, CloudTtsRequest):
+        # Voz en off (Chirp 3 HD, síncrona): host fijo sin región; factura el proyecto del cliente (quotaProject).
+        valid = (request.model == ModelId.CHIRP_3_HD.value
+                 and owner["googleLocation"] == "global"
+                 and request.endpoint == CLOUD_TTS_ENDPOINT
+                 and request.quota_project == owner["googleProject"])
+    elif isinstance(request, MusicRequest):
+        # Música (Lyria 3 Clip, síncrona, store=false): interacciones globales del proyecto del cliente.
+        endpoint = (f"https://aiplatform.googleapis.com/v1beta1/projects/"
+                    f"{owner['googleProject']}/locations/global/interactions")
+        valid = (owner["googleLocation"] == "global"
+                 and request.endpoint == endpoint
+                 and request.input_manifest == ()
+                 and request.body.get("store") is False)
     elif request.model in _VEO:
         endpoint = (
             f"https://us-central1-aiplatform.googleapis.com/v1/projects/"

@@ -47,6 +47,8 @@ def _clip_name(job_id: str, mime_type: str = "video/mp4") -> str:
     safe = re.sub(r"[^A-Za-z0-9_-]", "", str(job_id))[:40]
     if mime_type == "video/mp4":
         return f"uony-clip-{safe or 'estudio'}.mp4"
+    if mime_type == "audio/mpeg":
+        return f"uony-audio-{safe or 'estudio'}.mp3"
     return f"uony-imagen-{safe or 'estudio'}.{DELIVERABLE_MIMES.get(mime_type, 'png')}"
 
 

@@ -44,7 +44,7 @@ def clips_only_resolve_adopted_clip(c, *, user_id: str, job_id: str) -> AdoptedC
                   r.mime_type, r.byte_size, r.sha256
            FROM creative_asset_revisions r
            JOIN creative_assets a ON a.user_id = r.user_id AND a.id = r.asset_id
-           WHERE r.user_id=%s AND r.source_job_id=%s AND r.kind IN ('video','image')
+           WHERE r.user_id=%s AND r.source_job_id=%s AND r.kind IN ('video','image','audio')
              AND a.authorization_state='allowed' AND a.current_revision = r.revision
            FOR SHARE""",
         (user_id, job_id)).fetchall()

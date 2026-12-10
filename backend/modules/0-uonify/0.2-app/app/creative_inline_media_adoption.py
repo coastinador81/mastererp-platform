@@ -1,4 +1,4 @@
-"""Adopción (paso `storage_adopt`) de un medio SÍNCRONO del Estudio: hoy, la imagen de Nano Banana.
+"""Adopción (paso `storage_adopt`) de un medio SÍNCRONO del Estudio: imagen, voz en off o música.
 
 La generación ya dejó los bytes, create-only, en el staging v2 de SU intento (creative_inline_media_staging):
 `creative/staging/google/<dueño>/<intento padre>/outputs/0000/0000/<sha256>.<ext>`. Aquí, sin POST a Google:
@@ -46,8 +46,9 @@ INLINE_FINALIZE_INVALID = 'inline_finalize_invalid'
 INLINE_REVISION_CONFLICT = 'inline_revision_conflict'
 
 # Medios síncronos que el Estudio adopta por esta vía y su rol/extensión canónicos.
-INLINE_MEDIA = {'image/png': ('generated_image', 'png', 'image'),
-                'image/jpeg': ('generated_image', 'jpg', 'image')}
+INLINE_MEDIA = {'image/png': (('generated_image',), 'png', 'image'),
+                'image/jpeg': (('generated_image',), 'jpg', 'image'),
+                'audio/mpeg': (('generated_music', 'generated_voice_mp3'), 'mp3', 'audio')}
 _PARENT_PREFIX = re.compile(
     r'gs://(?P<bucket>[a-z0-9][a-z0-9._-]{1,220}[a-z0-9])/creative/staging/google/'
     r'(?P<owner>[0-9a-f-]{36})/(?P<attempt>[0-9a-f-]{36})/provider/[0-9a-f-]{36}/')
@@ -177,7 +178,7 @@ def staged_inline_output(parent_output_prefix: str, *, request_sha256: str, toke
     item = outputs[0]
     staged = item.get('stagingStorageReceipt')
     media = INLINE_MEDIA.get(item.get('mimeType'))
-    if (media is None or item.get('role') != media[0] or not isinstance(staged, dict)
+    if (media is None or item.get('role') not in media[0] or not isinstance(staged, dict)
             or staged.get('bucket') != bucket
             or staged.get('name') != (f'creative/staging/google/{owner}/{attempt}/outputs/0000/0000/'
                                       f'{item.get("sha256")}.{media[1]}')

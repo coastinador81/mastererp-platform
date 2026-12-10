@@ -22,6 +22,7 @@ from .creative_composite_quote import (
     execution_binding_sha256)
 from .creative_image_contracts import ImageRequest
 from .creative_music_contracts import MusicRequest
+from .model_catalog import canonical_model
 from .creative_price_table import (GENERATIVE_AI_PRICING_URL, TTS_PRICING_URL,
                                    chirp_hd_usd_per_million_characters,
                                    current_price_table, image_rates, lyria_clip_usd,
@@ -171,9 +172,11 @@ def _text_bytes(parts: object) -> int:
 
 def _image_maximum(request: ImageRequest,
                    rates: GoogleGenerationRateSnapshot) -> tuple[Decimal, dict]:
-    if request.model not in _IMAGE_MODELS:
+    # Un sucesor del catálogo (model_catalog) cobra con la tarifa de su modelo base.
+    model = canonical_model(request.model)
+    if model not in _IMAGE_MODELS:
         raise ValueError("Modelo de imagen sin tarifa cerrada.")
-    if any(request.model not in prices for prices in (
+    if any(model not in prices for prices in (
             rates.image_input_per_million_usd, rates.image_text_output_per_million_usd,
             rates.image_1k_output_usd, rates.image_input_tokens)):
         raise GoogleMaximumUnavailable("La imagen no tiene precio en la tabla vigente.")
@@ -212,13 +215,13 @@ def _image_maximum(request: ImageRequest,
             or len(media_parts) != image_count):
         raise ValueError("El manifiesto de imagen no coincide con la petición.")
     input_tokens = (input_text_tokens
-                    + image_count * rates.image_input_tokens[request.model])
+                    + image_count * rates.image_input_tokens[model])
     maximum = (
         Decimal(input_tokens)
-        * rates.image_input_per_million_usd[request.model] / MILLION
+        * rates.image_input_per_million_usd[model] / MILLION
         + Decimal(output_text_tokens)
-        * rates.image_text_output_per_million_usd[request.model] / MILLION
-        + rates.image_1k_output_usd[request.model])
+        * rates.image_text_output_per_million_usd[model] / MILLION
+        + rates.image_1k_output_usd[model])
     return maximum, {
         "inputTokenCeiling": input_tokens,
         "textOutputTokenCeiling": output_text_tokens,
@@ -379,7 +382,7 @@ def _generation_maximum(request, rates: GoogleGenerationRateSnapshot
         amount, usage = _omni_maximum(request, rates)
         return "google_omni", amount, usage, rates.pricing_evidence_sha256
     if isinstance(request, MusicRequest):
-        if request.model != ModelId.LYRIA_3:
+        if canonical_model(request.model) != ModelId.LYRIA_3:
             raise GoogleMaximumUnavailable("La variante Lyria no tiene un máximo cerrado.")
         return ("google_lyria", _priced(rates.lyria_30s_clip_usd, "Lyria"),
                 {"outputClips": 1, "durationSeconds": 30,

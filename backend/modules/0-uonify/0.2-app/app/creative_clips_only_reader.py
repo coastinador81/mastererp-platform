@@ -26,7 +26,9 @@ from uuid import UUID
 from .creative_clips_only_binding import ClipLimits, clip_limits
 from .creative_clips_only_context_loader import ClipsOnlyContextInputs
 from .creative_media_limits import MediaLimits, media_limits_from_snapshot
+from .creative_cloud_tts_contracts import CloudTtsRequest
 from .creative_image_contracts import ImageRequest
+from .creative_music_contracts import MusicRequest
 from .creative_google_claim_context import load_google_claim_context
 from .creative_google_dispatch_codes import (CLAIM_CONTEXT_INVALID,
                                              CLIPS_ONLY_DISPATCH_CODES,
@@ -82,7 +84,12 @@ class ClipsOnlyLiveProvider(Protocol):
 def _location_from_endpoint(endpoint: str, request=None) -> str:
     match = _ENDPOINT_LOCATION.search(endpoint) if isinstance(endpoint, str) else None
     location = match.group(1) if match else None
-    expected = _IMAGE_LOCATION if isinstance(request, ImageRequest) else _VEO_LOCATION
+    if isinstance(request, CloudTtsRequest):
+        # Cloud TTS no lleva región en la ruta (host fijo): su autoridad es global, como la de su catálogo.
+        if endpoint != 'https://texttospeech.googleapis.com/v1/text:synthesize':
+            raise ClipsOnlyReaderError('El endpoint de la voz no es el de Cloud TTS.')
+        return _IMAGE_LOCATION
+    expected = _IMAGE_LOCATION if isinstance(request, (ImageRequest, MusicRequest)) else _VEO_LOCATION
     if location != expected:
         raise ClipsOnlyReaderError('La región del endpoint no es la de su modelo.')
     return location
@@ -91,7 +98,7 @@ def _location_from_endpoint(endpoint: str, request=None) -> str:
 def _limits_from_snapshot(snapshot: object, request=None) -> ClipLimits | MediaLimits:
     if not isinstance(snapshot, dict):
         raise ClipsOnlyReaderError('El snapshot de límites no es válido.')
-    if isinstance(request, ImageRequest):
+    if isinstance(request, (ImageRequest, CloudTtsRequest, MusicRequest)):
         try:
             return media_limits_from_snapshot(snapshot)
         except Exception as error:

@@ -14,6 +14,8 @@ from .creative_text_video_tool import (DECLARATION as TEXT_VIDEO_DECLARATION, PE
                                        READS_AFTER_VIDEO, TOOL_NAME as TEXT_VIDEO_TOOL, TextVideoTools)
 from .creative_text_image_tool import (DECLARATION as TEXT_IMAGE_DECLARATION, PENDING_REPLY as TEXT_IMAGE_PENDING,
                                        TOOL_NAME as TEXT_IMAGE_TOOL, TextImageTools)
+from .creative_audio_tools import (MUSIC_DECLARATION, MUSIC_PENDING, MUSIC_TOOL, VOICE_DECLARATION, VOICE_PENDING,
+                                   VOICE_TOOL, MusicTools, VoiceoverTools)
 from .products import find, fail
 from .product_guide import DECLARATION as GUIDE_DECLARATION
 from .incident_guide import IncidentTools, DECLARATIONS as INCIDENT_DECLARATIONS
@@ -25,6 +27,15 @@ from .drive_read_tools import DriveReadTools, DRIVE_READ_DECLARATIONS, DRIVE_REA
 from .finance_read_tools import FinanceReadTools, FINANCE_READ_DECLARATIONS, FINANCE_READ_NAMES
 from .blender_metrics import record
 from . import blender_store as store
+
+# Piezas del Estudio que Uony prepara en el chat escrito (cotización en finish()): herramienta →
+# (atributo, respuesta provisional, error y mensaje si queda otra herramienta pendiente).
+ESTUDIO_PIECES={
+    TEXT_VIDEO_TOOL:('text_video',TEXT_VIDEO_PENDING,'video_pending','Presenta primero el vídeo preparado.'),
+    TEXT_IMAGE_TOOL:('text_image',TEXT_IMAGE_PENDING,'image_pending','Presenta primero la imagen preparada.'),
+    VOICE_TOOL:('voiceover',VOICE_PENDING,'voiceover_pending','Presenta primero la voz en off preparada.'),
+    MUSIC_TOOL:('music',MUSIC_PENDING,'music_pending','Presenta primero la música preparada.'),
+}
 
 DECLARATIONS=[
  {'name':'get_blender_status','description':'Consulta el estado real del Blender local vinculado y su último trabajo. Una escena guardada puede ser anterior; mira status y lastSeenAt.','parameters':{'type':'OBJECT','properties':{}}},
@@ -57,7 +68,7 @@ def form_requested(user_text):
 
 
 class BusinessTools(ProductTools):
-    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
+    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,VOICE_DECLARATION,MUSIC_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
 
     def __init__(self,status,database,user,active,request_id,incidents=None,materials=None,thread_id=None,user_text=''):
         super().__init__(status,database,user,active)
@@ -83,12 +94,18 @@ class BusinessTools(ProductTools):
         self.text_video=TextVideoTools(thread_id)
         # Imagen con Nano Banana (paso 1, 10-12): mismas reglas que el vídeo desde texto.
         self.text_image=TextImageTools(thread_id)
+        # Voz en off y música (paso 2, 10-12): mismas reglas.
+        self.voiceover=VoiceoverTools(thread_id)
+        self.music=MusicTools(thread_id)
         # Texto fijo que cierra el turno sin otra llamada al modelo (ADK y clásico); finish() pone el definitivo.
         self.final_reply=None
         self.incidents=IncidentTools(incidents,user['id'],request_id)
         self.materials=MaterialTools(materials,database,user)
         self.drive_read=DriveReadTools(materials)
         self.finance_read=FinanceReadTools(database,user['id'],thread_id)  # Sin credencial hasta attach_erp (worker).
+
+    def estudio_piece(self,name):
+        return getattr(self,ESTUDIO_PIECES[name][0])
 
     def spoken_forms(self,user_text):
         """A spoken job keeps the transcript's explicit form opt-in until F1."""
@@ -109,21 +126,20 @@ class BusinessTools(ProductTools):
             return self.drive_read.call(name,args)
         if name in FINANCE_READ_NAMES:  # Solo lectura, como Drive: no prepara ninguna acción.
             return self.finance_read.call(name,args)
-        if name in (TEXT_VIDEO_TOOL,TEXT_IMAGE_TOOL):  # Una sola acción por mensaje, como el plan creativo.
-            tool,other=((self.text_video,self.text_image) if name==TEXT_VIDEO_TOOL else
-                        (self.text_image,self.text_video))
-            if (other.prepared or self.pending or self.intake.prepared or self.product_link.prepared or self.assignment.prepared or
+        if name in ESTUDIO_PIECES:  # Una sola acción por mensaje, como el plan creativo.
+            tool=self.estudio_piece(name)
+            others=[self.estudio_piece(other) for other in ESTUDIO_PIECES if other!=name]
+            if (any(other.prepared for other in others) or self.pending or self.intake.prepared or self.product_link.prepared or self.assignment.prepared or
                     self.conversation_forms.present() or self.materials.sku or self.incidents.result or
                     self.creative.prepared or self.guide_sku or self.connection_actions.present()):
                 return {'error':'one_change','message':'Presenta primero la acción ya preparada.'}
             result=tool.call(args,written=not self.get('liveHandoffIntent'))
             if result.get('prepared'):
-                self.final_reply=TEXT_VIDEO_PENDING if name==TEXT_VIDEO_TOOL else TEXT_IMAGE_PENDING
+                self.final_reply=ESTUDIO_PIECES[name][1]
             return result
-        if self.text_video.prepared and name not in READS_AFTER_VIDEO:
-            return {'error':'video_pending','message':'Presenta primero el vídeo preparado.'}
-        if self.text_image.prepared and name not in READS_AFTER_VIDEO:
-            return {'error':'image_pending','message':'Presenta primero la imagen preparada.'}
+        for piece,(attribute,_pending,error,message) in ESTUDIO_PIECES.items():
+            if getattr(self,attribute).prepared and name not in READS_AFTER_VIDEO:
+                return {'error':error,'message':message}
         if name=='get_creative_preparation':
             if args != {}:
                 return {'error':'invalid_tool','message':'Esta consulta no recibe argumentos.'}

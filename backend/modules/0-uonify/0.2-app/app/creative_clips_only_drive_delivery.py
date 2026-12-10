@@ -42,7 +42,7 @@ from .creative_storage_transport import (StorageTransportError,
 
 _VIDEO_MIME = 'video/mp4'
 # Lo que el Estudio entrega a Drive: el clip y, desde el paso 1 (10-12), la imagen de Nano Banana.
-DELIVERABLE_MIMES = {'video/mp4': 'mp4', 'image/png': 'png', 'image/jpeg': 'jpg'}
+DELIVERABLE_MIMES = {'video/mp4': 'mp4', 'image/png': 'png', 'image/jpeg': 'jpg', 'audio/mpeg': 'mp3'}
 # Tope de sanidad del clip entregado; un clip clips-only (≤8 s/720p) es MUY inferior. Alinea con el techo
 # de import_generated_video_once (250 MB) y queda por debajo del tope de deliver_final_to_drive (1 GiB).
 _MAX_CLIP_BYTES = 256 * 1024 * 1024
