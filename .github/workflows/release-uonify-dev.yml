@@ -222,3 +222,5 @@ jobs:
           fi
 
 # Revalidar los artefactos de Catálogo, API y web en la punta de dev.
+
+# La corrección de CI web requiere artefactos web y API del mismo commit.
