@@ -1,6 +1,8 @@
 import hashlib
+import os
 import secrets
 import time
+from urllib.parse import urlsplit
 from fastapi import HTTPException, Request
 
 SESSION_COOKIE = 'uonify_session'
@@ -20,12 +22,17 @@ def require_origin(request: Request, origin: str):
         raise HTTPException(403, detail={'error': 'invalid_origin', 'message': 'La petición no procede de Uonify.'})
 
 
+def _secure_cookie():
+    # Server configuration, never the request's untrusted Origin/Forwarded headers.
+    return urlsplit(os.environ.get('UONIFY_ORIGIN', 'http://127.0.0.1:5173')).scheme == 'https'
+
+
 def set_cookie(response, name, token, max_age, path='/'):
-    response.set_cookie(name, token, max_age=max_age, httponly=True, secure=False, samesite='lax', path=path)
+    response.set_cookie(name, token, max_age=max_age, httponly=True, secure=_secure_cookie(), samesite='lax', path=path)
 
 
 def clear_cookie(response, name, path='/'):
-    response.delete_cookie(name, path=path, httponly=True, secure=False, samesite='lax')
+    response.delete_cookie(name, path=path, httponly=True, secure=_secure_cookie(), samesite='lax')
 
 
 def limit_start(database, request):

@@ -28,6 +28,7 @@ def enter(client, erp):
     url = response.json()['authUrl']
     query = parse_qs(urlparse(url).query)
     assert query['identity_provider'] == ['Google']
+    assert 'profile' in query['scope'][0].split()
     assert query['code_challenge_method'] == ['S256']
     assert query['redirect_uri'][0].endswith('/api/auth/google/callback')
     state, code = erp.authorize(url)

@@ -49,7 +49,9 @@ def google_subject(claims):
 class CognitoGoogleLogin:
     def __init__(self, settings):
         self.settings = settings
-        self.config = replace(load_mastererp_config(), callback_path='/api/auth/google/callback')
+        base = load_mastererp_config()
+        self.config = replace(base, callback_path='/api/auth/google/callback',
+                              scopes=base.scopes + (() if 'profile' in base.scopes else ('profile',)))
 
     def authorization_url(self, state, nonce, verifier):
         return cognito.authorization_url(self.config, self.settings.origin, state, nonce, verifier,

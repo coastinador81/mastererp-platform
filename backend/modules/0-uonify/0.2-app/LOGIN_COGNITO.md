@@ -3,7 +3,52 @@
 Estado 10-12-2026: preparado, desactivado por defecto, sin despliegue ni pruebas
 funcionales ejecutadas. No se ha vinculado ningún usuario en AWS.
 
-## Propiedad y garantías
+## Revisión recibida el 10-12-2026 — sin activar
+
+El incremento inicial está publicado en Platform `a80add7`, incluido en `31d82311`.
+La revisión anterior que no encontraba el código no corresponde a ese incremento.
+La base pasó 39 pruebas frontend y 33 backend; los ajustes de esta sección son
+posteriores y requieren volver a ejecutar las pruebas antes de publicar.
+
+Ajustes preparados: cookies Secure desde `UONIFY_ORIGIN` HTTPS (también al borrar),
+renovación serializada por usuario con advisory lock PostgreSQL y relectura de la
+credencial después del bloqueo, y conversión de `unique_violation` a conflicto
+tipado con rollback. El nginx existente ya añade Secure: el cambio del backend
+elimina esa dependencia, no acredita una exposición previa de cookies en DEV.
+Solo el flujo federado solicita además `profile`, sin cambiar el Google directo.
+
+Bloqueos de activación que siguen abiertos:
+
+- Falta el flujo servidor que acredite control reciente de Google y del usuario
+  ERP nativo en el mismo intento, de un uso y ligado a sesión. Revisar un vínculo
+  histórico no sustituye esa prueba. No activar una Lambda de autovinculación.
+- `AdminLinkProviderForUser` debe ocurrir fuera de la transacción local, de forma
+  idempotente y antes del primer login federado. Hay que mantener el sujeto del
+  usuario ERP nativo; si ya existe un perfil Google separado, detener ese caso.
+  El código rechaza sujetos incompatibles y nunca los sobrescribe.
+- Los usuarios sin ERP conservan el onboarding de Uonify y no reciben acceso ni
+  membresía. El caso necesita prueba real y una decisión explícita de admisión
+  antes del piloto compartido; autenticarse no provisiona una empresa.
+- El selector sigue siendo global. Falta una admisión piloto por usuario ligada
+  a una identidad verificada; no confiar en parámetros del navegador ni activar
+  globalmente para ensayar dos cuentas.
+- Mantener el app client. Añadir Google, `profile`, lectura de `name` y permisos
+  de atributos compatibles con el mapeo, preservando los scopes existentes.
+  Añadir los dos callbacks y logout de ai-dev, sin retirar los anteriores.
+- Falta completar el logout del navegador a través del endpoint de Cognito y
+  probar selector/cambio de cuenta. El borrado de sesiones y la revocación local
+  existentes no equivalen al cierre de la sesión Hosted UI. Revisar también
+  desconexión ERP, revocación tras baja y cachés de los demás workers.
+- Las nuevas sesiones federadas son de doce horas; las heredadas de siete días
+  requieren transición controlada. No ampliar refresh a treinta días por defecto.
+
+La migración 154 está publicada y no se edita. `Database.migrate()` ejecuta SQL
+en una transacción, donde `CREATE INDEX CONCURRENTLY` no es válido. Antes de aplicar
+en DEV, comprobar si el índice ya existe, duplicados y tamaño. Si se necesita
+construcción concurrente, preparar una operación aparte fuera de transacción;
+no recrear un índice existente ni borrar datos para conseguir unicidad.
+
+## Implementación inicial
 
 Platform conserva login, cookie y sesión Uonify. Cognito autentica y MasterERP
 reautoriza membresías, empresas y cada operación. `app/cognito_login.py` reutiliza

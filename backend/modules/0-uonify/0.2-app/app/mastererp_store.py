@@ -8,6 +8,7 @@ import logging
 import threading
 from time import monotonic
 from cryptography.fernet import Fernet, InvalidToken
+from psycopg.errors import UniqueViolation
 from .mastererp_config import load_mastererp_config
 from .mastererp_types import ErpCredential, ErpError
 from . import mastererp_cognito as cognito
@@ -61,7 +62,7 @@ def _require(row, config):
         raise ErpError('erp_reconnect')
 
 
-def _access(database, cipher, config, user_id, row, *, force_refresh=False):
+def _access(database, cipher, config, user_id, row, *, force_refresh=False, _refresh_locked=False):
     """(access token, huella vigente) de la fila leída: de la memoria o refrescado en Cognito."""
     previous_status = row['status']
     recovering = previous_status == 'account_mismatch'
@@ -70,6 +71,20 @@ def _access(database, cipher, config, user_id, row, *, force_refresh=False):
         cached = _tokens.get((str(user_id), current))
     if not force_refresh and not recovering and cached and cached[0] > monotonic():
         return cached[1], current
+    if not _refresh_locked:
+        # Serialise cache misses across processes, not only threads. Re-read after
+        # acquiring the lock so that a rotated refresh from another worker is used.
+        with database.connect() as guard:
+            guard.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))',
+                          ('uonify-refresh:' + str(user_id),))
+            latest = load(guard, user_id)
+            stable = ('issuer', 'cognito_sub', 'tenant_id', 'company_id')
+            if (not latest or any(latest[field] != row[field] for field in stable)
+                    or latest['status'] not in ('connected', 'account_mismatch')
+                    or latest['status'] == 'account_mismatch' and not recovering):
+                raise ErpError('erp_changed')
+            return _access(database, cipher, config, user_id, latest,
+                           force_refresh=force_refresh, _refresh_locked=True)
     try:
         refresh_token = cipher.decrypt(row['refresh_encrypted'].encode()).decode()
         access, expires_in, rotated = cognito.refresh(config, refresh_token)
@@ -171,14 +186,19 @@ def save(connection, user_id, issuer, identity, refresh_encrypted, scope, status
     forget(user_id)
     if status != 'connected':
         tenant_id = company_id = None
-    connection.execute('''INSERT INTO erp_connections(user_id,issuer,cognito_sub,email,refresh_encrypted,scope,
-            status,tenant_id,company_id,connected_at,refreshed_at)
-        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,now(),now()) ON CONFLICT(user_id) DO UPDATE SET
-            email=EXCLUDED.email,refresh_encrypted=EXCLUDED.refresh_encrypted,scope=EXCLUDED.scope,
-            status=EXCLUDED.status,tenant_id=EXCLUDED.tenant_id,company_id=EXCLUDED.company_id,
-            connected_at=now(),refreshed_at=now()''',
-        (user_id, issuer, identity['sub'], identity['email'], refresh_encrypted, scope, status,
-         tenant_id, company_id))
+    try:
+        connection.execute('''INSERT INTO erp_connections(user_id,issuer,cognito_sub,email,refresh_encrypted,scope,
+                status,tenant_id,company_id,connected_at,refreshed_at)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,now(),now()) ON CONFLICT(user_id) DO UPDATE SET
+                email=EXCLUDED.email,refresh_encrypted=EXCLUDED.refresh_encrypted,scope=EXCLUDED.scope,
+                status=EXCLUDED.status,tenant_id=EXCLUDED.tenant_id,company_id=EXCLUDED.company_id,
+                connected_at=now(),refreshed_at=now()''',
+            (user_id, issuer, identity['sub'], identity['email'], refresh_encrypted, scope, status,
+             tenant_id, company_id))
+    except UniqueViolation:
+        # A writer outside this lock can race the precheck. Force the caller's
+        # transaction to roll back and report a typed binding conflict, not HTTP 500.
+        raise ErpError('erp_changed') from None
     _drop_refs(connection, user_id, tenant_id, company_id)
     return status
 
