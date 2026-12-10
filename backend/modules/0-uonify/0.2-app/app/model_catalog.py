@@ -1,0 +1,290 @@
+"""Catálogo vivo de modelos de Google: el código pide una FUNCIÓN (alias), nunca un id fijo.
+
+Decisión del dueño (10-12-2026): cuando Google saca un modelo nuevo o retira uno, Uonify lo
+incorpora solo, sin que nadie edite el código. Este módulo es la única puerta:
+
+- ``resolve_model(alias)`` devuelve el id que hay que llamar HOY para esa función.
+- ``allowed_models(alias)`` devuelve los ids aceptables para esa función (base + vivos).
+- ``canonical_model(model)`` devuelve el id BASE de su familia (el que conocen los contratos,
+  precios y pruebas), para que un sucesor de la misma familia reutilice ese contrato.
+
+La BASE de abajo es la de siempre y nunca desaparece: si el estado vivo falta, está corrupto o
+apunta a algo no probado, se usa la base. El estado vivo lo escribe el vigilante
+(``model_watch.py``) tras descubrir el modelo en Google y pasar su prueba de humo.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+import json
+import logging
+import os
+import re
+import threading
+import time
+
+logger = logging.getLogger(__name__)
+
+STATE_KEY = 'uonify:model-catalog:v1'
+STATE_SCHEMA = 1
+CACHE_SECONDS = 60.0
+# Días antes de la retirada en los que una función deja de usar un modelo.
+RETIRE_MARGIN_DAYS = 30
+MAX_STATE_BYTES = 256 * 1024
+
+
+@dataclass(frozen=True)
+class Family:
+    """Una familia es un patrón de ids que comparten forma de llamada y contrato."""
+    name: str
+    pattern: re.Pattern
+    modality: str  # text, live, transcribe, video, image, speech, music
+
+    def version(self, model: str):
+        """Tupla comparable de la versión del id, o None si no es de esta familia."""
+        match = self.pattern.fullmatch(model)
+        if not match:
+            return None
+        parts = []
+        for index, group in enumerate(match.groups()):
+            numbers = [int(piece) for piece in re.findall(r'\d+', group or '')]
+            if index == 0:
+                numbers = (numbers + [0, 0])[:2]  # «3» == «3.0»: mayor y menor siempre.
+            parts.extend(numbers)
+        # Un id «-preview» va por detrás del estable de la misma versión.
+        return (*parts, 0 if model.endswith('-preview') else 1)
+
+
+def _family(name, pattern, modality):
+    return Family(name, re.compile(pattern), modality)
+
+
+FAMILIES = {family.name: family for family in (
+    _family('gemini-flash', r'gemini-(\d+(?:\.\d+)?)-flash(-preview)?', 'text'),
+    _family('gemini-flash-lite', r'gemini-(\d+(?:\.\d+)?)-flash-lite(-preview)?', 'text'),
+    _family('gemini-pro', r'gemini-(\d+(?:\.\d+)?)-pro(-preview)?', 'text'),
+    _family('gemini-live', r'gemini-(\d+(?:\.\d+)?)-live', 'live'),
+    _family('gemini-transcribe-live', r'gemini-(\d+(?:\.\d+)?)-transcribe-live', 'transcribe'),
+    _family('veo-fast', r'veo-(\d+(?:\.\d+)?)-fast-generate-(\d{3})', 'video'),
+    _family('veo', r'veo-(\d+(?:\.\d+)?)-generate-(\d{3})', 'video'),
+    _family('omni-flash', r'gemini-omni-(\d+(?:\.\d+)?)-flash(-preview)?', 'video'),
+    _family('nano-banana', r'gemini-nano-banana-(\d+(?:\.\d+)?)', 'image'),
+    _family('flash-image', r'gemini-(\d+(?:\.\d+)?)-flash-image', 'image'),
+    _family('pro-image', r'gemini-(\d+(?:\.\d+)?)-pro-image', 'image'),
+    _family('gemini-tts', r'gemini-(\d+(?:\.\d+)?)-flash-tts', 'speech'),
+    _family('lyria-clip', r'lyria-(\d+(?:\.\d+)?)-clip(-preview)?', 'music'),
+)}
+
+
+@dataclass(frozen=True)
+class Alias:
+    """Una función de Uonify. ``ga_only``: solo modelos en GA (uso comercial)."""
+    name: str
+    family: str
+    base: str
+    ga_only: bool
+    label: str
+
+
+ALIASES = {alias.name: alias for alias in (
+    # Uony
+    Alias('chat.agente', 'gemini-flash', 'gemini-3.5-flash', True, 'Chat de Uony'),
+    Alias('chat.ligero', 'gemini-flash-lite', 'gemini-3.5-flash-lite', True,
+          'Tareas sencillas y clasificación'),
+    Alias('chat.razonamiento', 'gemini-pro', 'gemini-3.1-pro-preview', False,
+          'Análisis complejo'),
+    Alias('voz.vivo', 'gemini-live', 'gemini-3.8-live', True, 'Voz en directo de Uony'),
+    Alias('voz.transcripcion', 'gemini-transcribe-live', 'gemini-3.5-transcribe-live', False,
+          'Transcripción en directo'),
+    # Estudio
+    Alias('video.rapido', 'veo-fast', 'veo-3.1-fast-generate-001', True, 'Vídeo rápido'),
+    Alias('video.calidad', 'veo', 'veo-3.1-generate-001', True, 'Vídeo de calidad'),
+    Alias('video.omni', 'omni-flash', 'gemini-omni-1.1-flash-preview', False,
+          'Vídeo con referencias y edición'),
+    Alias('imagen.rapida', 'nano-banana', 'gemini-nano-banana-2.1', True, 'Imagen rápida'),
+    Alias('imagen.estandar', 'flash-image', 'gemini-3.1-flash-image', True, 'Imagen'),
+    Alias('imagen.calidad', 'pro-image', 'gemini-3-pro-image', True, 'Imagen de calidad'),
+    Alias('voz.narracion', 'gemini-tts', 'gemini-2.5-flash-tts', False, 'Voz en off'),
+    Alias('musica.clip', 'lyria-clip', 'lyria-3-clip-preview', False, 'Música'),
+)}
+# Chirp 3 HD (Cloud Text-to-Speech) no es un modelo de Vertex: no se versiona por id y queda fijo.
+FIXED_MODELS = frozenset({'chirp-3-hd'})
+
+
+def family_of(model: str):
+    """La familia de un id, eligiendo la coincidencia más específica (flash-lite antes que flash)."""
+    if not isinstance(model, str):
+        return None
+    for name in ('gemini-flash-lite', 'gemini-transcribe-live', 'flash-image', 'pro-image',
+                 'gemini-tts', 'veo-fast', 'omni-flash'):
+        if FAMILIES[name].version(model) is not None:
+            return FAMILIES[name]
+    for family in FAMILIES.values():
+        if family.version(model) is not None:
+            return family
+    return None
+
+
+# --------------------------------------------------------------------------- estado vivo
+
+class _Store:
+    """Lee el estado vivo de Redis con caché en proceso; sin Redis, todo es la base."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._client = None
+        self._client_ready = False
+        self._state = None
+        self._read_at = 0.0
+
+    def _redis(self):
+        if not self._client_ready:
+            self._client_ready = True
+            url = os.environ.get('UONIFY_SESSION_REDIS_URL', '').strip()
+            if url:
+                try:
+                    from redis import Redis
+                    self._client = Redis.from_url(url, socket_connect_timeout=0.2,
+                                                  socket_timeout=0.2, decode_responses=True)
+                except Exception as error:  # pragma: no cover - import/config
+                    logger.warning('model_catalog_redis_unavailable error_class=%s',
+                                   type(error).__name__)
+        return self._client
+
+    def state(self):
+        now = time.monotonic()
+        with self._lock:
+            if self._state is not None and now - self._read_at < CACHE_SECONDS:
+                return self._state
+            raw = None
+            client = self._redis()
+            if client is not None:
+                try:
+                    raw = client.get(STATE_KEY)
+                except Exception as error:
+                    logger.warning('model_catalog_read_failed error_class=%s',
+                                   type(error).__name__)
+            self._state = parse_state(raw) or {}
+            self._read_at = now
+            return self._state
+
+    def write(self, state: dict):
+        client = self._redis()
+        if client is None:
+            raise RuntimeError('model_catalog_store_unavailable')
+        raw = json.dumps(state, sort_keys=True, separators=(',', ':'))
+        if len(raw.encode()) > MAX_STATE_BYTES:
+            raise ValueError('model_catalog_state_too_large')
+        client.set(STATE_KEY, raw)
+        with self._lock:
+            self._state = parse_state(raw) or {}
+            self._read_at = time.monotonic()
+
+    def override(self, state):
+        """Solo pruebas: fija el estado sin Redis."""
+        with self._lock:
+            self._client_ready = True
+            self._state = state or {}
+            self._read_at = float('inf') if state is not None else 0.0
+
+
+STORE = _Store()
+
+
+def parse_state(raw):
+    """Estado vivo validado, o None. Nada de lo que no encaje pasa."""
+    if not isinstance(raw, str) or len(raw.encode()) > MAX_STATE_BYTES:
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or data.get('schema') != STATE_SCHEMA:
+        return None
+    models = data.get('models')
+    aliases = data.get('aliases')
+    if not isinstance(models, dict) or not isinstance(aliases, dict):
+        return None
+    return data
+
+
+def _today():
+    return date.today()
+
+
+def _retire_soon(info: dict, today: date) -> bool:
+    retire_on = info.get('retire_on')
+    if not retire_on:
+        return False
+    try:
+        when = date.fromisoformat(retire_on)
+    except (TypeError, ValueError):
+        return False
+    return (when - today).days <= RETIRE_MARGIN_DAYS
+
+
+def usable(model: str, alias: Alias, state: dict, today: date | None = None) -> bool:
+    """Un id vivo es usable para una función si es de su familia, pasó la prueba de humo,
+    Google lo lista, no se retira en los próximos 30 días y cumple GA cuando hace falta."""
+    today = today or _today()
+    family = family_of(model)
+    if family is None or family.name != alias.family:
+        return False
+    info = (state.get('models') or {}).get(model)
+    if not isinstance(info, dict):
+        return False
+    if info.get('smoke') != 'passed' or info.get('missing_since'):
+        return False
+    if alias.ga_only and info.get('launch_stage') != 'ga':
+        return False
+    return not _retire_soon(info, today)
+
+
+def resolve_model(alias_name: str) -> str:
+    """El id que hay que llamar hoy para una función. Nunca lanza por el estado vivo."""
+    alias = ALIASES[alias_name]
+    state = STORE.state()
+    chosen = (state.get('aliases') or {}).get(alias_name)
+    if isinstance(chosen, str) and usable(chosen, alias, state):
+        return chosen
+    return alias.base
+
+
+def allowed_models(alias_name: str) -> frozenset:
+    """Ids aceptables para una función: la base y los vivos usables."""
+    alias = ALIASES[alias_name]
+    state = STORE.state()
+    live = {model for model in (state.get('models') or {}) if usable(model, alias, state)}
+    return frozenset({alias.base, *live})
+
+
+def canonical_model(model: str) -> str:
+    """El id BASE de la familia de ``model`` (contrato, precio y pruebas conocidos)."""
+    family = family_of(model)
+    if family is None:
+        return model
+    for alias in ALIASES.values():
+        if alias.family == family.name:
+            return alias.base
+    return model
+
+
+def alias_for_model(model: str):
+    """La función cuya familia es la de ``model``, o None."""
+    family = family_of(model)
+    if family is None:
+        return None
+    for alias in ALIASES.values():
+        if alias.family == family.name:
+            return alias.name
+    return None
+
+
+def snapshot() -> dict:
+    """Vista legible (sin secretos) del catálogo: qué usa hoy cada función."""
+    state = STORE.state()
+    return {
+        'updatedAt': state.get('updated_at'),
+        'aliases': {name: {'label': alias.label, 'model': resolve_model(name),
+                           'base': alias.base} for name, alias in ALIASES.items()},
+    }
