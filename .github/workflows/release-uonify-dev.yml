@@ -38,6 +38,7 @@ jobs:
         with:
           persist-credentials: false
 
+      # Las comprobaciones OIDC preceden a la CI y no exportan credenciales al job.
       - name: Comprobar acceso OIDC de Catálogo
         if: inputs.target == 'ambas'
         timeout-minutes: 1

@@ -4,7 +4,6 @@
 # Reglas de Uonify: acciones fijadas por SHA, persist-credentials: false, timeouts, datos del evento solo por env: (ningún
 # ${{ }} dentro de run), permissions: {} y contents: read, sin caché ni dispatch, solo PR del propio repo y sin roles de AWS.
 name: Uonify · CI de la web
-
 on:
   pull_request:
     branches: [dev]
