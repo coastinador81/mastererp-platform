@@ -38,6 +38,29 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Comprobar acceso OIDC de Catálogo
+        if: inputs.target == 'ambas'
+        timeout-minutes: 1
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.UONIFY_DEV_CATALOG_ROLE_ARN }}
+          aws-region: us-west-1
+          allowed-account-ids: '277352717693'
+          role-duration-seconds: 900
+          retry-max-attempts: 2
+          output-env-credentials: false
+
+      - name: Comprobar acceso OIDC de publicación
+        timeout-minutes: 1
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.UONIFY_DEV_RELEASE_ROLE_ARN }}
+          aws-region: eu-west-1
+          allowed-account-ids: '277352717693'
+          role-duration-seconds: 900
+          retry-max-attempts: 2
+          output-env-credentials: false
+
       - name: Esperar la CI de este commit
         timeout-minutes: 35
         id: source
