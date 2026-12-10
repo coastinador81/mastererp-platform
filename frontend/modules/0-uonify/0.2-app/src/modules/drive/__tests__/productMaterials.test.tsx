@@ -165,8 +165,8 @@ it.each(['gemini-3.5-flash-lite', 'unknown-provider-model', undefined])('present
   vi.mocked(productMaterialsApi.job).mockResolvedValue({ job: analyzed });
   mount();
   await screen.findByRole('button', { name: 'Completar requisitos de Amazon con Uony' });
-  if (analysisModel === 'gemini-3.5-flash-lite') expect(screen.getByText('Análisis con Gemini 3.5 Flash-Lite')).toBeInTheDocument();
-  else expect(screen.queryByText('Análisis con Gemini 3.5 Flash-Lite')).not.toBeInTheDocument();
+  if (analysisModel === 'gemini-3.5-flash-lite') expect(screen.getByText('Análisis rápido con IA de Google')).toBeInTheDocument();
+  else expect(screen.queryByText('Análisis rápido con IA de Google')).not.toBeInTheDocument();
   expect(screen.queryByText('unknown-provider-model')).not.toBeInTheDocument();
   expect(screen.queryByText('minimal')).not.toBeInTheDocument();
 });

@@ -29,7 +29,7 @@ export function MaterialAnalysisProgress({ job }: { job: MaterialAnalysisJob }) 
       {resolution && <span>{number(resolution.completeSources)} de {number(coverage?.sourcesTotal ?? job.total)} archivos con lectura completa</span>}
       {coverage && <span>{number(coverage.fragmentsDone)} de {number(coverage.fragmentsTotal)} partes procesadas · {number(coverage.fragmentsPending)} pendientes de procesar</span>}
     </div>
-    {job.analysisModel === 'gemini-3.5-flash-lite' && <small>Análisis con Gemini 3.5 Flash-Lite</small>}
+    {job.analysisModel === 'gemini-3.5-flash-lite' && <small>Análisis rápido con IA de Google</small>}
     {running && <div role="status"><p>{reconciling ? 'Uony está comprobando las fuentes y unificando los datos…' : repairing ? 'Uony está resolviendo las comprobaciones pendientes y conservando el historial…' : upgrading ? 'Uony está ampliando la lectura visual y de los archivos nativos…' : job.status === 'queued' ? 'El análisis está en cola.' : job.stage === 'analyzing' ? 'Uony está analizando el contenido…' : 'Uony está leyendo los materiales…'} Puedes seguir usando la conversación y volver más tarde.</p>
       {reconciling && job.reconciliation?.checkedSources !== undefined && <p>{job.reconciliation.checkedSources} de {job.sources.length} fuentes comprobadas.</p>}
       {reconciling ? <progress aria-label="Comprobación de fuentes y datos" /> : coverage && job.stage !== 'discovering' ? <progress aria-label="Análisis de partes del contenido" value={coverage.fragmentsTotal ? coverage.fragmentsDone : undefined} max={Math.max(1, coverage.fragmentsTotal)} />

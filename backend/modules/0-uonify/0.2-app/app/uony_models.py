@@ -9,13 +9,15 @@ Model = Literal['auto','gemini-3.5-flash','gemini-3.5-flash-lite','gemini-3.1-pr
 FLASH='gemini-3.5-flash'
 LITE='gemini-3.5-flash-lite'
 PRO='gemini-3.1-pro-preview'
+# Decisión del dueño (10-12-2026): el cliente nunca ve ni elige modelos, elige CALIDAD. Cada
+# hueco es una calidad del chat; el modelo real lo asigna model_catalog (live_id) y cambia solo.
 MODELS=[
- {'id':FLASH,'label':'Gemini 3.5 Flash','short':'Flash','detail':'Trabajo habitual y herramientas de Uony'},
- {'id':LITE,'label':'Gemini 3.5 Flash-Lite','short':'Flash-Lite','detail':'Tareas sencillas y respuestas ágiles'},
- {'id':PRO,'label':'Gemini 3.1 Pro · Preview','short':'Pro','detail':'Análisis complejo · elección manual; tarifa propia de Google'},
+ {'id':FLASH,'label':'Calidad media','short':'Media','detail':'Trabajo habitual y herramientas de Uony'},
+ {'id':LITE,'label':'Calidad baja','short':'Baja','detail':'Tareas sencillas, respuestas ágiles y más económicas'},
+ {'id':PRO,'label':'Calidad alta','short':'Alta','detail':'La mejor calidad para análisis complejos · tarifa más alta de Google'},
 ]
 EFFORTS=[{'id':'low','label':'Bajo'},{'id':'medium','label':'Medio'},{'id':'high','label':'Alto'}]
-POLICY='Auto usa Flash-Lite en Bajo y Flash en Medio o Alto. Si esa opción no está comprobada, usa Flash. Pro solo se elige manualmente. No cambia de modelo tras un error.'
+POLICY='Auto usa la calidad baja en razonamiento Bajo y la media en Medio o Alto. Si esa opción no está comprobada, usa la media. La alta solo se elige manualmente. Uonify asigna y actualiza el modelo de Google de cada calidad. No cambia de calidad tras un error.'
 
 class Preferences(StrictBody):
     model: Model = 'auto'
@@ -39,7 +41,7 @@ def resolve(model,effort,catalog):
     reason='Elección manual'
     if model=='auto':
         actual=LITE if effort=='low' and effort in allowed.get(LITE,[]) else FLASH
-        reason='Auto: tarea ágil con Flash-Lite' if actual==LITE else 'Auto: trabajo general con Flash'
+        reason='Auto: tarea ágil con calidad baja' if actual==LITE else 'Auto: trabajo general con calidad media'
     if effort not in allowed.get(actual,[]):
         raise HTTPException(409,detail={'error':'model_not_checked','message':'Esta combinación de modelo y razonamiento no está comprobada en tu cuenta. Elige una opción disponible.'})
     return actual,reason

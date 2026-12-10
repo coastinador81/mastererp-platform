@@ -107,7 +107,8 @@ CONFIG = watch.WatchConfig('00000000-0000-0000-0000-000000000000', Decimal('5'))
 
 def test_parse_lifecycle_reads_retirement_and_replacement():
     life = watch.parse_lifecycle(LIFECYCLE_HTML)
-    assert life['gemini-3.5-flash'] == {'retire_on': '2026-12-20', 'replacement': 'gemini-3.8-flash'}
+    assert life['gemini-3.5-flash'] == {'retire_on': '2026-12-20', 'replacement': 'gemini-3.8-flash',
+                                        'released': '2026-05-19'}
     assert life['veo-3.1-fast-generate-001']['retire_on'] == '2027-05-04'
 
 
@@ -128,7 +129,8 @@ def test_full_pass_probes_new_models_and_switches_chat_but_not_studio():
     assert set(prober.calls) == {'gemini-3.8-flash', 'gemini-nano-banana-3',
                                  'veo-3.2-fast-generate-001'}
     assert state['models']['gemini-4-flash']['smoke'] == 'pending'  # preview: espera a GA
-    assert state['models']['gemini-2.5-flash']['smoke'] == 'older'
+    # Más viejo que la base: no se prueba salvo que una calidad lo pida (sin precios, no).
+    assert state['models']['gemini-2.5-flash']['smoke'] == 'pending'
     assert 'text-embedding-005' not in state['models']
     # El chat pasa solo al más nuevo probado; además la base se retira en 10 días.
     assert state['aliases']['chat.agente'] == 'gemini-3.8-flash'
