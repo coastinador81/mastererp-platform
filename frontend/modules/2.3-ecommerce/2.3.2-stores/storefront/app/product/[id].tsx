@@ -155,6 +155,8 @@ export default function ProductPage() {
     if (swipeRight && !available) feedback.showToast(isSalas ? 'Este produto não está disponível' : 'Este producto no está disponible', 'error');
     Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start();
   };
+  // PanResponder retains these handlers for touch events; it does not read the Animated.Value during render.
+  // eslint-disable-next-line react-hooks/refs
   const panResponder = PanResponder.create({
     onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.25,
     onPanResponderMove: (_, gesture) => swipeX.setValue(gesture.dx),
