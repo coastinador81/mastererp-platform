@@ -22,7 +22,7 @@ from app.creative_google_provider_request import bind_google_provider_request
 from app.creative_media_limits import image_limits
 from app.creative_planning import AUDITED_PROJECT
 from app.creative_request_fingerprint import fingerprint
-from app.model_catalog import resolve_model
+from app.creative_estudio_image import image_model
 
 from tests.test_creative_clips_only_text_quote import THREAD, USER, FakeConnection, _settings
 
@@ -53,7 +53,7 @@ def test_one_nano_banana_image_is_priced_from_the_table_and_persisted_once():
     assert Decimal('0') < row['max_total_usd'] <= Decimal('0.15')
     (operation,) = row['quote_snapshot']['execution']['requestOperations']
     assert operation['kind'] == 'image_generation'
-    assert operation['model'] == resolve_model('imagen.rapida')
+    assert operation['model'] == image_model()
     assert operation['requestSnapshot']['inputManifest'] == []
     config = operation['requestSnapshot']['body']['generationConfig']['imageConfig']
     assert config == {'aspectRatio': '4:5', 'imageSize': '1K'}

@@ -35,7 +35,9 @@ from .creative_estudio_media import (DirectedEstudioMedia, EstudioMediaError, Es
 from .creative_image_contracts import VERIFIED_IMAGE_SIZE, image_request
 from .creative_media_limits import image_limits
 from .creative_planning import AUDITED_PROJECT
-from .model_catalog import resolve_model
+from .creative_image_contracts import IMAGE_MODELS
+from .creative_price_table import image_rates
+from .model_catalog import resolve_quality
 from .onboarding import StrictBody
 
 IMAGE_ALIAS = 'imagen.rapida'
@@ -139,6 +141,14 @@ def _prompt(brief: TextImageBrief) -> str:
 
 
 DirectedEstudioImage = DirectedEstudioMedia
+IMAGE_QUALITY = 'media'   # «Auto (Uony)»: la calidad media del catálogo (model_catalog.resolve_quality).
+
+
+def image_model(quality: str = IMAGE_QUALITY) -> str:
+    """El modelo de imagen para la calidad pedida, entre los que este contrato sabe usar Y tienen precio en la tabla
+    (si no, la cotización fallaría cerrada). El cliente nunca elige un id: elige calidad."""
+    supported = set(image_rates()[2]) & set(IMAGE_MODELS)
+    return resolve_quality('imagen', quality, supported or None)
 
 
 def compile_estudio_text_image(brief: TextImageBrief | dict, *, project: str) -> DirectedEstudioMedia:
@@ -148,7 +158,7 @@ def compile_estudio_text_image(brief: TextImageBrief | dict, *, project: str) ->
         raise EstudioImageError('El proyecto Google no coincide con la capacidad auditada.')
     prompt = _prompt(parsed)
     try:
-        request = image_request(project, resolve_model(IMAGE_ALIAS), prompt, aspect_ratio=parsed.aspectRatio)
+        request = image_request(project, image_model(), prompt, aspect_ratio=parsed.aspectRatio)
     except ValueError as exc:
         raise EstudioImageError('La petición de imagen no es válida.') from exc
     if request.input_manifest:
