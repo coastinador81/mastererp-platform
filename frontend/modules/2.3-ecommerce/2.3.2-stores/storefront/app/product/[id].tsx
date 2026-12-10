@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCanDismiss, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Animated, Image, PanResponder, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Image, PanResponder, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '@/store/StoreProvider';
 import { activePresentations, hasBasePresentation, presentationLabel } from '@/standalone-presentations';
@@ -29,7 +29,7 @@ export default function ProductPage() {
   const canDismiss = useCanDismiss();
   const feedback = useCartFeedback();
   const brand = useBrand();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const { catalog, add } = useStore();
   const [quantity, setQuantity] = useState(1);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
@@ -40,6 +40,7 @@ export default function ProductPage() {
   const addingRef = useRef(false);
   const productImageRef = useRef<ComponentRef<typeof View>>(null);
   const [swipeX] = useState(() => new Animated.Value(0));
+  const [swipeY] = useState(() => new Animated.Value(0));
   const close = () => canDismiss ? router.dismiss() : router.replace('/');
   const product = catalog?.products.find(item => item.id === id);
   const money = (value: number) => formatStoreMoney(value, storeCurrency(catalog));
@@ -109,7 +110,7 @@ export default function ProductPage() {
     setFavoriteState({ id: product.id, value: nextFavorite });
     feedback.showToast(nextFavorite ? 'Agregado a favoritos' : 'Quitado de favoritos');
   };
-  const addProductToCart = () => {
+  const addProductToCart = (onFlightStart?: () => void) => {
     if (!available || addingRef.current) return;
     addingRef.current = true;
     setAdding(true);
@@ -118,6 +119,10 @@ export default function ProductPage() {
       addingRef.current = false;
       setAdding(false);
       feedback.showToast('No se pudo agregar el producto. Inténtalo de nuevo.', 'error');
+      Animated.parallel([
+        Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }),
+        Animated.spring(swipeY, { toValue: 0, useNativeDriver: true }),
+      ]).start();
       return;
     }
     feedback.showToast(isSalas ? 'Adicionado ao carrinho' : 'Agregado al carrito');
@@ -132,10 +137,11 @@ export default function ProductPage() {
     navigationTimer = setTimeout(returnToStore, 900);
     const startFlight = (x: number, y: number, imageWidth: number, imageHeight: number) => {
       const started = feedback.animateToCart({ x, y, width: imageWidth, height: imageHeight }, images[activeImage] || images[0], returnToStore);
+      onFlightStart?.();
       if (!started) returnToStore();
     };
     if (productImageRef.current) productImageRef.current.measureInWindow(startFlight);
-    else returnToStore();
+    else { onFlightStart?.(); returnToStore(); }
   };
 
   const settleSwipe = (dx: number, velocityX: number) => {
@@ -145,33 +151,41 @@ export default function ProductPage() {
     if (swipeRight && available && !addingRef.current) {
       setSwipeResult('add');
       setTimeout(() => setSwipeResult(null), 850);
-      // Let the modal settle before measuring the image so the flight starts from its stable position.
-      Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start(() => addProductToCart());
+      // Start the cart flight from the current image position, then toss the card out of view.
+      addProductToCart(() => tossCard(1));
       return;
     }
     if (swipeLeft) {
       setSwipeResult('discard');
       setTimeout(() => setSwipeResult(null), 850);
-      setTimeout(() => Animated.timing(swipeX, { toValue: -width - panelWidth, duration: 190, useNativeDriver: true }).start(({ finished }) => {
-        if (finished) close();
-      }), 340);
+      tossCard(-1, () => setTimeout(close, 220));
       return;
     }
     if (swipeRight && !available) feedback.showToast(isSalas ? 'Este produto não está disponível' : 'Este producto no está disponible', 'error');
-    Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start();
+    Animated.parallel([
+      Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }),
+      Animated.spring(swipeY, { toValue: 0, useNativeDriver: true }),
+    ]).start();
   };
+  const tossCard = (direction: -1 | 1, onFinished?: () => void) => Animated.parallel([
+    Animated.timing(swipeX, { toValue: direction * (width + panelWidth), duration: 300, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+    Animated.timing(swipeY, { toValue: -height * 0.2, duration: 300, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+  ]).start(({ finished }) => { if (finished) onFinished?.(); });
   // PanResponder retains these handlers for touch events; it does not read the Animated.Value during render.
   // eslint-disable-next-line react-hooks/refs
   const panResponder = PanResponder.create({
     onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.25,
-    onPanResponderMove: (_, gesture) => swipeX.setValue(gesture.dx),
+    onPanResponderMove: (_, gesture) => { swipeX.setValue(gesture.dx); swipeY.setValue(gesture.dy); },
     onPanResponderRelease: (_, gesture) => settleSwipe(gesture.dx, gesture.vx),
-    onPanResponderTerminate: () => Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start(),
+    onPanResponderTerminate: () => Animated.parallel([
+      Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }),
+      Animated.spring(swipeY, { toValue: 0, useNativeDriver: true }),
+    ]).start(),
   });
-  const rotation = swipeX.interpolate({ inputRange: [-panelWidth, panelWidth], outputRange: ['-8deg', '8deg'], extrapolate: 'clamp' });
+  const rotation = swipeX.interpolate({ inputRange: [-panelWidth, panelWidth], outputRange: ['-13deg', '13deg'], extrapolate: 'clamp' });
   const addHintOpacity = swipeX.interpolate({ inputRange: [0, 70], outputRange: [0, 1], extrapolate: 'clamp' });
   const discardHintOpacity = swipeX.interpolate({ inputRange: [-70, 0], outputRange: [1, 0], extrapolate: 'clamp' });
-  const animatedSheetStyle = [styles.sheet, panelStyle, { transform: [{ translateX: swipeX }, { rotate: rotation }, { translateY: panelOffsetY }] }];
+  const animatedSheetStyle = [styles.sheet, panelStyle, { transform: [{ translateX: swipeX }, { translateY: Animated.add(swipeY, panelOffsetY) }, { rotate: rotation }] }];
   const swipeHints = <View pointerEvents="none" style={styles.swipeHints}>
     <Animated.View style={[styles.swipeHint, styles.addHint, { opacity: addHintOpacity }]}><Text style={[styles.swipeHintText, { color: brand.primaryDark }]}>{isSalas ? 'ADICIONAR' : 'AL CARRITO'}</Text></Animated.View>
     <Animated.View style={[styles.swipeHint, styles.discardHint, { opacity: discardHintOpacity }]}><Ionicons name="close" size={20} color={colors.danger} /><Text style={[styles.swipeHintText, { color: colors.danger }]}>DESCARTAR</Text></Animated.View>
@@ -255,7 +269,7 @@ export default function ProductPage() {
           <Ionicons name={descriptionExpanded ? 'chevron-up' : 'chevron-down'} size={14} color={brand.primaryDark} />
         </Pressable>}
       </View>}
-      <Pressable onPress={addProductToCart} disabled={!available || adding}
+      <Pressable onPress={() => addProductToCart()} disabled={!available || adding}
         style={[salasStyles.pay, { backgroundColor: brand.primary }, (!available || adding) && styles.disabled]}
         accessibilityRole="button" accessibilityState={{ disabled: !available || adding, busy: adding }}>
         <Text style={[salasStyles.payText, { color: brand.onPrimary }]}>{!available ? 'Produto esgotado' : adding ? 'A adicionar…' : 'Adicionar ao carrinho'}</Text>
@@ -322,7 +336,7 @@ export default function ProductPage() {
             <Pressable style={styles.stepButton} disabled={!available || orderQuantity >= maxQuantity} onPress={() => setQuantity(value => Math.min(maxQuantity, value + 1))} accessibilityRole="button" accessibilityLabel="Aumentar cantidad"><Ionicons name="add" size={18} color={!available || orderQuantity >= maxQuantity ? colors.muted : brand.primaryDark} /></Pressable>
           </View>
         </View>
-        <Pressable style={[styles.addButton, { backgroundColor: brand.primary }, (!available || adding) && styles.disabled]} disabled={!available || adding} onPress={addProductToCart} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${orderQuantity} al carrito` : 'Producto agotado'} accessibilityState={{ disabled: !available || adding, busy: adding }}>
+        <Pressable style={[styles.addButton, { backgroundColor: brand.primary }, (!available || adding) && styles.disabled]} disabled={!available || adding} onPress={() => addProductToCart()} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${orderQuantity} al carrito` : 'Producto agotado'} accessibilityState={{ disabled: !available || adding, busy: adding }}>
           {adding ? <ActivityIndicator size="small" color={brand.onPrimary} /> : <Ionicons name="bag-add-outline" size={19} color={brand.onPrimary} />}
           <Text style={[styles.addText, { color: brand.onPrimary }]}>{isSalas ? (!available ? 'Produto esgotado' : adding ? 'A adicionar…' : 'Adicionar ao carrinho') : (!available ? 'Producto agotado' : adding ? 'Agregando…' : 'Agregar al carrito')}</Text>
         </Pressable>
