@@ -5,7 +5,7 @@
         "Aliases": {
             "Quantity": 1,
             "Items": [
-                "dev.uonify.com"
+                "ai-dev.uonify.com"
             ]
         },
         "DefaultRootObject": "index.html",

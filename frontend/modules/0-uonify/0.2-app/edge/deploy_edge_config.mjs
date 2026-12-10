@@ -3,7 +3,7 @@
 // Partido de deploy_edge.mjs (D3, 500 líneas) al añadir el retorno de Amazon (/integrations/amazon/*).
 export const ACCOUNT = '277352717693';
 export const DIST_ID = 'E4N1UCPZZ2F0';
-export const ALIAS = 'dev.uonify.com';
+export const ALIAS = 'ai-dev.uonify.com'; // la app de DEV (09-12-2026); dev.uonify.com es ya la web pública
 export const BUCKET = 'uonify-dev-web-277352717693';
 export const KVS_NAME = 'uonify-dev-gate';
 export const KVS_KEYS = ['gate_cred_sha256', 'gate_hmac_key'];
