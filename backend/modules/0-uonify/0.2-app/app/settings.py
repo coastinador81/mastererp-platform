@@ -95,6 +95,12 @@ class Settings:
         return self.origin + '/?auth=return'
 
     @property
+    def one_tap_origins(self):
+        # Orígenes desde los que se acepta Google One Tap: la propia app y, en ai-dev, la web pública.
+        public = ('https://uonify.com', 'https://www.uonify.com', 'https://dev.uonify.com')
+        return (self.origin,) + (public if self.origin == 'https://ai-dev.uonify.com' else ())
+
+    @property
     def google_ready(self):
         return self.login_provider == 'cognito_google' or bool(self.google_client_id and self.google_client_secret)
 
