@@ -128,6 +128,44 @@ jobs:
           npm ci --ignore-scripts
           bash edge/publish_dev_release.sh prepare "$WEB_RUN" "$RUNNER_TEMP/uonify-web"
 
+      - name: Autorizar publicación del commit validado
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          tip=$(gh api "$api/git/ref/heads/dev" --jq .object.sha)
+          if [[ "$tip" != "$GITHUB_SHA" ]]; then
+            relation=$(gh api "$api/compare/$GITHUB_SHA...$tip" --jq .status)
+            [[ "$relation" == ahead ]] || {
+              echo "::error::El commit $GITHUB_SHA ya no pertenece al historial de dev."
+              exit 1
+            }
+          fi
+
+          # El grupo de concurrencia serializa los cambios AWS. Revisar todos los intentos
+          # posteriores incluye publicaciones que llegaron a AWS y luego fallaron.
+          current=$(gh api "$api/actions/runs/$GITHUB_RUN_ID")
+          workflow=$(jq -er .workflow_id <<< "$current")
+          created=$(jq -er .created_at <<< "$current")
+          later=$(gh api --paginate --slurp -X GET "$api/actions/workflows/$workflow/runs" \
+            -f branch=dev -f event=workflow_dispatch -f "created=>=$created" -f per_page=100)
+          ids=$(jq -er --argjson current "$GITHUB_RUN_NUMBER" '
+            if .[0].total_count >= 1000 then error("Historial de publicación incompleto")
+            else [.[].workflow_runs[] | select(.run_number > $current) | .id] | join(" ")
+            end' <<< "$later")
+          for run in $ids; do
+            jobs=$(gh api --paginate --slurp -X GET "$api/actions/runs/$run/jobs" -f filter=all -f per_page=100)
+            if jq -e 'any(.[].jobs[].steps[]?;
+                (.name == "Desplegar y verificar Catálogo DEV" or .name == "Ensayar, publicar y verificar")
+                and .started_at != null and .conclusion != "skipped")' <<< "$jobs" >/dev/null; then
+              echo "::error::La publicación posterior $run ya llegó a un paso de despliegue."
+              exit 1
+            fi
+          done
+          printf 'Publicación DEV · commit validado %s · punta observada %s\n' \
+            "$GITHUB_SHA" "$tip" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Empaquetar Productos para ARM64
         if: inputs.target == 'ambas'
         timeout-minutes: 5
@@ -145,8 +183,6 @@ jobs:
         timeout-minutes: 15
         run: |
           set -euo pipefail
-          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)
-          [[ "$tip" == "$GITHUB_SHA" ]] || { echo "::error::dev avanzó antes de publicar Catálogo" >&2; exit 1; }
           bash scripts/deploy_catalog_dev.sh deploy "$RUNNER_TEMP/catalog" "$GITHUB_WORKSPACE/infrastructure" "$GITHUB_SHA"
 
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
@@ -164,8 +200,6 @@ jobs:
           UONIFY_SSM_EXISTING_ONLY: '1'
         run: |
           set -euo pipefail
-          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)
-          [[ "$tip" == "$GITHUB_SHA" ]] || { echo "::error::dev avanzó; inicia una publicación para el nuevo commit" >&2; exit 1; }
           release="$RUNNER_TEMP/uonify-web"
           if [[ "$TARGET" != api ]]; then
             bash edge/publish_dev_release.sh plan "$release"
