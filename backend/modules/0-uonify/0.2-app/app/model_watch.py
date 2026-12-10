@@ -27,6 +27,9 @@ import re
 import requests
 
 from . import model_catalog as catalog
+from . import model_naming as naming
+from . import model_pricing as pricing
+from . import model_tiers as tiers
 from .model_watch_probes import Prober, WatchError
 
 logger = logging.getLogger('uonify.model_watch')
@@ -39,6 +42,9 @@ DEFAULT_BUDGET_USD = Decimal('5')
 SPEND_KEY = 'uonify:model-watch:spend:'
 LOCK_KEY = 'uonify:model-watch:lock'
 HISTORY_LIMIT = 50
+# Con qué petición de producción se prueba un modelo nuevo de cada capacidad.
+PROBE_ALIAS = {'chat': 'chat.agente', 'imagen': 'imagen.estandar', 'voz_off': 'voz.narracion',
+               'video': 'video.rapido'}
 
 
 
@@ -46,6 +52,7 @@ HISTORY_LIMIT = 50
 class WatchConfig:
     user_id: str
     budget_usd: Decimal = DEFAULT_BUDGET_USD
+    pins: dict = field(default_factory=dict)  # {'chat': {'alta': 'gemini-4-neon'}}
 
     @classmethod
     def load(cls, secrets_directory: str):
@@ -60,7 +67,13 @@ class WatchConfig:
         budget = Decimal(str(data.get('monthlyBudgetUsd', DEFAULT_BUDGET_USD)))
         if not Decimal('0') <= budget <= Decimal('50'):
             raise WatchError('monthlyBudgetUsd fuera de 0..50')
-        return cls(user_id, budget)
+        pins = data.get('qualityPins') or {}
+        if not isinstance(pins, dict) or not all(
+                capability in naming.QUALITY_BASES and isinstance(chosen, dict)
+                and all(q in naming.QUALITIES and isinstance(m, str) for q, m in chosen.items())
+                for capability, chosen in pins.items()):
+            raise WatchError('qualityPins no válido')
+        return cls(user_id, budget, pins)
 
 
 # --------------------------------------------------------------------------- descubrimiento
@@ -78,7 +91,7 @@ def parse_discovery(pages) -> dict:
             if not isinstance(name, str):
                 continue
             model = name.rsplit('/', 1)[-1].split('@', 1)[0]
-            if catalog.family_of(model) is None:
+            if catalog.family_of(model) is None and naming.capability_of(model) is None:
                 continue
             stage = _STAGE.get(item.get('launchStage'), 'preview')
             # Si una versión es GA y otra preview, manda la GA.
@@ -103,6 +116,31 @@ def discover(token: str, project: str, http=requests) -> dict:
         if not page_token:
             return parse_discovery(pages)
     raise WatchError('descubrimiento_demasiadas_paginas')
+
+
+# El listado de Vertex omite Veo, Lyria y Live: los ids que salen en la página de precios se
+# confirman uno a uno (global y, si no, us-central1). Solo lectura de metadatos, sin coste.
+CONFIRM_HOSTS = ('https://aiplatform.googleapis.com',
+                 'https://us-central1-aiplatform.googleapis.com')
+CONFIRM_LIMIT = 40
+
+
+def confirm(models, token: str, project: str, http=requests) -> dict:
+    """{id: launch_stage} de los ids que Google confirma para nuestro proyecto."""
+    found = {}
+    for model in sorted(models)[:CONFIRM_LIMIT]:
+        for host in CONFIRM_HOSTS:
+            try:
+                response = http.get(f'{host}/v1beta1/publishers/google/models/{model}',
+                                    timeout=15, headers={'Authorization': 'Bearer ' + token,
+                                                         'x-goog-user-project': project})
+            except requests.RequestException:
+                continue
+            if response.status_code == 200:
+                data = response.json() or {}
+                found[model] = _STAGE.get(data.get('launchStage'), 'preview')
+                break
+    return found
 
 
 # --------------------------------------------------------------------------- ciclo de vida
@@ -136,6 +174,7 @@ def parse_lifecycle(page_html: str) -> dict:
         replace_col = next((i for i, cell in enumerate(header)
                             if 'replacement' in cell or 'upgrade' in cell
                             or 'recommended' in cell), None)
+        release_col = next((i for i, cell in enumerate(header) if 'release' in cell), None)
         if retire_col is None:
             continue
         for row in rows[1:]:
@@ -153,10 +192,18 @@ def parse_lifecycle(page_html: str) -> dict:
             if replace_col is not None and len(cells) > replace_col:
                 found = _MODEL_ID.findall(cells[replace_col])
                 replacement = found[0] if found else None
+            released = None
+            if release_col is not None and len(cells) > release_col:
+                found_date = _DATE.search(cells[release_col])
+                if found_date:
+                    released = date(int(found_date.group(3)), _MONTHS[found_date.group(1)],
+                                    int(found_date.group(2))).isoformat()
             for model in ids:
-                if catalog.family_of(model) is not None:
+                if catalog.family_of(model) is not None or naming.capability_of(model):
                     result[model] = {'retire_on': date(year, month, day).isoformat(),
                                      'replacement': replacement}
+                    if released:
+                        result[model]['released'] = released
     return result
 
 
@@ -226,6 +273,8 @@ def merge(previous: dict, discovered: dict, life: dict, now: datetime) -> dict:
         info = models.setdefault(model, {'smoke': 'pending', 'first_seen': stamp})
         info['launch_stage'] = stage
         info['seen_at'] = stamp
+        if info.get('smoke') == 'older':  # Estado antiguo: ahora una calidad puede pedirlo.
+            info['smoke'] = 'pending'
         info.pop('missing_since', None)
     if not partial:
         for model, info in models.items():
@@ -267,6 +316,8 @@ class ModelWatch:
         self.prober = prober or Prober(http)
         self.http = http
         self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.stage = 'inicio'
+        self._token = self._project = None
 
     # ---- credencial de la cuenta vigilante
     def credential(self, config: WatchConfig):
@@ -302,17 +353,51 @@ class ModelWatch:
         client.incrbyfloat(key, float(amount))
         client.expire(key, 40 * 24 * 60 * 60)
 
+    # ---- prueba de humo de un modelo (con tope de gasto)
+    def _probe(self, state, report, alias, model, now, config) -> None:
+        info = state['models'][model]
+        cost = self.prober.cost(alias)
+        if self.spent(now) + cost > config.budget_usd:
+            report.skipped_budget.append(model)
+            return
+        self.charge(now, cost)
+        try:
+            passed = bool(self.prober.probe(alias, model, token=self._token,
+                                            project=self._project))
+        except Exception as error:  # Nunca se registra el mensaje: puede llevar datos.
+            logger.warning('model_watch_probe_error model=%s error_class=%s',
+                           model, type(error).__name__)
+            passed = False
+        info['smoke'] = 'passed' if passed else ('retry' if info.get('smoke') == 'pending'
+                                                 else 'failed')
+        info['smoke_at'] = now.isoformat(timespec='seconds')
+        report.probed.append((model, info['smoke']))
+
     # ---- pasada completa
     def run_once(self, config: WatchConfig) -> RunReport:
         now = self.clock()
         today = now.date()
         report = RunReport()
-        token, project = self.credential(config)
-        discovered = discover(token, project, self.http)
+        self.stage = 'credencial'
+        self._token, self._project = self.credential(config)
+        self.stage = 'descubrimiento'
+        discovered = discover(self._token, self._project, self.http)
+        self.stage = 'precios'
+        prices = pricing.fetch_prices(today, self.http)
+        hidden = [model for model in prices if model not in discovered
+                  and naming.capability_of(model) in ('video', 'musica')]
+        if hidden:
+            discovered.update(confirm(hidden, self._token, self._project, self.http))
         report.discovered = len(discovered)
-        state = merge(self.store.state() or {}, discovered, lifecycle(self.http), now)
+        self.stage = 'ciclo_de_vida'
+        previous = self.store.state() or {}
+        state = merge(previous, discovered, lifecycle(self.http), now)
+        state['prices'] = ({model: price for model, price in prices.items()
+                            if model in state['models']}
+                           if prices else dict(previous.get('prices') or {}))
 
-        # Prueba de humo: los modelos nuevos de familias con función, del más nuevo al más viejo.
+        # Prueba de humo de las funciones de siempre: modelos nuevos de su familia.
+        self.stage = 'pruebas'
         pending = []
         for model, info in state['models'].items():
             if info.get('smoke') not in ('pending', 'retry') or info.get('missing_since'):
@@ -322,33 +407,52 @@ class ModelWatch:
                 continue
             alias = catalog.ALIASES[alias_name]
             if alias.ga_only and info.get('launch_stage') != 'ga':
-                continue  # Se probará cuando pase a GA.
+                continue  # Se probará cuando pase a GA (o si una calidad lo necesita).
             if _version(model) <= _version(alias.base):
-                info['smoke'] = 'older'  # Más viejo que la base: no interesa.
-                continue
+                continue  # Más viejo que la base: solo se prueba si una calidad lo pide.
             if not self.prober.can_probe(alias):
                 info['smoke'] = 'unprobed'
                 continue
             pending.append((alias, model))
         pending.sort(key=lambda item: _version(item[1]), reverse=True)
         for alias, model in pending:
-            info = state['models'][model]
-            cost = self.prober.cost(alias)
-            if self.spent(now) + cost > config.budget_usd:
-                report.skipped_budget.append(model)
-                continue
-            self.charge(now, cost)
-            try:
-                passed = bool(self.prober.probe(alias, model, token, project))
-            except Exception as error:  # Nunca se registra el mensaje: puede llevar datos.
-                logger.warning('model_watch_probe_error model=%s error_class=%s',
-                               model, type(error).__name__)
-                passed = False
-            info['smoke'] = 'passed' if passed else ('retry' if info.get('smoke') == 'pending'
-                                                     else 'failed')
-            info['smoke_at'] = now.isoformat(timespec='seconds')
-            report.probed.append((model, info['smoke']))
+            self._probe(state, report, alias, model, now, config)
 
+        # Calidades: solo se prueban los modelos que ocuparían una calidad si pasaran.
+        self.stage = 'calidades'
+        tried = {model for model, _ in report.probed}
+        for _ in range(3):
+            hypothesis = {**state, 'models': {
+                model: ({**info, 'smoke': 'passed'}
+                        if info.get('smoke') in ('pending', 'retry') and model not in tried
+                        else info) for model, info in state['models'].items()}}
+            wanted = sorted({model for capability, chosen in tiers.compute(
+                hypothesis, today, config.pins).items() for quality, model in chosen.items()
+                if quality in naming.QUALITIES and model not in tried
+                and state['models'].get(model, {}).get('smoke') in ('pending', 'retry')})
+            if not wanted:
+                break
+            for model in wanted:
+                tried.add(model)
+                alias = PROBE_ALIAS.get(naming.capability_of(model))
+                if alias is None or not self.prober.can_probe(catalog.ALIASES[alias]):
+                    state['models'][model]['smoke'] = 'unprobed'
+                    continue
+                self._probe(state, report, catalog.ALIASES[alias], model, now, config)
+        previous_tiers = previous.get('tiers') or {}
+        state['tiers'] = tiers.compute(state, today, config.pins)
+        for capability, chosen in state['tiers'].items():
+            for quality in naming.QUALITIES:
+                before = (previous_tiers.get(capability) or {}).get(quality)
+                if before is not None and before != chosen[quality]:
+                    change = {'at': state['updated_at'], 'alias': f'{capability}.{quality}',
+                              'from': before, 'to': chosen[quality], 'reason': 'calidad'}
+                    state['history'].append(change)
+                    report.changes.append(change)
+                    logger.warning('model_quality_changed capability=%s quality=%s from=%s to=%s',
+                                   capability, quality, before, chosen[quality])
+
+        self.stage = 'guardar'
         for alias in catalog.ALIASES.values():
             previous = state['aliases'].get(alias.name) or alias.base
             chosen, reason = choose(alias, state, today)

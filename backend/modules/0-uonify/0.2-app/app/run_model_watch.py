@@ -35,17 +35,21 @@ def run_once(settings, database) -> bool:
     if not client.set(LOCK_KEY, '1', nx=True, ex=LOCK_SECONDS):
         logger.warning('model_watch_skip reason=otra_pasada_en_curso')
         return False
+    watch = None
     try:
-        report = ModelWatch(settings, database).run_once(config)
+        watch = ModelWatch(settings, database)
+        report = watch.run_once(config)
         logger.warning('model_watch_done discovered=%d probed=%d changes=%d over_budget=%d',
                        report.discovered, len(report.probed), len(report.changes),
                        len(report.skipped_budget))
         return True
     except WatchError as error:
-        logger.warning('model_watch_failed reason=%s', error)
+        logger.warning('model_watch_failed stage=%s reason=%s',
+                       getattr(watch, 'stage', 'inicio'), error)
         return False
     except Exception as error:  # Nunca el mensaje: puede llevar datos del proveedor.
-        logger.warning('model_watch_failed error_class=%s', type(error).__name__)
+        logger.warning('model_watch_failed stage=%s error_class=%s',
+                       getattr(watch, 'stage', 'inicio'), type(error).__name__)
         return False
     finally:
         client.delete(LOCK_KEY)
