@@ -20,7 +20,7 @@ on:
       - 'backend/modules/0-uonify/0.2-app/**'
       - '!backend/modules/0-uonify/0.2-app/README.md'
       - '.github/workflows/uonify-backend-ci.yml'
-
+      - '.github/workflows/release-uonify-dev.yml'
 permissions: {}
 
 # En un PR, un push nuevo cancela el anterior; en dev, cada commit tiene su grupo y ninguno queda sin probar.

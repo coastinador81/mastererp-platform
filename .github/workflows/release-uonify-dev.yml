@@ -38,18 +38,30 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Localizar la CI aprobada de este commit
+      - name: Esperar la CI de este commit
+        timeout-minutes: 35
         id: source
         shell: bash
         run: |
           set -euo pipefail
           resolve() {
-            local run
-            run=$(gh run list -R "$GITHUB_REPOSITORY" -w "$1" -b dev --event push \
-              --commit "$GITHUB_SHA" --limit 10 --json databaseId,conclusion,headSha \
-              --jq '[.[] | select(.conclusion == "success")][0].databaseId // empty')
-            [[ "$run" =~ ^[0-9]+$ ]] || { echo "::error::Falta una CI exitosa de $1 para $GITHUB_SHA" >&2; return 1; }
-            printf '%s\n' "$run"
+            local run attempt
+            for attempt in $(seq 1 10); do
+              run=$(gh run list -R "$GITHUB_REPOSITORY" -w "$1" -b dev --event push \
+                --commit "$GITHUB_SHA" --limit 10 --json databaseId,status,conclusion,headSha \
+                --jq '.[0].databaseId // empty')
+              if [[ "$run" =~ ^[0-9]+$ ]]; then
+                gh run watch "$run" -R "$GITHUB_REPOSITORY" --exit-status --interval 30 >&2 || {
+                  echo "::error::CI $1 falló para $GITHUB_SHA (run $run)" >&2
+                  return 1
+                }
+                printf '%s\n' "$run"
+                return
+              fi
+              if [[ "$attempt" != 10 ]]; then sleep 10; fi
+            done
+            echo "::error::No se encontró CI $1 para $GITHUB_SHA" >&2
+            return 1
           }
           case "$TARGET" in
             web|api|ambas) ;;
@@ -92,10 +104,32 @@ jobs:
           npm ci --ignore-scripts
           bash edge/publish_dev_release.sh prepare "$WEB_RUN" "$RUNNER_TEMP/uonify-web"
 
+      - name: Empaquetar Productos para ARM64
+        if: inputs.target == 'ambas'
+        timeout-minutes: 5
+        run: bash scripts/deploy_catalog_dev.sh package "$RUNNER_TEMP/catalog"
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        if: inputs.target == 'ambas'
+        with:
+          role-to-assume: ${{ vars.UONIFY_DEV_CATALOG_ROLE_ARN }}
+          aws-region: us-west-1
+          allowed-account-ids: '277352717693'
+
+      - name: Desplegar y verificar Catálogo DEV
+        if: inputs.target == 'ambas'
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)
+          [[ "$tip" == "$GITHUB_SHA" ]] || { echo "::error::dev avanzó antes de publicar Catálogo" >&2; exit 1; }
+          bash scripts/deploy_catalog_dev.sh deploy "$RUNNER_TEMP/catalog" "$GITHUB_WORKSPACE/infrastructure" "$GITHUB_SHA"
+
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: ${{ vars.UONIFY_DEV_RELEASE_ROLE_ARN }}
           aws-region: eu-west-1
+          unset-current-credentials: true
           allowed-account-ids: '277352717693'
           role-duration-seconds: 5400
 
@@ -118,6 +152,7 @@ jobs:
             [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
             printf 'API CI: %s · digest: %s\n' "$API_RUN" "$digest" >> "$GITHUB_STEP_SUMMARY"
             bash "$GITHUB_WORKSPACE/infrastructure/modules/0-uonify/0.2-app/ops/desplegar-dev.sh" "$digest"
+            printf 'API desplegada · commit %s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
           fi
           if [[ "$TARGET" != api ]]; then
             bash edge/publish_dev_release.sh apply "$release"

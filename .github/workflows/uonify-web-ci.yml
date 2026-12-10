@@ -334,7 +334,7 @@ jobs:
           read -r huella rutas < <(sed -nE 's/^huella ([0-9a-f]+) .* ([0-9]+) rutas prerenderizadas.*/\1 \2/p' "$RUNNER_TEMP/build_gate.log") || true
           echo "huella=${huella:-}" >> "$GITHUB_OUTPUT"
           echo "rutas=${rutas:-}" >> "$GITHUB_OUTPUT"
-          if [ -n "$(git status --porcelain --untracked-files=all -- edge/gate-default.js edge/public-pages)" ]; then
+          if [ -n "$(git status --porcelain --untracked-files=all -- edge/gate-default.js edge/public-pages)" ] && ! bash edge/gate-fingerprint-only.sh; then
             echo "distinta=true" >> "$GITHUB_OUTPUT"
             archivos=(edge/gate-default.js edge/public-pages)
             # Incluye también las variantes legales nuevas, sin preparar un commit.
@@ -347,7 +347,7 @@ jobs:
             echo "::error file=$WEB/edge/gate-default.js::Revisa el diff de puerta-regenerada y aplícalo al PR. La raíz debe seguir protegida y las páginas legales sin JS."
             exit 1
           fi
-          echo "La puerta de git es la de este dist: huella ${huella:-?}, ${rutas:-?} rutas prerenderizadas."
+          echo "Puerta revisada y huella generada para este dist: huella ${huella:-?}, ${rutas:-?} rutas prerenderizadas."
 
       - name: Dejar la puerta regenerada para revisarla (3 días)
         if: failure() && steps.puerta.outputs.distinta == 'true'

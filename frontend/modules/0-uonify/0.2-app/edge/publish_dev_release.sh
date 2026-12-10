@@ -35,6 +35,10 @@ case "${1:-}:$#" in
     export GATE_DIST="$release/dist" GATE_FRONT_SRC="$PWD/src"
     export GATE_BACKEND_SRC="$PWD/../../../../backend/modules/0-uonify/0.2-app/app"
     export GATE_ACORN="$PWD/node_modules/acorn"
+    if ! node edge/build_gate.mjs --dist "$GATE_DIST" --root-gated --check; then
+      node edge/build_gate.mjs --dist "$GATE_DIST" --root-gated --write
+      bash edge/gate-fingerprint-only.sh || { echo 'La puerta cambia más que la huella generada.' >&2; exit 1; }
+    fi
     node edge/build_gate.mjs --dist "$GATE_DIST" --root-gated --check
     node edge/test_gate.mjs
     printf '%s\n' "$commit" > "$release/verified"
