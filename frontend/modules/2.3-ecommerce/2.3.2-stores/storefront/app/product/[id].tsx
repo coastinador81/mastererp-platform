@@ -78,8 +78,8 @@ export default function ProductPage() {
   const panelStyle: ViewStyle = {
     width: panelWidth,
     maxHeight: Platform.OS === 'web' ? 'calc(94% - 5px)' as ViewStyle['maxHeight'] : '94%',
-    transform: [{ translateY: Platform.OS === 'web' ? 17.5 : 15 }],
   };
+  const panelOffsetY = Platform.OS === 'web' ? 17.5 : 15;
   const imageWidth = Math.max(0, panelWidth - 32);
 
   if (!product) return <SafeAreaView style={styles.overlay}>
@@ -166,7 +166,7 @@ export default function ProductPage() {
   const rotation = swipeX.interpolate({ inputRange: [-panelWidth, panelWidth], outputRange: ['-8deg', '8deg'], extrapolate: 'clamp' });
   const addHintOpacity = swipeX.interpolate({ inputRange: [0, 70], outputRange: [0, 1], extrapolate: 'clamp' });
   const discardHintOpacity = swipeX.interpolate({ inputRange: [-70, 0], outputRange: [1, 0], extrapolate: 'clamp' });
-  const animatedSheetStyle = [styles.sheet, panelStyle, { transform: [{ translateX: swipeX }, { rotate: rotation }, ...(panelStyle.transform ?? [])] }];
+  const animatedSheetStyle = [styles.sheet, panelStyle, { transform: [{ translateX: swipeX }, { rotate: rotation }, { translateY: panelOffsetY }] }];
   const swipeHints = <View pointerEvents="none" style={styles.swipeHints}>
     <Animated.View style={[styles.swipeHint, styles.addHint, { opacity: addHintOpacity }]}><Text style={[styles.swipeHintText, { color: brand.primaryDark }]}>{isSalas ? 'ADICIONAR' : 'AL CARRITO'}</Text></Animated.View>
     <Animated.View style={[styles.swipeHint, styles.discardHint, { opacity: discardHintOpacity }]}><Text style={[styles.swipeHintText, { color: colors.danger }]}>DESCARTAR</Text></Animated.View>
