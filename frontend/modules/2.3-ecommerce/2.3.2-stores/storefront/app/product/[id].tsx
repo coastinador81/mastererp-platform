@@ -142,7 +142,8 @@ export default function ProductPage() {
     const swipeRight = dx > threshold || (dx > 36 && velocityX > 0.75);
     const swipeLeft = dx < -threshold || (dx < -36 && velocityX < -0.75);
     if (swipeRight && available && !addingRef.current) {
-      Animated.timing(swipeX, { toValue: width + panelWidth, duration: 190, useNativeDriver: true }).start();
+      // Keep the modal in place while the product image flies to the cart target.
+      Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start();
       addProductToCart();
       return;
     }
