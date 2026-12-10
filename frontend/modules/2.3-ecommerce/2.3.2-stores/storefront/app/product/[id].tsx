@@ -145,9 +145,8 @@ export default function ProductPage() {
     if (swipeRight && available && !addingRef.current) {
       setSwipeResult('add');
       setTimeout(() => setSwipeResult(null), 850);
-      // Keep the modal in place while the product image flies to the cart target.
-      Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start();
-      addProductToCart();
+      // Let the modal settle before measuring the image so the flight starts from its stable position.
+      Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start(() => addProductToCart());
       return;
     }
     if (swipeLeft) {
