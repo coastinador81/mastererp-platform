@@ -102,33 +102,33 @@ export function HeaderMenu() {
         <View style={styles.drawer}>
           <View style={styles.heading}>
             <View style={styles.logo}><StoreWordmark name={catalog?.store.name || 'Tu Mandaito'} /></View>
-            <Pressable style={styles.close} onPress={close} accessibilityRole="button" accessibilityLabel="Cerrar menú">
+            <Pressable style={[styles.close, { backgroundColor: brand.primarySoft }]} onPress={close} accessibilityRole="button" accessibilityLabel="Cerrar menú">
               <Ionicons name="close" size={22} color={brand.primaryDark} />
             </Pressable>
           </View>
           <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-            <Text style={styles.sectionTitle}>Accesos directos</Text>
+            <Text style={[styles.sectionTitle, { color: brand.primaryDark }]}>Accesos directos</Text>
             <View style={styles.shortcuts}>
               <Shortcut label="Inicio" icon="home-outline" onPress={() => navigate('/')} />
               <Shortcut label="Ofertas" icon="pricetag-outline" onPress={() => navigate('/offers')} />
               <Shortcut label="Mi cuenta" icon="person-outline" onPress={() => navigate('/account')} />
             </View>
 
-            <Text style={[styles.sectionTitle, styles.categoryHeading]}>Categorías</Text>
+            <Text style={[styles.sectionTitle, styles.categoryHeading, { color: brand.primaryDark }]}>Categorías</Text>
             {menuCategories.length ? menuCategories.map(category => {
               const expanded = expandedCategory === category.key;
               const canExpand = category.subcategories.length > 0;
               const selected = selectedCategory === category.categorySlugs.join(',');
               return <View key={category.key} style={styles.categoryGroup}>
-                <Pressable style={[styles.categoryRow, selected && styles.categorySelected]} onPress={() => toggleCategory(category)} accessibilityRole="button" accessibilityState={canExpand ? { expanded } : { selected }}>
+                <Pressable style={[styles.categoryRow, selected && styles.categorySelected, selected && { backgroundColor: brand.primarySoft }]} onPress={() => toggleCategory(category)} accessibilityRole="button" accessibilityState={canExpand ? { expanded } : { selected }}>
                   <Text style={[styles.categoryText, selected && { color: brand.primaryDark }]}>{category.menuLabel}</Text>
                   {canExpand ? <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={brand.primaryDark} /> : null}
                 </Pressable>
                 {expanded && canExpand ? <View style={styles.subcategoryList}>
-                  <Pressable style={[styles.subcategory, !selectedSubcategory && styles.subcategorySelected]} onPress={() => setSelectedSubcategory('')} accessibilityRole="button" accessibilityState={{ selected: !selectedSubcategory }}>
+                  <Pressable style={[styles.subcategory, !selectedSubcategory && styles.subcategorySelected, !selectedSubcategory && { backgroundColor: brand.primarySoft }]} onPress={() => setSelectedSubcategory('')} accessibilityRole="button" accessibilityState={{ selected: !selectedSubcategory }}>
                     <Text style={[styles.subcategoryText, !selectedSubcategory && { color: brand.primaryDark }]}>Todos los productos</Text>
                   </Pressable>
-                  {category.subcategories.map(subcategory => <Pressable key={subcategory.slug} style={[styles.subcategory, selectedSubcategory === subcategory.slug && styles.subcategorySelected]} onPress={() => setSelectedSubcategory(subcategory.slug)} accessibilityRole="button" accessibilityState={{ selected: selectedSubcategory === subcategory.slug }}>
+                  {category.subcategories.map(subcategory => <Pressable key={subcategory.slug} style={[styles.subcategory, selectedSubcategory === subcategory.slug && styles.subcategorySelected, selectedSubcategory === subcategory.slug && { backgroundColor: brand.primarySoft }]} onPress={() => setSelectedSubcategory(subcategory.slug)} accessibilityRole="button" accessibilityState={{ selected: selectedSubcategory === subcategory.slug }}>
                     <Text style={[styles.subcategoryText, selectedSubcategory === subcategory.slug && { color: brand.primaryDark }]}>{subcategory.name}</Text>
                   </Pressable>)}
                 </View> : null}
@@ -136,7 +136,7 @@ export function HeaderMenu() {
             }) : <Text style={styles.empty}>Las categorías estarán disponibles cuando cargue el catálogo.</Text>}
 
             <View style={styles.filterHeadingRow}>
-              <Text style={styles.sectionTitle}>Filtrar productos</Text>
+              <Text style={[styles.sectionTitle, { color: brand.primaryDark }]}>Filtrar productos</Text>
               <Pressable onPress={() => { LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); setFiltersOpen(value => !value); }} accessibilityRole="button" accessibilityState={{ expanded: filtersOpen }} accessibilityLabel={filtersOpen ? 'Ocultar filtros' : 'Mostrar filtros'}>
                 <Ionicons name={filtersOpen ? 'chevron-up' : 'chevron-down'} size={19} color={brand.primaryDark} />
               </Pressable>
@@ -154,16 +154,16 @@ export function HeaderMenu() {
               {brands.length ? <>
                 <Text style={styles.filterLabel}>Marca</Text>
                 <View style={styles.brandList}>
-                  <Pressable style={[styles.brandChip, !selectedBrand && styles.brandChipActive]} onPress={() => setSelectedBrand('')} accessibilityRole="button" accessibilityState={{ selected: !selectedBrand }}><Text style={[styles.brandText, !selectedBrand && styles.brandTextActive]}>Todas</Text></Pressable>
-                  {brands.map(value => <Pressable key={value} style={[styles.brandChip, selectedBrand === value && styles.brandChipActive]} onPress={() => setSelectedBrand(value)} accessibilityRole="button" accessibilityState={{ selected: selectedBrand === value }}><Text style={[styles.brandText, selectedBrand === value && styles.brandTextActive]}>{value}</Text></Pressable>)}
+                  <Pressable style={[styles.brandChip, !selectedBrand && styles.brandChipActive, !selectedBrand && { borderColor: brand.primary, backgroundColor: brand.primarySoft }]} onPress={() => setSelectedBrand('')} accessibilityRole="button" accessibilityState={{ selected: !selectedBrand }}><Text style={[styles.brandText, !selectedBrand && styles.brandTextActive, !selectedBrand && { color: brand.primaryDark }]}>Todas</Text></Pressable>
+                  {brands.map(value => <Pressable key={value} style={[styles.brandChip, selectedBrand === value && styles.brandChipActive, selectedBrand === value && { borderColor: brand.primary, backgroundColor: brand.primarySoft }]} onPress={() => setSelectedBrand(value)} accessibilityRole="button" accessibilityState={{ selected: selectedBrand === value }}><Text style={[styles.brandText, selectedBrand === value && styles.brandTextActive, selectedBrand === value && { color: brand.primaryDark }]}>{value}</Text></Pressable>)}
                 </View>
               </> : <Text style={styles.helper}>No hay marcas para los productos de esta selección.</Text>}
             </View> : null}
           </ScrollView>
           <View style={styles.footer}>
             <Pressable style={[styles.apply, { backgroundColor: brand.primary }]} onPress={apply} accessibilityRole="button" accessibilityLabel="Ver productos">
-              <Text style={[styles.applyText, { color: '#1C7021' }]}>Ver productos</Text>
-              <Ionicons name="arrow-forward" size={18} color="#1C7021" />
+              <Text style={[styles.applyText, { color: brand.onPrimary }]}>Ver productos</Text>
+              <Ionicons name="arrow-forward" size={18} color={brand.onPrimary} />
             </Pressable>
           </View>
         </View>
@@ -174,7 +174,7 @@ export function HeaderMenu() {
 
 function Shortcut({ label, icon, onPress }: { label: string; icon: React.ComponentProps<typeof Ionicons>['name']; onPress: () => void }) {
   const brand = useBrand();
-  return <Pressable style={styles.shortcut} onPress={onPress} accessibilityRole="button"><Ionicons name={icon} size={19} color={brand.primaryDark} /><Text style={styles.shortcutText}>{label}</Text></Pressable>;
+  return <Pressable style={[styles.shortcut, { backgroundColor: brand.primarySoft }]} onPress={onPress} accessibilityRole="button"><Ionicons name={icon} size={19} color={brand.primaryDark} /><Text style={[styles.shortcutText, { color: brand.primaryDark }]}>{label}</Text></Pressable>;
 }
 
 function Toggle({ label, value, onPress }: { label: string; value: boolean; onPress: () => void }) {
@@ -188,20 +188,20 @@ const styles = StyleSheet.create({
   drawer: { width: '88%', maxWidth: 390, height: '100%', paddingTop: 12, backgroundColor: '#fff', shadowColor: '#061b0e', shadowOpacity: .2, shadowRadius: 20, shadowOffset: { width: 8, height: 0 }, elevation: 16 },
   heading: { minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, borderBottomWidth: 1, borderBottomColor: '#edf1ed' },
   logo: { minWidth: 175, alignItems: 'flex-start' },
-  close: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 21, backgroundColor: '#f3f8e7' },
+  close: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 21, backgroundColor: colors.primarySoft },
   scroll: { flex: 1 }, content: { paddingHorizontal: 18, paddingTop: 20, paddingBottom: 22 },
-  sectionTitle: { color: '#1C7021', fontSize: 16, fontWeight: '900' },
+  sectionTitle: { color: colors.primaryDark, fontSize: 16, fontWeight: '900' },
   shortcuts: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  shortcut: { flex: 1, minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 13, borderRadius: 14, backgroundColor: '#f3f8e7' },
-  shortcutText: { color: '#1C7021', fontSize: 13, fontWeight: '800' },
+  shortcut: { flex: 1, minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 13, borderRadius: 14, backgroundColor: colors.primarySoft },
+  shortcutText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
   categoryHeading: { marginTop: 25, marginBottom: 9 },
   categoryGroup: { borderBottomWidth: 1, borderBottomColor: '#edf1ed' },
   categoryRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 11, borderRadius: 12 },
-  categorySelected: { backgroundColor: '#f4f8e8' },
+  categorySelected: { backgroundColor: colors.primarySoft },
   categoryText: { color: '#1d2921', fontSize: 14, fontWeight: '700' },
   subcategoryList: { paddingLeft: 14, paddingBottom: 8 },
   subcategory: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10 },
-  subcategorySelected: { backgroundColor: '#f4f8e8' },
+  subcategorySelected: { backgroundColor: colors.primarySoft },
   subcategoryText: { color: '#56645a', fontSize: 13, fontWeight: '600' },
   filterHeadingRow: { marginTop: 22, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 },
   filters: { gap: 13, paddingTop: 3, paddingBottom: 6 },
@@ -214,9 +214,9 @@ const styles = StyleSheet.create({
   toggleText: { color: '#253129', fontSize: 13, fontWeight: '600' },
   brandList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   brandChip: { minHeight: 34, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: '#dfe6dd', borderRadius: radii.pill, backgroundColor: '#fff' },
-  brandChipActive: { borderColor: '#ACC70D', backgroundColor: '#f3f8e7' },
+  brandChipActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   brandText: { color: '#526057', fontSize: 11, fontWeight: '700' },
-  brandTextActive: { color: '#1C7021' },
+  brandTextActive: { color: colors.primaryDark },
   empty: { marginTop: 10, color: '#6b776e', fontSize: 13, lineHeight: 19 },
   footer: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 18, borderTopWidth: 1, borderTopColor: '#edf1ed', backgroundColor: '#fff' },
   apply: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, borderRadius: 15 },

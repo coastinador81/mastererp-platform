@@ -4,7 +4,7 @@
 @font-face{font-family:Manrope;src:url('/Manrope-SemiBold.ttf') format('truetype');font-style:normal;font-weight:600;font-display:swap}
 @font-face{font-family:Manrope;src:url('/Manrope-Bold.ttf') format('truetype');font-style:normal;font-weight:700;font-display:swap}
 @font-face{font-family:Manrope;src:url('/Manrope-ExtraBold.ttf') format('truetype');font-style:normal;font-weight:800 900;font-display:swap}
-:root{--mastererp-primary:#1a9b4a;--mastererp-primary-dark:#157a3a;--mastererp-primary-soft:#e8f6ec;--mastererp-font:var(--mastererp-font-family)}
+:root{--mastererp-primary:#0178f7;--mastererp-primary-dark:#0052bc;--mastererp-primary-soft:#eaf3ff;--mastererp-font:var(--mastererp-font-family)}
 html,body,#root{font-family:var(--mastererp-font);height:100%}
-body{background:var(--mastererp-canvas,#f3f5f3)}
+body{background:var(--mastererp-canvas,#f8fafe)}
 body *:not([style*="font-family"]){font-family:var(--mastererp-font)!important}
