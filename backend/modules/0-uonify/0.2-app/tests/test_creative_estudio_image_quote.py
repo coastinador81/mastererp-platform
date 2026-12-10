@@ -143,3 +143,42 @@ def test_the_worker_binds_the_image_request_to_its_global_endpoint_and_approved_
         _assert_body_matches_limits(request, image_limits('1:1'))
     with pytest.raises(ClipsOnlyReaderError):
         _limits_from_snapshot({'maxDurationSeconds': 8, 'resolution': '720p', 'schemaVersion': 1}, request)
+
+
+# --- Herramienta de Uony (prepare_image) --------------------------------------------------------------------
+
+from app.creative_text_image_tool import TextImageTools, server_reply  # noqa: E402
+
+CHAT_THREAD = '0b9d6c1a-2e3f-4a5b-8c7d-665544332211'
+
+
+def _tools(pilot=True):
+    tools = TextImageTools(CHAT_THREAD)
+    tools.enable(_settings(pilot=pilot), USER)
+    return tools
+
+
+def test_the_tool_only_prepares_in_memory_and_the_turn_quotes_it():
+    tools = _tools()
+    assert tools.call(BRIEF, written=True)['prepared'] is True
+    assert tools.call({**BRIEF, 'titleEs': 'Otra'}, written=True)['error'] == 'one_image'
+    c = FakeConnection()
+    outcome = tools.commit(c, settings=_settings(), user=USER, request_id=uuid4())
+    assert outcome.card['meta']['format'] == 'Imagen' and outcome.card['quoteId']
+    assert outcome.reply.startswith('Te propongo esta imagen:') and 'pulsa «Crear»' in outcome.reply
+    assert 'creada' not in outcome.reply.replace('no digas', '')
+
+
+def test_the_tool_is_closed_outside_the_pilot_and_in_voice():
+    assert _tools(pilot=False).call(BRIEF, written=True)['error'] == 'pilot_only'
+    assert _tools().call(BRIEF, written=False)['error'] == 'written_only'
+
+
+def test_a_bad_brief_returns_fields_without_values():
+    result = _tools().call({**BRIEF, 'aspectRatio': '2:1'}, written=True)
+    assert result['error'] == 'brief_invalid' and result['fields'] == {'aspectRatio': 'invalid'}
+
+
+def test_the_reply_without_price_never_offers_to_create():
+    card = {'meta': {'aspect': '1:1', 'resolution': '1K'}, 'scenes': [{'title': 'Un reloj'}], 'maxEur': None}
+    assert 'no se puede crear' in server_reply(card)

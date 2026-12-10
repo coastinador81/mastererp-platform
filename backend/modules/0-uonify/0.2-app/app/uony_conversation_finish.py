@@ -54,6 +54,9 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
         # Vídeo desde texto: la cotización del propio servidor, con el issue_request_id estable del turno. Acceso
         # directo (BusinessTools siempre lo tiene): si el atributo cambia, el turno falla con ruido, no sin tarjeta.
         text_video=context.text_video.commit(c,settings=worker.settings,user=user,request_id=job['request_id'])
+        # Imagen (paso 1, 10-12): igual que el vídeo. BusinessTools solo deja preparar una de las dos por mensaje.
+        text_video=text_video or context.text_image.commit(c,settings=worker.settings,user=user,
+                                                           request_id=job['request_id'])
         # A model-produced create/update is only a proposal. A separate
         # owner-bound typed decision may apply it after customer review.
         proposal=prepare_product_proposal(c,user,body.threadId,body.requestId,context.pending)

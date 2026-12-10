@@ -12,6 +12,8 @@ from .creative_planning import CreativeTools, DECLARATIONS as CREATIVE_DECLARATI
 from .creative_preparation_tools import CreativePreparationTools, DECLARATIONS as PREPARATION_DECLARATIONS
 from .creative_text_video_tool import (DECLARATION as TEXT_VIDEO_DECLARATION, PENDING_REPLY as TEXT_VIDEO_PENDING,
                                        READS_AFTER_VIDEO, TOOL_NAME as TEXT_VIDEO_TOOL, TextVideoTools)
+from .creative_text_image_tool import (DECLARATION as TEXT_IMAGE_DECLARATION, PENDING_REPLY as TEXT_IMAGE_PENDING,
+                                       TOOL_NAME as TEXT_IMAGE_TOOL, TextImageTools)
 from .products import find, fail
 from .product_guide import DECLARATION as GUIDE_DECLARATION
 from .incident_guide import IncidentTools, DECLARATIONS as INCIDENT_DECLARATIONS
@@ -55,7 +57,7 @@ def form_requested(user_text):
 
 
 class BusinessTools(ProductTools):
-    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
+    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
 
     def __init__(self,status,database,user,active,request_id,incidents=None,materials=None,thread_id=None,user_text=''):
         super().__init__(status,database,user,active)
@@ -79,6 +81,8 @@ class BusinessTools(ProductTools):
         self.creative_preparation_requested=False
         # Vídeo desde texto (paso 5, 28-11): cerrado hasta que el worker lo habilita en un turno escrito.
         self.text_video=TextVideoTools(thread_id)
+        # Imagen con Nano Banana (paso 1, 10-12): mismas reglas que el vídeo desde texto.
+        self.text_image=TextImageTools(thread_id)
         # Texto fijo que cierra el turno sin otra llamada al modelo (ADK y clásico); finish() pone el definitivo.
         self.final_reply=None
         self.incidents=IncidentTools(incidents,user['id'],request_id)
@@ -105,17 +109,21 @@ class BusinessTools(ProductTools):
             return self.drive_read.call(name,args)
         if name in FINANCE_READ_NAMES:  # Solo lectura, como Drive: no prepara ninguna acción.
             return self.finance_read.call(name,args)
-        if name==TEXT_VIDEO_TOOL:  # Una sola acción por mensaje, como el plan creativo.
-            if (self.pending or self.intake.prepared or self.product_link.prepared or self.assignment.prepared or
+        if name in (TEXT_VIDEO_TOOL,TEXT_IMAGE_TOOL):  # Una sola acción por mensaje, como el plan creativo.
+            tool,other=((self.text_video,self.text_image) if name==TEXT_VIDEO_TOOL else
+                        (self.text_image,self.text_video))
+            if (other.prepared or self.pending or self.intake.prepared or self.product_link.prepared or self.assignment.prepared or
                     self.conversation_forms.present() or self.materials.sku or self.incidents.result or
                     self.creative.prepared or self.guide_sku or self.connection_actions.present()):
                 return {'error':'one_change','message':'Presenta primero la acción ya preparada.'}
-            result=self.text_video.call(args,written=not self.get('liveHandoffIntent'))
+            result=tool.call(args,written=not self.get('liveHandoffIntent'))
             if result.get('prepared'):
-                self.final_reply=TEXT_VIDEO_PENDING
+                self.final_reply=TEXT_VIDEO_PENDING if name==TEXT_VIDEO_TOOL else TEXT_IMAGE_PENDING
             return result
         if self.text_video.prepared and name not in READS_AFTER_VIDEO:
             return {'error':'video_pending','message':'Presenta primero el vídeo preparado.'}
+        if self.text_image.prepared and name not in READS_AFTER_VIDEO:
+            return {'error':'image_pending','message':'Presenta primero la imagen preparada.'}
         if name=='get_creative_preparation':
             if args != {}:
                 return {'error':'invalid_tool','message':'Esta consulta no recibe argumentos.'}
