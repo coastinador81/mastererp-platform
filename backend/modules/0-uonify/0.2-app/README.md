@@ -7,12 +7,55 @@ defecto; conserva cuentas y rechaza vínculos incompatibles, sin unir por email.
 Depende de Database 154 y del paquete real actualizado en `migrations.lock`.
 AWS, vínculos, pruebas funcionales y activación quedan para el operador.
 
+## Google One Tap — 10 de diciembre de 2026
+
+El aviso de Google arriba a la derecha, en la app y en la web pública. El
+frontend sirve `/one-tap.js`; la web pública lo carga desde la app
+(`<script src="https://ai-dev.uonify.com/one-tap.js" defer>`).
+`GET /api/auth/google/one-tap/start` (CORS solo para `Settings.one_tap_origins`)
+crea un intento de un uso en `oauth_attempts` (estado `onetap_…`, nonce, cookie
+`uonify_oauth` del navegador). Google devuelve el ID token y el navegador lo envía
+en un formulario de nivel superior a `POST /api/auth/google/one-tap`, que exige
+Origin permitido, mismo sitio, intento del mismo navegador y valida con
+`google-auth` firma, `aud`, `iss`, `exp`, nonce y correo verificado. Abre la
+sesión de siempre (mismo `users.id` por `google_subject`, nunca por correo).
+Apagado con `UONIFY_LOGIN_PROVIDER=cognito_google`: allí el acceso es Cognito.
+En la consola de Google, el cliente OAuth necesita como orígenes JavaScript la
+app y la web pública que lo muestren.
+
 Antes de trabajar aquí, leer el [README de 0-uonify](../README.md): sus Reglas comunes y sus reglas de backend valen para esta carpeta y aquí no se repiten.
 
 Objetivo específico: el backend de la app de Uonify que se sirve en https://dev.uonify.com (API y workers).
 
 Responsabilidad: Uony (chat y voz), Estudio y postproducción ArtCraft, producto (ficha, materiales y GPSR), conexiones (Drive, Google Cloud y Amazon), cuenta y cobro, alta y consola de administración.
 Estado: desde el 24-11-2026 (F1.8 y F1.9), `api`, `materials-worker`, `billing-worker` y `clips-worker` corren en DEV la imagen de esta CI, `sha256:4a6f1c9c…` (`git-1aa5284…`, run 45394883427). Su `/app` es el de git en `1aa5284`, sin `.pyc`. Lo que entró después en `app/` y `tests/` (`bbe0be0`, del ERP) no está en esa imagen. La CI (`uonify-backend-ci.yml`) construye y prueba la imagen desde git en cada PR y cada push a `dev` (F1.5a); en cada push a `dev` con todo en verde, la sube a ECR como `git-<sha>` (F1.5b). Despliega el dueño desde su Mac, por digest. El sello de REA (F1.7) lo canceló el dueño el 24-11. Falta la línea CONV: la CI prueba la imagen también como `conversation-worker` y la sube a `uonify-dev/conv` con el mismo digest que a `api` y `/clips`, pero en DEV `conversation-worker` sigue con la imagen del 10-11 (`erp-20261110c`, `sha256:f83b0ea9…`) hasta que el dueño despliegue ese digest (ver Pendientes).
+
+## Modelos de Google al día solos — 10 de diciembre de 2026
+
+Decisión del dueño: cuando Google saca o retira un modelo, Uonify lo incorpora sin tocar el código.
+
+- `app/model_catalog.py`: el código pide una **función** (`chat.agente`, `chat.ligero`,
+  `chat.razonamiento`, `voz.vivo`, `voz.transcripcion`, `video.rapido`, `video.calidad`,
+  `video.omni`, `imagen.rapida`, `imagen.estandar`, `imagen.calidad`, `voz.narracion`,
+  `musica.clip`) con `resolve_model()`, o traduce un id base con `live_id()` justo al llamar a
+  Google. La base de cada función es el id de siempre; BD, comprobaciones por cuenta
+  (`uony_model_checks`) y listas blancas siguen guardando el id base. Sin estado vivo, todo es la
+  base: el comportamiento no cambia.
+- `app/model_watch.py`: el vigilante. Descubre los modelos con `v1beta1/publishers/google/models`,
+  lee retiradas y sustitutos de la página de ciclo de vida de Google, hace una prueba de humo con
+  la misma petición de producción (texto, voz en directo, imagen, voz en off y Veo; Omni, Lyria
+  y la transcripción solo se avisan) con un tope de gasto mensual, y guarda el estado vivo en
+  Redis (`uonify:model-catalog:v1`). Las funciones de Uony pasan al modelo probado más nuevo; las
+  del Estudio solo cambian cuando su modelo se retira (a 30 días) o desaparece, porque su precio
+  y su contrato están fijados al id base (`canonical_model()` da ese id para un sucesor).
+- Un 404 de Google sobre un modelo vivo lo aparta al momento (`report_unavailable`).
+- Corre como un hilo del `billing-worker` (`app/run_model_watch.py`), una pasada al día; también
+  `python -m app.run_model_watch --once`. Se activa con el secreto `model-watch.json`
+  (`{"userId": "<cuenta con Google Cloud conectado>", "monthlyBudgetUsd": 5}`), en SSM
+  `/uonify/dev/run/model-watch.json`. Sin él, no hace nada.
+- Pendiente: `clips-worker` no tiene `UONIFY_SESSION_REDIS_URL` (usa `env-common`), así que hoy
+  el motor de clips siempre usa la base; para que el Estudio cambie solo al retirarse Veo 3.1
+  (no antes del 4-05-2027) hay que darle esa variable en infrastructure.
 
 ## Contrato y estado de esta capa
 

@@ -35,11 +35,11 @@ def clear_cookie(response, name, path='/'):
     response.delete_cookie(name, path=path, httponly=True, secure=_secure_cookie(), samesite='lax')
 
 
-def limit_start(database, request):
-    bucket = digest((request.client.host if request.client else 'unknown') + ':' + str(int(time.time()) // 600))
+def limit_start(database, request, scope='', maximum=20):
+    bucket = digest(scope + (request.client.host if request.client else 'unknown') + ':' + str(int(time.time()) // 600))
     with database.connect() as connection:
         connection.execute('DELETE FROM request_limits WHERE expires_at < now()')
         row = connection.execute('''INSERT INTO request_limits VALUES (%s,1,now()+interval '10 minutes')
             ON CONFLICT (bucket) DO UPDATE SET hits=request_limits.hits+1 RETURNING hits''', (bucket,)).fetchone()
-    if row['hits'] > 20:
+    if row['hits'] > maximum:
         raise HTTPException(429, detail={'error': 'too_many_attempts', 'message': 'Has hecho varios intentos. Espera unos minutos y vuelve a probar.'})

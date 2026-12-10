@@ -6,6 +6,7 @@ from .product_tools import DECLARATIONS
 from .uony_form_guard import FORM_READY_REPLY, FORM_REPAIR_INSTRUCTION, form_ready_reply, requests_missing_form, without_unrequested_form, question_from_unrequested_form
 from .uony_stream_transport import collect_stream
 from .uony_voice_truth import VOICE_FACT
+from .model_catalog import live_id, report_unavailable
 
 MODEL = 'gemini-3.5-flash'
 LOCATION = 'global'
@@ -219,7 +220,7 @@ class UonyProvider:
             payload['contents']=[{'role':'user','parts':[{'text':''}]}]
         try:
             response=requests.post(
-                f'https://aiplatform.googleapis.com/v1/projects/{project}/locations/{LOCATION}/publishers/google/models/{model}:countTokens',
+                f'https://aiplatform.googleapis.com/v1/projects/{project}/locations/{LOCATION}/publishers/google/models/{live_id(model)}:countTokens',
                 headers={'Authorization':'Bearer '+token}, timeout=15,
                 json=payload)
             if response.status_code != 200:
@@ -258,12 +259,14 @@ class UonyProvider:
                     on_attempt(attempt + 1)
                 usage['attemptedCalls'] += 1
                 method = 'streamGenerateContent?alt=sse' if streaming else 'generateContent'
-                response = requests.post(f'https://aiplatform.googleapis.com/v1/projects/{project}/locations/{LOCATION}/publishers/google/models/{model}:{method}',
+                response = requests.post(f'https://aiplatform.googleapis.com/v1/projects/{project}/locations/{LOCATION}/publishers/google/models/{live_id(model)}:{method}',
                     headers={'Authorization':'Bearer '+token}, timeout=60, json=payload,
                     **({'stream':True} if streaming else {}))
                 try:
                     if response.status_code != 200:
                         code = {401:'reauthorize',403:'permission_denied',404:'model_unavailable',429:'quota_exceeded'}.get(response.status_code,'google_unavailable')
+                        if response.status_code == 404:
+                            report_unavailable(live_id(model))  # Un modelo vivo retirado: deja de usarse ya.
                         raise CloudError(code)
                     data = collect_stream(response,on_text,on_clear) if streaming else response.json()
                 finally:

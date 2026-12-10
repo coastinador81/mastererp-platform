@@ -41,6 +41,15 @@ class GoogleProvider:
             if not isinstance(token, str):
                 raise ValueError('Missing identity')
             claims = verify_oauth2_token(token, TimedRequest(session=http), self.settings.google_client_id)
+        return self._checked(claims, nonce)
+
+    def one_tap_identity(self, credential, nonce):
+        """ID token de Google One Tap: firma, aud, iss y exp con la biblioteca oficial; nonce de un uso."""
+        with requests.Session() as http:
+            claims = verify_oauth2_token(credential, TimedRequest(session=http), self.settings.google_client_id)
+        return self._checked(claims, nonce)
+
+    def _checked(self, claims, nonce):
         if not isinstance(claims.get('nonce'), str) or not hmac.compare_digest(claims['nonce'], nonce):
             raise ValueError('Invalid nonce')
         subject, email = claims.get('sub'), claims.get('email')

@@ -7,6 +7,7 @@ import time
 from .google_cloud_provider import CloudError
 from .uony_adk_provider import _model_for_request, _provider_error
 from .uony_semantic_decision import SemanticDecision, validate_decision
+from .model_catalog import live_id
 
 # This is a hard attempt deadline, not the conversational latency target. The
 # SDK also forwards it as X-Server-Timeout; a remote 504 occurred with the
@@ -224,7 +225,7 @@ async def classify(token, project, model, text, history=(), selected_folder=None
         client = _model_for_request(token, project, model, types)
         timings['client_created'] = _elapsed(started)
         phase = 'request_setup'
-        request = LlmRequest(model=model, contents=[types.Content(role='user', parts=[
+        request = LlmRequest(model=live_id(model), contents=[types.Content(role='user', parts=[
             types.Part(text=json.dumps({'current': text.strip(), 'history': _history(history),
                 'selected_folder': ({'id': selected_folder.get('id'),
                                      'name': selected_folder.get('name')}
