@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCanDismiss, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Image, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, Image, PanResponder, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '@/store/StoreProvider';
 import { activePresentations, hasBasePresentation, presentationLabel } from '@/standalone-presentations';
@@ -38,6 +38,14 @@ export default function ProductPage() {
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
   const productImageRef = useRef<ComponentRef<typeof View>>(null);
+  const swipeX = useRef(new Animated.Value(0)).current;
+  const swipeActionRef = useRef<(dx: number, velocityX: number) => void>(() => {});
+  const panResponder = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.25,
+    onPanResponderMove: (_, gesture) => swipeX.setValue(gesture.dx),
+    onPanResponderRelease: (_, gesture) => swipeActionRef.current(gesture.dx, gesture.vx),
+    onPanResponderTerminate: () => Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start(),
+  }), [swipeX]);
   const close = () => canDismiss ? router.dismiss() : router.replace('/');
   const product = catalog?.products.find(item => item.id === id);
   const money = (value: number) => formatStoreMoney(value, storeCurrency(catalog));
@@ -136,6 +144,34 @@ export default function ProductPage() {
     else returnToStore();
   };
 
+  const settleSwipe = (dx: number, velocityX: number) => {
+    const threshold = Math.max(90, panelWidth * 0.24);
+    const swipeRight = dx > threshold || (dx > 36 && velocityX > 0.75);
+    const swipeLeft = dx < -threshold || (dx < -36 && velocityX < -0.75);
+    if (swipeRight && available && !addingRef.current) {
+      Animated.timing(swipeX, { toValue: width + panelWidth, duration: 190, useNativeDriver: true }).start();
+      addProductToCart();
+      return;
+    }
+    if (swipeLeft) {
+      Animated.timing(swipeX, { toValue: -width - panelWidth, duration: 190, useNativeDriver: true }).start(({ finished }) => {
+        if (finished) close();
+      });
+      return;
+    }
+    if (swipeRight && !available) feedback.showToast(isSalas ? 'Este produto não está disponível' : 'Este producto no está disponible', 'error');
+    Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start();
+  };
+  swipeActionRef.current = settleSwipe;
+  const rotation = swipeX.interpolate({ inputRange: [-panelWidth, panelWidth], outputRange: ['-8deg', '8deg'], extrapolate: 'clamp' });
+  const addHintOpacity = swipeX.interpolate({ inputRange: [0, 70], outputRange: [0, 1], extrapolate: 'clamp' });
+  const discardHintOpacity = swipeX.interpolate({ inputRange: [-70, 0], outputRange: [1, 0], extrapolate: 'clamp' });
+  const animatedSheetStyle = [styles.sheet, panelStyle, { transform: [{ translateX: swipeX }, { rotate: rotation }, ...(panelStyle.transform ?? [])] }];
+  const swipeHints = <View pointerEvents="none" style={styles.swipeHints}>
+    <Animated.View style={[styles.swipeHint, styles.addHint, { opacity: addHintOpacity }]}><Text style={[styles.swipeHintText, { color: brand.primaryDark }]}>{isSalas ? 'ADICIONAR' : 'AL CARRITO'}</Text></Animated.View>
+    <Animated.View style={[styles.swipeHint, styles.discardHint, { opacity: discardHintOpacity }]}><Text style={[styles.swipeHintText, { color: colors.danger }]}>DESCARTAR</Text></Animated.View>
+  </View>;
+
   const recommendations = suggestedProducts.length ? <View style={[styles.categoryBanner, { backgroundColor: brand.primarySoft }]}>
           {!isSalas && category?.image_url ? <Image source={{ uri: category.image_url }} style={styles.categoryImage} resizeMode="cover" accessibilityLabel={category.name} /> : null}
           <Text style={[styles.sectionTitle, styles.suggestedHeading, { color: brand.primaryDark }]} accessibilityRole="header">{isSalas ? 'Produtos sugeridos' : 'Productos sugeridos'}</Text>
@@ -151,7 +187,8 @@ export default function ProductPage() {
         </View> : null;
 
   if (isSalas) return <SafeAreaView style={styles.overlay}>
-    <View style={[styles.sheet, panelStyle]}>
+    <Animated.View {...panResponder.panHandlers} style={animatedSheetStyle}>
+    {swipeHints}
     <View style={salasStyles.header}>
       <Pressable style={[salasStyles.headerButton, { backgroundColor: brand.primary }]} onPress={close}
         accessibilityRole="button" accessibilityLabel="Voltar">
@@ -162,7 +199,7 @@ export default function ProductPage() {
         accessibilityRole="button" accessibilityLabel="Ver carrinho">
         <Ionicons name="cart-outline" size={18} color={brand.onPrimary} />
       </Pressable>
-    </View>
+    </Animated.View>
     <ScrollView style={styles.scroll} contentContainerStyle={salasStyles.content}>
       <View ref={productImageRef} style={[salasStyles.cover, { backgroundColor: brand.primarySoft }]}>
         <ProductImage uri={images[activeImage] || images[0]} style={salasStyles.photo} resizeMode="contain" iconSize={54} />
@@ -216,9 +253,8 @@ export default function ProductPage() {
     </ScrollView>
     </View>
   </SafeAreaView>;
-
   return <SafeAreaView style={styles.overlay}>
-    <View style={[styles.sheet, panelStyle]}>
+    <Animated.View {...panResponder.panHandlers} style={animatedSheetStyle}>
       <View style={styles.topBar}>
         <Text style={[styles.topLabel, { color: brand.primaryDark }]}>Detalle del producto</Text>
         <View style={styles.topActions}>
@@ -226,6 +262,7 @@ export default function ProductPage() {
           <Pressable onPress={close} style={[styles.iconButton, { backgroundColor: brand.primarySoft }]} accessibilityRole="button" accessibilityLabel="Cerrar detalle"><Ionicons name="close" size={22} color={brand.primaryDark} /></Pressable>
         </View>
       </View>
+      {swipeHints}
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View ref={productImageRef} style={[styles.gallery, { backgroundColor: brand.primarySoft }]}>
@@ -278,7 +315,7 @@ export default function ProductPage() {
           <Text style={[styles.addText, { color: brand.onPrimary }]}>{isSalas ? (!available ? 'Produto esgotado' : adding ? 'A adicionar…' : 'Adicionar ao carrinho') : (!available ? 'Producto agotado' : adding ? 'Agregando…' : 'Agregar al carrito')}</Text>
         </Pressable>
       </View>
-    </View>
+    </Animated.View>
   </SafeAreaView>;
 }
 
@@ -289,6 +326,11 @@ const styles = StyleSheet.create({
   topLabel: { fontSize: 13, fontWeight: '900' },
   topActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   iconButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20 },
+  swipeHints: { position: 'absolute', zIndex: 5, top: 72, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' },
+  swipeHint: { paddingHorizontal: 10, paddingVertical: 6, borderWidth: 2, borderRadius: 9, backgroundColor: '#ffffffed' },
+  addHint: { borderColor: colors.success, transform: [{ rotate: '-8deg' }] },
+  discardHint: { borderColor: colors.danger, transform: [{ rotate: '8deg' }] },
+  swipeHintText: { fontSize: 11, fontWeight: '900', letterSpacing: 1 },
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: 18 },
   gallery: { height: 260, marginHorizontal: 16, marginTop: 14, overflow: 'hidden', borderRadius: 20 },
