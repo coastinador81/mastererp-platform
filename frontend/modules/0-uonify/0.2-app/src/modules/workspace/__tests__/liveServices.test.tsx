@@ -45,23 +45,25 @@ it('el menú deja a la vista los servicios que funcionan y los «Próximamente»
   expect(desplegable).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(desplegable);
   expect(screen.getByRole('button', { name: 'Ocultar próximos' })).toHaveAttribute('aria-expanded', 'true');
-  for (const name of ['Analítica', 'Captura y auditoría', 'Academy', 'Logística', 'Fábrica y proveedores']) {
+  for (const name of ['Analítica', 'Academy', 'Logística', 'Fábrica y proveedores']) {
     expect(screen.getByRole('button', { name: new RegExp(`^${name}`) })).toBeDisabled();
   }
-  expect(screen.getAllByText('Próximamente')).toHaveLength(5);
+  expect(screen.queryByRole('button', { name: /Captura y auditoría/ })).not.toBeInTheDocument();
+  expect(screen.getAllByText('Próximamente')).toHaveLength(4);
   // Un servicio disponible abre su ruta.
   fireEvent.click(screen.getByRole('button', { name: 'Producto' }));
   expect(navigate).toHaveBeenCalledWith('/espacio/producto', undefined);
 });
-it('el menú muestra Sistemas con su icono y abre la gestión de infraestructura', () => {
+it('el menú muestra Monitor con el icono del inspector y abre la supervisión de la red', () => {
   setUi({ servicesOpen: true });
   render(<MemoryRouter><ServicesMenu trigger={{ current: null }} /></MemoryRouter>);
-  const sistemas = screen.getByRole('link', { name: 'Abrir Sistemas, gestión de infraestructura' });
-  expect(sistemas).toHaveTextContent('Sistemas');
-  expect(sistemas).toHaveAttribute('href', 'https://argos-dev.uonify.com/');
+  const monitor = screen.getByRole('link', { name: 'Abrir Monitor, supervisión de la red y los sistemas' });
+  expect(monitor).toHaveTextContent('Monitor');
+  expect(monitor).toHaveAttribute('href', 'https://argos-dev.uonify.com/');
+  expect(screen.queryByRole('link', { name: /Abrir Sistemas/ })).not.toBeInTheDocument();
   // El icono es decorativo: la etiqueta del enlace ya lo nombra.
-  const icono = sistemas.querySelector('img');
-  expect(icono).toHaveAttribute('src', '/assets/product-icons/sistemas.png');
+  const icono = monitor.querySelector('img');
+  expect(icono).toHaveAttribute('src', '/assets/product-icons/auditoria.png');
   expect(icono).toHaveAttribute('alt', '');
 });
 it('el menú abre Ecommerce dentro de Espacios', () => {
@@ -79,7 +81,7 @@ it('el menú abre Ecommerce dentro de Espacios', () => {
 it('mientras se prepara la cuenta, el menú no ofrece abrir aplicaciones externas', () => {
   setUi({ servicesOpen: true });
   render(<MemoryRouter><ServicesMenu trigger={{ current: null }} preparing /></MemoryRouter>);
-  expect(screen.queryByRole('link', { name: /Abrir Sistemas|Abrir Ecommerce/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /Abrir Monitor|Abrir Ecommerce/ })).not.toBeInTheDocument();
 });
 it('Nexus consulta el estado real y ofrece configurar Google', async () => {
   vi.spyOn(api, 'get').mockResolvedValue({ accountEmail: 'owner@example.test', googleCloud: 'disconnected', drive: 'disconnected', projectReady: false });

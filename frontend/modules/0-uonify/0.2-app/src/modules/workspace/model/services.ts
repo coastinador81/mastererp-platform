@@ -98,7 +98,9 @@ export function catalogIconSrc(id: CatalogServiceId): string {
 }
 
 const ACTIVE_CATALOG: CatalogServiceId[] = ['producto', 'estudio', 'erp', 'ecommerce', 'nexus', 'agentes'];
-const SOON_CATALOG: CatalogServiceId[] = ['analitica', 'auditoria', 'academy', 'logistica', 'fabrica'];
+// Dueño (10-12-2026): «Captura y auditoría» se retira del menú; la revisión de fichas vive en la
+// pestaña «Auditoría IA» de Producto y su icono pasa a Monitor.
+const SOON_CATALOG: CatalogServiceId[] = ['analitica', 'academy', 'logistica', 'fabrica'];
 
 /**
  * Fuente única de los servicios que muestran el lanzador del espacio (ServicesMenu)
@@ -115,9 +117,12 @@ export const SERVICE_CATALOG: ServiceCatalogEntry[] = [...ACTIVE_CATALOG, ...SOO
   status: ACTIVE_CATALOG.includes(id) ? 'active' : 'soon',
 }));
 
-/** Aplicaciones del equipo que el menú de servicios abre en su propio dominio. */
+/**
+ * Aplicaciones del equipo que el menú de servicios abre en su propio dominio.
+ * Monitor (antes «Sistemas», dueño 10-12-2026) abre Argos con el icono del inspector.
+ */
 export interface ExternalAppEntry {
-  id: 'sistemas';
+  id: 'monitor';
   name: string;
   href: string;
   iconSrc: string;
@@ -126,7 +131,7 @@ export interface ExternalAppEntry {
 }
 
 export const EXTERNAL_APPS: readonly ExternalAppEntry[] = [
-  { id: 'sistemas', name: 'Sistemas', href: 'https://argos-dev.uonify.com/', iconSrc: '/assets/product-icons/sistemas.png', label: 'Abrir Sistemas, gestión de infraestructura' },
+  { id: 'monitor', name: 'Monitor', href: 'https://argos-dev.uonify.com/', iconSrc: '/assets/product-icons/auditoria.png', label: 'Abrir Monitor, supervisión de la red y los sistemas' },
 ];
 
 const SERVICE_MODULES: Partial<Record<CatalogServiceId, readonly string[]>> = {

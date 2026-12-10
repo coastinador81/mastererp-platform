@@ -24,7 +24,6 @@ export function routePrompt(text: string, activeService: ServiceId | null): Prom
   if (/(producto|cat[aá]logo|ficha|atributo|descripci[oó]n|gpsr|im[aá]gen|contenido a\+)/i.test(text)) return { service: 'producto', catalog: /(sub[ie]|a[ñn]ad|carg|nuev|crea)/i.test(text), response: 'Aquí tienes tu catálogo. Puedes importar tus productos o crear uno nuevo, o contarme qué quieres subir y lo preparo contigo.' };
   if (/(inventario|compras|venta|factura|precio|coste|erp)/i.test(text)) return { service: 'erp', response: 'He abierto ERP para trabajar con tu operación.' };
   if (/(anal[ií]tica|m[aá]rgen|resultado|informe|m[eé]trica)/i.test(text)) return { service: 'analitica', response: 'He abierto Analítica para revisar tus datos.' };
-  if (/(auditor[ií]a|captura|fabricante|scrap)/i.test(text)) return { service: 'auditoria', response: 'He abierto Captura y auditoría.' };
   if (/(agente|automatiz)/i.test(text)) return { service: 'agentes', response: 'He abierto Agentes para organizar esta tarea.' };
   if (/(proveedor|f[aá]brica)/i.test(text)) return { service: 'fabrica', response: 'He abierto Fábrica y proveedores.' };
   if (/(log[ií]stica|env[ií]o|almac[eé]n)/i.test(text)) return { service: 'logistica', response: 'He abierto Logística.' };

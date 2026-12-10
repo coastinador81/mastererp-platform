@@ -79,10 +79,10 @@ describe('Productos', () => {
     const trigger = within(actions).getByRole('button', { name: 'Herramientas de Uonify' });
     await user.click(trigger);
     const panel = document.getElementById('tools-panel')!;
-    // El mismo panel que la portada, con el primero enfocado. Sin sesión, los 10 servicios son
+    // El mismo panel que la portada, con el primero enfocado. Sin sesión, los 9 servicios son
     // botones que abren «Iniciar sesión»; el único enlace es «Conocer Uonify».
     expect(within(panel).getByRole('button', { name: 'Producto' })).toHaveFocus();
-    expect(within(panel).getAllByRole('button')).toHaveLength(11);
+    expect(within(panel).getAllByRole('button')).toHaveLength(10);
     expect(within(panel).getAllByRole('link')).toHaveLength(1);
     expect(within(panel).getByRole('link', { name: 'Conocer Uonify' })).toHaveAttribute('href', '/productos');
     await user.keyboard('{Escape}');
@@ -116,9 +116,9 @@ describe('Productos', () => {
     const trigger = screen.getByRole('button', { name: 'Herramientas de Uonify' });
     await user.click(trigger);
     const panel = document.getElementById('tools-panel')!;
-    // Orden del dueño (04-12-2026): los 5 en «Próximamente» son botones deshabilitados, sin enlace.
+    // Orden del dueño (04-12-2026): los 4 en «Próximamente» son botones deshabilitados, sin enlace.
     for (const button of within(panel).getAllByRole('button')) expect(button).toBeDisabled();
-    expect(within(panel).getAllByRole('button')).toHaveLength(5);
+    expect(within(panel).getAllByRole('button')).toHaveLength(4);
     expect(within(panel).getByRole('link', { name: 'ERP' })).toHaveAttribute('href', '/espacio?service=erp');
     expect(within(panel).getByRole('link', { name: 'Producto' })).toHaveAttribute('href', '/espacio?service=producto');
     expect(within(panel).getByRole('link', { name: 'Estudio' })).toHaveAttribute('href', '/espacio?service=estudio');
