@@ -23,7 +23,6 @@ on:
       - 'backend/modules/0-uonify/0.2-app/app/creative_google_capabilities.py'
       - '.github/workflows/release-uonify-dev.yml'
 permissions: {}
-
 # Un PR cancela su ejecución anterior; cada push a dev corre entero, porque su artefacto es el que se publica.
 concurrency:
   group: uonify-web-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
@@ -413,6 +412,7 @@ jobs:
         working-directory: frontend/modules/0-uonify/0.2-app
         timeout-minutes: 1
         run: |
+          if bash edge/gate-fingerprint-only.sh; then git restore -- edge/gate-default.js; fi
           sucio=$(git status --porcelain --untracked-files=all -- .)
           [ -z "$sucio" ] || { printf '%s\n' "$sucio"; echo "::error::Quedan cambios o ficheros nuevos en la carpeta de la web"; exit 1; }
 
