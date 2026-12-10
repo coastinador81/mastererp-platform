@@ -57,6 +57,25 @@ Decisión del dueño: cuando Google saca o retira un modelo, Uonify lo incorpora
   el motor de clips siempre usa la base; para que el Estudio cambie solo al retirarse Veo 3.1
   (no antes del 4-05-2027) hay que darle esa variable en infrastructure.
 
+### Calidades alta, media y baja — 10 de diciembre de 2026
+
+Decisión del dueño: el cliente nunca elige modelo, elige calidad; Uonify asigna el modelo.
+
+- `app/model_naming.py` reconoce cada id por capacidad (chat, imagen, vídeo, Omni, voz en off,
+  música, voz en directo), también los nombres de elemento de Gemini 4 (`gemini-4-carbon`...).
+  El vigilante anterior solo conocía patrones `gemini-X.Y-flash/pro` y por eso no vio Gemini 4.
+- `app/model_pricing.py` lee la página pública de precios de Vertex (tarifa estándar, la fila en
+  vigor hoy). Los ids que el listado de Vertex omite (Veo, Lyria) se confirman uno a uno.
+- `app/model_tiers.py`: por capacidad, alta = el más caro probado, baja = el más barato, media =
+  el más cercano a la media geométrica. Solo GA si la capacidad tiene GA con precio. Se prueban
+  solo los modelos que ocuparían una calidad. El dueño puede fijar uno con `qualityPins` en
+  `model-watch.json` (`{"chat": {"alta": "gemini-4-neon"}}`).
+- `model_catalog.resolve_quality(capacidad, calidad, admitidos)` da el id de hoy; con
+  `admitidos` devuelve el más cercano en precio que el contrato del llamador sabe usar. Los
+  tres huecos de Uony son calidades del chat (Pro = alta, Flash = media, Flash-Lite = baja) y
+  `live_id()` los traduce solo; el selector ya muestra «Calidad alta/media/baja».
+- Sin precios legibles, todo sigue como antes (las funciones de siempre deciden).
+
 ## Contrato y estado de esta capa
 
 Código: 0.2. Nombre/ruta: `0-uonify/0.2-app`. Propietario funcional: Uonify, cuyas decisiones toma el dueño (Product Owner). Propietario de los datos: Uonify, en su PostgreSQL propio de DEV (D6).

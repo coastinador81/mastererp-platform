@@ -23,6 +23,8 @@ import re
 import threading
 import time
 
+from . import model_naming as naming
+
 logger = logging.getLogger(__name__)
 
 STATE_KEY = 'uonify:model-catalog:v1'
@@ -243,7 +245,8 @@ UNAVAILABLE_SECONDS = 24 * 60 * 60
 def report_unavailable(model: str) -> None:
     """Google dijo que un modelo VIVO no existe (404): deja de usarse ya, sin esperar al
     vigilante. Los ids base nunca se marcan (no hay a dónde volver)."""
-    if not isinstance(model, str) or model in _BASE_TO_ALIAS or family_of(model) is None:
+    if (not isinstance(model, str) or model in _BASE_TO_ALIAS
+            or (family_of(model) is None and naming.capability_of(model) is None)):
         return
     client = STORE._redis()
     if client is None:
@@ -279,8 +282,15 @@ def usable(model: str, alias: Alias, state: dict, today: date | None = None) -> 
 
 def resolve_model(alias_name: str) -> str:
     """El id que hay que llamar hoy para una función. Nunca lanza por el estado vivo."""
-    alias = ALIASES[alias_name]
     state = STORE.state()
+    if alias_name in QUALITY_OF_ALIAS and ((state.get('tiers') or {}).get(
+            QUALITY_OF_ALIAS[alias_name][0]) or {}).get('priced'):
+        return resolve_quality(*QUALITY_OF_ALIAS[alias_name])
+    return _alias_model(alias_name, state)
+
+
+def _alias_model(alias_name: str, state: dict) -> str:
+    alias = ALIASES[alias_name]
     chosen = (state.get('aliases') or {}).get(alias_name)
     if isinstance(chosen, str) and usable(chosen, alias, state):
         return chosen
@@ -293,6 +303,72 @@ def allowed_models(alias_name: str) -> frozenset:
     state = STORE.state()
     live = {model for model in (state.get('models') or {}) if usable(model, alias, state)}
     return frozenset({alias.base, *live})
+
+
+# --------------------------------------------------------------------------- calidades
+
+# Las tres opciones de Uony son ahora calidades del chat (el cliente nunca elige modelo).
+QUALITY_OF_ALIAS = {'chat.razonamiento': ('chat', 'alta'), 'chat.agente': ('chat', 'media'),
+                    'chat.ligero': ('chat', 'baja')}
+_ALIAS_OF_QUALITY = {quality: alias for alias, quality in QUALITY_OF_ALIAS.items()}
+
+
+def tier_usable(model: str, capability: str, state: dict, today: date | None = None) -> bool:
+    """Un id puede servir una calidad si es de esa capacidad, pasó la prueba de humo (o es
+    base), Google lo lista, no se ha caído y no se retira en 30 días."""
+    if naming.capability_of(model) != capability:
+        return False
+    info = (state.get('models') or {}).get(model)
+    if not isinstance(info, dict) or info.get('missing_since'):
+        return False
+    if info.get('smoke') not in ('passed', 'base') or model in (state.get('_unavailable') or ()):
+        return False
+    return not _retire_soon(info, today or _today())
+
+
+def resolve_quality(capability: str, quality: str, supported=None) -> str:
+    """El id para una capacidad y calidad (alta, media o baja). ``supported``: los ids que el
+    contrato del llamador sabe usar; si el elegido no está, el más cercano en precio que sí
+    esté, y si ninguno, la base. Nunca lanza por el estado vivo."""
+    bases = naming.QUALITY_BASES[capability]
+    base = bases[quality]
+    allowed = None if supported is None else frozenset(supported)
+    state = STORE.state()
+    tiers = (state.get('tiers') or {}).get(capability) or {}
+    order = [model for model in (tiers.get('order') or ()) if isinstance(model, str)]
+
+    def ok(model):
+        return (isinstance(model, str) and (allowed is None or model in allowed)
+                and (model == base or tier_usable(model, capability, state)))
+
+    if not tiers.get('priced'):
+        # Sin precios de Google no hay orden fiable: la función de siempre decide.
+        alias_name = _ALIAS_OF_QUALITY.get((capability, quality))
+        if alias_name and allowed is None:
+            return _alias_model(alias_name, state)
+        tiers = {}
+    chosen = tiers.get(quality)
+    if ok(chosen):
+        return chosen
+    if chosen in order:
+        index = order.index(chosen)
+        near = sorted((model for model in order if ok(model)),
+                      key=lambda model: (abs(order.index(model) - index), order.index(model)))
+        if near:
+            return near[0]
+    if allowed is None or base in allowed:
+        return base
+    for other in ('media', 'alta', 'baja'):
+        if bases[other] in allowed:
+            return bases[other]
+    return sorted(allowed)[0] if allowed else base
+
+
+def quality_snapshot() -> dict:
+    """Qué modelo sirve hoy cada calidad de cada capacidad (vista interna, sin secretos)."""
+    return {capability: {quality: resolve_quality(capability, quality)
+                         for quality in naming.QUALITIES}
+            for capability in naming.QUALITY_BASES}
 
 
 _BASE_TO_ALIAS = {alias.base: alias.name for alias in ALIASES.values()}
@@ -334,4 +410,5 @@ def snapshot() -> dict:
         'updatedAt': state.get('updated_at'),
         'aliases': {name: {'label': alias.label, 'model': resolve_model(name),
                            'base': alias.base} for name, alias in ALIASES.items()},
+        'qualities': quality_snapshot(),
     }
