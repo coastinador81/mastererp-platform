@@ -199,7 +199,7 @@ export default function ProductPage() {
         accessibilityRole="button" accessibilityLabel="Ver carrinho">
         <Ionicons name="cart-outline" size={18} color={brand.onPrimary} />
       </Pressable>
-    </Animated.View>
+    </View>
     <ScrollView style={styles.scroll} contentContainerStyle={salasStyles.content}>
       <View ref={productImageRef} style={[salasStyles.cover, { backgroundColor: brand.primarySoft }]}>
         <ProductImage uri={images[activeImage] || images[0]} style={salasStyles.photo} resizeMode="contain" iconSize={54} />
@@ -251,7 +251,7 @@ export default function ProductPage() {
       </Pressable>
       {recommendations}
     </ScrollView>
-    </View>
+    </Animated.View>
   </SafeAreaView>;
   return <SafeAreaView style={styles.overlay}>
     <Animated.View {...panResponder.panHandlers} style={animatedSheetStyle}>
