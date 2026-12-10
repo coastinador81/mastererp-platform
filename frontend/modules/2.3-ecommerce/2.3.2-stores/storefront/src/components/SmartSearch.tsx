@@ -17,11 +17,11 @@ export function SmartSearch({ value, onChangeText, onSearch, placeholder = 'Busc
   const brand = useBrand();
   return <View style={[styles.shell, home && styles.homeShell, home && { backgroundColor: brand.primarySoft, borderColor: brand.primary }]}>
     {home ? <><Text style={[styles.title, { color: brand.primaryInk }]}>¿Qué necesitas hoy?</Text><View style={styles.label}><View style={[styles.dot, { backgroundColor: brand.secondary }]} /><Text style={[styles.hint, { color: brand.primaryDark }]}>{grocery ? 'Busca un producto o cuéntanos qué quieres preparar.' : 'Busca por producto, marca o categoría.'}</Text></View></> : null}
-    <View style={[styles.inputRow, home && styles.homeInputRow, home && { borderColor: brand.primarySoft }, outline && styles.outlineRow]}>
+    <View style={[styles.inputRow, home && styles.homeInputRow, outline && styles.outlineRow]}>
       {outline ? <Pressable accessibilityRole="button" accessibilityLabel="Pesquisar" onPress={onSearch}>
         <Ionicons name="search-outline" size={14} color="#fff" />
       </Pressable> : <Ionicons name="search-outline" size={home ? 18 : 20} color={home ? brand.primaryDark : '#69726e'} />}
-      <TextInput value={value} onChangeText={onChangeText} onSubmitEditing={onSearch} returnKeyType="search" placeholder={placeholder} placeholderTextColor={outline ? '#e8edf9' : '#87938c'} style={[styles.input, home && styles.homeInput, home && { color: brand.primaryDark }, outline && styles.outlineInput]} accessibilityLabel={outline ? placeholder : 'Buscar productos o ingredientes'} />
+      <TextInput value={value} onChangeText={onChangeText} onSubmitEditing={onSearch} returnKeyType="search" placeholder={placeholder} placeholderTextColor={outline ? '#e8edf9' : '#87938c'} style={[styles.input, home && styles.homeInput, outline && styles.outlineInput]} accessibilityLabel={outline ? placeholder : 'Buscar productos o ingredientes'} />
       {home ? <Pressable style={[styles.voiceButton, { backgroundColor: brand.primarySoft }]} onPress={() => onChangeText('')} accessibilityLabel="Limpiar búsqueda"><Ionicons name="mic-outline" size={17} color={brand.primaryDark} /></Pressable> : null}
       {home && onSearch ? <Pressable style={[styles.searchButton, { backgroundColor: brand.primary }]} onPress={onSearch} accessibilityLabel="Buscar"><Text style={styles.searchButtonText}>Buscar</Text></Pressable> : null}
     </View>
@@ -31,7 +31,7 @@ export function SmartSearch({ value, onChangeText, onSearch, placeholder = 'Busc
 
 const styles = StyleSheet.create({
   shell: { flex: 1 },
-  homeShell: { padding: 12, borderWidth: 1, borderColor: '#c9dcf7', borderRadius: 18, backgroundColor: '#eaf3ff', boxShadow: '0 12px 28px rgba(1,72,150,.08)' },
+  homeShell: { padding: 12, borderWidth: 1, borderColor: '#c9e5cc', borderRadius: 18, backgroundColor: '#eaf8e7', boxShadow: '0 12px 28px rgba(24,50,38,.08)' },
   title: { color: '#173d2d', fontSize: 17, fontWeight: '900', letterSpacing: -.5 },
   label: { marginTop: 3, flexDirection: 'row', alignItems: 'center', gap: 7 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#f39a3e' },
@@ -43,7 +43,7 @@ const styles = StyleSheet.create({
   outlineRow: { minHeight: 25, paddingHorizontal: 8, borderWidth: 1, borderColor: '#e8edf9', borderRadius: 20, backgroundColor: 'transparent', gap: 5 },
   outlineInput: { color: '#fff', fontSize: 10, paddingVertical: 0, minHeight: 23 },
   voiceButton: { width: 35, height: 35, borderRadius: 11, backgroundColor: '#edf6e9', alignItems: 'center', justifyContent: 'center' },
-  searchButton: { minWidth: 58, height: 35, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#006ae1' },
+  searchButton: { minWidth: 58, height: 35, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#176b4a' },
   searchButtonText: { color: '#fff', fontSize: 11, fontWeight: '900' },
   support: { marginTop: 8, color: '#698274', fontSize: 10 },
   supportStrong: { color: '#35684e', fontWeight: '900' },

@@ -523,7 +523,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
           </Pressable> : null}
         </View>)}
         {sending ? <View style={[styles.message, styles.assistantMessage]}><Text style={styles.pending}>Estoy preparando una respuesta…</Text></View> : null}
-        {dictating ? <Text style={[styles.listening, { color: brand.primaryDark }]} accessibilityLiveRegion="polite">Escuchando… Habla ahora.</Text> : null}
+        {dictating ? <Text style={styles.listening} accessibilityLiveRegion="polite">Escuchando… Habla ahora.</Text> : null}
         {error ? <View style={[styles.message, styles.errorMessage]}><Text style={styles.errorText}>{error}</Text></View> : null}
         {suggestions.length ? <View style={styles.suggestions}>
           {suggestions.map(item => <Pressable key={item.label} style={styles.suggestion} onPress={() => { touch(); void send(item.prompt); }} accessibilityRole="button">
@@ -533,7 +533,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
       </ScrollView>
     </View> : null}
 
-    <View style={[styles.composer, { borderColor: brand.primarySoft, backgroundColor: '#f8fafe' }]}>
+    <View style={styles.composer}>
       <TextInput
         value={query}
         onFocus={expand}
@@ -546,7 +546,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         returnKeyType="send"
         accessibilityLabel="Escribe productos, recetas o consultas de compra"
       />
-      <Pressable style={[styles.voice, { backgroundColor: brand.primarySoft }, dictating && styles.voiceActive]} onPress={startVoice} accessibilityRole="button" accessibilityLabel={dictating ? 'Detener dictado' : 'Grabar voz'} accessibilityState={{ selected: dictating }}>
+      <Pressable style={[styles.voice, dictating && styles.voiceActive]} onPress={startVoice} accessibilityRole="button" accessibilityLabel={dictating ? 'Detener dictado' : 'Grabar voz'} accessibilityState={{ selected: dictating }}>
         <Ionicons name={dictating ? 'mic' : 'mic-outline'} size={19} color={brand.primaryDark} />
       </Pressable>
       <Pressable style={[styles.send, { backgroundColor: brand.primary }, (!query.trim() || sending) && styles.sendDisabled]} disabled={!query.trim() || sending} onPress={() => void send()} accessibilityRole="button" accessibilityLabel="Enviar mensaje al asistente">
@@ -589,7 +589,7 @@ function AssistantProduct({ product, onAdd, onOpen }: { product: Product; onAdd:
   };
   return <View style={styles.product}>
     <Pressable style={styles.productOpen} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Ver ${product.name}`}>
-      <View ref={imageRef} style={[styles.productImage, { backgroundColor: brand.primarySoft }]}><ProductImage uri={image} style={styles.image} iconSize={20} /></View>
+      <View ref={imageRef} style={styles.productImage}><ProductImage uri={image} style={styles.image} iconSize={20} /></View>
       <View style={styles.productCopy}>
         {product.brand_ref ? <Text style={[styles.productBrand, { color: brand.primaryDark }]} numberOfLines={1}>{product.brand_ref}</Text> : null}
         <Text style={styles.productName} numberOfLines={2}>{product.name}</Text>
@@ -597,7 +597,7 @@ function AssistantProduct({ product, onAdd, onOpen }: { product: Product; onAdd:
         <Text style={styles.productMeta}>{available ? `${formatStoreMoney(price, storeCurrency(catalog))} · Disponible` : 'Sin stock'}</Text>
       </View>
     </Pressable>
-    {qty > 0 ? <View style={[styles.qtyBox, { borderColor: brand.primarySoft }]}>
+    {qty > 0 ? <View style={styles.qtyBox}>
       <Pressable style={styles.qtyButton} onPress={() => setQuantity(cartLineKey({ product }), qty - 1)} accessibilityRole="button" accessibilityLabel="Quitar una unidad">
         <Ionicons name="remove" size={16} color={brand.primaryDark} />
       </Pressable>
@@ -638,7 +638,7 @@ const styles = StyleSheet.create({
   errorMessage: { borderWidth: 1, borderColor: '#ead4cb', backgroundColor: '#fff9f6' },
   messageText: { color: '#283c2f', fontSize: 11, lineHeight: 17 },
   pending: { color: '#52635a', fontSize: 11, lineHeight: 17 },
-  listening: { color: '#0052bc', fontSize: 11, fontWeight: '800', paddingVertical: 3 },
+  listening: { color: '#1c7032', fontSize: 11, fontWeight: '800', paddingVertical: 3 },
   errorText: { color: '#7b3326', fontSize: 11, lineHeight: 17 },
   suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingTop: 2 },
   suggestion: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 10, borderWidth: 1, borderColor: '#dbe6cf', borderRadius: 999, backgroundColor: '#fff' },
