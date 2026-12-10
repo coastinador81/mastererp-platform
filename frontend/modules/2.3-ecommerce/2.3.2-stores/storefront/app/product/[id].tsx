@@ -345,7 +345,7 @@ const styles = StyleSheet.create({
   addHint: { borderColor: colors.success, transform: [{ rotate: '-8deg' }] },
   discardHint: { borderColor: colors.danger, flexDirection: 'row', alignItems: 'center', gap: 4, transform: [{ rotate: '8deg' }] },
   swipeHintText: { fontSize: 11, fontWeight: '900', letterSpacing: 1 },
-  swipeDecisionOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 20, elevation: 20, alignItems: 'center', justifyContent: 'center' },
+  swipeDecisionOverlay: { ...StyleSheet.absoluteFill, zIndex: 20, elevation: 20, alignItems: 'center', justifyContent: 'center' },
   swipeDecisionBadge: { minWidth: 170, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 14, borderWidth: 3, borderRadius: 18, backgroundColor: '#ffffffef' },
   swipeDecisionAdd: { borderColor: colors.success },
   swipeDecisionDiscard: { borderColor: '#e87925' },
