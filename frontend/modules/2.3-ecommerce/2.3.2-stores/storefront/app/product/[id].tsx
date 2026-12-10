@@ -170,7 +170,7 @@ export default function ProductPage() {
   const animatedSheetStyle = [styles.sheet, panelStyle, { transform: [{ translateX: swipeX }, { rotate: rotation }, { translateY: panelOffsetY }] }];
   const swipeHints = <View pointerEvents="none" style={styles.swipeHints}>
     <Animated.View style={[styles.swipeHint, styles.addHint, { opacity: addHintOpacity }]}><Text style={[styles.swipeHintText, { color: brand.primaryDark }]}>{isSalas ? 'ADICIONAR' : 'AL CARRITO'}</Text></Animated.View>
-    <Animated.View style={[styles.swipeHint, styles.discardHint, { opacity: discardHintOpacity }]}><Text style={[styles.swipeHintText, { color: colors.danger }]}>DESCARTAR</Text></Animated.View>
+    <Animated.View style={[styles.swipeHint, styles.discardHint, { opacity: discardHintOpacity }]}><Ionicons name="close" size={20} color={colors.danger} /><Text style={[styles.swipeHintText, { color: colors.danger }]}>DESCARTAR</Text></Animated.View>
   </View>;
 
   const recommendations = suggestedProducts.length ? <View style={[styles.categoryBanner, { backgroundColor: brand.primarySoft }]}>
@@ -330,7 +330,7 @@ const styles = StyleSheet.create({
   swipeHints: { position: 'absolute', zIndex: 5, top: 72, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' },
   swipeHint: { paddingHorizontal: 10, paddingVertical: 6, borderWidth: 2, borderRadius: 9, backgroundColor: '#ffffffed' },
   addHint: { borderColor: colors.success, transform: [{ rotate: '-8deg' }] },
-  discardHint: { borderColor: colors.danger, transform: [{ rotate: '8deg' }] },
+  discardHint: { borderColor: colors.danger, flexDirection: 'row', alignItems: 'center', gap: 4, transform: [{ rotate: '8deg' }] },
   swipeHintText: { fontSize: 11, fontWeight: '900', letterSpacing: 1 },
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: 18 },
