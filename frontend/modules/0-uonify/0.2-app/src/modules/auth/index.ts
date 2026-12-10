@@ -13,6 +13,7 @@ export { AccountDeletionControl } from './components/AccountDeletionControl';
 export { openAccountDeletion } from './flows/accountDeletion';
 export { AuthDialogs } from './components/AuthDialogs';
 export { useAccountSummary, useAuthLinks } from './hooks/useAccountSummary';
+export { trustedAuthUrl } from './model/authUrl';
 
 // Integración con el espacio (prototipo: window.UonifyAuth)
 export { requirePrompt, ensureWorkspaceReady, takePendingPrompt } from './flows/entry';

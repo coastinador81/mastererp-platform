@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import { api } from '@/shared/api/client';
 import { Button } from '@/shared/ui';
-import { trustedAuthUrl } from '@/modules/auth/model/authUrl';
+import { trustedAuthUrl } from '@/modules/auth';
 
 type LinkingStatus = 'idle' | 'google' | 'native' | 'ready' | 'applying' | 'uncertain' | 'linked' | 'failed' | 'cancelled' | 'expired';
 interface Attempt {
@@ -27,23 +27,27 @@ export function IdentityLinkCard({ service, onLinked }: { service: 'erp' | 'ecom
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const result = await api.get<Attempt>(BASE, { signal });
-      if (!signal?.aborted) { setAttempt(result); setMessage(null); }
-    } catch {
-      if (!signal?.aborted) setMessage('No se pudo consultar la verificación. Vuelve a intentarlo.');
-    }
+  const refresh = useCallback((signal?: AbortSignal) => api.get<Attempt>(BASE, { signal }), []);
+  const received = useCallback((result: Attempt) => {
+    setAttempt(result);
+    setMessage(null);
+  }, []);
+  const failed = useCallback(() => {
+    setMessage('No se pudo consultar la verificación. Vuelve a intentarlo.');
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    void refresh(controller.signal);
+    const load = () => refresh(controller.signal).then(
+      result => { if (!controller.signal.aborted) received(result); },
+      () => { if (!controller.signal.aborted) failed(); },
+    );
+    void load();
     const returned = (event: PageTransitionEvent) => {
-      if (event.persisted) { setBusy(false); void refresh(controller.signal); }
+      if (event.persisted) { setBusy(false); void load(); }
     };
     window.addEventListener('pageshow', returned);
     return () => { controller.abort(); window.removeEventListener('pageshow', returned); };
-  }, [refresh]);
+  }, [refresh, received, failed]);
 
   const start = async () => {
     setBusy(true);
@@ -79,7 +83,7 @@ export function IdentityLinkCard({ service, onLinked }: { service: 'erp' | 'ecom
     <h4 id={`${uid}-title`}>Acceso unificado</h4>
     <p className="erp-connection-message">Verifica Google y tu cuenta original de MasterERP. Después podrás confirmar la vinculación. No cambia tus empresas ni permisos.</p>
     {message && <p role="alert">{message}</p>}
-    {message && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void refresh()}>Actualizar verificación</Button>}
+    {message && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void refresh().then(received, failed)}>Actualizar verificación</Button>}
     {!attempt && !message && <p role="status">Consultando verificación…</p>}
     {phase === 'ready' && <>
       <p>Google: {attempt?.googleEmail}</p>
