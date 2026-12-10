@@ -38,14 +38,7 @@ export default function ProductPage() {
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
   const productImageRef = useRef<ComponentRef<typeof View>>(null);
-  const swipeX = useRef(new Animated.Value(0)).current;
-  const swipeActionRef = useRef<(dx: number, velocityX: number) => void>(() => {});
-  const panResponder = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.25,
-    onPanResponderMove: (_, gesture) => swipeX.setValue(gesture.dx),
-    onPanResponderRelease: (_, gesture) => swipeActionRef.current(gesture.dx, gesture.vx),
-    onPanResponderTerminate: () => Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start(),
-  }), [swipeX]);
+  const [swipeX] = useState(() => new Animated.Value(0));
   const close = () => canDismiss ? router.dismiss() : router.replace('/');
   const product = catalog?.products.find(item => item.id === id);
   const money = (value: number) => formatStoreMoney(value, storeCurrency(catalog));
@@ -162,7 +155,12 @@ export default function ProductPage() {
     if (swipeRight && !available) feedback.showToast(isSalas ? 'Este produto não está disponível' : 'Este producto no está disponible', 'error');
     Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start();
   };
-  swipeActionRef.current = settleSwipe;
+  const panResponder = PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.25,
+    onPanResponderMove: (_, gesture) => swipeX.setValue(gesture.dx),
+    onPanResponderRelease: (_, gesture) => settleSwipe(gesture.dx, gesture.vx),
+    onPanResponderTerminate: () => Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start(),
+  });
   const rotation = swipeX.interpolate({ inputRange: [-panelWidth, panelWidth], outputRange: ['-8deg', '8deg'], extrapolate: 'clamp' });
   const addHintOpacity = swipeX.interpolate({ inputRange: [0, 70], outputRange: [0, 1], extrapolate: 'clamp' });
   const discardHintOpacity = swipeX.interpolate({ inputRange: [-70, 0], outputRange: [1, 0], extrapolate: 'clamp' });
