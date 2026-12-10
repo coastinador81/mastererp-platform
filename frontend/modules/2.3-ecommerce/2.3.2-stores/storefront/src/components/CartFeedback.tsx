@@ -70,6 +70,7 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
   const animateToCart = useCallback((origin: Rect, imageUrl?: string, onArrival?: () => void) => {
       if ((!cartTarget.current && !measureCartTarget.current) || !containerRef.current || origin.width <= 0 || origin.height <= 0) return false;
       const reduce = reducedMotionRef.current;
+      const pulseCart = cartArrival.current;
       const animate = (target: Rect) => containerRef.current?.measureInWindow((rootX, rootY) => {
         const size = 42;
         const startX = origin.x - rootX + origin.width / 2 - size / 2;
@@ -90,7 +91,7 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
         ]).start(({ finished }) => {
           if (!finished) return;
           setFlight(null);
-          cartArrival.current?.();
+          pulseCart?.();
           onArrival?.();
         }));
       });
