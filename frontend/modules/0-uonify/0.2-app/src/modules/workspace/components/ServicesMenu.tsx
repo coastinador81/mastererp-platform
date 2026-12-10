@@ -13,7 +13,7 @@ import { EXTERNAL_APPS, serviceCatalogForModules, type ServiceCatalogEntry } fro
  * Menú de servicios de Uonify (lanzador del espacio). La lista, el orden y los
  * estados salen de SERVICE_CATALOG, la fuente única que comparte con el panel de la
  * Home. A la vista, los servicios activos y las aplicaciones del equipo que se abren
- * en su dominio (Sistemas y Ecommerce). Los que están en «Próximamente» van bajo el
+ * en su dominio (Monitor y Ecommerce). Los que están en «Próximamente» van bajo el
  * desplegable «Más servicios próximamente», deshabilitados y con su etiqueta, como
  * antes del 10-11 (orden del dueño, 04-12-2026). El Estudio abre su pantalla
  * (/espacio/estudio, boceto v3) como el resto de servicios.
