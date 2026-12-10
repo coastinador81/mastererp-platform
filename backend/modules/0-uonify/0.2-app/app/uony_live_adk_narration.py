@@ -17,6 +17,7 @@ import json
 import re
 from time import monotonic
 import unicodedata
+from .model_catalog import live_id
 
 from websockets.asyncio.client import connect
 
@@ -90,7 +91,7 @@ def narration_setup(identity, text, *, model, location):
         'texto_json=' + json.dumps(text, ensure_ascii=False))
     return {'setup': {
         'model': (f'projects/{identity.project_id}/locations/{location}'
-                  f'/publishers/google/models/{model}'),
+                  f'/publishers/google/models/{live_id(model)}'),
         'generationConfig': {'responseModalities': ['AUDIO']},
         'outputAudioTranscription': {},
         'systemInstruction': {'parts': [{'text': instruction}]},

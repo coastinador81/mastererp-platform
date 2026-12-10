@@ -6,6 +6,7 @@ ProductMaterials requires an explicit injected instance plus an account allowlis
 """
 import asyncio
 import json
+from .model_catalog import live_id
 
 from .google_cloud_provider import CloudError
 from .product_materials_analyzer import (
@@ -37,7 +38,7 @@ class AdkMaterialsAnalyzer:
         try:
             model = _model_for_request(token, project, ANALYSIS_MODEL, types)
             request = LlmRequest(
-                model=ANALYSIS_MODEL,
+                model=live_id(ANALYSIS_MODEL),
                 contents=[types.Content(role='user', parts=[
                     types.Part.model_validate(part) for part in analysis_parts(product, sources)])],
                 config=types.GenerateContentConfig(
