@@ -178,6 +178,7 @@ jobs:
           aws-region: us-west-1
           allowed-account-ids: '277352717693'
 
+      # El validador de Catálogo también comprueba las dependencias calculadas por CloudFormation.
       - name: Desplegar y verificar Catálogo DEV
         if: inputs.target == 'ambas'
         timeout-minutes: 15

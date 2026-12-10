@@ -9,6 +9,7 @@ ROUTE_KEY = 'POST /v1/catalog/categories/images/upload-request'
 ROUTE = 'CategoriesImageUploadRoute'
 PERMISSION = 'CategoriesImageUploadPermission'
 FUNCTION = 'ProductsFunction'
+INTEGRATION = 'ProductsIntegration'
 
 
 def load(path):
@@ -27,7 +28,7 @@ def prepare(template, products, parameters, sha):
     code = resources[FUNCTION]['Properties']['Code']
     require(code == {'S3Bucket': {'Ref': 'ArtifactBucket'}, 'S3Key': {'Ref': 'ProductsArtifactKey'}},
             'ProductsFunction code does not use the expected artifact parameters')
-    require(resources['ProductsIntegration']['Type'] == 'AWS::ApiGatewayV2::Integration',
+    require(resources[INTEGRATION]['Type'] == 'AWS::ApiGatewayV2::Integration',
             'Missing Products integration')
     proposed = products['Resources']
     route = proposed[ROUTE]['Properties']
@@ -64,6 +65,7 @@ def validate(plan):
             and plan['ExecutionStatus'] == 'AVAILABLE', 'Unexpected stack or change set status')
     expected = {
         FUNCTION: ('Modify', 'AWS::Lambda::Function', 'False'),
+        INTEGRATION: ('Modify', 'AWS::ApiGatewayV2::Integration', 'False'),
         ROUTE: ('Add', 'AWS::ApiGatewayV2::Route', None),
         PERMISSION: ('Add', 'AWS::Lambda::Permission', None),
     }
@@ -79,6 +81,18 @@ def validate(plan):
             details = change.get('Details', [])
             require(details and all(d.get('Target', {}).get('Name') == 'Code' for d in details),
                     'ProductsFunction must change code only')
+        if name == INTEGRATION:
+            details = change.get('Details', [])
+            require(change.get('Scope') == ['Properties'] and len(details) == 1
+                    and details[0].get('Target') == {
+                        'Attribute': 'Properties',
+                        'Name': 'IntegrationUri',
+                        'RequiresRecreation': 'Never',
+                    }
+                    and details[0].get('Evaluation') == 'Dynamic'
+                    and details[0].get('ChangeSource') == 'ResourceAttribute'
+                    and details[0].get('CausingEntity') == f'{FUNCTION}.Arn',
+                    'ProductsIntegration may only follow the existing ProductsFunction ARN reference')
         seen.add(name)
     require(FUNCTION in seen and (ROUTE in seen) == (PERMISSION in seen),
             'Expected Lambda code and, when absent, both upload resources')
