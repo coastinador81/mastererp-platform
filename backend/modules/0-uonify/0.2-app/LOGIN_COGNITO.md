@@ -1,7 +1,108 @@
 # Login Google unificado con Cognito
 
-Estado 10-12-2026: preparado, desactivado por defecto, sin despliegue ni pruebas
-funcionales ejecutadas. No se ha vinculado ningún usuario en AWS.
+Estado 10-12-2026: base de login publicada. Vinculación explícita preparada en el
+árbol de trabajo, pendiente de pruebas y publicación. No se ha vinculado ningún
+usuario en AWS desde esta implementación. No activar el login global.
+
+## Vinculación explícita — incremento actual
+
+La tarjeta «Acceso unificado» solo se muestra a cuentas admitidas por el servidor.
+Reutiliza GoogleProvider, sesión Uonify, validadores JWT, conexión ERP, cliente HTTP
+y componentes visuales existentes. Se conservan `users.id`, Google subject,
+conversaciones y permisos. El destino es el usuario nativo original de Cognito.
+
+1. Un intento de diez minutos queda ligado a la sesión y a una cookie HttpOnly,
+   Secure en HTTPS. Google y Cognito tienen state, nonce y PKCE distintos, de un uso.
+2. Google debe acreditar la misma identidad Google de Uonify, nunca solo el correo.
+3. Se cierra el SSO Hosted UI y se vuelve al acceso nativo. La interfaz clásica no
+   garantiza autenticación reciente con `prompt=login` solo. La sesión Uonify sigue
+   abierta; el cierre del SSO afecta al navegador de otras aplicaciones del pool.
+4. Se validan los tokens y `auth_time`, coincidencia de sujetos y acceso al directorio
+   ERP. Una conexión existente debe conservar su sub. Esta prueba también conecta o
+   renueva ERP mediante el almacén habitual, en una transacción. Cancelar después la
+   vinculación Google no deshace la conexión ERP que se acaba de autorizar.
+5. Se muestran las dos cuentas. Solo «Confirmar vinculación» permite consultar y
+   ejecutar AdminLinkProviderForUser, fuera de la transacción SQL. El cliente envía
+   únicamente el identificador opaco del intento, no subjects ni destino Cognito.
+6. Se lee antes de escribir. Un perfil Google separado o un destino incompatible
+   se rechazan sin borrar, fusionar ni conceder permisos. Un timeout queda pendiente
+   de reconciliación. Un lease evita confirmaciones simultáneas normales; después
+   de caducar la prueba solo se permite comprobar un resultado anterior.
+
+Aplicando/pendiente bloquea otro intento y la baja de cuenta hasta conciliar. La
+migración nueva 155 guarda pruebas privadas, no contraseñas, códigos OAuth ni tokens
+ID/access/refresh. El verificador PKCE se cifra y se limpia al cerrar cada etapa.
+El registro se elimina con la baja de cuenta. La 154 publicada no se modifica.
+
+Si se pierde la sesión de origen o caduca una prueba con resultado incierto que
+no se puede confirmar por lectura, debe intervenir el operador para reconciliar
+el estado real. No borrar el registro ni liberar el bloqueo a ciegas. La recuperación
+administrativa de esos casos no tiene una interfaz automatizada en esta entrega.
+
+### Piloto y permisos pendientes de configurar
+
+El piloto está vacío por defecto. Se carga al arrancar desde el fichero privado
+`identity-linking-pilot-users.json`, con formato `{"userIds":["UUID válido"]}`,
+en el mismo directorio que las otras listas piloto. No subir sus UUID reales a Git.
+Esta lista habilita **vinculación**, no el login federado global. Mantener
+`UONIFY_LOGIN_PROVIDER=google`. Conciliar pendientes antes de retirar admisiones.
+
+El adaptador AWS solo se construye al confirmar. El rol de runtime necesita estas
+acciones limitadas al pool DEV; este fragmento es para revisión, no está aplicado:
+
+```json
+{
+  "Version":"2012-10-17",
+  "Statement":[{
+    "Effect":"Allow",
+    "Action":["cognito-idp:AdminGetUser","cognito-idp:AdminLinkProviderForUser"],
+    "Resource":"arn:aws:cognito-idp:us-west-1:277352717693:userpool/us-west-1_oCn3VipDO"
+  }]
+}
+```
+
+Hay que identificar el rol efectivo del contenedor y revisar su límite y región
+con el propietario de identidad. No ampliar roles CI ni inyectar claves de un
+administrador. Estas acciones otorgan al backend capacidad administrativa sobre ese
+pool; IAM no comprueba la doble prueba, que reside en el servidor. Esta entrega no
+incluye una autoridad aislada ni cambios de Infrastructure.
+
+### URLs necesarias antes del piloto
+
+El operador ha comunicado que añadió Google y sus URLs en Google Cloud. Conservar
+las anteriores y verificar también en el cliente Cognito del mismo pool:
+
+- CallbackURLs: `https://ai-dev.uonify.com/api/auth/mastererp/callback` y
+  `https://ai-dev.uonify.com/api/auth/google/callback`.
+- LogoutURLs: `https://ai-dev.uonify.com/` y, **necesaria para la prueba nativa**,
+  `https://ai-dev.uonify.com/api/auth/mastererp/link-native`.
+- Google Cloud: callback directo de ai-dev y
+  `https://mastererp-dev-uonify-277352717693.auth.us-west-1.amazoncognito.com/oauth2/idpresponse`.
+
+La vinculación usa COGNITO. Google puede seguir fuera de los proveedores habilitados
+del app client hasta preparar los vínculos. No iniciar un primer login federado
+Google antes de vincular al usuario nativo.
+
+### Orden de publicación de este incremento
+
+1. Ejecutar la QA local con migraciones locales hasta 155 y las nuevas pruebas.
+2. Publicar Database 155 por su puente y obtener el commit y huellas reales.
+3. Actualizar `migrations.lock` de Platform con ese paquete, sin inventar hashes.
+   Mientras siga en 154, esta entrega no está lista para CI/publicación de imagen.
+4. Publicar Platform con el piloto vacío y Google directo. Revisar IAM y URLs.
+5. Admitir una cuenta de prueba: Google, login nativo, confirmación; comprobar que
+   siguen iguales el sub nativo, usuario Uonify, chats y conexiones. Probar Google
+   distinta, ERP distinto, falta de membresía, replay y timeout.
+6. Ensayar el login federado en entorno aislado. Su admisión por usuario y logout
+   Hosted UI completo siguen pendientes antes de activarlo en el host compartido.
+
+Las 41 pruebas backend anteriores corresponden a la base publicada. Las nuevas
+`test_identity_linking.py`, `test_identity_link_authority.py` y
+`IdentityLinkCard.test.tsx` están preparadas, no ejecutadas. El script local y el
+harness CI incluyen las nuevas pruebas backend; el SDK se simula, sin AWS real.
+
+Lo siguiente conserva contexto del incremento inicial; el orden anterior sustituye
+su antiguo procedimiento manual de vinculación.
 
 ## Revisión recibida el 10-12-2026 — sin activar
 
@@ -19,9 +120,8 @@ Solo el flujo federado solicita además `profile`, sin cambiar el Google directo
 
 Bloqueos de activación que siguen abiertos:
 
-- Falta el flujo servidor que acredite control reciente de Google y del usuario
-  ERP nativo en el mismo intento, de un uso y ligado a sesión. Revisar un vínculo
-  histórico no sustituye esa prueba. No activar una Lambda de autovinculación.
+- El flujo servidor de doble prueba está preparado arriba y falta ejecutarlo.
+  No activar una Lambda de autovinculación.
 - `AdminLinkProviderForUser` debe ocurrir fuera de la transacción local, de forma
   idempotente y antes del primer login federado. Hay que mantener el sujeto del
   usuario ERP nativo; si ya existe un perfil Google separado, detener ese caso.
@@ -53,7 +153,8 @@ no recrear un índice existente ni borrar datos para conseguir unicidad.
 Platform conserva login, cookie y sesión Uonify. Cognito autentica y MasterERP
 reautoriza membresías, empresas y cada operación. `app/cognito_login.py` reutiliza
 los validadores JWT y el almacén ERP. No hay tablas paralelas de usuarios,
-tokens en el navegador, IAM administrativo en runtime ni unión por email.
+tokens en el navegador ni unión por email. El incremento de vinculación requiere
+los permisos administrativos de runtime detallados arriba, aún no aplicados.
 
 Se conservan `users.id` y `google_subject`. La identidad Google procede del claim
 `identities` firmado por Cognito, con un único vínculo Google inequívoco. Se
@@ -98,7 +199,7 @@ globalmente Google ni otras aplicaciones Cognito.
 2. Contar grupos duplicados de `(issuer,cognito_sub)` en la base Uonify. Si existen,
    investigar sin borrarlos. Medir bloqueo y duración del índice en copia desechable.
 3. Publicar Database con el puente habitual. Actualizar `migrations.lock` de Platform
-   solo con el commit y las seis líneas reales del paquete que incluya 154. La nueva
+   solo con el commit y las seis líneas reales del paquete que incluya 155. La nueva
    prueba de unicidad exige esa migración; no fabricar hashes ni ejecutar pytest en DEV.
 4. Preparar el change set del propietario de identidad: Google, proveedores y scopes
    existentes, callbacks `/api/auth/google/callback` y `/api/auth/mastererp/callback`
@@ -110,7 +211,8 @@ globalmente Google ni otras aplicaciones Cognito.
 6. Vincular Google al usuario Cognito existente mediante la operación administrativa
    oficial, tras revisar el destino exacto. Si hay perfiles separados, detener ese caso:
    no borrar perfiles ni trasladar permisos automáticamente. Esta entrega no ejecuta
-   ni automatiza `AdminLinkProviderForUser`.
+   esa operación en AWS; el incremento actual sí prepara su ejecución tras la
+   doble prueba y confirmación explícita, con el piloto desactivado.
 7. En entorno piloto aislado, probar ambas empresas, conservación de IDs, chats y
    conexiones, entrada a Ecommerce, permisos, cambio de cuenta, caducidad y logout.
 8. Preparar el resto de cuentas antes de cambiar el modo en el host compartido.
@@ -139,7 +241,7 @@ Frontend, desde `frontend/modules/0-uonify/0.2-app`, por el operador:
 
 ```bash
 npm run typecheck
-npm run test -- src/modules/auth/__tests__/federatedAuthUrl.test.ts src/modules/auth/__tests__/model.test.ts src/modules/auth/__tests__/integrated-identity.test.tsx src/modules/erp/__tests__/ConnectionRecovery.test.tsx src/modules/erp/__tests__/RealData.test.tsx src/modules/ecommerce/OrdersWorkspace.test.tsx
+npm run test -- src/modules/erp/__tests__/IdentityLinkCard.test.tsx src/modules/auth/__tests__/federatedAuthUrl.test.ts src/modules/auth/__tests__/model.test.ts src/modules/auth/__tests__/integrated-identity.test.tsx src/modules/erp/__tests__/ConnectionRecovery.test.tsx src/modules/erp/__tests__/RealData.test.tsx src/modules/ecommerce/OrdersWorkspace.test.tsx
 npm run build
 ```
 

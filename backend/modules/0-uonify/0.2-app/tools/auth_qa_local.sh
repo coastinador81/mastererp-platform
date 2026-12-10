@@ -15,8 +15,8 @@ docker image inspect "$python_image" >/dev/null
 docker image inspect "$postgres_image" >/dev/null
 docker volume inspect "$dependency_volume" >/dev/null
 test -f "$migrations_dir/001_identity.sql"
-test -f "$migrations_dir/154_erp_identity_unique.sql"
-for test_file in test_auth_entrar.py test_mastererp_connection.py test_cognito_login.py test_erp_recovery.py test_security_cookies.py; do
+test -f "$migrations_dir/155_erp_identity_link_attempts.sql"
+for test_file in test_auth_entrar.py test_mastererp_connection.py test_cognito_login.py test_erp_recovery.py test_security_cookies.py test_identity_linking.py test_identity_link_authority.py; do
   test -f "$backend_dir/tests/$test_file"
 done
 
@@ -100,7 +100,7 @@ if [ "$ready" != 1 ]; then
   exit 1
 fi
 
-echo 'Pruebas de autenticación sobre PostgreSQL desechable; migración local 154 incluida.'
+echo 'Pruebas de autenticación sobre PostgreSQL desechable; migración local 155 incluida.'
 docker run --rm --pull=never --platform linux/amd64 \
   --name "$qa_runner" --label "uonify.auth-qa.run=$qa_run" \
   --network "$qa_network" --user 1000:1000 --read-only \
@@ -117,4 +117,5 @@ docker run --rm --pull=never --platform linux/amd64 \
   --entrypoint python3.12 "$python_image" \
   -m pytest -p no:cacheprovider -q --tb=short \
   tests/test_auth_entrar.py tests/test_mastererp_connection.py \
-  tests/test_cognito_login.py tests/test_erp_recovery.py tests/test_security_cookies.py
+  tests/test_cognito_login.py tests/test_erp_recovery.py tests/test_security_cookies.py \
+  tests/test_identity_linking.py tests/test_identity_link_authority.py

@@ -4,6 +4,7 @@ import { Button, LinkButton, Select } from '@/shared/ui';
 import { liveStart } from '../api/live';
 import { useMastererp } from '../hooks/useMastererp';
 import { consumeLoginReturn, loginReturnNotice } from '../model/loginReturn';
+import { IdentityLinkCard } from './IdentityLinkCard';
 import '../styles/connection.css';
 
 /**
@@ -14,7 +15,7 @@ import '../styles/connection.css';
  * vista local la conexión se simula con datos de ejemplo (mocks/demo.ts).
  */
 export function ErpConnectionCard({ contextOnly = false }: { contextOnly?: boolean }) {
-  const { status, message, recoveryRequired, spaces, tenant, context, company, check, selectTenant, selectCompany, disconnect } = useMastererp();
+  const { status, message, recoveryRequired, identityLinkingAvailable, spaces, tenant, context, company, check, selectTenant, selectCompany, disconnect } = useMastererp();
   const uid = useId();
   const [leaving, setLeaving] = useState(false);
   const [notice, setNotice] = useState(loginReturnNotice);
@@ -93,6 +94,7 @@ export function ErpConnectionCard({ contextOnly = false }: { contextOnly?: boole
         </Button>
       ) : null}
       {status === 'error' ? <Button type="button" variant="outline" size="sm" onClick={() => void check()}>Revalidar acceso</Button> : null}
+      {identityLinkingAvailable && <IdentityLinkCard service={contextOnly ? 'ecommerce' : 'erp'} onLinked={() => void check()} />}
     </section>
   );
 }

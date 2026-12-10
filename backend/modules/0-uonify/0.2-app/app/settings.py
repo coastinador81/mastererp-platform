@@ -25,6 +25,8 @@ class Settings:
     # Staged rollout. The public Google button and session contract stay the same.
     login_provider: str = 'google'
     cognito_session_seconds: int = 12 * 60 * 60
+    # Explicit identity-linking pilot, loaded from the existing private files mechanism.
+    identity_linking_user_ids: tuple[str, ...] = ()
     # Kept off until provider parity and an approved chat presentation are verified.
     streaming_enabled: bool = False
     # Staged ADK coordinator. A job keeps its chosen engine even after restart.
@@ -191,6 +193,7 @@ def load_settings():
     semantic_pilot = load_semantic_model_pilot(directory, pilot_user_ids, test_projects)
     return Settings(
         login_provider=login_provider,
+        identity_linking_user_ids=pilot_users('identity-linking-pilot-users.json'),
         origin=origin,
         secrets_directory=str(directory),
         database={'host': os.environ.get('PGHOST', 'db'), 'dbname': 'uonify',

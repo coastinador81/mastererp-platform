@@ -22,7 +22,7 @@ class StartBody(BaseModel):
     returnTo: str = Field(max_length=512)
 
 
-def routes(settings, database, google, cloud_callback=None, drive_callback=None):
+def routes(settings, database, google, cloud_callback=None, drive_callback=None, identity_link_callback=None):
     router = APIRouter(prefix='/api/auth')
     cipher = Fernet(settings.encryption_key)
     federated = settings.login_provider == 'cognito_google'
@@ -152,6 +152,8 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
 
     @router.get('/google/callback')
     def callback(request: Request):
+        if identity_link_callback and request.query_params.get('state', '').startswith('identity_link_google_'):
+            return identity_link_callback(request, 'google')
         if drive_callback and request.query_params.get('state', '').startswith('drive_'):
             return drive_callback(request)
         if cloud_callback and request.query_params.get('state', '').startswith('cloud_'):

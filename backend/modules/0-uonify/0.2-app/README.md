@@ -4,7 +4,9 @@
 
 Ver [contrato y operación de la migración](LOGIN_COGNITO.md). Desactivado por
 defecto; conserva cuentas y rechaza vínculos incompatibles, sin unir por email.
-Depende de Database 154 y del paquete real actualizado en `migrations.lock`.
+El incremento de vinculación explícita depende de Database 155 y del paquete real
+actualizado en `migrations.lock` (aún pendiente). Exige doble prueba reciente,
+confirmación y admisión por lista privada; no activa el login federado global.
 AWS, vínculos, pruebas funcionales y activación quedan para el operador.
 
 ## Google One Tap — 10 de diciembre de 2026

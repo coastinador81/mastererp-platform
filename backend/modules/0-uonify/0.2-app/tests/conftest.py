@@ -42,7 +42,7 @@ def environment():
                      secrets_directory='/nonexistent-uonify-tests',
                      encryption_key=Fernet.generate_key(), google_client_id='test-client',
                      google_client_secret='test-only',
-                     adk_pilot_user_ids=(), material_adk_pilot_user_ids=(),
+                     adk_pilot_user_ids=(), material_adk_pilot_user_ids=(), identity_linking_user_ids=(),
                      live_pilot_user_ids=(), live_pilot_session_limit=None)
     provider = Provider()
     database = Database(config.database)

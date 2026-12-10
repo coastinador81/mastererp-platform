@@ -43,11 +43,13 @@ test('a temporary directory error offers retry rather than claiming missing perm
 });
 
 test('missing membership does not offer a reconnect that grants access', async () => {
-  vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'not_linked' } });
+  const get = vi.spyOn(api, 'get').mockResolvedValue({ connection: { status: 'not_linked' } });
   await act(() => useMastererp.getState().check());
   render(<ErpConnectionCard contextOnly />);
   expect(screen.getByText(/Tu identidad todavía no tiene acceso asignado/)).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Renovar acceso a MasterERP' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Acceso unificado')).not.toBeInTheDocument();
+  expect(get).toHaveBeenCalledTimes(1);
 });
 
 test('a single unselected space can be selected', async () => {
