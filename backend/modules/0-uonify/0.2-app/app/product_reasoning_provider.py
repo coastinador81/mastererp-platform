@@ -9,6 +9,7 @@ from .product_reasoning_validation import validated_candidates
 from .product_reasoning_diagnostics import rejection_diagnostics, safe_reasoning_diagnostics
 from .product_reasoning_output import (decode_wire_response, validate_shape,
     validate_resolutions, BASES, STATES, RESOLUTIONS)
+from .model_catalog import live_id
 
 PROMPT_VERSION = 4
 VERIFY_VERSION = 2
@@ -185,7 +186,7 @@ class ProductReasoner:
         wire = canonical = None; output_text = ''
         try:
             response = requests.post(
-                f'https://aiplatform.googleapis.com/v1/projects/{project}/locations/{LOCATION}/publishers/google/models/{ANALYSIS_MODEL}:generateContent',
+                f'https://aiplatform.googleapis.com/v1/projects/{project}/locations/{LOCATION}/publishers/google/models/{live_id(ANALYSIS_MODEL)}:generateContent',
                 headers={'Authorization': 'Bearer ' + token}, timeout=(10, 180),
                 json={'systemInstruction': {'parts': [{'text': SYSTEM + ('\n' + VERIFY if verification else '')}]},
                       'contents': [{'role': 'user', 'parts': parts}],
