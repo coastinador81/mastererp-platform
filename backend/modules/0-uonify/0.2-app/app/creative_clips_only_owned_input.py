@@ -31,6 +31,7 @@ _ORIGINS_SUBIDA = ("upload", "product_photo")
 # Alargar (04-12): el clip GENERADO y adoptado se promueve al espacio propio (creative_clips_only_clip_promotion).
 _ORIGIN_GENERADO = "generated"
 _MIME_VIDEO = "video/mp4"
+_MIME_IMAGEN_GENERADA = ("image/png", "image/jpeg")
 
 
 class ClipsOnlyOwnedInputError(Exception):
@@ -64,7 +65,9 @@ def clips_only_record_owned_input(c, *, owner_id: str, asset_id: str, receipt: S
     if not isinstance(receipt, StorageReceipt):
         raise ClipsOnlyOwnedInputError("Recibo de input no válido.")
     if kind == "image":
-        if origin not in _ORIGINS_SUBIDA:
+        # Imagen GENERADA en el Estudio y adoptada (plano del storyboard, 10-12): solo PNG o JPEG.
+        generated_image = origin == _ORIGIN_GENERADO and receipt.mime_type in _MIME_IMAGEN_GENERADA
+        if origin not in _ORIGINS_SUBIDA and not generated_image:
             raise ClipsOnlyOwnedInputError("origin no admitido para un input subido.")
     elif kind == "video":
         # Clip GENERADO promovido al espacio propio (Alargar, 04-12): solo origin 'generated' y solo MP4.

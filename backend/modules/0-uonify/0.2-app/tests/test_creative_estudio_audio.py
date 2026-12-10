@@ -170,7 +170,7 @@ def test_the_replies_without_price_never_offer_to_create():
 def test_one_piece_per_message_across_video_image_voice_and_music():
     from app import blender_tools
     pieces = blender_tools.ESTUDIO_PIECES
-    assert set(pieces) == {'prepare_text_video', 'prepare_image', 'prepare_voiceover', 'prepare_music'}
+    assert set(pieces) == {'prepare_text_video', 'prepare_image', 'prepare_voiceover', 'prepare_music', 'prepare_shot_video'}
     names = {item['name'] for item in (blender_tools.VOICE_DECLARATION, blender_tools.MUSIC_DECLARATION)}
     assert names == {'prepare_voiceover', 'prepare_music'}
 
