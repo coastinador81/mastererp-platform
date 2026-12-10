@@ -3,6 +3,7 @@ import logging
 from uuid import uuid4
 from cryptography.fernet import Fernet
 from fastapi import APIRouter, HTTPException, Request
+from urllib.parse import parse_qs
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from .onboarding import onboarding_state
@@ -13,6 +14,7 @@ from .security import (SESSION_COOKIE, OAUTH_COOKIE, digest, random_token,
                        require_origin, set_cookie, clear_cookie, limit_start)
 
 logger = logging.getLogger(__name__)
+ONE_TAP = 'onetap_'
 
 
 class StartBody(BaseModel):
@@ -26,11 +28,78 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
     federated = settings.login_provider == 'cognito_google'
     login = CognitoGoogleLogin(settings) if federated else google
     session_seconds = min(settings.session_seconds, settings.cognito_session_seconds) if federated else settings.session_seconds
+    # One Tap entrega un ID token de Google directo: solo con el login Google propio, nunca con Cognito.
+    one_tap = not federated and bool(settings.google_client_id)
 
     @router.get('/config')
     def config():
         return {'provider': 'google', 'mode': 'redirect', 'providers': ['google'],
-                'onboardingStage': 'profile', 'ready': settings.google_ready}
+                'onboardingStage': 'profile', 'ready': settings.google_ready, 'oneTap': one_tap}
+
+    def one_tap_origin(request):
+        # Petición del navegador desde la app o la web pública (mismo sitio). Sin Origin solo vale same-origin.
+        origin = request.headers.get('origin')
+        if origin is None:
+            return settings.origin if request.headers.get('sec-fetch-site') == 'same-origin' else None
+        return origin if origin in settings.one_tap_origins else None
+
+    @router.get('/google/one-tap/start')
+    def one_tap_start(request: Request):
+        origin = one_tap_origin(request)
+        if not origin or request.headers.get('sec-fetch-mode') == 'navigate':
+            raise HTTPException(403, detail={'error': 'invalid_origin', 'message': 'La petición no procede de Uonify.'})
+        if current_user_id(request):
+            body, browser = {'enabled': False, 'authenticated': True}, None
+        elif not one_tap:
+            body, browser = {'enabled': False}, None
+        else:
+            limit_start(database, request, 'one-tap:', 120)
+            state, browser, nonce = ONE_TAP + random_token(), random_token(), random_token()
+            expires = datetime.now(timezone.utc) + timedelta(minutes=10)
+            with database.connect() as connection:
+                connection.execute('DELETE FROM oauth_attempts WHERE expires_at < now() OR browser_hash=%s',
+                                   (digest(request.cookies.get(OAUTH_COOKIE, '')),))
+                connection.execute('INSERT INTO oauth_attempts VALUES (%s,%s,%s,%s,%s)',
+                                   (digest(state), digest(browser), nonce, cipher.encrypt(b'').decode(), expires))
+            body = {'enabled': True, 'clientId': settings.google_client_id, 'nonce': nonce, 'state': state}
+        response = JSONResponse(body)
+        if browser:
+            set_cookie(response, OAUTH_COOKIE, browser, 600, '/api/auth')
+        if origin != settings.origin:
+            response.headers['Access-Control-Allow-Origin'] = origin
+            response.headers['Access-Control-Allow-Credentials'] = 'true'
+        response.headers['Vary'] = 'Origin'
+        return response
+
+    @router.post('/google/one-tap')
+    async def one_tap_login(request: Request):
+        # Envío de formulario de nivel superior desde la página donde Google mostró One Tap.
+        if not one_tap_origin(request) or request.headers.get('origin') is None:
+            raise HTTPException(403, detail={'error': 'invalid_origin', 'message': 'La petición no procede de Uonify.'})
+        if request.headers.get('sec-fetch-site', 'same-origin') not in ('same-origin', 'same-site') \
+                or request.headers.get('sec-fetch-mode', 'navigate') != 'navigate' \
+                or request.headers.get('sec-fetch-dest', 'document') != 'document':
+            raise HTTPException(400, detail={'error': 'invalid_request', 'message': 'Entra desde la web de Uonify.'})
+        if not one_tap:
+            return failed('google_not_configured')
+        raw = await request.body()
+        form = parse_qs(raw.decode('utf-8', 'replace'), max_num_fields=4) if len(raw) <= 8192 else {}
+        credential, state = (form.get('credential') or [''])[0], (form.get('state') or [''])[0]
+        browser = request.cookies.get(OAUTH_COOKIE, '')
+        if not state.startswith(ONE_TAP) or not browser or len(state) > 256 or len(browser) > 256 \
+                or not credential or len(credential) > 4096:
+            return failed('invalid_state')
+        with database.connect() as connection:
+            attempt = connection.execute('''DELETE FROM oauth_attempts WHERE state_hash=%s
+                AND browser_hash=%s AND expires_at>now() RETURNING nonce''', (digest(state), digest(browser))).fetchone()
+        if not attempt:
+            return failed('invalid_state')
+        try:
+            identity = google.one_tap_identity(credential, attempt['nonce'])
+        except Exception:
+            # No imprimir el token ni información personal.
+            return failed('provider_error')
+        return signed_in(request, identity)
 
     @router.post('/google/start')
     def start(body: StartBody, request: Request):
@@ -96,7 +165,7 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
                 AND browser_hash=%s AND expires_at>now() RETURNING *''', (digest(state), digest(browser))).fetchone()
         if not attempt:
             return failed('invalid_state')
-        if state.startswith('cognito_login_') != federated:
+        if state.startswith('cognito_login_') != federated or state.startswith(ONE_TAP):
             return failed('invalid_state')
         if query.get('error'):
             return failed('access_denied' if query['error'] == 'access_denied' else 'provider_error')
@@ -108,6 +177,9 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
         except Exception:
             # No imprimir respuestas de Google, códigos, tokens ni información personal.
             return failed('provider_error')
+        return signed_in(request, identity)
+
+    def signed_in(request, identity):
         token = random_token()
         expires = datetime.now(timezone.utc) + timedelta(seconds=session_seconds)
         try:

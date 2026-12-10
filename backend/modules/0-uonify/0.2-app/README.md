@@ -7,6 +7,22 @@ defecto; conserva cuentas y rechaza vínculos incompatibles, sin unir por email.
 Depende de Database 154 y del paquete real actualizado en `migrations.lock`.
 AWS, vínculos, pruebas funcionales y activación quedan para el operador.
 
+## Google One Tap — 10 de diciembre de 2026
+
+El aviso de Google arriba a la derecha, en la app y en la web pública. El
+frontend sirve `/one-tap.js`; la web pública lo carga desde la app
+(`<script src="https://ai-dev.uonify.com/one-tap.js" defer>`).
+`GET /api/auth/google/one-tap/start` (CORS solo para `Settings.one_tap_origins`)
+crea un intento de un uso en `oauth_attempts` (estado `onetap_…`, nonce, cookie
+`uonify_oauth` del navegador). Google devuelve el ID token y el navegador lo envía
+en un formulario de nivel superior a `POST /api/auth/google/one-tap`, que exige
+Origin permitido, mismo sitio, intento del mismo navegador y valida con
+`google-auth` firma, `aud`, `iss`, `exp`, nonce y correo verificado. Abre la
+sesión de siempre (mismo `users.id` por `google_subject`, nunca por correo).
+Apagado con `UONIFY_LOGIN_PROVIDER=cognito_google`: allí el acceso es Cognito.
+En la consola de Google, el cliente OAuth necesita como orígenes JavaScript la
+app y la web pública que lo muestren.
+
 Antes de trabajar aquí, leer el [README de 0-uonify](../README.md): sus Reglas comunes y sus reglas de backend valen para esta carpeta y aquí no se repiten.
 
 Objetivo específico: el backend de la app de Uonify que se sirve en https://dev.uonify.com (API y workers).
