@@ -1,5 +1,12 @@
 # Aplicación Uonify
 
+## Login unificado preparado — 10 de diciembre de 2026
+
+Ver [contrato y operación de la migración](LOGIN_COGNITO.md). Desactivado por
+defecto; conserva cuentas y rechaza vínculos incompatibles, sin unir por email.
+Depende de Database 154 y del paquete real actualizado en `migrations.lock`.
+AWS, vínculos, pruebas funcionales y activación quedan para el operador.
+
 Antes de trabajar aquí, leer el [README de 0-uonify](../README.md): sus Reglas comunes y sus reglas de backend valen para esta carpeta y aquí no se repiten.
 
 Objetivo específico: el backend de la app de Uonify que se sirve en https://dev.uonify.com (API y workers).

@@ -10,6 +10,11 @@ const initial = useMastererp.getState();
 const list = '/espacio/ecommerce/pedidos';
 const at = '2026-12-08T13:00:00Z';
 
+beforeAll(async () => {
+  // Exclude cold module transforms from the category interaction timeout.
+  await import('./CatalogWorkspace');
+});
+
 function show(path: string, permissions = ['operations.orders.read'], status: typeof initial.status = 'connected', modules = ['digital_sales.ecommerce', 'erp.operations']) {
   useMastererp.setState({
     check: async () => {},
@@ -69,7 +74,7 @@ test('sin lectura de pedidos no llama a la API', async () => {
 test('una sesión sin vínculo válido no ofrece otro inicio de sesión ni consulta pedidos', async () => {
   const get = vi.spyOn(api, 'get');
   show(list, [], 'error');
-  expect(await screen.findByText(/aún no tiene acceso verificado a Pedidos/)).toBeVisible();
+  expect(await screen.findByText('No se ha podido verificar el acceso. Vuelve a intentarlo.')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Conectar MasterERP' })).not.toBeInTheDocument();
   expect(get).not.toHaveBeenCalled();
 });

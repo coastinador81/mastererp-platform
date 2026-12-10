@@ -60,12 +60,19 @@ async function guarded<T>(run: () => Promise<T>): Promise<T> {
 /** Respuesta del servidor, con la forma de la de Drive: el estado va dentro de `connection`. */
 interface StatusBody {
   connection?: LiveStatus;
+  listingError?: string | null;
   /** Sin prueba ni suscripción vigentes no se conecta ninguna herramienta (como Drive). */
   accessAllowed?: boolean;
 }
 
 const SUBSCRIPTION: LiveStatus = { status: 'disconnected', subscriptionRequired: true };
-const unwrap = (body: StatusBody): LiveStatus => (body.accessAllowed === false ? SUBSCRIPTION : body.connection ?? { status: 'disconnected' });
+const unwrap = (body: StatusBody): LiveStatus => {
+  if (body.accessAllowed === false) return SUBSCRIPTION;
+  if (body.listingError && body.connection?.status === 'connected') {
+    throw new MastererpError(503, body.listingError);
+  }
+  return body.connection ?? { status: 'disconnected' };
+};
 
 export const liveStatus = async (signal?: AbortSignal) => unwrap(await guarded(() => api.get<StatusBody>('/connections/erp', { signal })));
 
@@ -79,8 +86,8 @@ export const liveDisconnect = () => guarded(() => api.delete<unknown>('/connecti
  * ligado a la sesión y, al terminar, vuelve a /espacio?service=erp&erp=<resultado>. Solo se sale
  * hacia la pantalla de acceso de MasterERP; cualquier otro destino se rechaza.
  */
-export async function liveStart(): Promise<string> {
-  const body = await guarded(() => api.post<{ authUrl?: unknown }>('/connections/erp/start', { popup: false }));
+export async function liveStart(service?: 'ecommerce'): Promise<string> {
+  const body = await guarded(() => api.post<{ authUrl?: unknown }>('/connections/erp/start', { popup: false, ...(service ? { service } : {}) }));
   const url = URL.canParse(String(body.authUrl)) ? new URL(String(body.authUrl)) : null;
   if (!url || url.origin !== MASTERERP_LOGIN_ORIGIN || url.username || url.password) throw new MastererpError(503, 'erp_unavailable');
   return url.href;

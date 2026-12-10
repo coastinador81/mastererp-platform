@@ -19,8 +19,13 @@ export function trustedAuthUrl(raw: unknown, origin: string, provider: OAuthProv
     return null;
   }
   const sameOrigin = target.origin === new URL(origin).origin;
+  if (target.username || target.password) return null;
+  const federatedGoogle = provider === 'google'
+    && target.origin === 'https://mastererp-dev-uonify-277352717693.auth.us-west-1.amazoncognito.com'
+    && target.pathname === '/oauth2/authorize'
+    && target.searchParams.get('identity_provider') === 'Google';
   const trusted = target.protocol === 'https:' && TRUSTED_AUTH_HOSTS[provider].includes(target.hostname);
-  return sameOrigin || trusted ? target : null;
+  return sameOrigin || trusted || federatedGoogle ? target : null;
 }
 
 /** El backend vuelve aquí tras el acceso en el proveedor (prototipo: index.html?auth=return). */
@@ -40,6 +45,7 @@ export const isAuthReturn = (search: string): boolean => new URLSearchParams(sea
  * tipifica el error; un código desconocido usa el texto genérico.
  */
 const RETURN_ERRORS: Record<string, string> = {
+  account_link_required: 'Hay que verificar el vínculo de tu cuenta antes de completar el acceso. Contacta con quien administra tu espacio.',
   access_denied: 'Has cancelado el acceso. Puedes intentarlo de nuevo cuando quieras.',
   consent_declined: 'No has concedido el permiso. Puedes intentarlo de nuevo cuando quieras.',
   org_blocked: 'Tu organización no permite entrar en Uonify con esta cuenta. Prueba con otra forma de acceso.',

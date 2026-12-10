@@ -346,7 +346,7 @@ def test_identity_not_linked_and_api_failures(environment, erp):
         connect(client, erp)
         erp.spaces_mode = 'unauthorized'
         status = client.get(BASE).json()
-        assert status['listingError'] == 'erp_reconnect' and status['connection']['status'] == 'reauthorize'
+        assert status['listingError'] == 'erp_unavailable' and status['connection']['status'] == 'connected'
 
 
 def test_selection_is_checked_against_the_erp_and_drops_foreign_refs(environment, erp):

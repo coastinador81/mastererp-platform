@@ -22,6 +22,9 @@ class Settings:
     google_client_secret: str = ''
     secrets_directory: str = '/run/uonify'
     session_seconds: int = 7 * 24 * 60 * 60
+    # Staged rollout. The public Google button and session contract stay the same.
+    login_provider: str = 'google'
+    cognito_session_seconds: int = 12 * 60 * 60
     # Kept off until provider parity and an approved chat presentation are verified.
     streaming_enabled: bool = False
     # Staged ADK coordinator. A job keeps its chosen engine even after restart.
@@ -93,10 +96,13 @@ class Settings:
 
     @property
     def google_ready(self):
-        return bool(self.google_client_id and self.google_client_secret)
+        return self.login_provider == 'cognito_google' or bool(self.google_client_id and self.google_client_secret)
 
 
 def load_settings():
+    login_provider = os.environ.get('UONIFY_LOGIN_PROVIDER', 'google')
+    if login_provider not in ('google', 'cognito_google'):
+        raise RuntimeError('UONIFY_LOGIN_PROVIDER no válido')
     directory = Path(os.environ.get('UONIFY_SECRETS_DIR', '/run/uonify'))
     client = json.loads((directory / 'google-oauth.json').read_text()).get('web', {})
     origin = os.environ.get('UONIFY_ORIGIN', 'http://127.0.0.1:5173').rstrip('/')
@@ -178,6 +184,7 @@ def load_settings():
     from .uony_semantic_model import load_semantic_model_pilot
     semantic_pilot = load_semantic_model_pilot(directory, pilot_user_ids, test_projects)
     return Settings(
+        login_provider=login_provider,
         origin=origin,
         secrets_directory=str(directory),
         database={'host': os.environ.get('PGHOST', 'db'), 'dbname': 'uonify',

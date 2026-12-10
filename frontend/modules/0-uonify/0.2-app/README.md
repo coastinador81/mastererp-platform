@@ -1,5 +1,13 @@
 # Aplicación Uonify
 
+## Recuperación de acceso y login unificado — preparado
+
+Ecommerce distingue renovación, falta de membresía y errores temporales; permite
+recuperar acceso y volver a su espacio. El botón Google admite únicamente la ruta
+exacta de autorización del Cognito DEV configurado. Ver el contrato operativo en
+`backend/modules/0-uonify/0.2-app/LOGIN_COGNITO.md` de Platform. Cambio local sin
+validación funcional ni publicación; el login federado sigue desactivado por defecto.
+
 Carpeta `0.2-app` de la capa frontend. Antes de trabajar aquí, leer el [README de `0-uonify`](../README.md): sus Reglas comunes valen también para esta carpeta y aquí no se repiten.
 
 Objetivo específico: la interfaz web de Uonify en `https://dev.uonify.com`.

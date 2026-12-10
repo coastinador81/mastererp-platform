@@ -61,14 +61,14 @@ def _require(row, config):
         raise ErpError('erp_reconnect')
 
 
-def _access(database, cipher, config, user_id, row):
+def _access(database, cipher, config, user_id, row, *, force_refresh=False):
     """(access token, huella vigente) de la fila leída: de la memoria o refrescado en Cognito."""
     previous_status = row['status']
     recovering = previous_status == 'account_mismatch'
     current = refresh_fingerprint(row['refresh_encrypted'])
     with _lock:
         cached = _tokens.get((str(user_id), current))
-    if not recovering and cached and cached[0] > monotonic():
+    if not force_refresh and not recovering and cached and cached[0] > monotonic():
         return cached[1], current
     try:
         refresh_token = cipher.decrypt(row['refresh_encrypted'].encode()).decode()
@@ -101,7 +101,7 @@ def _access(database, cipher, config, user_id, row):
     return access, current
 
 
-def access_token(database, settings, user_id, *, config=None):
+def access_token(database, settings, user_id, *, config=None, force_refresh=False):
     """(access token, huella) de una conexión 'connected', sin exigir espacio ni empresa: sirve
     para elegirlos. Lanza ErpError('erp_reconnect' | 'erp_not_linked' | 'erp_unavailable' |
     'erp_changed')."""
@@ -111,7 +111,7 @@ def access_token(database, settings, user_id, *, config=None):
     # El estado heredado bloqueó la conexión sin sustituir su credencial.
     if not (row and row['issuer'] == config.issuer and row['status'] == 'account_mismatch'):
         _require(row, config)
-    return _access(database, Fernet(settings.encryption_key), config, user_id, row)
+    return _access(database, Fernet(settings.encryption_key), config, user_id, row, force_refresh=force_refresh)
 
 
 def credential_provider(database, settings, user_id, *, config=None):
@@ -156,6 +156,14 @@ def save(connection, user_id, issuer, identity, refresh_encrypted, scope, status
     Devuelve el estado resultante."""
     if status not in ('connected', 'not_linked'):
         raise ValueError('estado no admitido')
+    # Serialise even the absent-binding case across login and manual OAuth.
+    connection.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))',
+                       ('uonify-erp:' + issuer + ':' + identity['sub'],))
+    other = connection.execute('''SELECT user_id FROM erp_connections
+        WHERE issuer=%s AND cognito_sub=%s AND user_id<>%s LIMIT 1''',
+        (issuer, identity['sub'], user_id)).fetchone()
+    if other:
+        return 'account_mismatch'
     current = connection.execute('SELECT issuer,cognito_sub FROM erp_connections WHERE user_id=%s FOR UPDATE',
                                  (user_id,)).fetchone()
     if current and (current['issuer'], current['cognito_sub']) != (issuer, identity['sub']):

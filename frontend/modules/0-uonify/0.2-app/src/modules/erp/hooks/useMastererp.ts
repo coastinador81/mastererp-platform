@@ -9,6 +9,7 @@ interface MastererpState {
   status: MastererpStatus;
   /** Texto para la persona (literales de la app de Finanzas del equipo). */
   message: string | null;
+  recoveryRequired?: boolean;
   spaces: Space[];
   tenant: string;
   context: SpaceContext | null;
@@ -23,9 +24,9 @@ interface MastererpState {
 const MODULE = 'erp.finance';
 const READ_PERMISSIONS = ['administration.parties.read', 'administration.purchases.read', 'administration.read'];
 
-type Patch = Partial<Pick<MastererpState, 'status' | 'message' | 'spaces' | 'tenant' | 'context' | 'company' | 'moduleCatalog'>>;
+type Patch = Partial<Pick<MastererpState, 'status' | 'message' | 'recoveryRequired' | 'spaces' | 'tenant' | 'context' | 'company' | 'moduleCatalog'>>;
 
-const EMPTY = { spaces: [], tenant: '', context: null, company: '', moduleCatalog: undefined };
+const EMPTY = { recoveryRequired: false, spaces: [], tenant: '', context: null, company: '', moduleCatalog: undefined };
 
 /**
  * Estado que devuelve el servidor de Uonify (custodia la cuenta del ERP, como Drive), con los
@@ -34,9 +35,9 @@ const EMPTY = { spaces: [], tenant: '', context: null, company: '', moduleCatalo
 function fromLive(live: LiveStatus): Patch {
   if (live.subscriptionRequired) return { ...EMPTY, status: 'no-access', message: 'Necesitas una prueba o suscripción vigente para conectar tus herramientas.' };
   if (live.status === 'not_linked') return { ...EMPTY, status: 'no-access', message: 'Tu identidad todavía no tiene acceso asignado en MasterERP.' };
-  if (live.status === 'reauthorize') return { ...EMPTY, status: 'disconnected', message: 'Tu sesión ha finalizado. Vuelve a acceder.' };
+  if (live.status === 'reauthorize') return { ...EMPTY, status: 'disconnected', recoveryRequired: true, message: 'El acceso a MasterERP necesita renovarse. Tu sesión de Uonify sigue abierta.' };
   if (live.status === 'account_mismatch') return { ...EMPTY, status: 'error', message: 'La cuenta de MasterERP no coincide con la que conectaste. Desconecta para cambiar de cuenta.' };
-  if (live.status !== 'connected') return { ...EMPTY, status: 'disconnected', message: null };
+  if (live.status !== 'connected') return { ...EMPTY, status: 'disconnected', recoveryRequired: true, message: 'Conecta tu cuenta de MasterERP para acceder a este espacio.' };
   const spaces = (live.spaces ?? []).filter(space => typeof space?.id === 'string' && typeof space?.name === 'string');
   const tenant = live.tenantId ?? '';
   if (!spaces.length) return { ...EMPTY, status: 'no-access', message: 'Todavía no tienes un espacio asignado.' };
@@ -46,13 +47,13 @@ function fromLive(live: LiveStatus): Patch {
   const context: SpaceContext = { tenant_id: tenant, modules: live.modules ?? [MODULE], permissions: live.permissions ?? READ_PERMISSIONS, companies };
   if (!companies.length) return { spaces, tenant, context, company: '', moduleCatalog: live.moduleCatalog, status: 'no-access', message: 'No hay empresas activas autorizadas para este módulo.' };
   const company = companies.find(item => item.id === live.companyId)?.id ?? '';
-  return { spaces, tenant, context, company, moduleCatalog: live.moduleCatalog, status: 'connected', message: company ? null : 'Selecciona una empresa para continuar.' };
+  return { spaces, tenant, context, company, recoveryRequired: false, moduleCatalog: live.moduleCatalog, status: 'connected', message: company ? null : 'Selecciona una empresa para continuar.' };
 }
 
 const failure = (error: unknown): Patch =>
   error instanceof MastererpError && error.status === 401
-    ? { status: 'error', message: 'Tu sesión de Uonify ha cambiado. Vuelve a entrar.' }
-    : { status: 'error', message: 'No se pudo validar el acceso. Vuelve a intentarlo.' };
+    ? { ...EMPTY, status: 'error', message: 'Tu sesión de Uonify ha cambiado. Vuelve a entrar.' }
+    : { ...EMPTY, status: 'error', message: 'No se pudo validar el acceso. Vuelve a intentarlo.' };
 
 /**
  * Conexión con la cuenta del ERP para ERP · Finanzas: estado, espacio (inquilino) y empresa,

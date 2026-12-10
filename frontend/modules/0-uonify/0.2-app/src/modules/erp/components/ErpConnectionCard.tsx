@@ -14,13 +14,12 @@ import '../styles/connection.css';
  * vista local la conexión se simula con datos de ejemplo (mocks/demo.ts).
  */
 export function ErpConnectionCard({ contextOnly = false }: { contextOnly?: boolean }) {
-  const { status, message, spaces, tenant, context, company, check, selectTenant, selectCompany, disconnect } = useMastererp();
+  const { status, message, recoveryRequired, spaces, tenant, context, company, check, selectTenant, selectCompany, disconnect } = useMastererp();
   const uid = useId();
   const [leaving, setLeaving] = useState(false);
   const [notice, setNotice] = useState(loginReturnNotice);
   // Si la persona vuelve con «Atrás» desde MasterERP, el botón vuelve a estar disponible.
   useEffect(() => {
-    if (contextOnly) return;
     consumeLoginReturn();
     const reset = (event: PageTransitionEvent) => { if (event.persisted) setLeaving(false); };
     window.addEventListener('pageshow', reset);
@@ -30,7 +29,7 @@ export function ErpConnectionCard({ contextOnly = false }: { contextOnly?: boole
     setNotice(null);
     if (!USE_MOCKS) {
       setLeaving(true);
-      liveStart().then(
+      (contextOnly ? liveStart('ecommerce') : liveStart()).then(
         url => window.location.assign(url),
         () => { setLeaving(false); setNotice('No se ha podido abrir el acceso a MasterERP. Vuelve a intentarlo.'); },
       );
@@ -50,9 +49,9 @@ export function ErpConnectionCard({ contextOnly = false }: { contextOnly?: boole
           {on ? (USE_MOCKS ? 'Simulación' : 'Datos reales') : status === 'checking' ? 'Comprobando' : 'Sin conectar'}
         </span>
       </div>
-      {contextOnly && !on && status !== 'checking' ? <p role="status">Tu sesión de Uonify aún no tiene acceso verificado a Pedidos. Pide a quien administra tu espacio que revise tu acceso.</p> : null}
-      {!contextOnly && message ? <p className="erp-connection-message" role="status">{message}</p> : null}
-      {!contextOnly && notice && !on ? <p className="erp-connection-message" role="status">{notice}</p> : null}
+      {contextOnly && !on && status !== 'checking' && !message ? <p role="status">No se ha podido verificar el acceso. Vuelve a intentarlo.</p> : null}
+      {message ? <p className="erp-connection-message" role="status">{message}</p> : null}
+      {notice && !on ? <p className="erp-connection-message" role="status">{notice}</p> : null}
       {!contextOnly && (status === 'disconnected' || status === 'idle') ? (
         <>
           <p className="erp-connection-message">
@@ -65,7 +64,7 @@ export function ErpConnectionCard({ contextOnly = false }: { contextOnly?: boole
       ) : null}
       {on || status === 'no-access' ? (
         <div className="erp-connection-fields">
-          {spaces.length > 1 ? (
+          {spaces.length > 1 || (spaces.length === 1 && !tenant) ? (
             <label className="product-filter-field" htmlFor={`${uid}-tenant`}>
               <span>Espacio</span>
               <Select id={`${uid}-tenant`} value={tenant} onChange={event => void selectTenant(event.target.value)}>
@@ -87,6 +86,11 @@ export function ErpConnectionCard({ contextOnly = false }: { contextOnly?: boole
           ) : null}
           {!contextOnly && <LinkButton className="erp-connection-off" onClick={disconnect}>Desconectar</LinkButton>}
         </div>
+      ) : null}
+      {contextOnly && recoveryRequired && status === 'disconnected' ? (
+        <Button type="button" variant="primary" size="sm" disabled={leaving} onClick={connect}>
+          {leaving ? 'Abriendo acceso…' : 'Renovar acceso a MasterERP'}
+        </Button>
       ) : null}
       {status === 'error' ? <Button type="button" variant="outline" size="sm" onClick={() => void check()}>Revalidar acceso</Button> : null}
     </section>

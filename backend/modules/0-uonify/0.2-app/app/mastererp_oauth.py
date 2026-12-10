@@ -3,6 +3,7 @@ nonce) contra el cliente web público de Cognito del ERP. El servidor canjea y c
 la web solo ve el estado, el correo y los ids que necesita para elegir espacio y empresa. Solo
 lectura: los permisos los decide el ERP en cada llamada (Consultor C3, C4, C7 y C8)."""
 import logging
+from typing import Literal
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 from cryptography.fernet import Fernet, InvalidToken
@@ -41,6 +42,7 @@ FAILURES = {
 
 class StartBody(StrictBody):
     popup: bool = False
+    service: Literal['erp', 'ecommerce'] = 'erp'
 
 
 class SelectionBody(StrictBody):
@@ -82,6 +84,29 @@ def failure(error):
     return JSONResponse({'error': error.code, 'message': message}, status_code=status_code)
 
 
+def resolve_context(token, current, spaces):
+    """Canonical initial selection shared by connection and unified login."""
+    try:
+        found = [space['id'] for space in spaces(token)['spaces']]
+    except ErpError as error:
+        if error.code == 'erp_not_linked':
+            return 'not_linked', None, None
+        raise
+    if current and current['tenant_id'] and str(current['tenant_id']) in found:
+        return ('connected', str(current['tenant_id']),
+                str(current['company_id']) if current['company_id'] else None)
+    if len(found) != 1:
+        return 'connected', None, None
+    try:
+        context = spaces(token, found[0])['context']
+    except ErpError:
+        return 'connected', None, None
+    companies = selectable_companies(context)
+    if not companies:
+        return 'connected', None, None
+    return 'connected', found[0], companies[0]['id'] if len(companies) == 1 else None
+
+
 def routes(settings, database):
     router = APIRouter()
     config = load_mastererp_config()
@@ -103,7 +128,21 @@ def routes(settings, database):
         token, current = store.access_token(database, settings, user_id, config=config)
         try:
             try:
-                data = spaces(token, tenant_id)
+                try:
+                    data = spaces(token, tenant_id)
+                except ErpError as error:
+                    if error.code != 'erp_reconnect':
+                        raise
+                    # Only this read is retried, once, with a newly minted token.
+                    token, current = store.access_token(database, settings, user_id, config=config, force_refresh=True)
+                    try:
+                        data = spaces(token, tenant_id)
+                    except ErpError as retry_error:
+                        if retry_error.code == 'erp_reconnect':
+                            # A fresh token was rejected: don't label a valid refresh
+                            # credential as expired or invite repeated sign-ins.
+                            raise ErpError('erp_unavailable') from None
+                        raise
             except ErpError as error:
                 if not tenant_id or error.code not in ('erp_denied', 'erp_not_found'):
                     raise
@@ -141,7 +180,8 @@ def routes(settings, database):
     def start(request: Request, body: StartBody = StartBody()):
         require_origin(request, settings.origin)
         limit_start(database, request)
-        state = ('erp_popup_' if body.popup else 'erp_') + random_token()
+        prefix = 'erp_popup_' if body.popup else 'erp_ecommerce_' if body.service == 'ecommerce' else 'erp_'
+        state = prefix + random_token()
         browser, nonce, verifier = random_token(), random_token(), random_token()
         session = digest(request.cookies.get(SESSION_COOKIE, ''))
         expires = datetime.now(timezone.utc) + timedelta(minutes=10)
@@ -156,7 +196,8 @@ def routes(settings, database):
             if body.popup:
                 connection.execute('INSERT INTO erp_popup_flows(id,user_id,session_hash,expires_at) VALUES(%s,%s,%s,%s)',
                                    (digest(state), user['id'], session, expires))
-        response = JSONResponse({'authUrl': cognito.authorization_url(config, settings.origin, state, nonce, verifier),
+        options = {'identity_provider': 'Google'} if settings.login_provider == 'cognito_google' else {}
+        response = JSONResponse({'authUrl': cognito.authorization_url(config, settings.origin, state, nonce, verifier, **options),
                                  'flowId': digest(state) if body.popup else None})
         set_cookie(response, COOKIE, browser, 600, '/api/auth')
         return response
@@ -231,32 +272,13 @@ def routes(settings, database):
         response = finish_popup(database, request, request.query_params.get('state', ''), error)
         if response is None:
             # Vuelve a la app, no a «/?…»: la puerta de DEV deja «/» en la portada salvo las vueltas de APPQ.
-            response = RedirectResponse(settings.origin + '/espacio?service=erp&erp=' + (error or 'return'), status_code=303)
+            service = 'ecommerce' if request.query_params.get('state', '').startswith('erp_ecommerce_') else 'erp'
+            response = RedirectResponse(settings.origin + '/espacio?service=' + service + '&erp=' + (error or 'return'), status_code=303)
         clear_cookie(response, COOKIE, '/api/auth')
         return response
 
     def linked(token, current):
-        """(estado, espacio, empresa) según el ERP. Se conserva la elección previa de la misma cuenta
-        si su espacio sigue disponible; con un solo espacio y una sola empresa elegible, se eligen."""
-        try:
-            found = [space['id'] for space in spaces(token)['spaces']]
-        except ErpError as error:
-            if error.code == 'erp_not_linked':
-                return 'not_linked', None, None
-            raise
-        if current and current['tenant_id'] and str(current['tenant_id']) in found:
-            return ('connected', str(current['tenant_id']),
-                    str(current['company_id']) if current['company_id'] else None)
-        if len(found) != 1:
-            return 'connected', None, None
-        try:
-            context = spaces(token, found[0])['context']
-        except ErpError:
-            return 'connected', None, None
-        companies = selectable_companies(context)
-        if not companies:
-            return 'connected', None, None
-        return 'connected', found[0], companies[0]['id'] if len(companies) == 1 else None
+        return resolve_context(token, current, spaces)
 
     def link(request, user_id, current, tokens, nonce):
         identity = cognito.validate_id_token(config, tokens['id_token'], nonce)

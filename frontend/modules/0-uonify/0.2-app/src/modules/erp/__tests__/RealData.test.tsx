@@ -25,7 +25,12 @@ vi.mock('@/shared/mocks/utils', async importOriginal => ({
 }));
 
 const server = setupServer(...handlers);
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(async () => {
+  server.listen({ onUnhandledRequest: 'error' });
+  // Compile the lazy module before timing UI behaviour; cold transforms aren't
+  // part of the connection/API contract exercised by these tests.
+  await import('../components/FinanceWorkspace');
+});
 afterAll(() => server.close());
 beforeEach(() => {
   vi.clearAllMocks();

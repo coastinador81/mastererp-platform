@@ -1,12 +1,18 @@
 from datetime import datetime, timedelta, timezone
+import logging
 from uuid import uuid4
 from cryptography.fernet import Fernet
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from .onboarding import onboarding_state
+from .cognito_login import CognitoGoogleLogin
+from .mastererp_types import ErpError
+from . import mastererp_store
 from .security import (SESSION_COOKIE, OAUTH_COOKIE, digest, random_token,
                        require_origin, set_cookie, clear_cookie, limit_start)
+
+logger = logging.getLogger(__name__)
 
 
 class StartBody(BaseModel):
@@ -17,6 +23,9 @@ class StartBody(BaseModel):
 def routes(settings, database, google, cloud_callback=None, drive_callback=None):
     router = APIRouter(prefix='/api/auth')
     cipher = Fernet(settings.encryption_key)
+    federated = settings.login_provider == 'cognito_google'
+    login = CognitoGoogleLogin(settings) if federated else google
+    session_seconds = min(settings.session_seconds, settings.cognito_session_seconds) if federated else settings.session_seconds
 
     @router.get('/config')
     def config():
@@ -53,13 +62,15 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
     def begin(request):
         limit_start(database, request)
         state, browser, nonce, verifier = [random_token() for _ in range(4)]
+        if federated:
+            state = 'cognito_login_' + state
         expires = datetime.now(timezone.utc) + timedelta(minutes=10)
         previous = request.cookies.get(OAUTH_COOKIE, '')
         with database.connect() as connection:
             connection.execute('DELETE FROM oauth_attempts WHERE expires_at < now() OR browser_hash=%s', (digest(previous),))
             connection.execute('INSERT INTO oauth_attempts VALUES (%s,%s,%s,%s,%s)',
                                (digest(state), digest(browser), nonce, cipher.encrypt(verifier.encode()).decode(), expires))
-        return google.authorization_url(state, nonce, verifier), browser
+        return login.authorization_url(state, nonce, verifier), browser
 
     def current_user_id(request):
         token = request.cookies.get(SESSION_COOKIE, '')
@@ -85,21 +96,44 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
                 AND browser_hash=%s AND expires_at>now() RETURNING *''', (digest(state), digest(browser))).fetchone()
         if not attempt:
             return failed('invalid_state')
+        if state.startswith('cognito_login_') != federated:
+            return failed('invalid_state')
         if query.get('error'):
             return failed('access_denied' if query['error'] == 'access_denied' else 'provider_error')
         code = query.get('code', '')
         if not code or len(code) > 4096:
             return failed('provider_error')
         try:
-            identity = google.identity(code, attempt['nonce'], cipher.decrypt(attempt['verifier_encrypted'].encode()).decode())
+            identity = login.identity(code, attempt['nonce'], cipher.decrypt(attempt['verifier_encrypted'].encode()).decode())
         except Exception:
             # No imprimir respuestas de Google, códigos, tokens ni información personal.
             return failed('provider_error')
         token = random_token()
-        expires = datetime.now(timezone.utc) + timedelta(seconds=settings.session_seconds)
+        expires = datetime.now(timezone.utc) + timedelta(seconds=session_seconds)
+        try:
+            user_id = save_session(request, identity, token, expires)
+        except Exception as error:
+            logger.warning('login_persist_failed provider=%s code=%s', settings.login_provider,
+                           error.code if isinstance(error, ErpError) else 'storage_unavailable')
+            if federated:
+                login.discard(identity)
+                if isinstance(error, ErpError) and error.code == 'erp_changed':
+                    return failed('account_link_required')
+            return failed('provider_error')
+        if federated:
+            logger.info('login_success provider=cognito_google ref=%s', mastererp_store.opaque(user_id))
+        response = RedirectResponse(settings.return_url, status_code=303)
+        clear_cookie(response, OAUTH_COOKIE, '/api/auth')
+        set_cookie(response, SESSION_COOKIE, token, session_seconds)
+        return response
+
+    def save_session(request, identity, token, expires):
         with database.connect() as connection:
             # La identidad es sub de Google. Nunca se fusionan cuentas por correo.
-            user = connection.execute('''INSERT INTO users (id,google_subject,email,display_name)
+            if federated:
+                user = login.persist(connection, cipher, identity)
+            else:
+                user = connection.execute('''INSERT INTO users (id,google_subject,email,display_name)
                 VALUES (%s,%s,%s,%s) ON CONFLICT (google_subject) DO UPDATE
                 SET email=CASE WHEN users.deletion_requested_at IS NULL THEN excluded.email ELSE users.email END,
                 display_name=CASE WHEN users.deletion_requested_at IS NULL THEN excluded.display_name ELSE users.display_name END,
@@ -109,10 +143,7 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
             connection.execute('DELETE FROM sessions WHERE token_hash=%s OR expires_at<now()', (digest(previous),))
             connection.execute('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES (%s,%s,%s)',
                                (digest(token), user['id'], expires))
-        response = RedirectResponse(settings.return_url, status_code=303)
-        clear_cookie(response, OAUTH_COOKIE, '/api/auth')
-        set_cookie(response, SESSION_COOKIE, token, settings.session_seconds)
-        return response
+        return user['id']
 
     def failed(error):
         response = RedirectResponse(settings.return_url + '&error=' + error, status_code=303)
@@ -141,9 +172,21 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
     @router.post('/logout')
     def logout(request: Request):
         require_origin(request, settings.origin)
+        refresh = None
         with database.connect() as connection:
-            connection.execute('DELETE FROM sessions WHERE token_hash=%s', (digest(request.cookies.get(SESSION_COOKIE, '')),))
+            session_hash = digest(request.cookies.get(SESSION_COOKIE, ''))
+            if federated:
+                session = connection.execute('SELECT user_id FROM sessions WHERE token_hash=%s AND expires_at>now()',
+                                             (session_hash,)).fetchone()
+                if session:
+                    connection.execute('SELECT id FROM users WHERE id=%s FOR UPDATE', (session['user_id'],))
+                    connection.execute('DELETE FROM sessions WHERE user_id=%s', (session['user_id'],))
+                    refresh = mastererp_store.remove(connection, session['user_id'])
+            else:
+                connection.execute('DELETE FROM sessions WHERE token_hash=%s', (session_hash,))
             connection.execute('DELETE FROM oauth_attempts WHERE browser_hash=%s', (digest(request.cookies.get(OAUTH_COOKIE, '')),))
+        if refresh:
+            login.revoke_encrypted(cipher, refresh)
         response = JSONResponse({'ok': True})
         clear_cookie(response, SESSION_COOKIE)
         clear_cookie(response, OAUTH_COOKIE, '/api/auth')
