@@ -397,17 +397,20 @@ def test_ecommerce_without_finance_can_link_and_select_its_company(environment, 
         assert client.post(BASE + '/selection', json={'tenantId': TENANT, 'companyId': COMPANY}).status_code == 403
 
 
-def test_access_token_lives_at_most_240_seconds_and_invalid_grant_asks_to_reconnect(environment, erp, monkeypatch):
+@pytest.mark.parametrize('clock_start', [1000.0, 156.1])
+def test_access_token_lives_at_most_240_seconds_and_invalid_grant_asks_to_reconnect(environment, erp, monkeypatch, clock_start):
     config, google, db = environment
     with client_for(config, google) as client:
         ready(client, google, db); connect(client, erp)
-    owner, clock = user_id(db), [time.monotonic()]
+    owner, clock = user_id(db), [clock_start]
     monkeypatch.setattr(store, 'monotonic', lambda: clock[0])
     provider = store.credential_provider(db, config, owner)
     first, second = provider(), provider()
     assert erp.refreshes == 1 and first == second and first.fingerprint == store.connection_fingerprint(db, owner)
-    assert all(expires - clock[0] <= 240 for expires, _ in store._tokens.values())
-    clock[0] += 241
+    # Compare absolute deadlines: subtracting floats can turn 240 into
+    # 240.00000000000003. Cover both integral and fractional clocks.
+    assert store._tokens and all(expires <= clock[0] + 240 for expires, _ in store._tokens.values())
+    clock[0] += 240
     assert provider().access_token != first.access_token and erp.refreshes == 2
     erp.rotate = True; clock[0] += 241
     rotated = provider()
