@@ -174,12 +174,14 @@ function CatalogSession({runtime, route, navigation}) {
     return () => controller.abort();
   }, [location.mode, route, revision]);
   const refresh = () => {runtime.invalidateReads?.();setRevision(value => value + 1);};
-  async function uploadProductImage(productId, file) {
-    const ticket = await catalogRequest(runtime, `${definition.path}/${encodeURIComponent(productId)}/images/upload-request`, {method: 'POST', body: JSON.stringify({filename: file.name, content_type: file.type, size: file.size})});
+  async function uploadCatalogImage(path, file) {
+    const ticket = await catalogRequest(runtime, path, {method: 'POST', body: JSON.stringify({filename: file.name, content_type: file.type, size: file.size})});
     const form = new FormData(); Object.entries(ticket.upload.fields).forEach(([key, value]) => form.append(key, value)); form.append('file', file);
     const response = await fetch(ticket.upload.url, {method: 'POST', body: form}); if (!response.ok) throw new Error('upload_failed');
     return {id: ticket.id, key: ticket.key, name: ticket.name, url: ticket.url, content_type: ticket.content_type};
   }
+  const uploadProductImage = (id, file) => uploadCatalogImage(`/v1/products/${encodeURIComponent(id)}/images/upload-request`, file);
+  const uploadCategoryImage = file => uploadCatalogImage('/v1/catalog/categories/images/upload-request', file);
   async function createVariantAttribute(preset) {
     if (!canCreateAttributes || busy) return false;
     setBusy(true); setError('');
@@ -252,7 +254,7 @@ function CatalogSession({runtime, route, navigation}) {
           catalogLink={href}
           runtime={runtime}
           key={`${location.mode}:${record?.[definition.key] || 'new'}:${record?.version || ''}`}
-          {...{definition, route, record, writable, busy, save, categoryOptions, brandOptions, supplierOptions, attributeOptions, uploadProductImage, createVariantAttribute, canCreateAttributes, financePricingConfig: route === 'products' ? financePricingConfig : undefined}}
+          {...{definition, route, record, writable, busy, save, categoryOptions, brandOptions, supplierOptions, attributeOptions, uploadProductImage, uploadCategoryImage, createVariantAttribute, canCreateAttributes, financePricingConfig: route === 'products' ? financePricingConfig : undefined}}
           notify={setNotice}
           companyCurrency={runtime.companyProfile?.base_currency_code || 'USD'}
         />}

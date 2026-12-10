@@ -51,6 +51,14 @@ def _request(event: dict[str, Any], repository: ProductsRepository, media: Produ
     if product_id:
         UUID(product_id)
     path = http.get("path", event.get("rawPath", ""))
+    if method == "POST" and path.endswith("/catalog/categories/images/upload-request"):
+        repository.require_category_write()
+        if media is None:
+            raise HttpError(503, "Category media is not configured", code="media_unavailable")
+        try:
+            return 201, media.upload_request("categories", parse_body(event))
+        except ValueError:
+            raise HttpError(400, "Use a JPG, PNG or WebP image up to 5 MB", code="invalid_image")
     if method == "POST" and product_id and path.endswith("/images/upload-request"):
         repository.require_write()
         repository.get(product_id)
@@ -106,10 +114,14 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         method = event.get("requestContext", {}).get("http", {}).get("method", "GET").upper()
         product_id = (event.get("pathParameters") or {}).get("product_id")
         operation = "catalog.products.read" if method == "GET" else "catalog.products.update" if product_id else "catalog.products.create"
+        path = event.get("requestContext", {}).get("http", {}).get("path", event.get("rawPath", ""))
+        category_upload = method == "POST" and path.endswith("/catalog/categories/images/upload-request")
+        if category_upload:
+            operation = "catalog.categories.update"
         with db_connection(tenant_id=tenant_id, correlation_id=correlation_id, operation=operation) as connection:
             auth = resolve_auth(event, connection, verified_claims=claims)
             connection.execute("SELECT set_config('app.current_user_id',%s,true)", (str(auth.user_id),))
-            status, body = _request(event, ProductsRepository(connection), ProductMedia(tenant_id) if product_id and method == "POST" else None)
+            status, body = _request(event, ProductsRepository(connection), ProductMedia(tenant_id) if method == "POST" and (product_id or category_upload) else None)
         return api_response(status, body)
     except HttpError as error:
         return api_response(error.status, {"error": {"code": error.code, "message": error.message}, "correlation_id": correlation_id})

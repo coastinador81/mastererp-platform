@@ -56,7 +56,7 @@ CATALOG_RECORD = r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}'
 CATALOG_COLLECTION = r'(?:products|catalog/(?:categories|attributes|brands|suppliers))'
 CATALOG_OPERATIONS = {
     'GET': rf'{CATALOG_COLLECTION}(?:/{CATALOG_RECORD})?',
-    'POST': rf'{CATALOG_COLLECTION}|products/{ID}/images/upload-request',
+    'POST': rf'{CATALOG_COLLECTION}|products/{ID}/images/upload-request|catalog/categories/images/upload-request',
     'PATCH': rf'{CATALOG_COLLECTION}/{CATALOG_RECORD}',
 }
 OPERATIONS = {
