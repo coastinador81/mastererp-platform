@@ -25,6 +25,8 @@ from uuid import UUID
 
 from .creative_clips_only_binding import ClipLimits, clip_limits
 from .creative_clips_only_context_loader import ClipsOnlyContextInputs
+from .creative_media_limits import MediaLimits, media_limits_from_snapshot
+from .creative_image_contracts import ImageRequest
 from .creative_google_claim_context import load_google_claim_context
 from .creative_google_dispatch_codes import (CLAIM_CONTEXT_INVALID,
                                              CLIPS_ONLY_DISPATCH_CODES,
@@ -35,6 +37,9 @@ from .creative_google_generation_authority import (GoogleGenerationAuthority,
 # Región Veo del prefijo/bucket (co-ubicación, condición del Consultor). google_location se DERIVA del
 # endpoint reconstruido y se valida == us-central1 (no es parámetro libre).
 _VEO_LOCATION = 'us-central1'
+# Imagen del Estudio (Nano Banana, generateContent síncrono): endpoint global de Vertex. La salida no la escribe
+# Google en el bucket: el worker sube los bytes devueltos al staging del intento (creative_inline_media_staging).
+_IMAGE_LOCATION = 'global'
 _ENDPOINT_LOCATION = re.compile(r'/locations/([^/]+)/')
 
 
@@ -74,17 +79,23 @@ class ClipsOnlyLiveProvider(Protocol):
         ...
 
 
-def _location_from_endpoint(endpoint: str) -> str:
+def _location_from_endpoint(endpoint: str, request=None) -> str:
     match = _ENDPOINT_LOCATION.search(endpoint) if isinstance(endpoint, str) else None
     location = match.group(1) if match else None
-    if location != _VEO_LOCATION:
-        raise ClipsOnlyReaderError('La región del endpoint Veo no es us-central1.')
+    expected = _IMAGE_LOCATION if isinstance(request, ImageRequest) else _VEO_LOCATION
+    if location != expected:
+        raise ClipsOnlyReaderError('La región del endpoint no es la de su modelo.')
     return location
 
 
-def _limits_from_snapshot(snapshot: object) -> ClipLimits:
+def _limits_from_snapshot(snapshot: object, request=None) -> ClipLimits | MediaLimits:
     if not isinstance(snapshot, dict):
         raise ClipsOnlyReaderError('El snapshot de límites no es válido.')
+    if isinstance(request, ImageRequest):
+        try:
+            return media_limits_from_snapshot(snapshot)
+        except Exception as error:
+            raise ClipsOnlyReaderError('Los límites persistidos no son admisibles.') from error
     duration = snapshot.get('maxDurationSeconds')
     resolution = snapshot.get('resolution')
     try:
@@ -113,7 +124,7 @@ def _assemble_inputs(claim, *, request, operation_id: str, request_sha256: str,
     authority = GoogleGenerationAuthority(
         owner_user_id=claim.user_id, uonify_project_id=quote_row.get('uonify_project_id'),
         google_project=quote_row.get('google_project_id'),
-        google_location=_location_from_endpoint(request.endpoint),
+        google_location=_location_from_endpoint(request.endpoint, request),
         model=request.model, job_id=claim.job_id, source_step_id=claim.step_id,
         operation_id=operation_id, request_sha256=request_sha256, approval_id=approval_id,
         quote_sha256=quote_row.get('quote_sha256'),
@@ -127,7 +138,7 @@ def _assemble_inputs(claim, *, request, operation_id: str, request_sha256: str,
         fence_epoch=attempt_row.get('fence_epoch'))
     return ClipsOnlyContextInputs(
         authority, fence, request, live.output_bucket, output_prefix,
-        _limits_from_snapshot(quote_row.get('limits_snapshot')),
+        _limits_from_snapshot(quote_row.get('limits_snapshot'), request),
         live.catalog, live.preflight, live.preflight_receipt, live.input_binding,
         live.allowed_buckets, live.allowed_output_buckets, live.identity)
 

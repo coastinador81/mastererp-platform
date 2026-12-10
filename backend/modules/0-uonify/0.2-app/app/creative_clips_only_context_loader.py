@@ -37,6 +37,8 @@ from .creative_google_dispatch_codes import (BODY_LIMITS, CONTEXT_INVALID,
                                              PROVIDER_BINDING_MISMATCH)
 from .creative_google_generation_caller import GoogleGenerationStepContext
 from .creative_google_provider_request import bind_google_provider_request
+from .creative_image_contracts import ImageRequest
+from .creative_media_limits import MediaLimits, assert_image_body_matches_limits
 from .creative_request_fingerprint import request_snapshot_json
 from .creative_video_contracts import VideoRequest
 
@@ -66,10 +68,10 @@ class ClipsOnlyContextInputs:
     """Lo que el `reader` reconstruye de las filas persistidas del claim (SQL aislado del loader)."""
     authority: GoogleGenerationAuthority
     fence: GoogleGenerationFence
-    request: VideoRequest
+    request: VideoRequest | ImageRequest
     bucket: str
     persisted_output_prefix: str      # de reserve_once (129), para claim.attempt_id
-    approved_limits: ClipLimits        # 8 s/720p del binding aprobado
+    approved_limits: ClipLimits | MediaLimits   # 8 s/720p del clip, o 1 imagen 1K + proporción
     catalog: object
     preflight: object
     preflight_receipt: object
@@ -91,8 +93,14 @@ class ClipsOnlyContextReader(Protocol):
         ...
 
 
-def _assert_body_matches_limits(request: VideoRequest, limits: ClipLimits) -> None:
-    """Q2 (W2): el cuerpo Veo debe reflejar EXACTAMENTE los límites que el cliente aprobó."""
+def _assert_body_matches_limits(request: VideoRequest | ImageRequest, limits) -> None:
+    """Q2 (W2): el cuerpo debe reflejar EXACTAMENTE los límites que el cliente aprobó."""
+    if isinstance(request, ImageRequest):
+        try:
+            assert_image_body_matches_limits(request.body, limits)
+        except ValueError as error:
+            raise ClipsOnlyContextError(str(error), code=BODY_LIMITS) from None
+        return
     params = request.body.get('parameters') if isinstance(request.body, dict) else None
     if not isinstance(params, dict):
         raise ClipsOnlyContextError('El cuerpo Veo no trae parameters.')
@@ -130,8 +138,8 @@ class ClipsOnlyContextLoader:
         inputs = self._reader.read(c, claim, token_provider, now)
         if not isinstance(inputs, ClipsOnlyContextInputs):
             raise ClipsOnlyContextError('El reader no devolvió inputs canónicos.')
-        if not isinstance(inputs.request, VideoRequest):
-            raise ClipsOnlyContextError('La petición reconstruida no es un VideoRequest.')
+        if not isinstance(inputs.request, (VideoRequest, ImageRequest)):
+            raise ClipsOnlyContextError('La petición reconstruida no es un vídeo ni una imagen.')
         # (1) el prefijo que usaremos es el del MISMO intento del claim (condición Consultor paso 3).
         if inputs.fence.attempt_id != getattr(claim, 'attempt_id', None):
             raise ClipsOnlyContextError('El fence no corresponde al intento del claim.')

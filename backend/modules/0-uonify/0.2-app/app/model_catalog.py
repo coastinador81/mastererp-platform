@@ -107,6 +107,12 @@ ALIASES = {alias.name: alias for alias in (
     Alias('voz.narracion', 'gemini-tts', 'gemini-2.5-flash-tts', False, 'Voz en off'),
     Alias('musica.clip', 'lyria-clip', 'lyria-3-clip-preview', False, 'Música'),
 )}
+# Funciones que pasan SOLAS al modelo más nuevo que haya superado la prueba de humo. Las del
+# Estudio cambian solo cuando su modelo se retira o desaparece, porque su precio y su contrato
+# (cotización, duración, formatos) están fijados al modelo base: un sucesor se prueba y queda
+# listo, pero no se usa hasta que haga falta (o hasta que el precio vivo exista).
+NEWEST_ALIASES = frozenset({'chat.agente', 'chat.ligero', 'chat.razonamiento', 'voz.vivo',
+                            'voz.transcripcion'})
 # Chirp 3 HD (Cloud Text-to-Speech) no es un modelo de Vertex: no se versiona por id y queda fijo.
 FIXED_MODELS = frozenset({'chirp-3-hd'})
 
@@ -156,15 +162,18 @@ class _Store:
         with self._lock:
             if self._state is not None and now - self._read_at < CACHE_SECONDS:
                 return self._state
-            raw = None
+            raw, unavailable = None, ()
             client = self._redis()
             if client is not None:
                 try:
                     raw = client.get(STATE_KEY)
+                    unavailable = tuple(client.hkeys(UNAVAILABLE_KEY) or ())
                 except Exception as error:
                     logger.warning('model_catalog_read_failed error_class=%s',
                                    type(error).__name__)
             self._state = parse_state(raw) or {}
+            if unavailable:
+                self._state = {**self._state, '_unavailable': frozenset(unavailable)}
             self._read_at = now
             return self._state
 
@@ -179,6 +188,10 @@ class _Store:
         with self._lock:
             self._state = parse_state(raw) or {}
             self._read_at = time.monotonic()
+
+    def forget(self):
+        with self._lock:
+            self._read_at = 0.0
 
     def override(self, state):
         """Solo pruebas: fija el estado sin Redis."""
@@ -223,6 +236,28 @@ def _retire_soon(info: dict, today: date) -> bool:
     return (when - today).days <= RETIRE_MARGIN_DAYS
 
 
+UNAVAILABLE_KEY = 'uonify:model-catalog:unavailable'
+UNAVAILABLE_SECONDS = 24 * 60 * 60
+
+
+def report_unavailable(model: str) -> None:
+    """Google dijo que un modelo VIVO no existe (404): deja de usarse ya, sin esperar al
+    vigilante. Los ids base nunca se marcan (no hay a dónde volver)."""
+    if not isinstance(model, str) or model in _BASE_TO_ALIAS or family_of(model) is None:
+        return
+    client = STORE._redis()
+    if client is None:
+        return
+    try:
+        client.hset(UNAVAILABLE_KEY, model, str(int(time.time())))
+        client.expire(UNAVAILABLE_KEY, UNAVAILABLE_SECONDS)
+        logger.warning('model_catalog_unavailable model=%s', model)
+    except Exception as error:
+        logger.warning('model_catalog_unavailable_write_failed error_class=%s',
+                       type(error).__name__)
+    STORE.forget()
+
+
 def usable(model: str, alias: Alias, state: dict, today: date | None = None) -> bool:
     """Un id vivo es usable para una función si es de su familia, pasó la prueba de humo,
     Google lo lista, no se retira en los próximos 30 días y cumple GA cuando hace falta."""
@@ -234,6 +269,8 @@ def usable(model: str, alias: Alias, state: dict, today: date | None = None) -> 
     if not isinstance(info, dict):
         return False
     if info.get('smoke') != 'passed' or info.get('missing_since'):
+        return False
+    if model in (state.get('_unavailable') or ()):
         return False
     if alias.ga_only and info.get('launch_stage') != 'ga':
         return False
@@ -256,6 +293,16 @@ def allowed_models(alias_name: str) -> frozenset:
     state = STORE.state()
     live = {model for model in (state.get('models') or {}) if usable(model, alias, state)}
     return frozenset({alias.base, *live})
+
+
+_BASE_TO_ALIAS = {alias.base: alias.name for alias in ALIASES.values()}
+
+
+def live_id(model: str) -> str:
+    """El id que se manda a Google para un id BASE (el que guardan BD, comprobaciones y
+    listas blancas). Un id que no es base de ninguna función se devuelve igual."""
+    alias_name = _BASE_TO_ALIAS.get(model) if isinstance(model, str) else None
+    return resolve_model(alias_name) if alias_name else model
 
 
 def canonical_model(model: str) -> str:

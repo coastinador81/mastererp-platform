@@ -46,8 +46,12 @@ from .creative_google_adoption_runner import AdoptionContext
 from .creative_google_generation_authority import (GoogleGenerationAuthority,
                                                    GoogleGenerationFence)
 from .creative_google_provider_namespace import google_provider_output_uri
+from .creative_image_contracts import IMAGE_MODELS
 
 _VEO_LOCATION = 'us-central1'
+# Imagen del Estudio: endpoint global (generateContent síncrono, sin operación LRO). El bucket de salida sigue
+# siendo el §6 del cliente, co-ubicado con Veo (US-CENTRAL1).
+_IMAGE_LOCATION = 'global'
 _ENDPOINT_LOCATION = re.compile(r'/locations/([^/]+)/')
 
 
@@ -55,11 +59,11 @@ class ClipsOnlyAdoptionLoaderError(ValueError):
     """Fail-closed DETERMINISTA del adoption context_loader clips-only."""
 
 
-def _location_from_endpoint(endpoint: object) -> str:
+def _location_from_endpoint(endpoint: object, *, inline: bool = False) -> str:
     match = _ENDPOINT_LOCATION.search(endpoint) if isinstance(endpoint, str) else None
     location = match.group(1) if match else None
-    if location != _VEO_LOCATION:
-        raise ClipsOnlyAdoptionLoaderError('La región del endpoint de la operación no es us-central1.')
+    if location != (_IMAGE_LOCATION if inline else _VEO_LOCATION):
+        raise ClipsOnlyAdoptionLoaderError('La región del endpoint de la operación no es la de su modelo.')
     return location
 
 
@@ -120,7 +124,8 @@ class ClipsOnlyAdoptionLoader:
         if not isinstance(operation, dict) or not isinstance(operation.get('model'), str):
             raise ClipsOnlyAdoptionLoaderError('La operación del padre no es verificable.')
         model = operation['model']
-        google_location = _location_from_endpoint(operation.get('endpoint'))
+        inline = model in IMAGE_MODELS
+        google_location = _location_from_endpoint(operation.get('endpoint'), inline=inline)
         # Intento SUCCEEDED del padre: operation_name (providerOperation) + output_prefix §6.
         # BELT (Consultor, opción b): la unicidad «≤1 succeeded por paso» es invariante de CONTROL-FLOW
         # (lease/fencing + gate dependsOn=='succeeded', coordinator:583), NO constraint de BD (088 no tiene
@@ -139,8 +144,15 @@ class ClipsOnlyAdoptionLoader:
         receipt = parent_attempt.get('result_receipt')
         operation_name = receipt.get('providerOperation') if isinstance(receipt, dict) else None
         output_prefix = parent_attempt.get('output_prefix')
-        if (not isinstance(operation_name, str) or not operation_name
-                or not isinstance(output_prefix, str) or not output_prefix):
+        if inline:
+            # Medio síncrono: Google no deja operación; el recibo del padre lo dice (completed, sin handle).
+            if (not isinstance(receipt, dict) or receipt.get('providerState') != 'completed'
+                    or operation_name is not None):
+                raise ClipsOnlyAdoptionLoaderError('El intento padre no es una imagen completada.')
+            operation_name = ''
+        elif not isinstance(operation_name, str) or not operation_name:
+            raise ClipsOnlyAdoptionLoaderError('El intento padre no dejó operación/prefijo verificables.')
+        if not isinstance(output_prefix, str) or not output_prefix:
             raise ClipsOnlyAdoptionLoaderError('El intento padre no dejó operación/prefijo verificables.')
         # Mismas tres identidades que usó claim_creative_step: la operación es la del paso padre que hizo el POST.
         if parents[0].request_operation_id != operation_id:
@@ -191,5 +203,6 @@ class ClipsOnlyAdoptionLoader:
                 f'uonify:clips-only-asset:{claim.job_id}:{operation_id}')),
             owner_project_id=quote.get('uonify_project_id'), revision=1,
             # 29j-B: instante del POST del padre para la ventana de render del age-disambig (staging).
-            parent_provider_started_at=parent_attempt.get('provider_started_at'))
+            parent_provider_started_at=parent_attempt.get('provider_started_at'),
+            inline=inline)
         return authority, fence, context

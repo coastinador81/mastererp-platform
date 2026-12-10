@@ -25,7 +25,7 @@ import requests
 from cryptography.fernet import Fernet
 from fastapi import APIRouter, HTTPException, Request
 
-from .creative_clips_only_drive_delivery import (ClipsOnlyDriveDeliveryError,
+from .creative_clips_only_drive_delivery import (DELIVERABLE_MIMES, ClipsOnlyDriveDeliveryError,
                                                  deliver_clip_to_drive)
 from .creative_clips_only_drive_delivery_store import (
     ClipsOnlyDriveDeliveryStoreError, clips_only_get_delivery,
@@ -40,12 +40,14 @@ from .security import require_origin
 _DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
 
 
-def _clip_name(job_id: str) -> str:
+def _clip_name(job_id: str, mime_type: str = "video/mp4") -> str:
     """Nombre de archivo simple y card-safe para el clip en el Drive del cliente. El nombre VISIBLE es
     decisión UX del dueño/Frontend-app; aquí solo un nombre simple garantizado (lo valida _safe_name del
     núcleo). Se sanea el job_id (UUID) para no arrastrar caracteres no admitidos."""
     safe = re.sub(r"[^A-Za-z0-9_-]", "", str(job_id))[:40]
-    return f"uony-clip-{safe or 'estudio'}.mp4"
+    if mime_type == "video/mp4":
+        return f"uony-clip-{safe or 'estudio'}.mp4"
+    return f"uony-imagen-{safe or 'estudio'}.{DELIVERABLE_MIMES.get(mime_type, 'png')}"
 
 
 def routes(settings, database, cloud, drive):
@@ -147,7 +149,7 @@ def routes(settings, database, cloud, drive):
         session = requests.Session()
         try:
             receipt = deliver_clip_to_drive(
-                receipt=adopted.receipt, name=_clip_name(job_id),
+                receipt=adopted.receipt, name=_clip_name(job_id, adopted.receipt.mime_type),
                 reserved_file_id=reserved, cloud_token=cloud_token,
                 drive_token=drive_token, provider=drive, session=session)
         except ClipsOnlyDriveDeliveryError:

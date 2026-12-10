@@ -1,4 +1,4 @@
-"""Liga una petición durable Veo/Omni a su namespace y autoridad exactos."""
+"""Liga una petición durable Veo/Omni (o una imagen síncrona del Estudio) a su namespace y autoridad exactos."""
 
 from dataclasses import dataclass
 
@@ -9,6 +9,7 @@ from .creative_google_generation_authority import (
     google_generation_authority_snapshot, google_generation_fence_snapshot)
 from .creative_google_provider_namespace import (
     GoogleProviderOutputNamespace, google_provider_output_namespace)
+from .creative_image_contracts import IMAGE_MODELS, ImageRequest
 from .creative_request_fingerprint import fingerprint
 from .creative_video_contracts import VideoRequest
 
@@ -19,24 +20,35 @@ _VEO = veo_model_ids()
 
 @dataclass(frozen=True)
 class GoogleProviderRequestBinding:
-    request: VideoRequest
+    request: VideoRequest | ImageRequest
     namespace: GoogleProviderOutputNamespace
     snapshot: dict
     sha256: str
 
 
 def bind_google_provider_request(
-        request: VideoRequest, bucket: str,
+        request: VideoRequest | ImageRequest, bucket: str,
         authority: GoogleGenerationAuthority,
         fence: GoogleGenerationFence) -> GoogleProviderRequestBinding:
     owner = google_generation_authority_snapshot(authority)
     attempt = google_generation_fence_snapshot(fence)
     namespace = google_provider_output_namespace(bucket, authority, fence)
-    exact = fingerprint(request) if isinstance(request, VideoRequest) else None
+    exact = (fingerprint(request) if isinstance(request, (VideoRequest, ImageRequest))
+             else None)
     if (exact is None or request.model != owner["model"]
             or exact.sha256 != owner["requestSha256"]):
         raise ValueError("Petición durable y autoridad Google no coinciden.")
-    if request.model in _VEO:
+    if isinstance(request, ImageRequest):
+        # Imagen del Estudio (generateContent síncrono): Google devuelve los bytes en la respuesta y el worker
+        # los sube al staging del intento; no hay storageUri en el cuerpo. Solo texto→imagen (sin entradas).
+        endpoint = (f"https://aiplatform.googleapis.com/v1/projects/"
+                    f"{owner['googleProject']}/locations/global/publishers/google/"
+                    f"models/{request.model}:generateContent")
+        valid = (request.model in IMAGE_MODELS
+                 and owner["googleLocation"] == "global"
+                 and request.endpoint == endpoint
+                 and request.input_manifest == ())
+    elif request.model in _VEO:
         endpoint = (
             f"https://us-central1-aiplatform.googleapis.com/v1/projects/"
             f"{owner['googleProject']}/locations/us-central1/publishers/google/"
