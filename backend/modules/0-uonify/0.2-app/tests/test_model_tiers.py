@@ -81,11 +81,12 @@ CHAT_PRICES = {'gemini-4-carbon': 20, 'gemini-4-neon': 15, 'gemini-4-hydrogen': 
                'gemini-4-argon': 25}
 
 
-def test_tiers_pick_most_expensive_middle_and_cheapest_tested_models():
+def test_tiers_follow_the_newest_generation_and_the_cheapest_for_low():
     result = tiers.compute(_state(CHAT, CHAT_PRICES), TODAY)['chat']
-    # Argon (25) no pasó la prueba; la preview no compite con modelos GA.
+    # Argon no pasó la prueba; la preview no compite con modelos GA. Los Gemini 4 son la
+    # generación más nueva (a igualdad, el más caro primero); baja = el más barato del resto.
     assert (result['alta'], result['media'], result['baja']) == (
-        'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.1-flash-lite')
+        'gemini-4-carbon', 'gemini-4-neon', 'gemini-3.1-flash-lite')
     assert result['priced'] is True and 'gemini-3.1-pro-preview' not in result['order']
 
 
@@ -116,10 +117,10 @@ def test_resolve_quality_respects_what_the_caller_supports():
     catalog.STORE.override(state)
     try:
         assert catalog.resolve_quality('chat', 'alta') == 'gemini-4-carbon'
-        assert catalog.resolve_quality('chat', 'media') == 'gemini-4-hydrogen'
+        assert catalog.resolve_quality('chat', 'media') == 'gemini-4-neon'
         # El chat de Uony usa las calidades: sus tres huecos de siempre se traducen solos.
         assert catalog.live_id('gemini-3.1-pro-preview') == 'gemini-4-carbon'
-        assert catalog.live_id('gemini-3.5-flash') == 'gemini-4-hydrogen'
+        assert catalog.live_id('gemini-3.5-flash') == 'gemini-4-neon'
         assert catalog.live_id('gemini-3.5-flash-lite') == 'gemini-3.1-flash-lite'
         # Un contrato que solo admite ciertos ids recibe el más cercano en precio.
         assert catalog.resolve_quality('chat', 'alta', {'gemini-4-neon',
@@ -189,13 +190,20 @@ def test_watch_config_reads_owner_pins(tmp_path):
         raise AssertionError('qualityPins inválido aceptado')
 
 
-def test_equal_price_goes_to_the_newest_release_not_the_bigger_number():
-    pool = {'gemini-3.1-flash-lite-image': 30, 'gemini-nano-banana-3': 30,
+def test_images_follow_the_owner_order_nano_banana_3_then_2_1_then_2_lite():
+    pool = {'gemini-nano-banana-3': 30, 'gemini-nano-banana-2.1': 30,
+            'gemini-3.1-flash-lite-image': 30, 'gemini-3.1-flash-image': 60,
             'gemini-3-pro-image': 120}
-    result = tiers.assign(pool, naming.QUALITY_BASES['imagen'],
-                          {'gemini-nano-banana-3': '2026-11-18',
-                           'gemini-3.1-flash-lite-image': '2026-06-02'})
-    assert result['baja'] == 'gemini-nano-banana-3'
+    released = {'gemini-3.1-flash-lite-image': '2026-06-23', 'gemini-3.1-flash-image': '2026-05-28',
+                'gemini-3-pro-image': '2026-05-28', 'gemini-nano-banana-3': '2026-12-10',
+                'gemini-nano-banana-2.1': '2026-12-10'}  # sin fecha publicada: el día que se vio
+    result = tiers.assign(pool, naming.QUALITY_BASES['imagen'], released)
+    assert (result['alta'], result['media'], result['baja']) == (
+        'gemini-nano-banana-3', 'gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image')
+    # Sale un modelo nuevo: sube solo a alta y los demás bajan un escalón.
+    newer = tiers.assign({**pool, 'gemini-nano-banana-4': 40}, naming.QUALITY_BASES['imagen'],
+                         {**released, 'gemini-nano-banana-4': '2027-03-01'})
+    assert (newer['alta'], newer['media']) == ('gemini-nano-banana-4', 'gemini-nano-banana-3')
 
 
 def test_model_without_release_date_counts_as_just_released():

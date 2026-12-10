@@ -66,8 +66,11 @@ Decisión del dueño: el cliente nunca elige modelo, elige calidad; Uonify asign
   El vigilante anterior solo conocía patrones `gemini-X.Y-flash/pro` y por eso no vio Gemini 4.
 - `app/model_pricing.py` lee la página pública de precios de Vertex (tarifa estándar, la fila en
   vigor hoy). Los ids que el listado de Vertex omite (Veo, Lyria) se confirman uno a uno.
-- `app/model_tiers.py`: por capacidad, alta = el más caro probado, baja = el más barato, media =
-  el más cercano a la media geométrica. Solo GA si la capacidad tiene GA con precio. Se prueban
+- `app/model_tiers.py`: manda la generación (corrección del dueño: imagen = Nano Banana 3 /
+  2.1 / 2 Lite). Orden «más avanzado» = fecha de lanzamiento de Google (o el día en que el
+  vigilante lo vio), versión y precio. Alta = el más avanzado, media = el siguiente, baja = el
+  más barato del resto. Un modelo nuevo sube solo a alta. Solo GA si la capacidad tiene GA con
+  precio. Se prueban
   solo los modelos que ocuparían una calidad. El dueño puede fijar uno con `qualityPins` en
   `model-watch.json` (`{"chat": {"alta": "gemini-4-neon"}}`).
 - `model_catalog.resolve_quality(capacidad, calidad, admitidos)` da el id de hoy; con

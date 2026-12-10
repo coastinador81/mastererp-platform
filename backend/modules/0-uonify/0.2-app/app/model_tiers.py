@@ -1,14 +1,16 @@
 """Calidades alta, media y baja por capacidad (decisión del dueño, 10-12-2026).
 
-El cliente nunca elige modelo: elige calidad y Uonify asigna, por capacidad, el modelo que toca
-HOY entre los que Google ofrece a nuestro proyecto y han pasado la prueba de humo:
+El cliente elige calidad (o «Auto») y Uonify asigna, por capacidad, el modelo que toca HOY
+entre los que Google ofrece a nuestro proyecto y han pasado la prueba de humo. Corrección del
+dueño (10-12-2026, imagen: Nano Banana 3 / 2.1 / 2 Lite): manda la GENERACIÓN, no solo el precio.
 
-- alta: el más caro (a igual precio, el más nuevo). En Google, precio más alto = modelo de
-  gama más alta de esa capacidad.
-- baja: el más barato (a igual precio, el más nuevo).
-- media: el que queda más cerca del punto medio (media geométrica) entre alta y baja. Con solo
-  dos modelos, media = baja (la estándar no debe costar como la máxima).
+- Orden de «más avanzado»: fecha de lanzamiento de Google (si no la publica aún, el día en que
+  el vigilante lo vio por primera vez), luego la versión y, a igualdad, el más caro.
+- alta: el más avanzado. media: el siguiente más avanzado.
+- baja: el más barato de los demás (a igual precio, el más avanzado). Con dos modelos, baja =
+  media (la baja no debe costar como la alta).
 
+Así, cuando Google saca un modelo nuevo, sube solo a alta y los demás bajan un escalón.
 Solo entran modelos GA, salvo que la capacidad no tenga ninguno con precio (entonces entran los
 preview). Un modelo sin precio público no entra (no se puede ordenar) salvo que sea la base.
 El dueño puede fijar a mano un modelo de una calidad (``qualityPins`` en model-watch.json).
@@ -16,7 +18,6 @@ El dueño puede fijar a mano un modelo de una calidad (``qualityPins`` en model-
 from __future__ import annotations
 
 from datetime import date
-import math
 
 from . import model_catalog as catalog
 from . import model_naming as naming
@@ -59,31 +60,26 @@ def candidates(capability: str, state: dict, today: date) -> dict:
 
 
 def assign(pool: dict, bases: dict, released: dict | None = None) -> dict:
-    """{'alta', 'media', 'baja', 'order'} a partir de {id: precio}. Sin precios, las bases.
-    A igual precio gana el más nuevo: fecha de lanzamiento de Google (sin fecha = recién
-    salido) y después la versión."""
+    """{'alta', 'media', 'baja', 'order'} a partir de {id: precio} y {id: fecha de
+    lanzamiento}. ``order`` va del más avanzado al menos. Sin precios, las bases."""
     released = released or {}
-
-    def _newest(model):
-        # Sin fecha en la página de ciclo de vida = recién salido (Google la añade después).
-        return (released.get(model) or '~', naming.version(model),
-                not naming.is_preview(model), model)
-
     priced = {model: price for model, price in pool.items() if price is not None}
     if not priced:
         return {**bases, 'order': [bases['alta'], bases['media'], bases['baja']],
                 'priced': False}
-    order = sorted(priced, key=lambda model: (priced[model], _newest(model)), reverse=True)
+
+    def advanced(model):
+        return (released.get(model) or '~', naming.version(model),
+                not naming.is_preview(model), priced[model], model)
+
+    order = sorted(priced, key=advanced, reverse=True)
     high = order[0]
-    low = sorted(priced, key=lambda model: (-priced[model], _newest(model)))[-1]
-    if len(set(order)) <= 2 or priced[high] == priced[low]:
-        middle = low
-    else:
-        target = math.sqrt(priced[high] * priced[low])
-        middle = min((model for model in order if model not in (high, low)),
-                     key=lambda model: (abs(math.log(priced[model] / target)),
-                                        -priced[model]),
-                     default=low)
+    middle = order[1] if len(order) > 1 else high
+    rest = order[2:]
+    low = middle
+    if rest:  # El más barato de los demás; a igual precio, el primero (más avanzado).
+        cheapest = min(priced[model] for model in rest)
+        low = next(model for model in rest if priced[model] == cheapest)
     return {'alta': high, 'media': middle, 'baja': low, 'order': order, 'priced': True}
 
 
@@ -94,7 +90,9 @@ def compute(state: dict, today: date, pins: dict | None = None) -> dict:
     result = {}
     for capability, bases in BASES.items():
         pool = candidates(capability, state, today)
-        released = {model: (state.get('models') or {}).get(model, {}).get('released')
+        models = state.get('models') or {}
+        released = {model: (models.get(model, {}).get('released')
+                            or (models.get(model, {}).get('first_seen') or '')[:10] or None)
                     for model in pool}
         tiers = assign(pool, bases, released)
         for quality, model in (pins.get(capability) or {}).items():
