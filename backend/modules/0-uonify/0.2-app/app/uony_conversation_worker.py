@@ -6,6 +6,7 @@ from .access import workspace_access
 from .google_cloud_provider import CloudError
 from .products import find
 from .uony_context import cloud_selection, conversation_context
+from .model_catalog import CHAT_CHOICE_SLOT, set_chat_choice
 from .uony_assignments import focus_snapshot
 from .uony_projects import check_thread
 from .product_memory import project as product_memory
@@ -143,6 +144,8 @@ class ConversationWorker:
             raise HTTPException(404,detail={'error':'thread_not_found',
                 'message':'La conversación ya no está disponible.'})
         cloud,selected,_=cloud_selection(c,user,body.model,body.effort)
+        # «Avanzado»: el modelo elegido sustituye a la calidad media solo en esta petición.
+        set_chat_choice(body.model if selected==CHAT_CHOICE_SLOT else None)
         if cloud['project_id']!=job['project_id'] or cloud['google_subject']!=job['google_subject']:
             raise HTTPException(409,detail={'error':'google_changed',
                 'message':'La conexión de Google cambió. Esta petición no se enviará con otra cuenta o proyecto.'})

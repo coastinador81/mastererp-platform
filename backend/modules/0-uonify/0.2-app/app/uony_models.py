@@ -1,11 +1,15 @@
 """Catálogo permitido y selección determinista; nunca cambia de pagador."""
-from typing import Literal
+from typing import Annotated, Literal
 from fastapi import HTTPException
+from pydantic import StringConstraints
+from . import model_catalog
 from .google_account import connection_matches
 from .onboarding import StrictBody
 
 Effort = Literal['low','medium','high']
-Model = Literal['auto','gemini-3.5-flash','gemini-3.5-flash-lite','gemini-3.1-pro-preview']
+# 'auto', una calidad (los tres huecos de siempre) o un modelo de «Avanzado» del catálogo vivo;
+# que exista y esté comprobado lo decide resolve().
+Model = Annotated[str, StringConstraints(pattern=r'^(auto|[a-z][a-z0-9.\-]{2,60})$')]
 FLASH='gemini-3.5-flash'
 LITE='gemini-3.5-flash-lite'
 PRO='gemini-3.1-pro-preview'
@@ -31,12 +35,31 @@ def options(connection,user):
         rows=connection.execute("SELECT model,effort FROM uony_model_checks WHERE user_id=%s AND project_id=%s AND google_subject=%s",(user['id'],cloud['project_id'],cloud['google_subject'])).fetchall()
     models=[{**m,'efforts':[e['id'] for e in EFFORTS if any(r['model']==m['id'] and r['effort']==e['id'] for r in rows)]} for m in MODELS]
     models=[m for m in models if m['efforts']]
+    # «Avanzado» (decisión del dueño, 10-12-2026): cualquier modelo de chat del catálogo, con su
+    # precio. Corre en el mismo proyecto y con los razonamientos comprobados de la calidad media.
+    medium=next((m['efforts'] for m in models if m['id']==FLASH),[])
+    if medium:
+        for option in model_catalog.catalog_options('chat'):
+            if option['id'] in (FLASH,LITE,PRO):
+                continue  # Ya está como calidad: el mismo id no se repite.
+            parts=[f"{option['price']:g} US$ por 1M de tokens de salida"] if option['price'] else []
+            if option['quality']:
+                parts.append(f"hoy es la calidad {option['quality']}")
+            models.append({'id':option['id'],'label':option['name'],'short':option['name'],
+                           'detail':' · '.join(parts) or 'Modelo de Google',
+                           'efforts':list(medium),'group':'advanced'})
     saved=connection.execute('SELECT model,effort FROM uony_preferences WHERE user_id=%s',(user['id'],)).fetchone()
     return {'models':models,'efforts':EFFORTS,'preferences':saved or {'model':'auto','effort':'medium'},'autoPolicy':POLICY}
 
 
 def resolve(model,effort,catalog):
     allowed={m['id']:m['efforts'] for m in catalog['models']}
+    advanced={m['id']:m['label'] for m in catalog['models'] if m.get('group')=='advanced'}
+    if model in advanced:
+        if effort not in allowed[model]:
+            raise HTTPException(409,detail={'error':'model_not_checked','message':'Esta combinación de modelo y razonamiento no está comprobada en tu cuenta. Elige una opción disponible.'})
+        # Se comprueba y registra como la calidad media; el modelo real lo pone set_chat_choice.
+        return FLASH,f'Avanzado: {advanced[model]}'
     actual=model
     reason='Elección manual'
     if model=='auto':

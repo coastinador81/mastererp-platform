@@ -115,3 +115,24 @@ def _one_display(display: str):
     elif slug.startswith('gemini-'):
         candidates += [slug, slug + '-preview']
     return [item for item in dict.fromkeys(candidates) if capability_of(item)]
+
+
+# Nombre comercial de Google para mostrar al cliente en «Avanzado» (nunca el id crudo).
+_DISPLAY = {'gemini-3-pro-image': 'Nano Banana Pro', 'gemini-3.1-flash-image': 'Nano Banana 2',
+            'gemini-3.1-flash-lite-image': 'Nano Banana 2 Lite', 'chirp-3-hd': 'Chirp 3 HD'}
+_WORDS = {'tts': 'TTS', 'hd': 'HD'}
+
+
+def display_name(model: str) -> str:
+    """«gemini-4-carbon» -> «Gemini 4 Carbon»; «gemini-nano-banana-3» -> «Nano Banana 3»;
+    «veo-3.1-fast-generate-001» -> «Veo 3.1 Fast»; «-preview» -> «(Preview)»."""
+    if model in _DISPLAY:
+        return _DISPLAY[model]
+    words = [word for word in model.split('-') if word not in ('generate', '001')]
+    if words[:2] == ['gemini', 'nano']:
+        words = words[1:]
+    preview = 'preview' in words
+    words = [word for word in words if word != 'preview']
+    text = ' '.join(_WORDS.get(word, word.capitalize()) for word in words)
+    text = text.replace('Flash Lite', 'Flash-Lite')
+    return text + (' (Preview)' if preview else '')
