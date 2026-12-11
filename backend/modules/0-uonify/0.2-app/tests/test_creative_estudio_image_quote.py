@@ -235,3 +235,20 @@ def test_elements_enter_as_named_references_in_the_prompt():
 def test_elements_without_photos_are_refused():
     with pytest.raises(EstudioImageError):
         compile_estudio_text_image({**BRIEF, 'elements': ['@Nadie']}, project=AUDITED_PROJECT)
+
+
+def test_the_worker_binds_an_image_with_element_references_like_flow():
+    from dataclasses import replace
+    from app.creative_image_references import ImageGcsReference
+    refs = tuple(ImageGcsReference(f'gs://cliente-bucket/x/{n}.jpg', 'image/jpeg', 100, f'{n:064x}', n) for n in (1, 2, 3))
+    request = compile_estudio_text_image(
+        {**BRIEF, 'elements': ['@KheledAutomatic']}, project=AUDITED_PROJECT, references=refs,
+        reference_notes=('Reference images 1-3: product "KheledAutomatic".',)).request
+    binding = bind_google_provider_request(request, 'uonify-out-test', _authority(request), FENCE)
+    assert binding.snapshot['model'] == request.model
+    # Un cuerpo cuyas fotos no son las del manifiesto no se despacha.
+    parts = request.body['contents'][0]['parts']
+    swapped = {**request.body, 'contents': [{'role': 'user', 'parts': [parts[1], parts[0], *parts[2:]]}]}
+    forged = replace(request, body=swapped)
+    with pytest.raises(ValueError):
+        bind_google_provider_request(forged, 'uonify-out-test', _authority(forged), FENCE)

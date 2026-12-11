@@ -28,6 +28,27 @@ class GoogleProviderRequestBinding:
     sha256: str
 
 
+def _image_references_match(request: ImageRequest) -> bool:
+    """Sin entradas (texto→imagen) o 1-14 referencias GCS (Elementos/fotos, como en Flow): los fileData del
+    cuerpo, en su orden y antes del texto, son EXACTAMENTE las referencias del manifiesto (uri y tipo)."""
+    manifest = request.input_manifest
+    if manifest == ():
+        return True
+    contents = request.body.get("contents") if isinstance(request.body, dict) else None
+    parts = (contents[0].get("parts") if isinstance(contents, list) and len(contents) == 1
+             and isinstance(contents[0], dict) else None)
+    if (not isinstance(manifest, tuple) or not 1 <= len(manifest) <= 14
+            or not isinstance(parts, list) or len(parts) != len(manifest) + 1):
+        return False
+    files = [part.get("fileData") if isinstance(part, dict) else None for part in parts[:-1]]
+    return (all(isinstance(item, dict) and item.get("kind") == "image"
+                and item.get("role") == "image_reference" for item in manifest)
+            and all(isinstance(data, dict) and set(data) == {"fileUri", "mimeType"} for data in files)
+            and all(data["fileUri"] == item.get("uri") and data["mimeType"] == item.get("mimeType")
+                    for data, item in zip(files, manifest))
+            and isinstance(parts[-1], dict) and set(parts[-1]) == {"text"})
+
+
 def bind_google_provider_request(
         request: VideoRequest | ImageRequest, bucket: str,
         authority: GoogleGenerationAuthority,
@@ -50,7 +71,7 @@ def bind_google_provider_request(
         valid = (request.model in IMAGE_MODELS
                  and owner["googleLocation"] == "global"
                  and request.endpoint == endpoint
-                 and request.input_manifest == ())
+                 and _image_references_match(request))
     elif isinstance(request, CloudTtsRequest):
         # Voz en off (Chirp 3 HD, síncrona): host fijo sin región; factura el proyecto del cliente (quotaProject).
         valid = (request.model == ModelId.CHIRP_3_HD.value
