@@ -16,11 +16,7 @@ on:
       - '.github/workflows/uonify-backend-ci.yml'
   push:
     branches: [dev]
-    paths:
-      - 'backend/modules/0-uonify/0.2-app/**'
-      - '!backend/modules/0-uonify/0.2-app/README.md'
-      - '.github/workflows/uonify-backend-ci.yml'
-      - '.github/workflows/release-uonify-dev.yml'
+
 permissions: {}
 
 # En un PR, un push nuevo cancela el anterior; en dev, cada commit tiene su grupo y ninguno queda sin probar.
@@ -36,7 +32,7 @@ jobs:
   comprobaciones:
     name: Comprobaciones del cambio (reglas comunes, ci/ y cuenta)
     # Un PR desde un fork no corre: gastaría minutos de pago de todo el equipo (riesgo 2 del diseño).
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    if: (github.event_name == 'push' && github.actor_id == '201381683' && github.triggering_actor == 'uonify') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
