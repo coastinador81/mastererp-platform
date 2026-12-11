@@ -51,7 +51,7 @@ const styles = StyleSheet.create({
     ...Platform.select({
       web: {
         maxWidth: contentWidth,
-        shadowColor: '#111827',
+        shadowColor: '#202124',
         shadowOpacity: 0.12,
         shadowRadius: 18,
         shadowOffset: { width: 0, height: 0 },

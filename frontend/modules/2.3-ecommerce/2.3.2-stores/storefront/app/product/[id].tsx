@@ -192,8 +192,8 @@ export default function ProductPage() {
   </View>;
   const swipeDecision = swipeResult ? <View pointerEvents="none" style={styles.swipeDecisionOverlay}>
     <View style={[styles.swipeDecisionBadge, swipeResult === 'add' ? styles.swipeDecisionAdd : styles.swipeDecisionDiscard]}>
-      <Ionicons name={swipeResult === 'add' ? 'checkmark-circle' : 'close-circle'} size={34} color={swipeResult === 'add' ? colors.success : '#e87925'} />
-      <Text style={[styles.swipeDecisionText, { color: swipeResult === 'add' ? colors.success : '#e87925' }]}>{swipeResult === 'add' ? (isSalas ? 'ADICIONADO' : 'AL CARRITO') : 'DESCARTADO'}</Text>
+      <Ionicons name={swipeResult === 'add' ? 'checkmark-circle' : 'close-circle'} size={34} color={swipeResult === 'add' ? colors.success : '#D62828'} />
+      <Text style={[styles.swipeDecisionText, { color: swipeResult === 'add' ? colors.success : '#D62828' }]}>{swipeResult === 'add' ? (isSalas ? 'ADICIONADO' : 'AL CARRITO') : 'DESCARTADO'}</Text>
     </View>
   </View> : null;
 
@@ -245,7 +245,7 @@ export default function ProductPage() {
           {presentationText && presentationText !== product.name && <Text style={salasStyles.muted}>{presentationText}</Text>}
         </View>
         <View style={salasStyles.price}>
-          <Text style={[salasStyles.priceText, { color: brand.primaryDark }]}>{money(finalPrice)}{saleUnitLabel(unit)}</Text>
+          <Text style={[salasStyles.priceText, { color: onOffer ? colors.offer : brand.primaryDark }]}>{money(finalPrice)}{saleUnitLabel(unit)}</Text>
           {onOffer && <Text style={styles.originalPrice}>{money(product.price)}</Text>}
         </View>
       </View>
@@ -315,7 +315,7 @@ export default function ProductPage() {
           <Text style={[styles.title, { color: brand.primaryDark }]}>{product.name}</Text>
           {presentationText && presentationText !== product.name ? <Text style={styles.presentation}>{presentationText}</Text> : null}
           <View style={styles.priceRow}>
-            <Text style={[styles.price, { color: brand.primaryDark }]}>{money(finalPrice)}{saleUnitLabel(unit)}</Text>
+            <Text style={[styles.price, { color: onOffer ? colors.offer : brand.primaryDark }]}>{money(finalPrice)}{saleUnitLabel(unit)}</Text>
             {onOffer ? <Text style={styles.originalPrice}>{money(product.price)}</Text> : null}
           </View>
 
@@ -347,7 +347,7 @@ export default function ProductPage() {
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 10, backgroundColor: '#11182738' },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 10, backgroundColor: '#20212438' },
   sheet: { flex: 1, overflow: 'hidden', alignSelf: 'center', borderRadius: 26, backgroundColor: '#fff', shadowColor: colors.ink, shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 16, transform: [{ translateY: 15 }] },
   topBar: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: colors.line },
   topLabel: { fontSize: 13, fontWeight: '900' },
@@ -361,7 +361,7 @@ const styles = StyleSheet.create({
   swipeDecisionOverlay: { ...StyleSheet.absoluteFill, zIndex: 20, elevation: 20, alignItems: 'center', justifyContent: 'center' },
   swipeDecisionBadge: { minWidth: 170, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 14, borderWidth: 3, borderRadius: 18, backgroundColor: '#ffffffef' },
   swipeDecisionAdd: { borderColor: colors.success },
-  swipeDecisionDiscard: { borderColor: '#e87925' },
+  swipeDecisionDiscard: { borderColor: '#D62828' },
   swipeDecisionText: { fontSize: 15, fontWeight: '900', letterSpacing: 1 },
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: 18 },

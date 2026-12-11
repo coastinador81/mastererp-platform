@@ -91,7 +91,7 @@ export function StoreHeader() {
           <View ref={cartTargetRef} onLayout={measureCartTarget}>
             <Pressable style={[styles.actionButton, { backgroundColor: brand.primary }, cartArrived && styles.cartArrived]} onPress={() => router.push('/cart')} accessibilityRole="link" accessibilityLabel={`Carrito con ${count} productos`}>
               <Ionicons name="cart-outline" size={21} color={brand.onPrimary} />
-              {count > 0 ? <View style={[styles.badge, { backgroundColor: brand.primaryDark }]}><Text style={styles.badgeText}>{count}</Text></View> : null}
+              {count > 0 ? <View style={[styles.badge, { backgroundColor: brand.secondary }]}><Text style={styles.badgeText}>{count}</Text></View> : null}
             </Pressable>
           </View>
         </View>
@@ -122,11 +122,11 @@ const styles = StyleSheet.create({
   composedIdentity: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
   composedLogo: { width: 40, height: 40 },
   composedName: { flexShrink: 1, fontSize: 19, fontWeight: '900' },
-  composedCount: { position: 'absolute', right: -3, top: -2, backgroundColor: '#b10020', color: '#fff', borderRadius: 7, minWidth: 12, textAlign: 'center', fontSize: 9 },
+  composedCount: { position: 'absolute', right: -3, top: -2, backgroundColor: '#D62828', color: '#fff', borderRadius: 7, minWidth: 12, textAlign: 'center', fontSize: 9 },
   composedCountry: { borderLeftWidth: 1, paddingLeft: 7, fontSize: 16 },
   composedMenu: { backgroundColor: '#fff', padding: 18, gap: 18 },
 
-  shell: { position: 'relative', zIndex: 1000, elevation: 20, overflow: 'visible', backgroundColor: '#fffffff7', borderBottomWidth: 1, borderBottomColor: '#edf0ed' },
+  shell: { position: 'relative', zIndex: 1000, elevation: 20, overflow: 'visible', backgroundColor: '#fffffff7', borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
   header: { position: 'relative', zIndex: 1001, width: '100%', maxWidth: contentWidth, minHeight: 82, alignSelf: 'center', overflow: 'visible', paddingHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   brand: { position: 'absolute', left: 72, right: 72, top: 13, minHeight: 55, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, minWidth: 0 },
   brandCopy: { minWidth: 0, alignItems: 'center' },
@@ -137,19 +137,19 @@ const styles = StyleSheet.create({
   markText: { color: colors.surface, fontSize: 17, fontWeight: '900' },
   name: { color: colors.primaryDark, fontSize: 28, lineHeight: 30, fontWeight: '900', letterSpacing: -1.5, textAlign: 'center' },
   nameLoading: { width: 145, height: 16, borderRadius: 8, backgroundColor: colors.line },
-  tag: { marginTop: 1, color: '#6b8877', fontSize: 8, fontWeight: '900', letterSpacing: .7, textTransform: 'uppercase' },
+  tag: { marginTop: 1, color: '#6B7280', fontSize: 8, fontWeight: '900', letterSpacing: .7, textTransform: 'uppercase' },
   nav: { flexDirection: 'row', gap: spacing.lg },
   link: { color: colors.muted, fontSize: 14, fontWeight: '700', paddingVertical: 10 },
   active: { color: colors.primary },
   actions: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: spacing.sm },
   actionsCompact: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   nodeWrap: { position: 'relative', zIndex: 1002, elevation: 21, width: '100%', maxWidth: contentWidth, alignSelf: 'center', overflow: 'visible' },
-  deliveryStrip: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginHorizontal: spacing.md, marginBottom: 8, paddingHorizontal: 10, borderRadius: 12, backgroundColor: '#f2f6df' },
-  deliveryLabel: { color: '#526557', fontSize: 10, fontWeight: '700' },
-  deliveryNode: { maxWidth: 110, color: '#1c7032', fontSize: 10, fontWeight: '900' }, deliveryTail: { color: '#526557', fontSize: 9, fontWeight: '600' },
+  deliveryStrip: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginHorizontal: spacing.md, marginBottom: 8, paddingHorizontal: 10, borderRadius: 12, backgroundColor: '#EAF1F7' },
+  deliveryLabel: { color: '#6B7280', fontSize: 10, fontWeight: '700' },
+  deliveryNode: { maxWidth: 110, color: '#003B71', fontSize: 10, fontWeight: '900' }, deliveryTail: { color: '#6B7280', fontSize: 9, fontWeight: '600' },
   nodeMenu:{position:'absolute',zIndex:1003,elevation:22,top:32,right:spacing.md,left:spacing.md,padding:6,borderWidth:1,borderColor:colors.line,borderRadius:radii.md,backgroundColor:colors.surface,boxShadow:'0 10px 25px rgba(16,24,40,.14)'},nodeMenuHeading:{paddingHorizontal:11,paddingTop:8,paddingBottom:7,borderBottomWidth:1,borderBottomColor:colors.line},nodeMenuLabel:{color:colors.muted,fontSize:10,fontWeight:'700',textTransform:'uppercase'},nodeMenuCurrent:{marginTop:3,color:colors.ink,fontSize:12,fontWeight:'900'},nodeOption:{paddingHorizontal:11,paddingVertical:10,borderRadius:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},nodeSelected:{backgroundColor:colors.primarySoft},nodeOptionText:{color:colors.ink,fontSize:12,fontWeight:'700'},nodeSelectedText:{color:colors.primaryDark},
   actionButton: { position: 'relative', width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: colors.primary },
-  cartArrived: { transform: [{ scale: 1.28 }], borderWidth: 3, borderColor: '#9de9b8', backgroundColor: '#16803c' },
+  cartArrived: { transform: [{ scale: 1.28 }], borderWidth: 3, borderColor: '#FFC928', backgroundColor: '#003B71' },
   badge: { position: 'absolute', top: -5, right: -5, minWidth: 20, height: 20, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: colors.accent, borderWidth: 2, borderColor: colors.surface },
-  badgeText: { color: colors.surface, fontSize: 10, fontWeight: '900' },
+  badgeText: { color: '#003B71', fontSize: 10, fontWeight: '900' },
 });

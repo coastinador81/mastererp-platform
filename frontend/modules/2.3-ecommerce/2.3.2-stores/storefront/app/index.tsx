@@ -86,7 +86,7 @@ export default function HomePage() {
   };
   const categorySearch = (slug: string) => router.push({ pathname: '/catalog', params: { category: slug } });
   if (loading && !catalog) return <Screen><AppLoading title="Cargando productos…" detail="Consultando precios y disponibilidad." /></Screen>;
-  if (!catalog) return <Screen><View style={styles.loadError}><Ionicons name="cloud-offline-outline" size={34} color="#b42318" /><Text style={styles.error}>{error || 'No se pudo abrir la tienda.'}</Text><Pressable style={[styles.retry, { backgroundColor: brand.primary }]} onPress={() => void refreshCatalog()}><Text style={[styles.retryText, { color: brand.primaryInk }]}>Reintentar</Text></Pressable></View></Screen>;
+  if (!catalog) return <Screen><View style={styles.loadError}><Ionicons name="cloud-offline-outline" size={34} color="#D62828" /><Text style={styles.error}>{error || 'No se pudo abrir la tienda.'}</Text><Pressable style={[styles.retry, { backgroundColor: brand.primary }]} onPress={() => void refreshCatalog()}><Text style={[styles.retryText, { color: brand.primaryInk }]}>Reintentar</Text></Pressable></View></Screen>;
 
   if (previewLayout) return <ComposedStoreFrame layout={previewLayout}><ComposedHome catalog={catalog} layout={previewLayout}/></ComposedStoreFrame>;
   return <Screen>
@@ -96,7 +96,7 @@ export default function HomePage() {
         <View style={[styles.bannerCopy, { backgroundColor: brand.primary }]}>
           <Text style={[styles.bannerTitle, { color: brand.onPrimary }]} numberOfLines={2}>{banner.title}</Text>
           <Text style={[styles.bannerDetail, { color: brand.onPrimary }]} numberOfLines={2}>{banner.detail}</Text>
-          <View style={[styles.bannerAction, { backgroundColor: brand.primarySoft }]}><Text style={[styles.bannerActionText, { color: brand.primaryInk }]}>{banner.action}</Text><Ionicons name="arrow-forward" size={15} color={brand.primaryInk} /></View>
+          <View style={[styles.bannerAction, { backgroundColor: brand.secondary }]}><Text style={[styles.bannerActionText, { color: '#003B71' }]}>{banner.action}</Text><Ionicons name="arrow-forward" size={15} color="#003B71" /></View>
         </View>
         <Text style={styles.bannerIndex}>{index + 1}/{banners.length}</Text>
       </Pressable>)}
@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
   searchBox: { marginTop: 8 },
   sectionHeading: { marginTop: 19, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
   sectionTitle: { fontSize: 18, fontWeight: '900', letterSpacing: -.4 },
-  sectionSubtitle: { marginTop: 3, color: '#67766c', fontSize: 10 },
+  sectionSubtitle: { marginTop: 3, color: '#6B7280', fontSize: 10 },
   sectionAction: { fontSize: 11, fontWeight: '800' },
   storyRow: { marginTop: 14, flexDirection: 'row', justifyContent: 'space-between' },
   story: { flex: 1, alignItems: 'center', gap: 5, paddingVertical: 3 },
@@ -164,9 +164,9 @@ const styles = StyleSheet.create({
   storyImage: { width: '100%', height: '100%' },
   storyLabel: { fontSize: 10, lineHeight: 14, fontWeight: '800', textAlign: 'center' },
   productRow: { gap: 9, paddingHorizontal: 10, paddingTop: 10, paddingBottom: 12 },
-  emptyProducts: { padding: 14, color: '#68766d', fontSize: 11 },
+  emptyProducts: { padding: 14, color: '#6B7280', fontSize: 11 },
   loadError: { minHeight: 320, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
-  error: { maxWidth: 300, marginTop: spacing.sm, color: '#b42318', textAlign: 'center' },
+  error: { maxWidth: 300, marginTop: spacing.sm, color: '#D62828', textAlign: 'center' },
   retry: { marginTop: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 12, borderRadius: 12 },
   retryText: { fontWeight: '800' },
 });

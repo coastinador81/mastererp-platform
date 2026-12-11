@@ -115,7 +115,7 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
         {flight ? <Animated.View style={[styles.flight, { backgroundColor: brand.primarySoft, shadowColor: brand.primaryDark, opacity, transform: [{ translateX: translate.x }, { translateY: translate.y }, { scale }] }]}>
           {flight.imageUrl && !flight.imageFailed ? <Image source={{ uri: flight.imageUrl }} style={styles.flightImage} resizeMode="cover" onError={() => setFlight(current => current ? { ...current, imageFailed: true } : null)} /> : <Ionicons name="cart-outline" size={23} color={brand.primaryDark} />}
         </Animated.View> : null}
-        {toast ? <View style={[styles.toast, { backgroundColor: brand.primarySoft, shadowColor: brand.primaryDark }, toast.kind === 'error' && styles.toastError]}><Ionicons name={toast.kind === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color={toast.kind === 'success' ? brand.primaryDark : '#9b3125'} /><Text style={[styles.toastText, { color: brand.primaryInk }, toast.kind === 'error' && styles.toastErrorText]} accessibilityLiveRegion="polite">{toast.message}</Text></View> : null}
+        {toast ? <View style={[styles.toast, { backgroundColor: brand.primarySoft, shadowColor: brand.primaryDark }, toast.kind === 'error' && styles.toastError]}><Ionicons name={toast.kind === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color={toast.kind === 'success' ? brand.primaryDark : '#D62828'} /><Text style={[styles.toastText, { color: brand.primaryInk }, toast.kind === 'error' && styles.toastErrorText]} accessibilityLiveRegion="polite">{toast.message}</Text></View> : null}
       </View>
     </View>
   </CartFeedbackContext.Provider>;
@@ -129,5 +129,5 @@ const styles = StyleSheet.create({
   toast: { position: 'absolute', left: 18, right: 18, bottom: 88, minHeight: 44, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 14, shadowOpacity: .16, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
   toastError: { backgroundColor: '#fff1ed' },
   toastText: { fontSize: 13, fontWeight: '800' },
-  toastErrorText: { color: '#9b3125' },
+  toastErrorText: { color: '#D62828' },
 });

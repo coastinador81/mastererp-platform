@@ -23,7 +23,7 @@ const styles = StyleSheet.create({
   block: { alignItems: 'center' },
   logo: { width: 178, height: 38 },
   logoFooter: { width: 142, height: 30 },
-  tagline: { marginTop: 1, color: '#1c7032', fontSize: 8, fontWeight: '600', letterSpacing: .4 },
-  generic: { maxWidth: 240, color: '#18201e', fontSize: 22, lineHeight: 27, fontWeight: '900', textAlign: 'center' },
+  tagline: { marginTop: 1, color: '#003B71', fontSize: 8, fontWeight: '600', letterSpacing: .4 },
+  generic: { maxWidth: 240, color: '#202124', fontSize: 22, lineHeight: 27, fontWeight: '900', textAlign: 'center' },
   genericFooter: { fontSize: 16, lineHeight: 20 },
 });

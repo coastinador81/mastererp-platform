@@ -100,7 +100,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
         <Pressable ref={addButtonRef} onPress={addOne} disabled={!available || adding}
           accessibilityRole="button" accessibilityLabel={available ? `Adicionar ${name} ao carrinho por ${money(price)}` : `${name} indisponível`}
           accessibilityState={{ disabled: !available || adding, busy: adding }} style={styles.listBuy}>
-          <View style={[styles.listPill, { backgroundColor: available ? (rowAccent ?? brand.secondary) : '#526170' }]}>
+          <View style={[styles.listPill, { backgroundColor: available ? (rowAccent ?? brand.secondary) : '#6B7280' }]}>
             <Text style={styles.listPrice}>{available ? money(price) : 'Esgotado'}</Text>
             {adding ? <ActivityIndicator size="small" color="#fff" /> : available ? <Ionicons name="cart-outline" size={14} color="#fff" /> : null}
           </View>
@@ -114,11 +114,11 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       <View style={[styles.imageWrap, featured && styles.featuredImage, compact && styles.compactImage]}>
         <Pressable style={styles.imageTapArea} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver foto de ${name}`}>
           <ProductImage uri={image} style={styles.image} iconSize={48} />
-          {onOffer ? <View style={styles.offer}><Text style={[styles.offerText, { color: brand.primaryDark }]}>{discount > 0 ? `-${discount}%` : 'Oferta'}</Text></View> : null}
+          {onOffer ? <View style={[styles.offer, { backgroundColor: '#F7F8FA' }]}><Text style={[styles.offerText, { color: colors.offer }]}>{discount > 0 ? `-${discount}%` : 'Oferta'}</Text></View> : null}
         </Pressable>
         <Pressable ref={addButtonRef} style={[styles.addButton, adding && styles.adding]} onPress={addOne} disabled={!available || adding} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${name} al carrito` : `${name} no disponible`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
           <View style={[styles.addButtonFace, { backgroundColor: available ? brand.primary : '#e6e9e5' }]}>
-            {adding ? <ActivityIndicator size="small" color={brand.primaryDark} /> : <Ionicons name="add" size={16} color={available ? brand.primaryDark : colors.muted} />}
+            {adding ? <ActivityIndicator size="small" color={brand.onPrimary} /> : <Ionicons name="add" size={16} color={available ? brand.onPrimary : colors.muted} />}
           </View>
         </Pressable>
       </View>
@@ -127,7 +127,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
         <Text style={[styles.name, featured && styles.featuredName, compact && styles.compactName]} numberOfLines={2}>{name}</Text>
         {presentation ? <Text style={styles.presentation}>{presentation}</Text> : null}
         <View style={styles.bottom}>
-          <Text style={[styles.price, compact && styles.compactPrice]} numberOfLines={1}>{money(price)}</Text>
+          <Text style={[styles.price, onOffer && { color: colors.offer }, compact && styles.compactPrice]} numberOfLines={1}>{money(price)}</Text>
           {onOffer ? <Text style={styles.oldPrice} numberOfLines={1}>{money(product.price)}</Text> : null}
         </View>
       </Pressable>
@@ -153,18 +153,18 @@ const styles = StyleSheet.create({
   listImage: { width: '28.5%', minHeight: 96, borderRadius: 11, overflow: 'hidden' },
   listContent: { flex: 1, minWidth: 0, paddingHorizontal: 10, paddingVertical: 5, justifyContent: 'center' },
   listHeading: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  listName: { flex: 1, color: '#171d30', fontSize: 16, lineHeight: 19, fontWeight: '900' },
+  listName: { flex: 1, color: '#202124', fontSize: 16, lineHeight: 19, fontWeight: '900' },
   listMore: { minHeight: 28, justifyContent: 'center', paddingLeft: 4 },
-  listMoreLabel: { color: '#0d174c', fontSize: 10, fontWeight: '900' },
+  listMoreLabel: { color: '#003B71', fontSize: 10, fontWeight: '900' },
   listDetails: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 4 },
-  listDescription: { flex: 1, minWidth: 90, backgroundColor: '#ecf0f1', borderRadius: 24, paddingHorizontal: 10, paddingVertical: 5, color: '#202435', fontSize: 10, lineHeight: 13 },
+  listDescription: { flex: 1, minWidth: 90, backgroundColor: '#F7F8FA', borderRadius: 24, paddingHorizontal: 10, paddingVertical: 5, color: '#202124', fontSize: 10, lineHeight: 13 },
   listBuy: { minHeight: 44, justifyContent: 'center' },
   listPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 20, paddingHorizontal: 7, paddingVertical: 4 },
   listPrice: { color: '#fff', fontSize: 10, fontWeight: '900' },
-  featuredCard: { minHeight: 164, flexDirection: 'row', borderWidth: 1, borderColor: '#e9edea', shadowColor: '#132a1c', shadowOpacity: .06, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
+  featuredCard: { minHeight: 164, flexDirection: 'row', borderWidth: 1, borderColor: '#E5E7EB', shadowColor: '#202124', shadowOpacity: .06, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
   cardMain: { flex: 1 },
   featuredMain: { flexDirection: 'row' },
-  imageWrap: { position: 'relative', height: 158, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#f4f6f4' },
+  imageWrap: { position: 'relative', height: 158, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#F7F8FA' },
   featuredImage: { width: '42%', height: 164, borderTopRightRadius: 0, borderBottomRightRadius: 0 },
   compactImage: { height: 104, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   imageTapArea: { width: '100%', height: '100%' },
@@ -179,12 +179,12 @@ const styles = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3 },
   availabilityText: { fontSize: 9, fontWeight: '800' },
   brand: { flexShrink: 1, fontSize: 8, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, textAlign: 'right' },
-  name: { marginTop: 4, color: '#17201b', fontSize: 13, lineHeight: 18, fontWeight: '800' },
+  name: { marginTop: 4, color: '#202124', fontSize: 13, lineHeight: 18, fontWeight: '800' },
   presentation: { color: colors.muted, fontSize: 12, lineHeight: 16 },
   featuredName: { fontSize: 16, lineHeight: 21 },
   compactName: { fontSize: 12, lineHeight: 15 },
   bottom: { marginTop: 6, flexDirection: 'row', alignItems: 'baseline', gap: 5 },
-  price: { flexShrink: 1, color: '#17201b', fontSize: 16, fontWeight: '900' },
+  price: { flexShrink: 1, color: '#202124', fontSize: 16, fontWeight: '900' },
   compactPrice: { fontSize: 14 },
   oldPrice: { flexShrink: 1, color: colors.muted, fontSize: 9, textDecorationLine: 'line-through' },
   addButton: { position: 'absolute', zIndex: 2, right: 0, bottom: 0, width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },

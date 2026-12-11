@@ -162,8 +162,8 @@ export function HeaderMenu() {
           </ScrollView>
           <View style={styles.footer}>
             <Pressable style={[styles.apply, { backgroundColor: brand.primary }]} onPress={apply} accessibilityRole="button" accessibilityLabel="Ver productos">
-              <Text style={[styles.applyText, { color: '#1C7021' }]}>Ver productos</Text>
-              <Ionicons name="arrow-forward" size={18} color="#1C7021" />
+              <Text style={[styles.applyText, { color: '#FFFFFF' }]}>Ver productos</Text>
+              <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
             </Pressable>
           </View>
         </View>
@@ -184,41 +184,41 @@ function Toggle({ label, value, onPress }: { label: string; value: boolean; onPr
 
 const styles = StyleSheet.create({
   trigger: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 13 },
-  backdrop: { flex: 1, flexDirection: 'row', backgroundColor: '#10201866' },
+  backdrop: { flex: 1, flexDirection: 'row', backgroundColor: '#20212466' },
   drawer: { width: '88%', maxWidth: 390, height: '100%', paddingTop: 12, backgroundColor: '#fff', shadowColor: '#061b0e', shadowOpacity: .2, shadowRadius: 20, shadowOffset: { width: 8, height: 0 }, elevation: 16 },
-  heading: { minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, borderBottomWidth: 1, borderBottomColor: '#edf1ed' },
+  heading: { minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
   logo: { minWidth: 175, alignItems: 'flex-start' },
-  close: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 21, backgroundColor: '#f3f8e7' },
+  close: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 21, backgroundColor: '#F7F8FA' },
   scroll: { flex: 1 }, content: { paddingHorizontal: 18, paddingTop: 20, paddingBottom: 22 },
-  sectionTitle: { color: '#1C7021', fontSize: 16, fontWeight: '900' },
+  sectionTitle: { color: '#003B71', fontSize: 16, fontWeight: '900' },
   shortcuts: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  shortcut: { flex: 1, minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 13, borderRadius: 14, backgroundColor: '#f3f8e7' },
-  shortcutText: { color: '#1C7021', fontSize: 13, fontWeight: '800' },
+  shortcut: { flex: 1, minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 13, borderRadius: 14, backgroundColor: '#F7F8FA' },
+  shortcutText: { color: '#003B71', fontSize: 13, fontWeight: '800' },
   categoryHeading: { marginTop: 25, marginBottom: 9 },
-  categoryGroup: { borderBottomWidth: 1, borderBottomColor: '#edf1ed' },
+  categoryGroup: { borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
   categoryRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 11, borderRadius: 12 },
-  categorySelected: { backgroundColor: '#f4f8e8' },
-  categoryText: { color: '#1d2921', fontSize: 14, fontWeight: '700' },
+  categorySelected: { backgroundColor: '#F7F8FA' },
+  categoryText: { color: '#202124', fontSize: 14, fontWeight: '700' },
   subcategoryList: { paddingLeft: 14, paddingBottom: 8 },
   subcategory: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10 },
-  subcategorySelected: { backgroundColor: '#f4f8e8' },
-  subcategoryText: { color: '#56645a', fontSize: 13, fontWeight: '600' },
+  subcategorySelected: { backgroundColor: '#F7F8FA' },
+  subcategoryText: { color: '#6B7280', fontSize: 13, fontWeight: '600' },
   filterHeadingRow: { marginTop: 22, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 },
   filters: { gap: 13, paddingTop: 3, paddingBottom: 6 },
-  helper: { color: '#6b776e', fontSize: 12, lineHeight: 18 },
-  filterLabel: { marginTop: 2, color: '#1d2921', fontSize: 13, fontWeight: '800' },
+  helper: { color: '#6B7280', fontSize: 12, lineHeight: 18 },
+  filterLabel: { marginTop: 2, color: '#202124', fontSize: 13, fontWeight: '800' },
   priceRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  priceInput: { flex: 1, height: 44, paddingHorizontal: 12, borderWidth: 1, borderColor: '#dfe6dd', borderRadius: 12, color: '#1d2921', backgroundColor: '#fff' },
-  priceSeparator: { color: '#778078', fontSize: 12, fontWeight: '600' },
+  priceInput: { flex: 1, height: 44, paddingHorizontal: 12, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, color: '#202124', backgroundColor: '#fff' },
+  priceSeparator: { color: '#6B7280', fontSize: 12, fontWeight: '600' },
   toggle: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 9 },
-  toggleText: { color: '#253129', fontSize: 13, fontWeight: '600' },
+  toggleText: { color: '#202124', fontSize: 13, fontWeight: '600' },
   brandList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  brandChip: { minHeight: 34, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: '#dfe6dd', borderRadius: radii.pill, backgroundColor: '#fff' },
-  brandChipActive: { borderColor: '#ACC70D', backgroundColor: '#f3f8e7' },
-  brandText: { color: '#526057', fontSize: 11, fontWeight: '700' },
-  brandTextActive: { color: '#1C7021' },
-  empty: { marginTop: 10, color: '#6b776e', fontSize: 13, lineHeight: 19 },
-  footer: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 18, borderTopWidth: 1, borderTopColor: '#edf1ed', backgroundColor: '#fff' },
+  brandChip: { minHeight: 34, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: radii.pill, backgroundColor: '#fff' },
+  brandChipActive: { borderColor: '#FFC928', backgroundColor: '#F7F8FA' },
+  brandText: { color: '#6B7280', fontSize: 11, fontWeight: '700' },
+  brandTextActive: { color: '#003B71' },
+  empty: { marginTop: 10, color: '#6B7280', fontSize: 13, lineHeight: 19 },
+  footer: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 18, borderTopWidth: 1, borderTopColor: '#E5E7EB', backgroundColor: '#fff' },
   apply: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, borderRadius: 15 },
   applyText: { fontSize: 15, fontWeight: '900' },
 });

@@ -484,7 +484,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   return <Animated.View pointerEvents={expanded ? 'auto' : 'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'} style={[styles.root, expanded ? styles.rootOpen : styles.rootClosed, expanded && { width: expandedWidth }, { borderColor: brand.primarySoft, height, shadowColor: brand.primaryDark }]} accessibilityLabel={assistantTitle}>
     {expanded ? <View style={styles.topRow}>
       <Pressable style={styles.heading} onPress={expand} accessibilityRole="button" accessibilityLabel={expanded ? 'Asistente expandido' : 'Expandir asistente'} accessibilityState={{ expanded }}>
-        <View style={[styles.icon, { backgroundColor: brand.primarySoft }]}><Ionicons name="sparkles" size={19} color={brand.primaryDark} /></View>
+        <View style={[styles.icon, { backgroundColor: '#FFC928' }]}><Ionicons name="sparkles" size={19} color="#003B71" /></View>
         <View style={styles.headingCopy}>
           <Text style={[styles.title, { color: brand.primaryDark }]}>{assistantTitle}</Text>
           {cart.length ? <Text style={styles.cartHint}>{cart.length} {isSalas ? 'no carrinho' : 'en carrito'} · {formatStoreMoney(cartTotal, currency)}</Text> : null}
@@ -519,7 +519,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
             <Text style={[styles.actionChipText, { color: brand.primaryDark }]}>Actualizar resumen</Text>
           </Pressable> : null}
           {message.showCheckout ? <Pressable style={[styles.actionChip, { backgroundColor: brand.primary, borderColor: brand.primary }]} onPress={() => { if (!cart.length) { pushAssistant('Tu carrito está vacío.'); return; } setCheckout({ paso: 'entrega' }); pushAssistant('¿Delivery o retiro en sede?'); touch(); }} accessibilityRole="button">
-            <Text style={[styles.actionChipText, { color: brand.primaryDark }]}>Continuar compra</Text>
+            <Text style={[styles.actionChipText, { color: brand.onPrimary }]}>Continuar compra</Text>
           </Pressable> : null}
         </View>)}
         {sending ? <View style={[styles.message, styles.assistantMessage]}><Text style={styles.pending}>Estoy preparando una respuesta…</Text></View> : null}
@@ -541,7 +541,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         onSubmitEditing={() => void send()}
         editable={!sending}
         placeholder={isSalas ? 'Receitas, produtos ou compras…' : 'Recetas, productos o compra…'}
-        placeholderTextColor="#69766d"
+        placeholderTextColor="#6B7280"
         style={styles.input}
         returnKeyType="send"
         accessibilityLabel="Escribe productos, recetas o consultas de compra"
@@ -550,7 +550,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         <Ionicons name={dictating ? 'mic' : 'mic-outline'} size={19} color={brand.primaryDark} />
       </Pressable>
       <Pressable style={[styles.send, { backgroundColor: brand.primary }, (!query.trim() || sending) && styles.sendDisabled]} disabled={!query.trim() || sending} onPress={() => void send()} accessibilityRole="button" accessibilityLabel="Enviar mensaje al asistente">
-        <Ionicons name={sending ? 'hourglass-outline' : 'arrow-up'} size={18} color={brand.primaryDark} />
+        <Ionicons name={sending ? 'hourglass-outline' : 'arrow-up'} size={18} color={brand.onPrimary} />
       </Pressable>
     </View>
   </Animated.View>;
@@ -606,7 +606,7 @@ function AssistantProduct({ product, onAdd, onOpen }: { product: Product; onAdd:
         <Ionicons name="add" size={16} color={brand.primaryDark} />
       </Pressable>
     </View> : <Pressable style={[styles.add, { backgroundColor: available ? brand.primary : '#e6e9e5' }, adding && styles.disabled]} disabled={!available || adding} onPress={addOne} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${product.name} al carrito` : `${product.name} no disponible`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
-      {adding ? <ActivityIndicator size="small" color={brand.primaryDark} /> : <Ionicons name="add" size={20} color={available ? brand.primaryDark : '#6b7280'} />}
+      {adding ? <ActivityIndicator size="small" color={brand.onPrimary} /> : <Ionicons name="add" size={20} color={available ? brand.onPrimary : '#6b7280'} />}
     </Pressable>}
   </View>;
 }
@@ -620,25 +620,25 @@ const styles = StyleSheet.create({
   icon: { width: 38, height: 38, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 13 },
   headingCopy: { minWidth: 0, flex: 1 },
   title: { fontSize: 15, lineHeight: 20, fontWeight: '800' },
-  cartHint: { marginTop: 1, color: '#5b6b60', fontSize: 10, fontWeight: '700' },
+  cartHint: { marginTop: 1, color: '#6B7280', fontSize: 10, fontWeight: '700' },
   minimize: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
-  composer: { minHeight: 48, marginTop: 8, flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 12, paddingRight: 5, borderWidth: 1, borderColor: '#d7e4cd', borderRadius: 14, backgroundColor: '#fbfdf8' },
-  input: { minWidth: 0, flex: 1, color: '#20362a', fontSize: 13, outlineStyle: 'none' } as never,
-  voice: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: '#f0f5e7' },
-  voiceActive: { backgroundColor: '#e3efbf' },
+  composer: { minHeight: 48, marginTop: 8, flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 12, paddingRight: 5, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 14, backgroundColor: '#F7F8FA' },
+  input: { minWidth: 0, flex: 1, color: '#202124', fontSize: 13, outlineStyle: 'none' } as never,
+  voice: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: '#EAF1F7' },
+  voiceActive: { backgroundColor: '#EAF1F7' },
   send: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
   sendDisabled: { opacity: 0.45 },
   expandedBody: { minHeight: 0, flex: 1, paddingTop: 9 },
   conversation: { flex: 1 },
   conversationContent: { gap: 8, paddingBottom: 4 },
-  emptyPrompt: { paddingHorizontal: 3, paddingTop: 2, color: '#59685e', fontSize: 11, lineHeight: 17 },
+  emptyPrompt: { paddingHorizontal: 3, paddingTop: 2, color: '#6B7280', fontSize: 11, lineHeight: 17 },
   message: { maxWidth: '94%', padding: 10, borderRadius: 13 },
-  userMessage: { alignSelf: 'flex-end', borderBottomRightRadius: 4, backgroundColor: '#eff5df' },
-  assistantMessage: { alignSelf: 'flex-start', borderBottomLeftRadius: 4, backgroundColor: '#f5f7f3' },
+  userMessage: { alignSelf: 'flex-end', borderBottomRightRadius: 4, backgroundColor: '#EAF1F7' },
+  assistantMessage: { alignSelf: 'flex-start', borderBottomLeftRadius: 4, backgroundColor: '#F7F8FA' },
   errorMessage: { borderWidth: 1, borderColor: '#ead4cb', backgroundColor: '#fff9f6' },
-  messageText: { color: '#283c2f', fontSize: 11, lineHeight: 17 },
-  pending: { color: '#52635a', fontSize: 11, lineHeight: 17 },
-  listening: { color: '#1c7032', fontSize: 11, fontWeight: '800', paddingVertical: 3 },
+  messageText: { color: '#202124', fontSize: 11, lineHeight: 17 },
+  pending: { color: '#6B7280', fontSize: 11, lineHeight: 17 },
+  listening: { color: '#003B71', fontSize: 11, fontWeight: '800', paddingVertical: 3 },
   errorText: { color: '#7b3326', fontSize: 11, lineHeight: 17 },
   suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingTop: 2 },
   suggestion: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 10, borderWidth: 1, borderColor: '#dbe6cf', borderRadius: 999, backgroundColor: '#fff' },
@@ -647,16 +647,16 @@ const styles = StyleSheet.create({
   actionChipText: { fontSize: 10, fontWeight: '800' },
   product: { minHeight: 58, marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
   productOpen: { minWidth: 0, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  productImage: { width: 48, height: 48, flexShrink: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 10, backgroundColor: '#eef4e4' },
+  productImage: { width: 48, height: 48, flexShrink: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 10, backgroundColor: '#EAF1F7' },
   image: { width: '100%', height: '100%' },
   productCopy: { minWidth: 0, flex: 1 },
   productBrand: { fontSize: 9, fontWeight: '800', letterSpacing: 0.4, textTransform: 'uppercase' },
-  productName: { color: '#24382b', fontSize: 10, lineHeight: 14, fontWeight: '700' },
-  productPresentation: { marginTop: 1, color: '#6a776d', fontSize: 9, lineHeight: 12 },
-  productMeta: { marginTop: 3, color: '#52635a', fontSize: 10, fontWeight: '700' },
+  productName: { color: '#202124', fontSize: 10, lineHeight: 14, fontWeight: '700' },
+  productPresentation: { marginTop: 1, color: '#6B7280', fontSize: 9, lineHeight: 12 },
+  productMeta: { marginTop: 3, color: '#6B7280', fontSize: 10, fontWeight: '700' },
   add: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
-  qtyBox: { height: 38, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#d7e4cd', borderRadius: 11, overflow: 'hidden' },
+  qtyBox: { height: 38, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 11, overflow: 'hidden' },
   qtyButton: { width: 28, height: 38, alignItems: 'center', justifyContent: 'center' },
-  qtyValue: { minWidth: 18, textAlign: 'center', color: '#24382b', fontSize: 12, fontWeight: '800' },
+  qtyValue: { minWidth: 18, textAlign: 'center', color: '#202124', fontSize: 12, fontWeight: '800' },
   disabled: { opacity: 0.4 },
 });

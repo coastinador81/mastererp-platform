@@ -13,7 +13,7 @@ export function BottomNav({ assistantOpen, onAssistantToggle }: BottomNavProps) 
     <NavItem label="Inicio" path="/" icon="home-outline" activeIcon="home" active={pathname === '/'} />
     <NavItem label="Comprar" path="/catalog" icon="search-outline" activeIcon="search" active={pathname.startsWith('/catalog')} />
     <Pressable style={styles.aiItem} onPress={onAssistantToggle} accessibilityRole="button" accessibilityLabel={assistantOpen ? 'Cerrar asistente IA' : 'Abrir asistente IA'} accessibilityState={{ selected: assistantOpen, expanded: assistantOpen }}>
-      <View style={[styles.aiButton, { backgroundColor: brand.primary, shadowColor: brand.primaryDark }, assistantOpen && styles.aiButtonOpen]}><Ionicons name="sparkles" size={23} color={brand.onPrimary} /></View>
+      <View style={[styles.aiButton, { backgroundColor: '#FFC928', shadowColor: brand.primaryDark }, assistantOpen && styles.aiButtonOpen]}><Ionicons name="sparkles" size={23} color="#003B71" /></View>
       <Text style={[styles.aiLabel, { color: brand.primaryDark }]}>IA</Text>
     </Pressable>
     <NavItem label="Puntos" path="/points" icon="star-outline" activeIcon="star" active={pathname.startsWith('/points')} />
@@ -35,7 +35,7 @@ const styles = StyleSheet.create({
   item: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 4 },
   aiItem: { position: 'relative', flex: 1, minWidth: 0, alignItems: 'center', justifyContent: "flex-end", paddingBottom: 19 },
   aiButton: { position: 'absolute', top: -27, width: 58, height: 58, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: colors.surface, borderRadius: 29, shadowOpacity: .18, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 8 },
-  aiButtonOpen: { borderColor: '#eaf2d7', transform: [{ scale: 1.04 }] },
+  aiButtonOpen: { borderColor: '#FFC928', transform: [{ scale: 1.04 }] },
   aiLabel: { fontSize: 9, fontWeight: '900' },
   label: { color: colors.muted, fontSize: 9, fontWeight: '700' }, active: { color: colors.primaryDark },
 });

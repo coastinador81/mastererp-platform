@@ -42,8 +42,8 @@ const styles = StyleSheet.create({
   summary: { color: '#69726e', fontSize: 11 },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   page: { minWidth: 38, height: 38, paddingHorizontal: 8, borderWidth: 1, borderColor: '#dfe5e0', borderRadius: 11, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  disabled: { opacity: .5, backgroundColor: '#f4f6f4' },
-  pageText: { color: '#526059', fontSize: 12, fontWeight: '800' },
+  disabled: { opacity: .5, backgroundColor: '#F7F8FA' },
+  pageText: { color: '#6B7280', fontSize: 12, fontWeight: '800' },
   pageTextActive: { color: '#fff' },
   pages: { color: '#87908a', fontSize: 10 },
 });
