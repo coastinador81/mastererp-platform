@@ -8,6 +8,10 @@ import { noticeInConversation } from './conversationNotice';
 import { useWorkspaceStore } from './workspaceStore';
 import { googleSelectionLabel, type GoogleOptions, type GooglePreferences } from '../model/googleOptions';
 export { googleSelectionEfforts, type GoogleEffort, type GoogleOptions, type GooglePreferences } from '../model/googleOptions';
+// Lo último guardado con éxito. La caché de /uony/options no lo sabe: al montarse otro
+// selector (el del hilo tras el primer mensaje) dentro de su staleTime, volvía la
+// preferencia antigua y Auto saltaba a «Alta» (prueba en ai-dev, 11-12-2026).
+let lastSaved:{account:string;preferences:GooglePreferences;at:number}|null=null;
 export const useGooglePreferences = create<{account:string|null;data:GoogleOptions|null;saving:boolean}>(()=>({account:null,data:null,saving:false}));
 export function useGoogleOptions() {
   const {user}=useSession();
@@ -21,8 +25,10 @@ export function useGoogleOptions() {
   useEffect(()=>{
     if(account!==currentAccountEmail())return;
     if(!account || query.isFetching || query.isError){useGooglePreferences.setState({account:null,data:null,saving:false});return;}
-    if(query.data)useGooglePreferences.setState({account,data:query.data,saving:false});
-  },[query.data,account,query.isFetching,query.isError]);
+    if(!query.data)return;
+    const newer=lastSaved && lastSaved.account===account && lastSaved.at>query.dataUpdatedAt ? lastSaved.preferences : null;
+    useGooglePreferences.setState({account,data:newer?{...query.data,preferences:newer}:query.data,saving:false});
+  },[query.data,query.dataUpdatedAt,account,query.isFetching,query.isError]);
   return query;
 }
 export async function saveGooglePreferences(preferences:GooglePreferences) {
@@ -34,6 +40,7 @@ export async function saveGooglePreferences(preferences:GooglePreferences) {
     const saved=await api.put<GooglePreferences>('/uony/preferences',preferences);
     if(account!==currentAccountEmail() || useGooglePreferences.getState().account!==account)return;
     const data=useGooglePreferences.getState().data;
+    lastSaved={account,preferences:saved,at:Date.now()};
     if(data)useGooglePreferences.setState({data:{...data,preferences:saved}});
     useComposerStore.getState().setStatus('');
   } catch {
