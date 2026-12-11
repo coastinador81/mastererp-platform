@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { activePresentations, hasBasePresentation, presentationLabel } from '../standalone-presentations';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { ActivityIndicator, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 import { colors, radii } from '../theme';
 import { cartLineKey, cartLinePrice, saleAvailability, variantImageUrl, type Product, type ProductVariant } from '../types';
 import { useStore } from '../store/StoreProvider';
@@ -10,6 +10,8 @@ import { useBrand } from '../brand';
 import { formatStoreMoney, storeCurrency } from '../money';
 import { ProductImage } from './ProductImage';
 import { useCartFeedback } from './CartFeedback';
+
+const dragSurfaceStyle = { touchAction: 'none' } as unknown as ViewStyle;
 
 export function ProductCard({ product, standaloneVariant, width, featured = false, compact = false, row = false, rowAccent, alternate = false, searchResult }: { product: Product; standaloneVariant?: ProductVariant; width: number | string; featured?: boolean; compact?: boolean; row?: boolean; rowAccent?: string; alternate?: boolean; searchResult?: { favorite: boolean; toggleFavorite: () => void; ink: string } }) {
   const router = useRouter();
@@ -68,11 +70,11 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     if (suppressTapTimer.current) clearTimeout(suppressTapTimer.current);
     suppressTapTimer.current = setTimeout(() => { suppressProductTapRef.current = false; }, 1200);
   }, []);
-  const beginHold = useCallback((point: { pageX?: number; pageY?: number; touches?: readonly { pageX: number; pageY: number }[]; changedTouches?: readonly { pageX: number; pageY: number }[] }) => {
+  const beginHold = useCallback((point: { pageX?: number; pageY?: number; clientX?: number; clientY?: number; touches?: readonly { pageX: number; pageY: number; clientX?: number; clientY?: number }[]; changedTouches?: readonly { pageX: number; pageY: number; clientX?: number; clientY?: number }[] }) => {
     if (!available) return;
     setDragArmed(false);
     const touch = point.changedTouches?.[0] ?? point.touches?.[0];
-    holdPoint.current = { x: touch?.pageX ?? point.pageX ?? 0, y: touch?.pageY ?? point.pageY ?? 0 };
+    holdPoint.current = { x: touch?.clientX ?? point.clientX ?? touch?.pageX ?? point.pageX ?? 0, y: touch?.clientY ?? point.clientY ?? touch?.pageY ?? point.pageY ?? 0 };
     if (holdTimer.current) clearTimeout(holdTimer.current);
     holdTimer.current = setTimeout(() => {
       setDragArmed(true);
@@ -133,22 +135,24 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     },
   }), [available, dragArmed, dropAtCart, endHold, feedback, image, suppressProductTap]);
   const dragPointerHandlers = {
-    onPointerDown: (event: { nativeEvent: { pageX: number; pageY: number } }) => beginHold(event.nativeEvent),
-    onPointerMove: (event: { nativeEvent: { pageX: number; pageY: number } }) => {
+    onPointerDown: (event: { nativeEvent: { pageX: number; pageY: number; clientX?: number; clientY?: number } }) => {
+      beginHold(event.nativeEvent);
+    },
+    onPointerMove: (event: { nativeEvent: { pageX: number; pageY: number; clientX?: number; clientY?: number } }) => {
       if (!dragArmed || !available) return;
       if (!dragging.current) { dragging.current = true; setDragArmed(true); }
       suppressProductTap();
-      feedback.moveDrag({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
+      feedback.moveDrag({ x: event.nativeEvent.clientX ?? event.nativeEvent.pageX, y: event.nativeEvent.clientY ?? event.nativeEvent.pageY });
     },
-    onPointerUp: (event: { nativeEvent: { pageX: number; pageY: number } }) => {
-      if (dragging.current) dropAtCart({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
+    onPointerUp: (event: { nativeEvent: { pageX: number; pageY: number; clientX?: number; clientY?: number } }) => {
+      if (dragging.current) dropAtCart({ x: event.nativeEvent.clientX ?? event.nativeEvent.pageX, y: event.nativeEvent.clientY ?? event.nativeEvent.pageY });
       else endHold();
     },
-    onPointerCancel: endHold,
+    onPointerCancel: () => { dragging.current = false; endHold(); feedback.clearDrag(); },
   };
 
   if (searchResult) return <View style={[styles.searchCard, dragArmed && styles.dragArmed]} {...dragResponder.panHandlers} {...dragPointerHandlers} onTouchStart={event => beginHold(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])} onTouchEnd={endHold} onTouchCancel={endHold}>
-    <Pressable style={styles.searchImage} accessibilityRole="link" accessibilityLabel={`Ver ${name}`} onPress={openProduct}>
+    <Pressable style={[styles.searchImage, dragSurfaceStyle]} accessibilityRole="link" accessibilityLabel={`Ver ${name}`} onPress={openProduct}>
       <ProductImage uri={image} style={styles.image} iconSize={28} />
     </Pressable>
     <View style={styles.searchBody}>
@@ -177,7 +181,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
   </View>;
 
   if (row) return <View style={[styles.card, styles.listCard, alternate && styles.listCardAlternate, dragArmed && styles.dragArmed, { width }]} {...dragResponder.panHandlers} {...dragPointerHandlers} onTouchStart={event => beginHold(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])} onTouchEnd={endHold} onTouchCancel={endHold}>
-    <Pressable style={styles.listImage} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver foto de ${name}`}>
+    <Pressable style={[styles.listImage, dragSurfaceStyle]} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver foto de ${name}`}>
       <ProductImage uri={image} style={styles.image} iconSize={32} />
     </Pressable>
     <View style={styles.listContent}>
@@ -205,7 +209,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
   return <View style={[styles.card, featured && styles.featuredCard, dragArmed && styles.dragArmed, { width }]} {...dragResponder.panHandlers} {...dragPointerHandlers} onTouchStart={event => beginHold(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])} onTouchEnd={endHold} onTouchCancel={endHold}>
     <View style={[styles.cardMain, featured && styles.featuredMain]}>
       <View style={[styles.imageWrap, featured && styles.featuredImage, compact && styles.compactImage]}>
-        <Pressable style={styles.imageTapArea} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver foto de ${name}`}>
+        <Pressable style={[styles.imageTapArea, dragSurfaceStyle]} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver foto de ${name}`}>
           <ProductImage uri={image} style={styles.image} iconSize={48} />
           {onOffer ? <View style={[styles.offer, { backgroundColor: '#F7F8FA' }]}><Text style={[styles.offerText, { color: colors.offer }]}>{discount > 0 ? `-${discount}%` : 'Oferta'}</Text></View> : null}
         </Pressable>
