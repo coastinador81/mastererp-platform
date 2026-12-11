@@ -82,8 +82,11 @@ operaciones administrativas distintas del login.
 ## Configuración y reversión
 
 El fichero privado `login-provider` acepta google o cognito_google. Un
-`UONIFY_LOGIN_PROVIDER` explícito tiene precedencia. El modo central reduce la
-sesión al máximo configurado para Cognito, doce horas por defecto.
+`UONIFY_LOGIN_PROVIDER` explícito tiene precedencia. La sesión de Uonify es
+deslizante en ambos modos (11-12-2026, petición del propietario): caduca tras 30
+días sin volver y, como tope, al año de iniciarse; cada `GET /api/auth/session`
+la renueva sin cambiar el valor de la cookie. Ya no se recorta a doce horas: la
+credencial del ERP sigue su propio ciclo de refresh en `mastererp_store`.
 
 El valor google recupera la entrada Google anterior para una reversión operativa,
 pero deshabilita el acceso nativo por correo: no es transparente para usuarios

@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 import logging
 from uuid import uuid4
 from cryptography.fernet import Fernet, InvalidToken
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from urllib.parse import parse_qs, urlencode
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -30,7 +30,10 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
     cipher = Fernet(settings.encryption_key)
     federated = settings.login_provider == 'cognito_google'
     login = CognitoGoogleLogin(settings) if federated else google
-    session_seconds = min(settings.session_seconds, settings.cognito_session_seconds) if federated else settings.session_seconds
+    # La sesión de Uonify no depende de los tokens de Cognito: el refresh del ERP lo custodia
+    # mastererp_store y se renueva aparte. Mismo plazo deslizante en ambos modos.
+    session_seconds = settings.session_seconds
+    session_max_seconds = max(settings.session_max_seconds, session_seconds)
     # One Tap entrega un ID token de Google directo: solo con el login Google propio, nunca con Cognito.
     one_tap = not federated and bool(settings.google_client_id)
 
@@ -245,7 +248,7 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
         return response
 
     @router.get('/session')
-    def session(request: Request):
+    def session(request: Request, response: Response):
         token = request.cookies.get(SESSION_COOKIE, '')
         if not token or len(token) > 256:
             return {'authenticated': False}
@@ -254,15 +257,30 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
                 WHERE token_hash=%s AND expires_at>now()''', (digest(token),)).fetchone()
             progress = onboarding_state(connection, user) if user else None
         if not user:
-            response = JSONResponse({'authenticated': False})
-            clear_cookie(response, SESSION_COOKIE)
-            return response
+            gone = JSONResponse({'authenticated': False})
+            clear_cookie(gone, SESSION_COOKIE)
+            return gone
         provider = user['session_auth_provider']
+        remaining = slide(token)
+        if remaining:
+            set_cookie(response, SESSION_COOKIE, token, remaining)
         return {'authenticated': True, 'email': user['email'],
                 'accountDeletionPending': bool(user.get('deletion_requested_at')),
                 'account': {'email': user['email'], 'provider': provider},
                 'identity': {'provider': provider, 'email': user['email'], 'name': user['display_name']},
                 **progress, 'chatgptPlan': {'status': 'not_connected'}}
+
+    def slide(token):
+        """Renueva en silencio la sesión mientras el usuario vuelve: el plazo cuenta desde la última
+        visita, nunca más allá del tope absoluto desde que se inició. El valor de la cookie no cambia
+        (otros flujos en curso se atan a su huella); la revocación sigue siendo borrar la fila."""
+        with database.connect() as connection:
+            row = connection.execute('''UPDATE sessions
+                SET expires_at=LEAST(now()+make_interval(secs=>%s), created_at+make_interval(secs=>%s))
+                WHERE token_hash=%s AND expires_at>now()
+                RETURNING GREATEST(0, floor(extract(epoch FROM expires_at-now())))::bigint AS remaining''',
+                (session_seconds, session_max_seconds, digest(token))).fetchone()
+        return int(row['remaining']) if row else 0
 
     @router.post('/logout')
     def logout(request: Request):

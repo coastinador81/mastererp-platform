@@ -21,10 +21,12 @@ class Settings:
     google_client_id: str = ''
     google_client_secret: str = ''
     secrets_directory: str = '/run/uonify'
-    session_seconds: int = 7 * 24 * 60 * 60
+    # Sesión deslizante, como en las apps de consumo: caduca tras 30 días SIN volver
+    # (cada visita la renueva) y, como tope absoluto, al año de iniciarse.
+    session_seconds: int = 30 * 24 * 60 * 60
+    session_max_seconds: int = 365 * 24 * 60 * 60
     # Staged rollout. The public Google button and session contract stay the same.
     login_provider: str = 'google'
-    cognito_session_seconds: int = 12 * 60 * 60
     # Kept off until provider parity and an approved chat presentation are verified.
     streaming_enabled: bool = False
     # Staged ADK coordinator. A job keeps its chosen engine even after restart.
