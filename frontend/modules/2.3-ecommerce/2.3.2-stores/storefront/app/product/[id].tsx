@@ -336,9 +336,9 @@ export default function ProductPage() {
             <Pressable style={styles.stepButton} disabled={!available || orderQuantity >= maxQuantity} onPress={() => setQuantity(value => Math.min(maxQuantity, value + 1))} accessibilityRole="button" accessibilityLabel="Aumentar cantidad"><Ionicons name="add" size={18} color={!available || orderQuantity >= maxQuantity ? colors.muted : brand.primaryDark} /></Pressable>
           </View>
         </View>
-        <Pressable style={[styles.addButton, { backgroundColor: brand.primary }, (!available || adding) && styles.disabled]} disabled={!available || adding} onPress={() => addProductToCart()} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${orderQuantity} al carrito` : 'Producto agotado'} accessibilityState={{ disabled: !available || adding, busy: adding }}>
-          {adding ? <ActivityIndicator size="small" color={brand.onPrimary} /> : <Ionicons name="bag-add-outline" size={19} color={brand.onPrimary} />}
-          <Text style={[styles.addText, { color: brand.onPrimary }]}>{isSalas ? (!available ? 'Produto esgotado' : adding ? 'A adicionar…' : 'Adicionar ao carrinho') : (!available ? 'Producto agotado' : adding ? 'Agregando…' : 'Agregar al carrito')}</Text>
+        <Pressable style={[styles.addButton, { backgroundColor: '#FFC928' }, (!available || adding) && styles.disabled]} disabled={!available || adding} onPress={() => addProductToCart()} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${orderQuantity} al carrito` : 'Producto agotado'} accessibilityState={{ disabled: !available || adding, busy: adding }}>
+          {adding ? <ActivityIndicator size="small" color="#003B71" /> : <Ionicons name="bag-add-outline" size={19} color="#003B71" />}
+          <Text style={[styles.addText, { color: '#003B71' }]}>{isSalas ? (!available ? 'Produto esgotado' : adding ? 'A adicionar…' : 'Adicionar ao carrinho') : (!available ? 'Producto agotado' : adding ? 'Agregando…' : 'Agregar al carrito')}</Text>
         </Pressable>
       </View>
     </Animated.View>

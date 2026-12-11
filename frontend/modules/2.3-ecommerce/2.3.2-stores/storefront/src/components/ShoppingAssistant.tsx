@@ -605,8 +605,8 @@ function AssistantProduct({ product, onAdd, onOpen }: { product: Product; onAdd:
       <Pressable style={styles.qtyButton} disabled={!available} onPress={() => add(product, 1)} accessibilityRole="button" accessibilityLabel="Agregar una unidad">
         <Ionicons name="add" size={16} color={brand.primaryDark} />
       </Pressable>
-    </View> : <Pressable style={[styles.add, { backgroundColor: available ? brand.primary : '#e6e9e5' }, adding && styles.disabled]} disabled={!available || adding} onPress={addOne} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${product.name} al carrito` : `${product.name} no disponible`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
-      {adding ? <ActivityIndicator size="small" color={brand.onPrimary} /> : <Ionicons name="add" size={20} color={available ? brand.onPrimary : '#6b7280'} />}
+    </View> : <Pressable style={[styles.add, { backgroundColor: available ? '#FFC928' : '#e6e9e5' }, adding && styles.disabled]} disabled={!available || adding} onPress={addOne} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${product.name} al carrito` : `${product.name} no disponible`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
+      {adding ? <ActivityIndicator size="small" color="#003B71" /> : <Ionicons name="add" size={20} color={available ? '#003B71' : '#6b7280'} />}
     </Pressable>}
   </View>;
 }

@@ -117,8 +117,8 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
           {onOffer ? <View style={[styles.offer, { backgroundColor: '#F7F8FA' }]}><Text style={[styles.offerText, { color: colors.offer }]}>{discount > 0 ? `-${discount}%` : 'Oferta'}</Text></View> : null}
         </Pressable>
         <Pressable ref={addButtonRef} style={[styles.addButton, adding && styles.adding]} onPress={addOne} disabled={!available || adding} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${name} al carrito` : `${name} no disponible`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
-          <View style={[styles.addButtonFace, { backgroundColor: available ? brand.primary : '#e6e9e5' }]}>
-            {adding ? <ActivityIndicator size="small" color={brand.onPrimary} /> : <Ionicons name="add" size={16} color={available ? brand.onPrimary : colors.muted} />}
+          <View style={[styles.addButtonFace, { backgroundColor: available ? '#FFC928' : '#e6e9e5' }]}>
+            {adding ? <ActivityIndicator size="small" color="#003B71" /> : <Ionicons name="add" size={16} color={available ? '#003B71' : colors.muted} />}
           </View>
         </Pressable>
       </View>
