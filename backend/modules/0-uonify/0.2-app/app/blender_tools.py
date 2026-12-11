@@ -25,6 +25,8 @@ from .creative_audio_tools import (MUSIC_DECLARATION, MUSIC_PENDING, MUSIC_TOOL,
                                    VOICE_TOOL, MusicTools, VoiceoverTools)
 from .creative_estudio_montage_tool import (DECLARATION as MONTAGE_DECLARATION, PENDING_REPLY as MONTAGE_PENDING,
                                             TOOL_NAME as MONTAGE_TOOL, MontageTools)
+from .creative_estudio_project_tool import (DECLARATIONS as ESTUDIO_PROJECT_DECLARATIONS, NAMES as ESTUDIO_PROJECT_TOOLS,
+                                            EstudioProjectTools)
 from .products import find, fail
 from .product_guide import DECLARATION as GUIDE_DECLARATION
 from .incident_guide import IncidentTools, DECLARATIONS as INCIDENT_DECLARATIONS
@@ -80,7 +82,7 @@ def form_requested(user_text):
 
 
 class BusinessTools(ProductTools):
-    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,ESTUDIO_PHOTOS_DECLARATION,ESTUDIO_ELEMENTS_DECLARATION,SHOT_VIDEO_DECLARATION,MONTAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION,MODEL_CHOICE_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
+    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,ESTUDIO_PHOTOS_DECLARATION,ESTUDIO_ELEMENTS_DECLARATION,SHOT_VIDEO_DECLARATION,MONTAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION,MODEL_CHOICE_DECLARATION]+ESTUDIO_PROJECT_DECLARATIONS+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
 
     def __init__(self,status,database,user,active,request_id,incidents=None,materials=None,thread_id=None,user_text=''):
         super().__init__(status,database,user,active)
@@ -113,6 +115,7 @@ class BusinessTools(ProductTools):
         self.montage=MontageTools(thread_id)  # Montaje de las piezas listas, sin coste (11-12).
         # Piloto automático (10-12): Uony lee en qué punto están las piezas del hilo. Solo lectura.
         self.estudio_progress=EstudioProgressTools(database,user,thread_id)
+        self.estudio_projects=EstudioProjectTools(database,user,thread_id)  # Proyectos con escenas (11-12).
         self.estudio_photos=EstudioPhotosTools(database,user)  # Fotos del cliente como referencia (11-12).
         self.model_choice=ModelChoiceTools(database,user)  # Cambiar la IA desde el chat (11-12).
         # Texto fijo que cierra el turno sin otra llamada al modelo (ADK y clásico); finish() pone el definitivo.
@@ -144,6 +147,8 @@ class BusinessTools(ProductTools):
             return self.drive_read.call(name,args)
         if name==ESTUDIO_PROGRESS_TOOL:  # Solo lectura, como Drive: no prepara ninguna acción.
             return self.estudio_progress.call(args)
+        if name in ESTUDIO_PROJECT_TOOLS:  # Proyectos con escenas: validan o leen; escriben en finish() sin coste.
+            return self.estudio_projects.call(name,args)
         if name==MODEL_CHOICE_TOOL:  # Guarda la preferencia del selector; rige desde el siguiente mensaje.
             return self.model_choice.call(args)
         if name==ESTUDIO_ELEMENTS_TOOL:  # Solo lectura: los Elementos (@nombre) del cliente (11-12).
