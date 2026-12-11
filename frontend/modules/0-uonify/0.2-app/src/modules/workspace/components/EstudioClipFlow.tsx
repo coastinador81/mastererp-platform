@@ -79,7 +79,7 @@ export function EstudioClipFlow({ threadId, asset, resume, params, client, onCha
   //  - `deliveryFailed`: la entrega falló y se está recuperando → «Guardado pendiente».
   // «Comprobar de nuevo» re-intenta sin crear ni cobrar. NUNCA «sin coste». Literales aprobados por el dueño (29-10-2026).
   if (phase === 'delivering') {
-    return <EstudioDeliveryCard eyebrow="Guardándose en tu Drive" onRecheck={recheck} onChangePhoto={onChangePhoto} />;
+    return <EstudioDeliveryCard eyebrow="Guardándose en tu Google Cloud" onRecheck={recheck} onChangePhoto={onChangePhoto} />;
   }
   if (phase === 'deliveryFailed') {
     return <EstudioDeliveryCard eyebrow="Guardado pendiente" onRecheck={recheck} onChangePhoto={onChangePhoto} />;

@@ -93,7 +93,9 @@ def _create_request(source: StorageReceipt, *, asset_id: str, role: str,
         {**lineage, "stagingBucket": source.bucket,
          "stagingName": source.name,
          "stagingGeneration": source.generation}, expected)
-    body = {"name": name, "contentType": mime_type,
+    # El destino va en la URL (rewriteTo/.../o/<nombre>); `name` en el body hace que GCS rechace el
+    # rewrite con 400 (visto 11-12 en ai-dev: «required»). Mismo body que la adopción de vídeo.
+    body = {"contentType": mime_type,
             "cacheControl": "private, no-store",
             "metadata": {"sha256": digest}}
     return GoogleStagingAdoptionRequest(
@@ -219,7 +221,7 @@ def validate_google_staging_adoption_request(
                       f"{draft.asset_id}/{source.sha256}."
                       f"{extension or ''}")
     expected_body = {
-        "name": expected.name, "contentType": expected.mime_type,
+        "contentType": expected.mime_type,
         "cacheControl": "private, no-store",
         "metadata": {"sha256": expected.sha256},
     }

@@ -2,10 +2,10 @@ import { Icon } from '@/shared/ui';
 import '../styles/conversation-estudio-cards.css';
 
 // Literal aprobado por el dueño (29-10-2026) para la entrega en curso o pendiente.
-const DELIVERY_TEXT = 'Tu vídeo está hecho. Estamos terminando de guardarlo en tu Drive; no tienes que hacer nada. Vuelve a comprobarlo en un momento.';
+const DELIVERY_TEXT = 'Tu pieza está hecha. Estamos terminando de guardarla en tu Google Cloud; no tienes que hacer nada. Vuelve a comprobarlo en un momento.';
 
 /** Tarjeta HONESTA de entrega al Drive de un vídeo YA creado y COBRADO (salió de EstudioClipFlow para reutilizarla en
- *  la tarjeta del chat). `eyebrow` distingue la fase: «Guardándose en tu Drive» (entrega perezosa en curso) o
+ *  la tarjeta del chat). `eyebrow` distingue la fase: «Guardándose en tu Google Cloud» (11-12: la pieza se guarda en su nube, no en Drive) (entrega perezosa en curso) o
  *  «Guardado pendiente» (entrega fallida, reintentable). Título, cuerpo y botones son los literales aprobados por el
  *  dueño (29-10-2026). NUNCA dice «sin coste». «Comprobar de nuevo» no crea ni cobra. `text` sustituye el cuerpo solo
  *  cuando el cliente sí tiene que hacer algo (p. ej., reconectar su Drive): el mensaje card-safe del servidor.
@@ -13,9 +13,9 @@ const DELIVERY_TEXT = 'Tu vídeo está hecho. Estamos terminando de guardarlo en
  *  (un solo botón sólido por vista). */
 export function EstudioDeliveryCard({ eyebrow, text, onRecheck, onChangePhoto, secondary = false }: { eyebrow: string; text?: string; onRecheck: () => void; onChangePhoto?: () => void; secondary?: boolean }) {
   return (
-    <section className="estudio-card" aria-label={text ? 'Tu vídeo se creó; falta guardarlo en tu Drive' : 'Tu vídeo se creó; se está guardando en tu Drive'} role="status">
+    <section className="estudio-card" aria-label={text ? 'Tu pieza se creó; falta guardarla en tu Google Cloud' : 'Tu pieza se creó; se está guardando en tu Google Cloud'} role="status">
       <p className="estudio-eyebrow">{eyebrow}</p>
-      <h3 className="estudio-title">Tu vídeo se creó</h3>
+      <h3 className="estudio-title">Tu pieza se creó</h3>
       <p className="estudio-meta">{text ?? DELIVERY_TEXT}</p>
       <div className="estudio-actions">
         <button type="button" className={secondary ? 'estudio-secondary' : 'estudio-primary'} onClick={onRecheck}><Icon name="refresh-cw" size={14} /> Comprobar de nuevo</button>

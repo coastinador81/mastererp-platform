@@ -13,7 +13,7 @@ registerIcon('map-pin', '<path d="M20 10c0 4.4-8 12-8 12s-8-7.6-8-12a8 8 0 0 1 1
 const TAG_ICON: Record<EstudioTag['type'], string | null> = { persona: null, producto: 'package', lugar: 'map-pin', estilo: 'palette' };
 // `entregando`/`entregaPendiente` (F10): el vídeo ya se generó (y se cobró), queda la entrega al Drive. Rótulos
 // HONESTOS: NUNCA «sin coste» (ese solo en `fallida`, fallo sin gasto). Literales aprobados por el dueño (29-10-2026).
-const STATE_LABEL: Record<EstudioSceneState, string> = { enCola: 'En cola', creandose: 'Creando', lista: 'Lista', fallida: 'No creada · sin coste', incierta: 'Sin confirmar · sin coste', entregando: 'Guardándose en tu Drive', entregaPendiente: 'Guardado pendiente' };
+const STATE_LABEL: Record<EstudioSceneState, string> = { enCola: 'En cola', creandose: 'Creando', lista: 'Lista', fallida: 'No creada · sin coste', incierta: 'Sin confirmar · sin coste', entregando: 'Guardándose en tu Google Cloud', entregaPendiente: 'Guardado pendiente' };
 
 // Motor de Google SIEMPRE genérico al cliente (D-PROTECCION-INGENIERIA-INVERSA,
 // decisión del dueño 23-10): nunca el modelo/versión exactos en pantalla. Defensa

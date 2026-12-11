@@ -241,3 +241,22 @@ def test_staging_is_create_only_and_idempotent_by_name():
     before = dict(gcs.objects)
     _stage(gcs, FakeJournal())   # una segunda vuelta reconcilia (412 → GET), no duplica ni sobrescribe
     assert gcs.objects == before
+
+
+def test_the_image_rewrite_body_has_no_name_like_the_video_one():
+    """11-12 en ai-dev: GCS rechazaba el rewrite de la imagen (400) porque el body llevaba `name`."""
+    from app.creative_google_staging_adoption import (_create_request,
+                                                      validate_google_staging_adoption_request)
+    from app.creative_storage_contracts import StorageReceipt
+    owner, attempt, asset = ('11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222',
+                             '33333333-3333-4333-8333-333333333333')
+    digest = 'a' * 64
+    source = StorageReceipt('cliente-bucket', f'creative/staging/google/{owner}/{attempt}/outputs/0000/0000/'
+                            f'{digest}.png', 7, 'image/png', 100, digest)
+    request = _create_request(source, asset_id=asset, role='generated_image', mime_type='image/png',
+                              digest=digest, metadata={'kind': 'image'}, lineage={'x': 1})
+    assert 'name' not in request.body
+    assert request.body == {'contentType': 'image/png', 'cacheControl': 'private, no-store',
+                            'metadata': {'sha256': digest}}
+    assert f'/rewriteTo/b/cliente-bucket/o/creative%2Fusers%2F{owner}%2Fassets%2F{asset}%2F' in request.endpoint
+    validate_google_staging_adoption_request(request)

@@ -21,7 +21,7 @@ export interface EstudioClipView {
 /** Rótulo del estado mientras el vídeo no está listo para verse (los de las tarjetas del chat). */
 export function estudioPhaseLabel(phase: ChatClipPhase): string | null {
   if (phase === 'creating') return 'Creándose';
-  if (phase === 'delivering') return 'Guardándose en tu Drive';
+  if (phase === 'delivering') return 'Guardándose en tu Google Cloud';
   if (phase === 'deliveryFailed') return 'Guardado pendiente';
   return null;
 }
