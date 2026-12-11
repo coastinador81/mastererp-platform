@@ -26,7 +26,7 @@ def test_email_preserves_existing_user_and_survives_logout_without_a_google_clai
         assert email_login(client,erp).headers['location']==config.return_url
         assert client.get('/api/auth/session').json()['identity']['provider']=='email'
         assert user_id(db)==owner
-        response=client.post('/api/auth/logout')
+        response=client.post('/api/auth/logout',json={'scope':'all'})
         assert response.json()['logoutUrl']=='/api/auth/cognito/logout'
         assert row(db) is None
         closing=client.get('/api/auth/cognito/logout')
