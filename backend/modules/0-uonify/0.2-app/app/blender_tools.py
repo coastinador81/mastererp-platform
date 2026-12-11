@@ -14,6 +14,8 @@ from .creative_text_video_tool import (DECLARATION as TEXT_VIDEO_DECLARATION, PE
                                        READS_AFTER_VIDEO, TOOL_NAME as TEXT_VIDEO_TOOL, TextVideoTools)
 from .creative_text_image_tool import (DECLARATION as TEXT_IMAGE_DECLARATION, PENDING_REPLY as TEXT_IMAGE_PENDING,
                                        TOOL_NAME as TEXT_IMAGE_TOOL, TextImageTools)
+from .creative_estudio_photos import (DECLARATION as ESTUDIO_PHOTOS_DECLARATION, TOOL_NAME as ESTUDIO_PHOTOS_TOOL,
+                                      EstudioPhotosTools)
 from .creative_estudio_progress_tool import (DECLARATION as ESTUDIO_PROGRESS_DECLARATION, TOOL_NAME as ESTUDIO_PROGRESS_TOOL,
                                              EstudioProgressTools)
 from .creative_estudio_shot_video import (DECLARATION as SHOT_VIDEO_DECLARATION, PENDING_REPLY as SHOT_VIDEO_PENDING,
@@ -76,7 +78,7 @@ def form_requested(user_text):
 
 
 class BusinessTools(ProductTools):
-    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,SHOT_VIDEO_DECLARATION,MONTAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
+    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,ESTUDIO_PHOTOS_DECLARATION,SHOT_VIDEO_DECLARATION,MONTAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
 
     def __init__(self,status,database,user,active,request_id,incidents=None,materials=None,thread_id=None,user_text=''):
         super().__init__(status,database,user,active)
@@ -109,6 +111,7 @@ class BusinessTools(ProductTools):
         self.montage=MontageTools(thread_id)  # Montaje de las piezas listas, sin coste (11-12).
         # Piloto automático (10-12): Uony lee en qué punto están las piezas del hilo. Solo lectura.
         self.estudio_progress=EstudioProgressTools(database,user,thread_id)
+        self.estudio_photos=EstudioPhotosTools(database,user)  # Fotos del cliente como referencia (11-12).
         # Texto fijo que cierra el turno sin otra llamada al modelo (ADK y clásico); finish() pone el definitivo.
         self.final_reply=None
         self.incidents=IncidentTools(incidents,user['id'],request_id)
@@ -138,6 +141,8 @@ class BusinessTools(ProductTools):
             return self.drive_read.call(name,args)
         if name==ESTUDIO_PROGRESS_TOOL:  # Solo lectura, como Drive: no prepara ninguna acción.
             return self.estudio_progress.call(args)
+        if name==ESTUDIO_PHOTOS_TOOL:  # Solo lectura: las fotos del cliente, numeradas.
+            return self.estudio_photos.call(args)
         if name in FINANCE_READ_NAMES:  # Solo lectura, como Drive: no prepara ninguna acción.
             return self.finance_read.call(name,args)
         if name in ESTUDIO_PIECES:  # Una sola acción por mensaje, como el plan creativo.

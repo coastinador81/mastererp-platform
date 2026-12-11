@@ -276,7 +276,7 @@ def test_card_is_card_safe_and_carries_only_the_spanish_summary():
     card = _quote(c, now)
     assert card['kind'] == 'plan' and card['threadId'] == THREAD
     assert card['title'] == BRIEF['titleEs']
-    assert card['scenes'] == [{'index': 1, 'title': BRIEF['summaryEs']}]
+    assert card['scenes'] == [{'index': 1, 'title': BRIEF['summaryEs'], 'subtitle': 'Calidad media'}]
     assert card['meta'] == {'format': 'Vídeo rápido', 'scenes': 1, 'durationSec': 8,
                             'aspect': '16:9', 'resolution': '720p',
                             'engineLabel': 'Vídeo con IA de Google'}
@@ -348,7 +348,7 @@ def test_the_scene_title_fits_the_interface_guard_even_with_an_emoji():
     c, now = FakeConnection(), datetime.now(timezone.utc)
     fits = '\U0001F98A ' + 'z' * 117                   # 119 puntos de código y 120 unidades UTF-16
     card = _quote(c, now, brief={**BRIEF, 'summaryEs': fits})
-    assert card['scenes'] == [{'index': 1, 'title': fits}] and _ui_length(card['scenes'][0]['title']) == 120
+    assert card['scenes'] == [{'index': 1, 'title': fits, 'subtitle': 'Calidad media'}] and _ui_length(card['scenes'][0]['title']) == 120
     too_long = fits + 'z'                              # 120 puntos de código, que pydantic admite, y 121 unidades
     c = FakeConnection()
     with pytest.raises(ClipsOnlyTextQuoteError) as caught:
@@ -415,3 +415,17 @@ def test_orchestration_rejects_a_director_that_returns_inputs():
             c, user=USER, thread_id=THREAD, brief=BRIEF,
             compile_batch=lambda brief, *, project: with_inputs,
             issue_request_id=uuid4(), now=now)
+
+
+def test_high_quality_text_video_uses_veo_31_and_says_so_on_the_card():
+    """11-12: calidad alta = Veo 3.1 (0,40 $/s); la tarjeta dice «Vídeo de calidad» y nunca el modelo."""
+    from app.creative_clips_only_text_direction import compile_clips_only_text_batch, text_video_model
+    assert text_video_model('alta') == 'veo-3.1-generate-001'
+    assert text_video_model('media') == text_video_model('baja') == 'veo-3.1-fast-generate-001'
+    brief = {**BRIEF, 'quality': 'alta'}
+    c = FakeConnection()
+    card = quote_clips_only_text_video(c, settings=_settings(), user=USER, thread_id=THREAD, brief=brief)
+    (row,) = c.state['quotes'].values()
+    (operation,) = row['quote_snapshot']['execution']['requestOperations']
+    assert operation['model'] == 'veo-3.1-generate-001'
+    assert card['meta']['format'] == 'Vídeo de calidad' and card['scenes'][0]['subtitle'] == 'Calidad alta'

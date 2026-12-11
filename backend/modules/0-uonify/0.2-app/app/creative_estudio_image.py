@@ -33,6 +33,7 @@ from .creative_composite_quote import canonical_sha256
 from .creative_estudio_media import (DirectedEstudioMedia, EstudioMediaError, EstudioMediaQuoteError,
                                      directed_media, quote_estudio_media)
 from .creative_image_contracts import VERIFIED_IMAGE_SIZE, image_request
+from .creative_image_references import image_reference_request
 from .creative_media_limits import image_limits
 from .creative_planning import AUDITED_PROJECT
 from .creative_image_contracts import IMAGE_MODELS
@@ -84,6 +85,10 @@ class TextImageBrief(StrictBody):
     lighting: str = Field(min_length=8, max_length=300)         # luz
     style: str = Field(min_length=8, max_length=300)            # estilo, color y acabado
     aspectRatio: Literal['1:1', '4:5', '3:4', '4:3', '16:9', '9:16'] = '1:1'
+    # 11-12: la calidad que elige el cliente (nunca un modelo); Uonify asigna el modelo (model_catalog).
+    quality: Literal['alta', 'media', 'baja'] = 'media'
+    # 11-12 («como en Flow»): números de las fotos del cliente (list_estudio_photos) que hacen de referencia.
+    referencePhotos: list[int] = Field(default_factory=list, max_length=14)
     titleEs: str = Field(min_length=3, max_length=_CARD_TEXT_MAX['titleEs'])
     summaryEs: str = Field(min_length=8, max_length=_CARD_TEXT_MAX['summaryEs'])
 
@@ -92,6 +97,13 @@ class TextImageBrief(StrictBody):
     @classmethod
     def plain_text(cls, value):
         return _clean_text(value) if isinstance(value, str) else value
+
+    @field_validator('referencePhotos')
+    @classmethod
+    def distinct_photo_numbers(cls, value: list[int]) -> list[int]:
+        if any(not 1 <= number <= 14 for number in value) or len(set(value)) != len(value):
+            raise _BriefRule('invalid')
+        return value
 
     @field_validator('titleEs', 'summaryEs')
     @classmethod
@@ -129,9 +141,15 @@ def _sentence(text: str) -> str:
     return text if text.endswith(('.', '!', '?')) else text + '.'
 
 
-def _prompt(brief: TextImageBrief) -> str:
+_REFERENCE_RULE = ('The reference images show the real product: keep it exactly identical (shape, proportions, '
+                   'colors, materials, dial, details and any text printed on it); change only the scene, light and '
+                   'composition described.')
+
+
+def _prompt(brief: TextImageBrief, with_references: bool = False) -> str:
     return ' '.join((
         _OPENING,
+        *((_REFERENCE_RULE,) if with_references else ()),
         f'Subject: {_sentence(brief.subject)}',
         f'Setting: {_sentence(brief.setting)}',
         f'Composition: {_sentence(brief.composition)} Format: {_ASPECT_WORDS[brief.aspectRatio]}.',
@@ -144,6 +162,9 @@ DirectedEstudioImage = DirectedEstudioMedia
 IMAGE_QUALITY = 'media'   # «Auto (Uony)»: la calidad media del catálogo (model_catalog.resolve_quality).
 
 
+QUALITY_LABELS = {'alta': 'Calidad alta', 'media': 'Calidad media', 'baja': 'Calidad baja'}
+
+
 def image_model(quality: str = IMAGE_QUALITY) -> str:
     """El modelo de imagen para la calidad pedida, entre los que este contrato sabe usar Y tienen precio en la tabla
     (si no, la cotización fallaría cerrada). El cliente nunca elige un id: elige calidad."""
@@ -151,17 +172,24 @@ def image_model(quality: str = IMAGE_QUALITY) -> str:
     return resolve_quality('imagen', quality, supported or None)
 
 
-def compile_estudio_text_image(brief: TextImageBrief | dict, *, project: str) -> DirectedEstudioMedia:
+def compile_estudio_text_image(brief: TextImageBrief | dict, *, project: str,
+                               references: tuple = ()) -> DirectedEstudioMedia:
     """Dirección «imagen desde texto»: 1 imagen a 1K con el modelo del alias `imagen.rapida`, sin entradas."""
     parsed = parse_text_image_brief(brief)
     if project != AUDITED_PROJECT:
         raise EstudioImageError('El proyecto Google no coincide con la capacidad auditada.')
-    prompt = _prompt(parsed)
+    if len(references) != len(parsed.referencePhotos):
+        raise EstudioImageError('Las fotos de referencia no corresponden al brief.')
+    prompt = _prompt(parsed, bool(references))
     try:
-        request = image_request(project, image_model(), prompt, aspect_ratio=parsed.aspectRatio)
+        if references:
+            request = image_reference_request(project, image_model(parsed.quality), prompt, tuple(references),
+                                              aspect_ratio=parsed.aspectRatio)
+        else:
+            request = image_request(project, image_model(parsed.quality), prompt, aspect_ratio=parsed.aspectRatio)
     except ValueError as exc:
         raise EstudioImageError('La petición de imagen no es válida.') from exc
-    if request.input_manifest:
+    if bool(request.input_manifest) != bool(references):
         raise EstudioImageError('La imagen desde texto no admite entradas.')
     return directed_media(
         'image', director_version=_DIRECTOR_VERSION, director_source_sha256=_DIRECTOR_SOURCE_SHA256,
@@ -176,7 +204,8 @@ def image_card(thread_id: str, brief: TextImageBrief, quote_id, max_eur) -> dict
         'kind': 'plan', 'threadId': thread_id, 'title': brief.titleEs,
         'meta': {'format': 'Imagen', 'scenes': 1, 'aspect': brief.aspectRatio,
                  'resolution': VERIFIED_IMAGE_SIZE, 'engineLabel': 'Imagen con IA de Google'},
-        'scenes': [{'index': 1, 'title': brief.summaryEs}],
+        # La calidad va en el subtítulo: la 148 no admite claves nuevas en meta.
+        'scenes': [{'index': 1, 'title': brief.summaryEs, 'subtitle': QUALITY_LABELS[brief.quality]}],
         'items': [{'index': 1, 'title': 'Imagen', 'state': 'enCola'}],
         'maxEur': max_eur,
         'payer': 'customer_google_project',
@@ -191,8 +220,26 @@ EstudioImageQuoteError = EstudioMediaQuoteError
 
 def quote_estudio_text_image(c, *, settings, user: dict, thread_id: str, brief,
                              now: datetime | None = None, issue_request_id: UUID | None = None) -> dict:
-    """Cotiza la imagen en el hilo Estudio dedicado y devuelve su tarjeta «Para crear» (sin proyectar)."""
+    """Cotiza la imagen en el hilo Estudio dedicado y devuelve su tarjeta «Para crear» (sin proyectar). Con
+    referencePhotos, las fotos propias del cliente entran como referencias (manifiesto de inputs propios)."""
+    photos: tuple = ()
+    try:
+        numbers = parse_text_image_brief(brief).referencePhotos
+    except EstudioMediaError:
+        numbers = []   # el error de brief lo da quote_estudio_media con sus campos
+    if numbers:
+        from .creative_estudio_photos import photos_by_number
+        try:
+            photos = photos_by_number(c, user, numbers)
+        except ValueError:
+            raise EstudioMediaQuoteError({**_BRIEF_INVALID, 'fields': {'referencePhotos': 'invalid'}}) from None
+    references = tuple(photo.reference for photo in photos)
+
+    def compile_(parsed, *, project):
+        return compile_estudio_text_image(parsed, project=project, references=references)
+
     return quote_estudio_media(
         c, settings=settings, user=user, thread_id=thread_id, brief=brief, parse=parse_text_image_brief,
-        compile_=compile_estudio_text_image, card=image_card, cloud_not_ready=_CLOUD_NOT_READY,
-        brief_invalid=_BRIEF_INVALID, now=now, issue_request_id=issue_request_id)
+        compile_=compile_, card=image_card, cloud_not_ready=_CLOUD_NOT_READY,
+        brief_invalid=_BRIEF_INVALID, now=now, issue_request_id=issue_request_id,
+        asset_ids=tuple(photo.asset_id for photo in photos))

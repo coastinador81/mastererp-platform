@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, type FormEvent, type Keyboar
 import { toggleNavDrawer } from '../../hooks/actions';
 import { useComposerStore, visibleComposerStatus } from '../../hooks/composerStore';
 import { sendPrompt } from '../../hooks/conversation';
+import { onlyPhotos, photosNote, uploadComposerPhotos } from '../../hooks/composerPhotos';
 import { useRegisterRef, useUiStore, workspaceRefs } from '../../hooks/uiStore';
 import { useSpeech } from '../../hooks/useSpeech';
 import { toggleMicrophone, toggleSpeaker } from '../../hooks/voiceSession';
@@ -138,9 +139,25 @@ export function Composer() {
     // La transcripción provisional no es un borrador ni una orden para la ruta de texto.
     if (useLiveTranscriptPreview.getState().previews.some(item => item.role === 'user'
       && item.threadId === thread?.id && item.account === account && item.epoch === epoch)) return;
-    // Los adjuntos se quedan en el navegador hasta que exista su subida.
+    // 11-12 («como en Flow»): las FOTOS se suben al Estudio y Uony las usa como referencia del producto. Otros
+    // archivos aún no se pueden enviar.
     if (state.attachments.length) {
-      state.setStatus('No se pueden enviar estos archivos. Quítalos para enviar solo el texto.');
+      if (!onlyPhotos(state.attachments)) {
+        state.setStatus('Por ahora solo puedo recibir fotos (PNG, JPG o WEBP). Quita los demás archivos.');
+        return;
+      }
+      const files = [...state.attachments];
+      const typed = state.draft.trim();
+      state.setStatus(files.length === 1 ? 'Subiendo tu foto…' : `Subiendo tus ${files.length} fotos…`);
+      void requirePrompt(photosNote(typed, files.length), () => {
+        uploadComposerPhotos(thread?.id ?? 'nuevo', files).then(count => {
+          useComposerStore.setState({ attachments: [] });
+          state.setStatus('');
+          sendPrompt(photosNote(typed, count));
+        }).catch(() => {
+          state.setStatus('No se pudieron subir las fotos. Revisa tu conexión con Google Cloud e inténtalo de nuevo.');
+        });
+      });
       return;
     }
     const text = state.draft.trim();

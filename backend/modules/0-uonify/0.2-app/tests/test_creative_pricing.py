@@ -31,10 +31,10 @@ def test_text_video_of_8_seconds_in_16_9_is_priced_per_audited_second():
     fast = veo_rate_estimate(veo_request(
         PROJECT, 'veo-3.1-fast-generate-001', 'Zorro en la nieve', duration_seconds=8))
     assert (fast.seconds, fast.amount_usd) == (8, Decimal('0.80'))
-    # Veto de consultor-google (29-11): el texto de 8 s solo con Veo 3.1 Fast.
-    with pytest.raises(ValueError, match='Solo se auditó el texto de 8 s'):
-        veo_rate_estimate(veo_request(
-            PROJECT, 'veo-3.1-generate-001', 'Zorro en la nieve', duration_seconds=8))
+    # 11-12 (dueño): la calidad alta del chat es Veo 3.1 a 8 s, con su fila de 0,40 $/s.
+    standard_eight = veo_rate_estimate(veo_request(
+        PROJECT, 'veo-3.1-generate-001', 'Zorro en la nieve', duration_seconds=8))
+    assert (standard_eight.seconds, standard_eight.amount_usd) == (8, Decimal('3.20'))
     # El texto de 4 s de Veo 3.1 (planos del montaje) no cambia.
     standard_four = veo_rate_estimate(veo_request(
         PROJECT, 'veo-3.1-generate-001', 'Zorro en la nieve', duration_seconds=4))

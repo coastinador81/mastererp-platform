@@ -46,6 +46,13 @@ DECLARATION = {
         'aspectRatio': {'type': 'STRING', 'enum': ['1:1', '4:5', '3:4', '4:3', '16:9', '9:16'],
                         'description': ('1:1 ficha de producto o Amazon; 4:5 publicación de Instagram o Facebook; '
                                         '9:16 historias, reels o TikTok; 16:9 portada o YouTube; 3:4 y 4:3, otros.')},
+        'referencePhotos': {'type': 'ARRAY', 'items': {'type': 'INTEGER'},
+                            'description': ('Números (de list_estudio_photos) de las fotos del cliente que deben usarse '
+                                            'como referencia del producto, de 1 a 14. Úsalo siempre que el cliente haya '
+                                            'subido fotos de su producto: así el producto sale idéntico. Vacío si no hay.')},
+        'quality': {'type': 'STRING', 'enum': ['alta', 'media', 'baja'],
+                    'description': ('La calidad que eligió el cliente: alta (la más avanzada), media o baja (la más '
+                                     'económica). Si no eligió o pidió hacerlo todo automático, media.')},
         'titleEs': {'type': 'STRING', 'description': 'En español: título corto de la tarjeta. De 3 a 80 caracteres.'},
         'summaryEs': {'type': 'STRING', 'description': 'En español: la imagen en una frase, para el cliente. De 8 a 120 caracteres.'},
     }, 'required': ['subject', 'setting', 'composition', 'lighting', 'style', 'aspectRatio', 'titleEs', 'summaryEs']},

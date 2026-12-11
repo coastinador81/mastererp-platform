@@ -208,6 +208,8 @@ class TextVideoBrief(StrictBody):
     sound: str = Field(min_length=8, max_length=240)            # sonido ambiente, efectos o música
     ending: str = Field(min_length=8, max_length=420)           # cómo acaba
     aspectRatio: Literal['16:9'] = '16:9'
+    # 11-12: calidad que elige el cliente (nunca un modelo). alta = Veo 3.1; media y baja = Veo 3.1 Fast.
+    quality: Literal['alta', 'media', 'baja'] = 'media'
     titleEs: str = Field(min_length=3, max_length=_CARD_TEXT_MAX['titleEs'])      # título corto de la tarjeta
     summaryEs: str = Field(min_length=8, max_length=_CARD_TEXT_MAX['summaryEs'])  # la escena, para la tarjeta
 
@@ -310,17 +312,27 @@ def _text_prompt(direction: ShotDirection, brief: TextVideoBrief) -> str:
         *_LIMITS))
 
 
+_TEXT_MODELS = frozenset({ModelId.VEO_31.value, ModelId.VEO_31_FAST.value})
+
+
+def text_video_model(quality: str = 'media') -> str:
+    """El Veo para la calidad pedida, entre los que este director sabe usar (model_catalog.resolve_quality)."""
+    from .model_catalog import resolve_quality
+    model = resolve_quality('video', quality, _TEXT_MODELS)
+    return model if model in _TEXT_MODELS else _TEXT_MODEL
+
+
 def _assemble_text_batch(request: VideoRequest, *, project: str) -> VideoBatch:
     """VideoBatch de 1 plano. Misma canonicalización que `prepare_video_batch` (y que el director de la
     foto), para que `batch_sha256` y las huellas cuadren aguas abajo. `prepare_video_batch` no sirve: parte
     el texto en planos de 4 s. El subtotal queda sin fijar: el precio autoritativo es el de la cotización."""
     hashes = (fingerprint(request).sha256,)
-    canonical = json.dumps({'project': project, 'model': _TEXT_MODEL,
+    canonical = json.dumps({'project': project, 'model': request.model,
                             'requestedSeconds': TEXT_VIDEO_DURATION_SECONDS,
                             'requestHashes': hashes},
                            sort_keys=True, separators=(',', ':'))
     return VideoBatch(
-        project, _TEXT_MODEL, TEXT_VIDEO_DURATION_SECONDS, TEXT_VIDEO_DURATION_SECONDS, 0,
+        project, request.model, TEXT_VIDEO_DURATION_SECONDS, TEXT_VIDEO_DURATION_SECONDS, 0,
         (request,), hashes, sha256(canonical.encode()).hexdigest(), None)
 
 
@@ -353,7 +365,7 @@ def compile_clips_only_text_batch(brief: TextVideoBrief | dict, *, project: str)
     direction = _text_shot(parsed)
     prompt = _text_prompt(direction, parsed)
     try:
-        request = veo_request(project, _TEXT_MODEL, prompt, None, output_uri=None,
+        request = veo_request(project, text_video_model(parsed.quality), prompt, None, output_uri=None,
                               aspect_ratio=parsed.aspectRatio,
                               duration_seconds=TEXT_VIDEO_DURATION_SECONDS)
     except ValueError as exc:

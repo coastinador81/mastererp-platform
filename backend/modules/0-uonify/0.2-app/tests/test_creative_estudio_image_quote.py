@@ -78,7 +78,7 @@ def test_the_card_is_card_safe_and_spanish():
     assert card['kind'] == 'plan' and card['title'] == BRIEF['titleEs']
     assert card['meta'] == {'format': 'Imagen', 'scenes': 1, 'aspect': '4:5', 'resolution': '1K',
                             'engineLabel': 'Imagen con IA de Google'}
-    assert card['scenes'] == [{'index': 1, 'title': BRIEF['summaryEs']}]
+    assert card['scenes'] == [{'index': 1, 'title': BRIEF['summaryEs'], 'subtitle': 'Calidad media'}]
     assert card['items'] == [{'index': 1, 'title': 'Imagen', 'state': 'enCola'}]
     assert not _leak(card)
     assert 'wristwatch' not in str(card)        # la instrucción en inglés no sale del servidor
@@ -198,3 +198,23 @@ def test_each_image_quality_model_is_quoted_with_its_own_price_row(monkeypatch):
         totals[model] = row['max_total_usd']
     assert totals['gemini-nano-banana-3'] == totals['gemini-nano-banana-2.1']   # mismas cifras en la página
     assert Decimal('0') < totals['gemini-3.1-flash-lite-image'] < totals['gemini-nano-banana-2.1']
+
+
+@pytest.mark.parametrize('quality,label', [('alta', 'Calidad alta'), ('media', 'Calidad media'), ('baja', 'Calidad baja')])
+def test_the_client_quality_picks_the_model_and_shows_on_the_card(monkeypatch, quality, label):
+    """11-12: el cliente elige calidad (nunca un modelo); el modelo sale de image_model(calidad)."""
+    import app.creative_estudio_image as module
+    models = {'alta': 'gemini-nano-banana-3', 'media': 'gemini-nano-banana-2.1', 'baja': 'gemini-3.1-flash-lite-image'}
+    monkeypatch.setattr(module, 'image_model', lambda q='media': models[q])
+    c = FakeConnection()
+    card = _quote(c, brief={**BRIEF, 'quality': quality})
+    (row,) = c.state['quotes'].values()
+    (operation,) = row['quote_snapshot']['execution']['requestOperations']
+    assert operation['model'] == models[quality]
+    assert card['scenes'][0]['subtitle'] == label
+    assert 'nano' not in str(card).lower() and 'gemini' not in str(card).lower()
+
+
+def test_an_unknown_quality_is_refused():
+    with pytest.raises(Exception):
+        compile_estudio_text_image({**BRIEF, 'quality': 'maxima'}, project=AUDITED_PROJECT)

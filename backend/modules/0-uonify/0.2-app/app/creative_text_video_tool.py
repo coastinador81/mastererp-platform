@@ -64,6 +64,9 @@ DECLARATION = {
         'sound': {'type': 'STRING', 'description': ('En inglés: sonido ambiente, efectos o música instrumental, sin voces '
                                                     'ni canto. De 8 a 240 caracteres.')},
         'ending': {'type': 'STRING', 'description': 'En inglés: cómo acaba el plano. De 8 a 420 caracteres.'},
+        'quality': {'type': 'STRING', 'enum': ['alta', 'media', 'baja'],
+                    'description': ('La calidad que eligió el cliente: alta (la mejor, más cara), media o baja (rápida '
+                                    'y económica). Si no eligió o pidió hacerlo todo automático, media.')},
         'titleEs': {'type': 'STRING', 'description': 'En español: título corto de la tarjeta. De 3 a 80 caracteres.'},
         'summaryEs': {'type': 'STRING', 'description': 'En español: la escena en una frase, para el cliente. De 8 a 120 caracteres.'},
     }, 'required': ['scene', 'action', 'camera', 'style', 'sound', 'ending', 'titleEs', 'summaryEs']},

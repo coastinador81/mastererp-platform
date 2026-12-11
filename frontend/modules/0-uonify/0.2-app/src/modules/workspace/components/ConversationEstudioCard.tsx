@@ -28,6 +28,13 @@ function isAudio(card: EstudioCard): boolean {
   const format = (card.meta ?? card.imageMeta)?.format;
   return format === 'Voz en off' || format === 'Música';
 }
+// 11-12: el titular de «creando» dice qué pieza se crea (antes decía «vídeo» también en imagen y audio).
+function creatingLabel(card: EstudioCard): string {
+  const format = (card.meta ?? card.imageMeta)?.format;
+  if (format === 'Voz en off') return 'Creando tu voz en off';
+  if (format === 'Música') return 'Creando tu música';
+  return isImage(card) ? 'Creando tu imagen' : 'Creando tu vídeo';
+}
 function engineLabel(card: EstudioCard): string {
   // Montaje (11-12-2026): no es IA; la suite de montaje nunca se nombra al cliente.
   if ((card.meta ?? card.imageMeta)?.format === 'Montaje') return 'Montaje de Uonify';
@@ -162,7 +169,7 @@ export function ConversationEstudioCard({ card, active, handlers, planState, res
     return (
       <section className="estudio-card" aria-label={`Creando: ${card.title}`} aria-live="polite">
         <p className="estudio-creating-head"><Icon name="loader" size={16} className="estudio-spin" />
-          Creando tu vídeo{card.progress ? ` · escena ${card.progress.current} de ${card.progress.total}` : ''}</p>
+          {creatingLabel(card)}{card.progress ? ` · escena ${card.progress.current} de ${card.progress.total}` : ''}</p>
         <div className="estudio-items">
           {card.items?.map(item => (
             <div key={item.index} className="estudio-item">

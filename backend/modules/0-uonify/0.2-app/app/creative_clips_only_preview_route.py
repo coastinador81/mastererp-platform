@@ -33,7 +33,7 @@ from .creative_clips_only_drive_delivery_store import (
     clips_only_resolve_adopted_clip)
 from .creative_clips_only_live_provider import ClipsOnlyIdentity
 from .creative_clips_only_token_provider import clips_only_token_provider
-from .google_cloud_provider import SCOPE
+from .google_cloud_provider import SCOPE, CloudError
 from .onboarding import require_user
 from .security import require_origin
 
@@ -120,10 +120,18 @@ def routes(settings, database, cloud, drive):
             identity = ClipsOnlyIdentity(
                 user_id=owner_id, google_subject=owner["google_subject"],
                 project_id=cloud_row["project_id"])
-            cloud_token = clips_only_token_provider(
-                connection_loader=lambda _id: dict(cloud_row), cipher=cipher, cloud=cloud)(identity)
-            drive_token = drive.refresh(
-                cipher.decrypt(drive_row["refresh_encrypted"].encode()).decode())
+            try:
+                cloud_token = clips_only_token_provider(
+                    connection_loader=lambda _id: dict(cloud_row), cipher=cipher, cloud=cloud)(identity)
+                drive_token = drive.refresh(
+                    cipher.decrypt(drive_row["refresh_encrypted"].encode()).decode())
+            except CloudError:
+                # 11-12 (prueba real en ai-dev): un permiso caducado de Google (invalid_grant) daba un 500 sin
+                # cuerpo y la tarjeta se quedaba «guardándose» para siempre. Ahora pide reconectar, sin perder nada.
+                raise HTTPException(409, detail={
+                    "error": "drive_not_ready",
+                    "message": "Tu permiso de Google ha caducado. Vuelve a conectar Google Drive para guardar tu pieza; "
+                               "ya está creada y no se te cobrará de nuevo."}) from None
             # C-PREV-1 (Consultor+REA): simetría del guard anti-CRLF (invariante REA) sobre el drive_token,
             # local al camino clips-only. El cloud_token ya lo aplica clips_only_token_provider; el drive_token
             # se acuña directo con drive.refresh, así que aquí aplicamos el MISMO guard: str no vacío, sin \r/\n.
