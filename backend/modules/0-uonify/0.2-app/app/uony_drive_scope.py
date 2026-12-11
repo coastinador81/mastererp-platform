@@ -261,8 +261,16 @@ def drive_access(database, settings, identity):
     cached = _TOKENS.get(key)
     if cached and cached[0] > monotonic():
         return drive, cached[1]
-    token = drive.refresh(Fernet(settings.encryption_key).decrypt(
-        row['refresh_encrypted'].encode()).decode())
+    try:
+        token = drive.refresh(Fernet(settings.encryption_key).decrypt(
+            row['refresh_encrypted'].encode()).decode())
+    except CloudError as error:
+        if error.code == 'reauthorize':  # Revoked by Google: the card must offer to reconnect.
+            with database.connect() as c:
+                c.execute('''UPDATE google_drive_connections SET status='reauthorize'
+                    WHERE user_id=%s AND google_subject=%s AND refresh_encrypted=%s''',
+                          (identity.user_id, row['google_subject'], row['refresh_encrypted']))
+        raise
     if len(_TOKENS) >= 256:
         _TOKENS.clear()
     _TOKENS[key] = (monotonic() + 240, token)
