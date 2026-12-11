@@ -59,6 +59,7 @@ export function SalasProductSheet(props: Props) {
     nodes.forEach(node=>{node.style.overflowY='hidden';node.inert=true;});
     return ()=>snapshots.forEach(({node,overflow,inert})=>{node.style.overflowY=overflow;node.inert=inert;});
   },[]);
+  const [scrollMetrics,setScrollMetrics]=useState({viewport:0,content:0,offset:initialView.scrollOffset});
   const bodyRef=useRef<ComponentRef<typeof ScrollView>>(null);
   const restored=useRef(false);
   const galleryWidth = Math.max(0, panelWidth - 32);
@@ -86,10 +87,12 @@ export function SalasProductSheet(props: Props) {
         <Text numberOfLines={1} style={[styles.category,{color:brand.primary}]}>{categoryName || product.name}</Text>
         <Pressable accessibilityRole="link" accessibilityLabel={`Ver carrinho, ${cartCount} produtos`} style={[styles.headerButton,{backgroundColor:brand.primary}]} onPress={onCart}><Ionicons name="cart-outline" size={21} color={brand.onPrimary}/></Pressable>
       </View>
+      <View style={styles.body}>
       <ScrollView ref={bodyRef} nativeID="salas-product-scroll" style={styles.scroll}
         contentOffset={{x:0,y:initialView.scrollOffset}} scrollEventThrottle={32}
-        onScroll={event=>onViewChange({scrollOffset:event.nativeEvent.contentOffset.y})}
-        onContentSizeChange={()=>{if(!restored.current){bodyRef.current?.scrollTo({y:initialView.scrollOffset,animated:false});restored.current=true;}}} contentContainerStyle={styles.content} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled">
+        onLayout={event=>{const viewport=event.nativeEvent.layout.height;setScrollMetrics(value=>({...value,viewport}));}}
+        onScroll={event=>{const offset=event.nativeEvent.contentOffset.y;onViewChange({scrollOffset:offset});setScrollMetrics(value=>({...value,offset}));}}
+        onContentSizeChange={(_width,content)=>{setScrollMetrics(value=>({...value,content}));if(!restored.current){bodyRef.current?.scrollTo({y:initialView.scrollOffset,animated:false});restored.current=true;}}} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={[styles.gallery,{height:galleryHeight}]}>
           <ScrollView ref={galleryRef} contentOffset={{x:initialView.activeImage*galleryWidth,y:0}} horizontal scrollEnabled={images.length>1} pagingEnabled directionalLockEnabled showsHorizontalScrollIndicator={false}
             scrollEventThrottle={32} onScroll={event => onImage(Math.max(0,Math.min(Math.max(0,images.length-1),Math.round(event.nativeEvent.contentOffset.x/Math.max(1,galleryWidth)))))}>
@@ -123,6 +126,12 @@ export function SalasProductSheet(props: Props) {
         <ProductInformation product={product} variant={variant} categoryName={categoryName} initialExpanded={initialView.expandedSections} onExpanded={expandedSections=>onViewChange({expandedSections})}/>
         {recommendations}
       </ScrollView>
+      {scrollMetrics.viewport>0 && scrollMetrics.content>scrollMetrics.viewport+1 && <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.scrollTrack}>
+        <View style={{position:'absolute',right:0,width:3,borderRadius:3,backgroundColor:brand.secondary,
+          height:Math.min(scrollMetrics.viewport,Math.max(24,scrollMetrics.viewport*scrollMetrics.viewport/scrollMetrics.content)),
+          top:(scrollMetrics.viewport-Math.min(scrollMetrics.viewport,Math.max(24,scrollMetrics.viewport*scrollMetrics.viewport/scrollMetrics.content)))*Math.max(0,Math.min(1,scrollMetrics.offset/(scrollMetrics.content-scrollMetrics.viewport)))}}/>
+      </View>}
+      </View>
       <View ref={productImageRef} collapsable={false} style={styles.footer}>
         <View style={styles.purchaseRow}>
           <View style={styles.unitPrice}><Text style={styles.meta}>Preço unitário{unitLabel}</Text><Text style={[styles.unitPriceValue,{color:brand.primary}]}>{money(price)}</Text></View>
@@ -147,6 +156,7 @@ export function SalasProductSheet(props: Props) {
 const styles=StyleSheet.create({
   overlay:{flex:1,minHeight:0,overflow:'hidden',alignItems:'center',justifyContent:'center',padding:8,backgroundColor:'#20212438'},
   sheet:{flex:1,maxHeight:'100%',minHeight:0,overflow:'hidden',borderRadius:22,backgroundColor:colors.surface},
+  body:{flex:1,minHeight:0,position:'relative'},scrollTrack:{position:'absolute',top:0,bottom:0,right:2,width:3},
   sheetContent:{flex:1,minHeight:0},
   enlarge:{minHeight:44,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,marginTop:-12},
   unitPrice:{flex:1,gap:3},unitPriceValue:{fontSize:15,lineHeight:21,fontWeight:'800'},buttonTotal:{fontSize:14,lineHeight:20,fontWeight:'800'},

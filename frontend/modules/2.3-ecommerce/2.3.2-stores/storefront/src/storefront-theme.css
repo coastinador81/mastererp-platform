@@ -66,8 +66,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role="button"]:focus-v
   #salas-product-scroll { animation: storefront-fade 220ms ease-out; }
 }
 
-/* A neutral, narrow indicator inside the sheet, independent of store branding. */
-#salas-product-scroll { scrollbar-width: thin; scrollbar-color: #a6adb7 transparent; }
-#salas-product-scroll::-webkit-scrollbar { width: 3px; }
-#salas-product-scroll::-webkit-scrollbar-track { background: transparent; }
-#salas-product-scroll::-webkit-scrollbar-thumb { background: #a6adb7; border-radius: 3px; }
+/* The sheet draws a thin brand indicator consistently on mobile and desktop. */
+#salas-product-scroll { scrollbar-width: none; }
+#salas-product-scroll::-webkit-scrollbar { display: none; }

@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ProductCard } from './ProductCard';
 import { SmartSearch } from './SmartSearch';
 import { useBrand } from '../brand';
@@ -23,6 +23,7 @@ export function ComposedHome({ catalog, layout }: { catalog: StorefrontCatalog; 
   const reducedMotion = useReducedMotion();
   const bannerRail = useRef<ComponentRef<typeof ScrollView>>(null);
   const [bannerWidth, setBannerWidth] = useState(0);
+  const [bannerOffset] = useState(() => new Animated.Value(0));
   const selectBanner = (index: number) => {
     setBannerIndex(index);
     bannerRail.current?.scrollTo({ x: index * bannerWidth, animated: !reducedMotion });
@@ -58,17 +59,22 @@ export function ComposedHome({ catalog, layout }: { catalog: StorefrontCatalog; 
         <View style={styles.banner} onLayout={event => {
           const nextWidth = event.nativeEvent.layout.width;
           setBannerWidth(nextWidth);
+          bannerOffset.setValue(bannerIndex * nextWidth);
           bannerRail.current?.scrollTo({ x: bannerIndex * nextWidth, animated: false });
         }}>
           <ScrollView ref={bannerRail} nativeID="storefront-banner-slider" horizontal pagingEnabled directionalLockEnabled showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ height: '100%' }} style={StyleSheet.absoluteFill} scrollEventThrottle={32}
+            contentContainerStyle={{ height: '100%' }} style={StyleSheet.absoluteFill} scrollEventThrottle={16}
             onScroll={event => {
+              bannerOffset.setValue(event.nativeEvent.contentOffset.x);
               if (bannerWidth > 0) setBannerIndex(Math.max(0, Math.min(layout.banners.length - 1, Math.round(event.nativeEvent.contentOffset.x / bannerWidth))));
             }}>
             {layout.banners.map((source, index) => <View key={index} style={{ width: bannerWidth, height: Math.min(220, bannerWidth / 2.15), flexShrink: 0 }}>
-              <Image pointerEvents="none" source={source} resizeMode="cover"
+              <Animated.Image pointerEvents="none" source={source} resizeMode="cover"
                 accessibilityLabel={`Banner ${index + 1} de ${layout.banners.length}`}
-                style={styles.bannerImage} />
+                style={[styles.bannerImage, !reducedMotion && bannerWidth > 0 && layout.banners.length > 1 ? {
+                  opacity: bannerOffset.interpolate({inputRange:[(index-1)*bannerWidth,index*bannerWidth,(index+1)*bannerWidth],outputRange:[.6,1,.6],extrapolate:'clamp'}),
+                  transform:[{scale:bannerOffset.interpolate({inputRange:[(index-1)*bannerWidth,index*bannerWidth,(index+1)*bannerWidth],outputRange:[1.045,1,1.045],extrapolate:'clamp'})}],
+                } : undefined]} />
             </View>)}
           </ScrollView>
           <Pressable accessibilityRole="button" style={[styles.button, { backgroundColor: primary }]} onPress={() => openCatalog()}>

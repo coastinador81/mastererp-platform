@@ -4,5 +4,5 @@ import { resolveBrandColors } from './brand-colors.mjs';
 
 export function useBrand() {
   const { catalog } = useStore();
-  return resolveBrandColors(catalog?.store.branding, colors);
+  return resolveBrandColors(catalog?.store.branding, colors, catalog?.store.name);
 }
