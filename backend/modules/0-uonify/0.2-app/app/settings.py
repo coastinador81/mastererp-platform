@@ -53,6 +53,7 @@ class Settings:
     # Opt-in QA budget; requires both an ADK pilot account and workspace project.
     test_daily_request_limit: int = 50
     test_project_ids: tuple[str, ...] = ()
+    test_limit_any_project: bool = False
     # Fixed semantic-only qualification; no file means no routing override.
     semantic_model_pilot: 'SemanticModelPilot | None' = None
     # Plan B (lote 6, «Consultor google»): a second semantic opinion before a
@@ -147,6 +148,9 @@ def load_settings():
         test_projects = tuple(str(UUID(value.strip())) for value in project_text.split(',')) if project_text else ()
         if len(test_projects) != len(set(test_projects)):
             raise ValueError('duplicate projects')
+        any_project = os.environ.get('UONIFY_TEST_LIMIT_ANY_PROJECT', '0').strip()
+        if any_project not in ('0', '1'):
+            raise ValueError('any project flag')
     except (ValueError, TypeError) as exc:
         raise RuntimeError('El presupuesto de prueba necesita un límite entre 50 y 200 y proyectos UUID únicos.') from exc
     def pilot_users(name, *, live=False):
@@ -206,6 +210,7 @@ def load_settings():
         conversation_active_limit=active_limit,
         test_daily_request_limit=test_limit,
         test_project_ids=test_projects,
+        test_limit_any_project=any_project == '1',
         adk_pilot_user_ids=pilot_user_ids,
         material_adk_pilot_user_ids=material_pilot_user_ids,
         live_pilot_user_ids=live_pilot_user_ids,
