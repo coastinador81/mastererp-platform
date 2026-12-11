@@ -1,34 +1,54 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Link, usePathname } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { Link, usePathname, useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bottomNavHeight, colors, contentWidth, motion, spacing } from '../theme';
 import { useBrand } from '../brand';
 import { useReducedMotion } from './useReducedMotion';
+import { storefrontConfig } from '../config';
+import { storefrontFeatures } from '../storefront-features.mjs';
+import { useStore } from '../store/StoreProvider';
 import { storeCopy as t } from '../storefront-copy';
 
 type BottomNavProps = { assistantOpen: boolean; onAssistantToggle: () => void };
 
 export function BottomNav({ assistantOpen, onAssistantToggle }: BottomNavProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { cart } = useStore();
+  const cartAction = storefrontFeatures(storefrontConfig.domain).centralAction === 'cart';
+  const count = cart.reduce((total,line)=>total+line.quantity,0);
+  const previousCount = useRef(count);
+  const centralActive = cartAction ? pathname.startsWith('/cart') : assistantOpen;
   const insets = useSafeAreaInsets();
   const brand = useBrand();
   const reducedMotion = useReducedMotion();
   const [aiPressed, setAiPressed] = useState(false);
   const [aiScale] = useState(() => new Animated.Value(1));
   useEffect(() => {
-    const animation = Animated.timing(aiScale, { toValue: reducedMotion ? 1 : aiPressed ? .94 : assistantOpen ? 1.04 : 1, duration: reducedMotion ? 0 : aiPressed ? motion.press : motion.selection, useNativeDriver: Platform.OS !== 'web' });
+    const animation = Animated.timing(aiScale, { toValue: reducedMotion ? 1 : aiPressed ? .94 : centralActive ? 1.04 : 1, duration: reducedMotion ? 0 : aiPressed ? motion.press : motion.selection, useNativeDriver: Platform.OS !== 'web' });
     animation.start();
     return () => animation.stop();
-  }, [aiPressed, aiScale, assistantOpen, reducedMotion]);
+  }, [aiPressed, aiScale, centralActive, reducedMotion]);
+  useEffect(()=>{
+    const increased=count>previousCount.current;
+    previousCount.current=count;
+    if(!cartAction || !increased || reducedMotion)return;
+    const pulse=Animated.sequence([
+      Animated.timing(aiScale,{toValue:1.1,duration:130,useNativeDriver:Platform.OS!=='web'}),
+      Animated.timing(aiScale,{toValue:1,duration:180,useNativeDriver:Platform.OS!=='web'}),
+    ]);
+    pulse.start();
+    return ()=>pulse.stop();
+  },[count,cartAction,reducedMotion,aiScale]);
   return <View style={[styles.shell, { paddingBottom: insets.bottom }]}><View style={styles.nav}>
     <NavItem label={t('Início', 'Inicio')} path="/" icon="home-outline" activeIcon="home" active={pathname === '/'} />
     <NavItem label="Comprar" path="/catalog" icon="search-outline" activeIcon="search" active={pathname.startsWith('/catalog')} />
-    <Pressable nativeID="storefront-ai-toggle" style={styles.aiItem} onPressIn={() => setAiPressed(true)} onPressOut={() => setAiPressed(false)} onPress={onAssistantToggle} accessibilityRole="button" accessibilityLabel={assistantOpen ? t('Fechar assistente IA', 'Cerrar asistente IA') : t('Abrir assistente IA', 'Abrir asistente IA')} accessibilityState={{ selected: assistantOpen, expanded: assistantOpen }}>
-      <Animated.View style={[styles.aiButton, { transform: [{ scale: aiScale }] }, { backgroundColor: '#FFC928', shadowColor: brand.primaryDark }, assistantOpen && styles.aiButtonOpen]}><Ionicons name={assistantOpen ? "chevron-down" : "sparkles"} size={23} color="#003B71" /></Animated.View>
-      <Text style={[styles.aiLabel, { color: brand.primaryDark }]}>IA</Text>
-      <View style={[styles.indicator, { backgroundColor: brand.primaryDark, opacity: assistantOpen ? 1 : 0 }]} />
+    <Pressable nativeID={cartAction ? "storefront-central-cart" : "storefront-ai-toggle"} style={styles.aiItem} onPressIn={() => setAiPressed(true)} onPressOut={() => setAiPressed(false)} onPress={cartAction ? ()=>router.push('/cart') : onAssistantToggle} accessibilityRole={cartAction ? "link" : "button"} accessibilityLabel={cartAction ? `${t('Carrinho', 'Carrito')}, ${count}` : assistantOpen ? t('Fechar assistente IA', 'Cerrar asistente IA') : t('Abrir assistente IA', 'Abrir asistente IA')} accessibilityState={{ selected: centralActive, expanded: cartAction ? undefined : assistantOpen }}>
+      <Animated.View style={[styles.aiButton, { transform: [{ scale: aiScale }] }, { backgroundColor: '#FFC928', shadowColor: brand.primaryDark }, !cartAction && assistantOpen && styles.aiButtonOpen]}><Ionicons name={cartAction ? "cart-outline" : assistantOpen ? "chevron-down" : "sparkles"} size={23} color={cartAction ? brand.primary : "#003B71"} />{cartAction && count>0 && <View style={[styles.cartBadge,{backgroundColor:brand.primary}]}><Text style={[styles.cartCount,{color:brand.onPrimary}]}>{count>99 ? '99+' : count}</Text></View>}</Animated.View>
+      <Text style={[styles.aiLabel, { color: brand.primaryDark }]}>{cartAction ? t('Carrinho','Carrito') : 'IA'}</Text>
+      <View style={[styles.indicator, { backgroundColor: brand.primaryDark, opacity: centralActive ? 1 : 0 }]} />
     </Pressable>
     <NavItem label={t('Pontos', 'Puntos')} path="/points" icon="star-outline" activeIcon="star" active={pathname.startsWith('/points')} />
     <NavItem label={t('Conta', 'Mi cuenta')} path="/account" icon="person-outline" activeIcon="person" active={['/account', '/profile', '/orders', '/addresses', '/payment-methods', '/notifications', '/security', '/privacy', '/help'].includes(pathname) || pathname.startsWith('/order/')} />
@@ -50,6 +70,8 @@ const styles = StyleSheet.create({
   item: { position: 'relative', flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 4 },
   aiItem: { position: 'relative', flex: 1, minWidth: 0, alignItems: 'center', justifyContent: "flex-end", paddingBottom: 19 },
   aiButton: { position: 'absolute', top: -27, width: 58, height: 58, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: colors.surface, borderRadius: 29, shadowOpacity: .18, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 8 },
+  cartBadge:{position:'absolute',top:-2,right:-4,minWidth:19,height:19,borderRadius:10,alignItems:'center',justifyContent:'center',paddingHorizontal:3},
+  cartCount:{fontSize:10,fontWeight:'800'},
   aiButtonOpen: { borderColor: '#FFC928' },
   aiLabel: { fontSize: 11, fontWeight: '800' },
   indicator: { position: 'absolute', bottom: 7, width: 14, height: 3, borderRadius: 2 },

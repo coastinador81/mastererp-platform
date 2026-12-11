@@ -13,6 +13,8 @@ import { AppLoading } from '@/components/AppLoading';
 import { useStore } from '@/store/StoreProvider';
 import { spacing } from '@/theme';
 import { uniqueProductPresentations } from '@/presentation-groups';
+import { storefrontConfig } from '@/config';
+import { storefrontFeatures } from '@/storefront-features.mjs';
 import { useBrand } from '@/brand';
 import { populatedRootCategories, productsInCategory } from '@/catalog-groups';
 
@@ -108,7 +110,7 @@ export default function HomePage() {
     <View style={styles.searchBox}><SmartSearch value={query} onChangeText={setQuery} onSearch={search} placeholder={`Buscar en ${storeName}…`} /></View>
 
     <View style={styles.storyRow} accessibilityLabel="Accesos rápidos">
-      {storyItems.map(item => <StoryShortcut key={item.key} item={item} />)}
+      {storyItems.filter(item => !item.prompt || storefrontFeatures(storefrontConfig.domain).assistantEnabled).map(item => <StoryShortcut key={item.key} item={item} />)}
     </View>
 
     {secondaryProducts.length ? <>

@@ -4,6 +4,8 @@ import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bottomNavHeight, contentWidth, colors, spacing } from '../theme';
 import { useStore } from '../store/StoreProvider';
+import { storefrontConfig } from '../config';
+import { storefrontFeatures } from '../storefront-features.mjs';
 import { ShoppingAssistant } from './ShoppingAssistant';
 import { CartFeedbackProvider } from './CartFeedback';
 
@@ -21,6 +23,7 @@ export function useAssistantControls() {
 
 export function StoreAssistantHost({ children }: PropsWithChildren) {
   const pathname = usePathname();
+  const assistantEnabled = storefrontFeatures(storefrontConfig.domain).assistantEnabled;
   const insets = useSafeAreaInsets();
   const [keyboardInset, setKeyboardInset] = useState(0);
   useEffect(() => {
@@ -57,21 +60,21 @@ export function StoreAssistantHost({ children }: PropsWithChildren) {
     setAssistantOpen(false);
   }
   const openAssistant = useCallback((prompt?: string) => {
-    if (checkoutBusyRef.current) return;
+    if (!assistantEnabled || checkoutBusyRef.current) return;
     if (prompt) {
       promptRequestId.current += 1;
       setAssistantPrompt({ id: promptRequestId.current, prompt });
     }
     setAssistantOpen(true);
-  }, []);
-  const toggleAssistant = useCallback(() => { if (!checkoutBusyRef.current) setAssistantOpen(open => !open); }, []);
+  }, [assistantEnabled]);
+  const toggleAssistant = useCallback(() => { if (assistantEnabled && !checkoutBusyRef.current) setAssistantOpen(open => !open); }, [assistantEnabled]);
   return <CartFeedbackProvider>
     <ScreenAssistantContext.Provider value={{ openAssistant, assistantOpen, toggleAssistant, checkoutBusy, setCheckoutBusy }}>
       {children}
-      <View pointerEvents="box-none" style={[styles.globalAssistantLayer, { top: insets.top + 8, bottom: Math.max(bottomNavHeight + insets.bottom, keyboardInset + 8) }]}>
+      {assistantEnabled && <View pointerEvents="box-none" style={[styles.globalAssistantLayer, { top: insets.top + 8, bottom: Math.max(bottomNavHeight + insets.bottom, keyboardInset + 8) }]}>
         {assistantOpen ? <Pressable style={styles.assistantBackdrop} onPress={() => setAssistantOpen(false)} accessibilityRole="button" accessibilityLabel="Cerrar asistente y ver la tienda" /> : null}
         <ShoppingAssistant expanded={assistantOpen} onExpandedChange={setAssistantOpen} promptRequest={assistantPrompt} />
-      </View>
+      </View>}
     </ScreenAssistantContext.Provider>
   </CartFeedbackProvider>;
 }
