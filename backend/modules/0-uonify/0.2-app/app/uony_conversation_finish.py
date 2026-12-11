@@ -26,7 +26,8 @@ from .uony_semantic_worker import validate_drive_result
 from .uony_voice_truth import accurate_voice_reply
 
 
-def finish(worker, job, body, context, reply, usage, agent_model=None, agent_effort=None, *, voice_model):
+def finish(worker, job, body, context, reply, usage, agent_model=None, agent_effort=None, *, voice_model,
+           voice=False):
     from .product_guide import finalise_tools, introduction
     from .product_proposals import prepare as prepare_product_proposal
     usage={**(usage or {}),**counted(context)}  # Plan B's calls, in the job's usage.
@@ -37,8 +38,13 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
         # recovery/direct replies keep the model resolved at enqueue, because the
         # agent never generated for them.
         if agent_model:
-            reason=('El agente de Uony respondió por voz con el modelo rápido.' if agent_model==voice_model
-                    else 'El agente de Uony respondió con el modelo más capaz.')
+            # Se guarda el modelo de Google que respondió DE VERDAD (calidad o «Avanzado» ya
+            # traducidos por model_catalog), y «por voz» solo si el turno vino de la voz.
+            from .model_catalog import live_id
+            from .model_naming import display_name
+            agent_model=live_id(agent_model)
+            reason=('El agente de Uony respondió por voz con el modelo rápido.' if voice
+                    else f'El agente de Uony respondió con {display_name(agent_model)}.')
             c.execute('''UPDATE uony_requests SET model=%s,effort=%s,selection_reason=%s
                 WHERE user_id=%s AND request_id=%s''',(agent_model,agent_effort,reason,user['id'],job['request_id']))
         validate_drive_result(worker,c,user,job,context)

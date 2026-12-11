@@ -258,3 +258,12 @@ def test_uony_resolves_an_advanced_choice_through_the_medium_slot():
             assert error.status_code == 409
         else:
             raise AssertionError('combinación no comprobada aceptada')
+
+
+def test_written_agent_follows_the_chosen_quality_and_voice_stays_fast():
+    from app.uony_conversation_worker import agent_model_for, VOICE_AGENT_MODEL
+    from app import uony_models
+    assert agent_model_for(False, uony_models.PRO) == uony_models.PRO
+    assert agent_model_for(False, uony_models.LITE) == uony_models.LITE
+    assert agent_model_for(False, 'algo-raro') == uony_models.FLASH
+    assert agent_model_for(True, uony_models.PRO) == VOICE_AGENT_MODEL

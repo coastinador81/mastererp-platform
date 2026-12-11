@@ -17,7 +17,7 @@ from .uony_voice_truth import voice_status
 from .uony_semantic_decision import restore_decision
 from .uony_semantic_worker import resolve_request, _drive_token
 from .uony_call_accounting import CallAccounting
-from .uony_call_policy import CallPolicy, typed_reason
+from .uony_call_policy import ALLOWED_AGENT_MODELS, CallPolicy, typed_reason
 from .uony_live_provenance import voice_action_allowed
 from .uony_drive_scope import attach_to_job
 from .uony_read_intent import ReadIntentCheck, counted
@@ -102,8 +102,12 @@ AGENT_EFFORT = 'medium'
 VOICE_AGENT_MODEL = 'gemini-3.5-flash'
 
 
-def agent_model_for(handoff):
-    return VOICE_AGENT_MODEL if handoff else AGENT_MODEL
+def agent_model_for(handoff, selected=None):
+    """Escrito: la calidad que eligió el cliente (alta, media o baja; decisión del dueño de
+    10-12-2026), que model_catalog traduce al modelo de Google de hoy. Voz: el rápido fijo."""
+    if handoff:
+        return VOICE_AGENT_MODEL
+    return selected if selected in ALLOWED_AGENT_MODELS else AGENT_MODEL
 
 
 class ConversationWorker:
@@ -323,10 +327,10 @@ class ConversationWorker:
                         nonlocal provider_started
                         provider_started=True
                     # Hallazgo B: written orders retry transient errors within 60 s (policy above), each attempt logged first.
-                    ledger=policy and accounting.ledger(agent_model_for(handoff),policy,started)
+                    ledger=policy and accounting.ledger(agent_model_for(handoff,selected),policy,started)
                     live=ProvisionalText(self.queue,job) if policy else None  # F1-S (lote 8): written turns.
                     reply,usage=provider.generate(token,cloud['project_id'],history,context,
-                        model=agent_model_for(handoff),effort=AGENT_EFFORT,
+                        model=agent_model_for(handoff,selected),effort=AGENT_EFFORT,
                         on_attempt=reserve,on_complete=accounting.complete,
                         policy=policy,ledger=ledger,
                         instruction=erp_instruction(context,focus_instruction(context.get('driveFocus'))),
@@ -350,8 +354,9 @@ class ConversationWorker:
                         model=selected,effort=body.effort)
                 self.queue.provider_return(job)
                 self.finish(job,body,context,reply,usage,
-                    agent_model=agent_model_for(handoff) if job['engine']==ADK else None,
-                    agent_effort=AGENT_EFFORT if job['engine']==ADK else None)
+                    agent_model=agent_model_for(handoff,selected) if job['engine']==ADK else None,
+                    agent_effort=AGENT_EFFORT if job['engine']==ADK else None,
+                    voice=bool(handoff))
         except LeaseLost:
             return
         except EngineUnavailable:
@@ -386,7 +391,8 @@ class ConversationWorker:
                           provider_started,uncertain_if_started=True)
             except LeaseLost:return
 
-    def finish(self, job, body, context, reply, usage, agent_model=None, agent_effort=None):
+    def finish(self, job, body, context, reply, usage, agent_model=None, agent_effort=None,
+               voice=False):
         """Aplica lo preparado y guarda la respuesta del turno (uony_conversation_finish)."""
         finish_turn(self, job, body, context, reply, usage, agent_model, agent_effort,
-                    voice_model=VOICE_AGENT_MODEL)
+                    voice_model=VOICE_AGENT_MODEL, voice=voice)
