@@ -176,8 +176,16 @@ export async function deployTests({ test, assert, eq, deepEq, HERE, FAKE_BIN, TM
     deepEq(c.OriginSslProtocols, { Quantity: 1, Items: ['TLSv1.2'] }, 'TLS');
     assert(c.OriginReadTimeout >= 30 && c.OriginReadTimeout <= 60, 'lectura ≤ 60 s (cuota) y ≤ 180 s (nginx)');
     assert(c.OriginKeepaliveTimeout < 75, 'keep-alive < 75 s (nginx)');
-    eq(cfg.CacheBehaviors.Quantity, 1, 'comportamientos');
+    eq(cfg.CacheBehaviors.Quantity, 2, 'comportamientos');
     const b = cfg.CacheBehaviors.Items[0];
+    const amz = cfg.CacheBehaviors.Items[1];
+    eq(amz.PathPattern, '/integrations/amazon/*', 'retorno de Amazon');
+    eq(amz.TargetOriginId, 'uonify-dev-origin', 'destino del retorno de Amazon');
+    eq(amz.ViewerProtocolPolicy, 'https-only', 'retorno de Amazon https-only');
+    deepEq([...amz.AllowedMethods.Items].sort(), ['GET', 'HEAD'], 'retorno de Amazon: solo GET y HEAD');
+    eq(amz.CachePolicyId, CACHE_DISABLED, 'retorno de Amazon sin caché');
+    eq(amz.OriginRequestPolicyId, ALL_VIEWER_EXCEPT_HOST, 'retorno de Amazon sin el Host del visor');
+    deepEq(amz.FunctionAssociations, { Quantity: 1, Items: [{ FunctionARN: arn(FN.a), EventType: 'viewer-request' }] }, 'gate-api en el retorno de Amazon');
     eq(b.PathPattern, '/api/*', 'PathPattern');
     eq(b.TargetOriginId, 'uonify-dev-origin', 'destino');
     eq(b.ViewerProtocolPolicy, 'https-only', 'visor https-only');
@@ -198,6 +206,7 @@ export async function deployTests({ test, assert, eq, deepEq, HERE, FAKE_BIN, TM
     deepEq(hc.CustomHeadersConfig, { Quantity: 1, Items: [{ Header: 'X-Robots-Tag', Value: 'noindex, nofollow', Override: true }] }, 'noindex');
     assert(!hc.CorsConfig && !hc.RemoveHeadersConfig, 'la política no toca CORS ni quita cabeceras');
     eq(b.ResponseHeadersPolicyId, hp[0].Id, 'política en /api/*');
+    eq(amz.ResponseHeadersPolicyId, hp[0].Id, 'política en el retorno de Amazon');
     eq(cfg.DefaultCacheBehavior.ResponseHeadersPolicyId, hp[0].Id, 'política en el comportamiento por defecto');
     const rest = structuredClone(cfg);
     rest.Origins = { Quantity: 1, Items: rest.Origins.Items.filter((x) => x.Id !== 'uonify-dev-origin') };

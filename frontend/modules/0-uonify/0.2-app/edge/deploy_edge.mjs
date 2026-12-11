@@ -9,7 +9,7 @@
 //   4. node deploy_edge.mjs publish --apply         run_test_function.mjs en DEVELOPMENT (exige las 2
 //                                                   claves del KVS y el código de esta carpeta) y, si
 //                                                   todo da OK, publica las 2 funciones en LIVE
-//   5. node deploy_edge.mjs distribution --apply    E4N1UCPZZ2F0: origen origin-dev, /api/* y las dos
+//   5. node deploy_edge.mjs distribution --apply    E4N1UCPZZ2F0: origen origin-dev, /api/*, /integrations/amazon/* y las dos
 //                                                   funciones; copia previa SIN secretos; espera al
 //                                                   despliegue y ejecuta verify
 //   6. paso 15, tras subir el dist: node deploy_edge.mjs legal --apply  y  node deploy_edge.mjs verify
@@ -28,56 +28,20 @@
 // cabeceras de origen en blanco. Después del paso 13, NO ejecutar get-distribution-config a mano sin
 // --query ETag; para copiar o restaurar, usar backup y rollback.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import http from 'node:http';
-import https from 'node:https';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import {
+  ACCOUNT, DIST_ID, ALIAS, BUCKET, KVS_NAME, KVS_KEYS, FUNCTIONS, ORIGIN_ID, ORIGIN_DOMAIN, EDGE_PARAM, EDGE_REGION, EDGE_HEADER,
+  EDGE_RE, REDACTED, API_PATH, API_METHODS, AMAZON_PATH, AMAZON_METHODS, POLICIES, HEADERS_POLICY_NAME, HSTS_MAX_AGE, HEADERS_POLICY_PENDING,
+  headersPolicyConfig, LEGAL_PAGES, MAX_FUNCTION_BYTES, clone, items, headersPolicyMatches, configProblems, buildConfig,
+  redactForDiff, diff, redactForFile,
+} from './deploy_edge_config.mjs';
+import { verifyEdge } from './deploy_edge_verify.mjs';
+import { SECRETS, scrub, say, Fatal, AwsError, fatal, work, cleanup, writePrivate } from './deploy_edge_io.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ACCOUNT = '277352717693';
-const DIST_ID = 'E4N1UCPZZ2F0';
-const ALIAS = 'dev.uonify.com';
-const BUCKET = 'uonify-dev-web-277352717693';
-const KVS_NAME = 'uonify-dev-gate';
-const KVS_KEYS = ['gate_cred_sha256', 'gate_hmac_key'];
-const FUNCTIONS = {
-  default: { name: 'uonify-dev-gate-default', file: 'gate-default.js', comment: 'dev.uonify.com gate and rewrites (default behavior)' },
-  api: { name: 'uonify-dev-gate-api', file: 'gate-api.js', comment: 'dev.uonify.com gate for /api/* and the voice WebSocket' },
-};
-const ORIGIN_ID = 'uonify-dev-origin';
-const ORIGIN_DOMAIN = 'origin-dev.uonify.com';
-const EDGE_PARAM = '/uonify/dev/edge/origin-verify';
-const EDGE_REGION = 'eu-west-1';
-const EDGE_HEADER = 'X-Origin-Verify';
-const EDGE_RE = /^[A-Za-z0-9_-]{32,256}$/; // el formato que acepta uonify_secrets_render.py
-const API_PATH = '/api/*';
-const API_METHODS = ['GET', 'HEAD', 'OPTIONS', 'PUT', 'POST', 'PATCH', 'DELETE'];
-const POLICIES = {
-  cache: ['Managed-CachingDisabled', '4135ea2d-6df8-44a3-9df3-4b5a84be39ad'],
-  origin: ['Managed-AllViewerExceptHostHeader', 'b689b0a8-53d0-40ab-baf2-68738e2966ac'],
-};
-// Cabeceras de seguridad para el visor (revisión adversaria del 08-11, SEG-F2): HSTS de 1 año SIN
-// includeSubDomains (otros equipos usan subdominios de uonify.com), nosniff, sin marcos (el backend ya
-// manda X-Frame-Options DENY en /api) y noindex (DEV no se indexa). Política propia, buscada por nombre.
-const HEADERS_POLICY_NAME = 'uonify-dev-security-headers';
-const HSTS_MAX_AGE = 31536000;
-const HEADERS_POLICY_PENDING = '«se crea con --apply»';
-const headersPolicyConfig = () => ({
-  Name: HEADERS_POLICY_NAME,
-  Comment: 'dev.uonify.com: HSTS 31536000 s sin subdominios, nosniff, sin marcos y noindex',
-  SecurityHeadersConfig: {
-    StrictTransportSecurity: { Override: true, IncludeSubdomains: false, Preload: false, AccessControlMaxAgeSec: HSTS_MAX_AGE },
-    ContentTypeOptions: { Override: true },
-    FrameOptions: { Override: true, FrameOption: 'DENY' },
-  },
-  CustomHeadersConfig: { Quantity: 1, Items: [{ Header: 'X-Robots-Tag', Value: 'noindex, nofollow', Override: true }] },
-});
-const REDACTED = '__REDACTED__ ver SSM ' + EDGE_PARAM;
-const LEGAL_PAGES = ['privacidad', 'terminos'];
-const MAX_FUNCTION_BYTES = 10240;
 const POLL_MS = Number(process.env.EDGE_POLL_MS || 5000);
 
 const argv = process.argv.slice(2);
@@ -89,48 +53,6 @@ const opt = (name, fallback) => {
 };
 const APPLY = flag('--apply');
 
-// ── salida: ningún valor de SECRETS puede salir, pase lo que pase ────────────
-const SECRETS = new Set();
-function scrub(text) {
-  let s = String(text);
-  for (const v of SECRETS) if (v) s = s.split(v).join('«secreto»');
-  return s;
-}
-const say = (message = '') => process.stdout.write(scrub(message) + '\n');
-class Fatal extends Error {}
-class AwsError extends Fatal {
-  constructor(code, message) {
-    super(message);
-    this.code = code;
-  }
-}
-const fatal = (message) => {
-  throw new Fatal(message);
-};
-
-// ── directorio privado (0700) que se borra siempre ───────────────────────────
-let WORK = null;
-function work() {
-  if (!WORK) {
-    WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'uonify-edge-'));
-    fs.chmodSync(WORK, 0o700);
-  }
-  return WORK;
-}
-function cleanup() {
-  if (WORK) fs.rmSync(WORK, { recursive: true, force: true });
-  WORK = null;
-}
-process.on('exit', cleanup);
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => {
-  cleanup();
-  process.exit(130);
-});
-function writePrivate(name, text) {
-  const file = path.join(work(), `${crypto.randomBytes(6).toString('hex')}-${name}`);
-  fs.writeFileSync(file, text, { mode: 0o600, flag: 'wx' });
-  return file;
-}
 
 // ── AWS CLI: la salida se queda en memoria; de los errores solo sale el código y una línea ──
 const AWS_ENV = { ...process.env, AWS_PAGER: '' };
@@ -147,8 +69,6 @@ function aws(args, { json = true } = {}) {
   return r.stdout.trim() ? JSON.parse(r.stdout) : null;
 }
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
-const clone = (value) => JSON.parse(JSON.stringify(value));
-const items = (list) => (list && list.Items) || [];
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const gateSource = () => fs.readFileSync(path.join(HERE, FUNCTIONS.default.file), 'utf8');
 
@@ -324,16 +244,6 @@ function managedPolicies() {
   if (!origin || origin.OriginRequestPolicy.Id !== POLICIES.origin[1]) fatal(`la política gestionada ${POLICIES.origin[0]} no tiene el id esperado ${POLICIES.origin[1]}`);
   return { cache: POLICIES.cache[1], origin: POLICIES.origin[1] };
 }
-function headersPolicyMatches(c) {
-  const sec = (c && c.SecurityHeadersConfig) || {};
-  const sts = sec.StrictTransportSecurity || {};
-  const custom = items(c && c.CustomHeadersConfig);
-  return sts.Override === true && sts.IncludeSubdomains === false && !sts.Preload && sts.AccessControlMaxAgeSec === HSTS_MAX_AGE
-    && !!sec.ContentTypeOptions && sec.ContentTypeOptions.Override === true
-    && !!sec.FrameOptions && sec.FrameOptions.Override === true && sec.FrameOptions.FrameOption === 'DENY'
-    && custom.length === 1 && custom[0].Header === 'X-Robots-Tag' && custom[0].Value === 'noindex, nofollow' && custom[0].Override === true
-    && !c.CorsConfig && items(c.RemoveHeadersConfig).length === 0;
-}
 // Devuelve el id de la política propia. Sin --apply no crea nada (marca «se crea con --apply»). Si la
 // distribución ya tiene OTRA política o la propia no es la esperada, falla cerrada. Si después falla
 // update-distribution, la política queda creada y sin usar: la siguiente ejecución la reutiliza.
@@ -371,144 +281,6 @@ function liveFunctions() {
     arns[k] = live.FunctionSummary.FunctionMetadata.FunctionARN;
   }
   return arns;
-}
-function checkConfig(cfg) {
-  const problems = [];
-  if (!items(cfg.Aliases).includes(ALIAS)) problems.push(`no sirve ${ALIAS}`);
-  if (cfg.CustomErrorResponses && cfg.CustomErrorResponses.Quantity > 0) problems.push('tiene respuestas de error personalizadas: convertirían los errores JSON de /api en HTML (quitarlas antes)');
-  if (cfg.Staging || cfg.ContinuousDeploymentPolicyId) problems.push('está en despliegue continuo o es staging');
-  if (cfg.OriginGroups && cfg.OriginGroups.Quantity > 0) problems.push('tiene grupos de origen');
-  const d = cfg.DefaultCacheBehavior;
-  const s3 = items(cfg.Origins).find((o) => o.Id === d.TargetOriginId);
-  if (!s3 || !String(s3.DomainName).startsWith(BUCKET + '.s3.')) problems.push(`el comportamiento por defecto no va al bucket ${BUCKET}`);
-  for (const o of items(cfg.Origins)) {
-    if (o === s3) continue;
-    if (o.Id !== ORIGIN_ID) problems.push(`origen inesperado «${o.Id}»`);
-    else if (o.DomainName !== ORIGIN_DOMAIN) problems.push(`el origen ${ORIGIN_ID} apunta a ${o.DomainName}`);
-  }
-  for (const b of items(cfg.CacheBehaviors)) if (b.PathPattern !== API_PATH) problems.push(`comportamiento inesperado «${b.PathPattern}»`);
-  if (d.LambdaFunctionAssociations && d.LambdaFunctionAssociations.Quantity > 0) problems.push('el comportamiento por defecto tiene Lambda@Edge');
-  if (problems.length) fatal(`${DIST_ID} no está como se espera; no se toca nada:\n  - ${problems.join('\n  - ')}`);
-}
-function buildConfig(cfg, live, policies, headerValue, headersPolicyId) {
-  const next = clone(cfg);
-  const origin = {
-    Id: ORIGIN_ID,
-    DomainName: ORIGIN_DOMAIN,
-    OriginPath: '',
-    CustomHeaders: { Quantity: 1, Items: [{ HeaderName: EDGE_HEADER, HeaderValue: headerValue }] },
-    CustomOriginConfig: {
-      HTTPPort: 80,
-      HTTPSPort: 443,
-      OriginProtocolPolicy: 'https-only',
-      OriginSslProtocols: { Quantity: 1, Items: ['TLSv1.2'] },
-      OriginReadTimeout: 60,
-      OriginKeepaliveTimeout: 60,
-    },
-    ConnectionAttempts: 3,
-    ConnectionTimeout: 10,
-    OriginShield: { Enabled: false },
-    OriginAccessControlId: '',
-  };
-  const origins = items(next.Origins);
-  const i = origins.findIndex((o) => o.Id === ORIGIN_ID);
-  if (i < 0) origins.push(origin);
-  else origins[i] = { ...origins[i], ...origin, CustomOriginConfig: { ...origins[i].CustomOriginConfig, ...origin.CustomOriginConfig } };
-  next.Origins = { Quantity: origins.length, Items: origins };
-
-  const behavior = {
-    PathPattern: API_PATH,
-    TargetOriginId: ORIGIN_ID,
-    TrustedSigners: { Enabled: false, Quantity: 0 },
-    TrustedKeyGroups: { Enabled: false, Quantity: 0 },
-    ViewerProtocolPolicy: 'https-only', // con redirect-to-https un POST por http perdería el cuerpo
-    AllowedMethods: { Quantity: API_METHODS.length, Items: API_METHODS, CachedMethods: { Quantity: 2, Items: ['GET', 'HEAD'] } },
-    SmoothStreaming: false,
-    Compress: false,
-    LambdaFunctionAssociations: { Quantity: 0 },
-    FunctionAssociations: { Quantity: 1, Items: [{ FunctionARN: live.api, EventType: 'viewer-request' }] },
-    FieldLevelEncryptionId: '',
-    CachePolicyId: policies.cache,
-    OriginRequestPolicyId: policies.origin,
-    ResponseHeadersPolicyId: headersPolicyId,
-    GrpcConfig: { Enabled: false },
-  };
-  const behaviors = items(next.CacheBehaviors);
-  const j = behaviors.findIndex((b) => b.PathPattern === API_PATH);
-  if (j < 0) behaviors.unshift(behavior);
-  else {
-    // Repetir el paso no cambia nada: se conservan los campos que añada el API (y el orden en que
-    // devuelve los métodos); los de TTL heredados no pueden convivir con una política de caché.
-    const old = behaviors[j];
-    const merged = { ...old, ...behavior };
-    for (const k of ['ForwardedValues', 'MinTTL', 'DefaultTTL', 'MaxTTL']) delete merged[k];
-    const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
-    const methods = old.AllowedMethods || {};
-    if (sameSet(items(methods), API_METHODS) && sameSet(items(methods.CachedMethods), ['GET', 'HEAD'])) merged.AllowedMethods = methods;
-    behaviors[j] = merged;
-  }
-  next.CacheBehaviors = { Quantity: behaviors.length, Items: behaviors };
-
-  const d = next.DefaultCacheBehavior;
-  const fa = items(d.FunctionAssociations);
-  const k = fa.findIndex((a) => a.EventType === 'viewer-request');
-  const gate = { FunctionARN: live.default, EventType: 'viewer-request' };
-  if (k >= 0) fa[k] = gate;
-  else fa.unshift(gate);
-  d.FunctionAssociations = { Quantity: fa.length, Items: fa };
-  d.ResponseHeadersPolicyId = headersPolicyId;
-  return next;
-}
-
-// Copia para comparar o enseñar: cada cabecera de origen se sustituye por una marca.
-function redactForDiff(cfg, edge) {
-  const c = clone(cfg);
-  for (const o of items(c.Origins)) for (const h of items(o.CustomHeaders)) {
-    if (!edge) h.HeaderValue = '«secreto»';
-    else if (h.HeaderValue === edge.value) h.HeaderValue = `«valor de SSM ${EDGE_PARAM} v${edge.version}${edge.all.length > 1 ? ', línea 2 de 2' : ''}»`;
-    else if (edge.all.includes(h.HeaderValue)) h.HeaderValue = '«valor anterior de SSM, línea 1 de 2»';
-    else h.HeaderValue = '«valor que ya no está en SSM»';
-  }
-  return c;
-}
-function keyed(list) {
-  if (!Array.isArray(list) || !list.length || !list.every((x) => x && typeof x === 'object')) return null;
-  for (const k of ['Id', 'PathPattern', 'EventType', 'HeaderName']) if (list.every((x) => typeof x[k] === 'string')) return k;
-  return null;
-}
-function diff(a, b, where, out) {
-  const short = (v) => {
-    const s = JSON.stringify(v);
-    return s === undefined ? '(nada)' : s.length > 1500 ? s.slice(0, 1500) + '…' : s;
-  };
-  if (JSON.stringify(a) === JSON.stringify(b)) return out;
-  const k = Array.isArray(a) && Array.isArray(b) ? keyed(a.concat(b)) : null;
-  if (k) {
-    const ma = new Map(a.map((x) => [x[k], x]));
-    const mb = new Map(b.map((x) => [x[k], x]));
-    for (const [id, x] of ma) if (!mb.has(id)) out.push(`- ${where}[${id}] = ${short(x)}`);
-    for (const [id, x] of mb) {
-      if (!ma.has(id)) out.push(`+ ${where}[${id}] = ${short(x)}`);
-      else diff(ma.get(id), x, `${where}[${id}]`, out);
-    }
-    return out;
-  }
-  const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-  if (isObj(a) && isObj(b)) {
-    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) diff(a[key], b[key], where ? `${where}.${key}` : key, out);
-    return out;
-  }
-  out.push(`~ ${where}: ${short(a)} → ${short(b)}`);
-  return out;
-}
-function redactForFile(cfg) {
-  const c = clone(cfg);
-  const list = [];
-  for (const o of items(c.Origins)) for (const h of items(o.CustomHeaders)) {
-    h.HeaderValue = REDACTED;
-    list.push({ OriginId: o.Id, HeaderName: h.HeaderName });
-  }
-  return { config: c, list };
 }
 function saveBackup(cur, file) {
   const { config, list } = redactForFile(cur.config);
@@ -555,7 +327,8 @@ async function phaseDistribution() {
   const policies = managedPolicies();
   const edge = edgeSecret();
   const cur = getConfig();
-  checkConfig(cur.config);
+  const problems = configProblems(cur.config);
+  if (problems.length) fatal(`${DIST_ID} no está como se espera; no se toca nada:\n  - ${problems.join('\n  - ')}`);
   const headersId = ensureHeadersPolicy(cur.config);
   const next = buildConfig(cur.config, live, policies, edge.value, headersId);
   const changes = diff(redactForDiff(cur.config, edge), redactForDiff(next, edge), '', []);
@@ -563,6 +336,7 @@ async function phaseDistribution() {
   say(`  origen ${ORIGIN_ID} → ${ORIGIN_DOMAIN}:443 · https-only · TLSv1.2 · lectura 60 s · keep-alive 60 s`);
   say(`  cabecera de origen ${EDGE_HEADER}: valor de SSM ${EDGE_PARAM} (versión ${edge.version}${edge.all.length > 1 ? ', 2 líneas: se usa la segunda' : ''}; nunca se muestra)`);
   say(`  ${API_PATH} → ${ORIGIN_ID} · visor https-only · ${API_METHODS.join(' ')} · ${POLICIES.cache[0]} + ${POLICIES.origin[0]} · viewer-request ${FUNCTIONS.api.name}`);
+  say(`  ${AMAZON_PATH} (retorno de Amazon) → ${ORIGIN_ID} · igual que ${API_PATH}, solo ${AMAZON_METHODS.join(' ')}`);
   say(`  comportamiento por defecto → viewer-request ${FUNCTIONS.default.name}; el resto, sin tocar`);
   say(`  cabeceras de respuesta en «/» y en ${API_PATH}: ${HEADERS_POLICY_NAME} (HSTS ${HSTS_MAX_AGE} s sin includeSubDomains, nosniff, X-Frame-Options DENY, X-Robots-Tag noindex)${headersId === HEADERS_POLICY_PENDING ? ' · ' + HEADERS_POLICY_PENDING : ''}`);
   for (const v of legalVariants()) if (!headObject(v.key)) say(`AVISO: falta s3://${BUCKET}/${v.key}: /${v.key.split('/')[0]} sin cookie dará 403 hasta «legal --apply» (paso 15)`);
@@ -652,98 +426,8 @@ function phaseLegal() {
   return 0;
 }
 
-// ── verify: de punta a punta por internet, solo GET y sin credenciales ───────
-function request(url, headers = {}) {
-  return new Promise((resolve) => {
-    const u = new URL(url);
-    const lib = u.protocol === 'https:' ? https : http;
-    const req = lib.request(u, { method: 'GET', agent: false, timeout: 20000, headers: { 'user-agent': 'uonify-deploy-edge-verify/1', ...headers } }, (res) => {
-      let body = '';
-      res.setEncoding('utf8');
-      res.on('data', (chunk) => {
-        if (body.length < 65536) body += chunk;
-      });
-      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
-    });
-    req.on('upgrade', (res, socket) => {
-      socket.destroy();
-      resolve({ status: 101, headers: res.headers, body: '' });
-    });
-    req.on('timeout', () => req.destroy(new Error('tiempo agotado')));
-    req.on('error', (error) => resolve({ error: error.code || error.message }));
-    req.end();
-  });
-}
-const NAV = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', 'sec-fetch-site': 'none', accept: 'text/html' };
-const GATE_JSON = '{"error":"gate_required"}';
-function apiDiagnosis(r) {
-  if (r.error) return `sin respuesta (${r.error})`;
-  if (r.status === 403 && /"forbidden"/.test(r.body)) return `nginx rechaza: ${EDGE_HEADER} falta o no coincide con ${EDGE_PARAM} (¿se cambió SSM sin uonify-secrets-sync en el host? ¿rotación a medias?)`;
-  if (r.status === 403) return `403 de CloudFront: ¿falta el comportamiento ${API_PATH}?`;
-  if (r.status === 401) return `gate-api no deja pasar /api/health (revisar OPEN)`;
-  if (r.status === 502) return `CloudFront no consigue TLS con ${ORIGIN_DOMAIN}: ¿se reenvía el Host del visor?, ¿certificado caducado?, ¿DNS de ${ORIGIN_DOMAIN}?`;
-  if (r.status === 503) return 'nginx responde pero el contenedor api no (caído o arrancando)';
-  if (r.status === 504) return 'tiempo agotado hacia el origen: ¿instancia parada?, ¿security group?, ¿nginx caído?';
-  return `respuesta inesperada ${r.status}`;
-}
-async function phaseVerify() {
-  const base = opt('--base-url', 'https://' + ALIAS).replace(/\/+$/, '');
-  const httpUrl = opt('--http-url', 'http://' + ALIAS);
-  const source = gateSource();
-  const rootPublic = /var ROOT_PUBLIC = true;/.test(source);
-  const nojs = /var LEGAL_NOJS = true;/.test(source);
-  const apiOpen = /var API_OPEN = true;/.test(localCode(FUNCTIONS.api));
-  const wsKey = crypto.randomBytes(16).toString('base64');
-  const checks = [
-    ['/api/health → 200 (origen, TLS, Host y X-Origin-Verify)', () => request(base + '/api/health', { accept: 'application/json' }),
-      (r) => (r.status === 200 && /"status"\s*:\s*"ok"/.test(r.body) ? ['OK'] : ['FALLO', apiDiagnosis(r)])],
-    apiOpen
-      ? ['/api/auth/session sin cookie → la API responde (API_OPEN: puerta de /api abierta por decisión del dueño)', () => request(base + '/api/auth/session', { accept: 'application/json' }),
-        (r) => (r.status === 200 && /"authenticated"\s*:\s*false/.test(r.body) ? ['OK'] : ['FALLO', r.error || `llega ${r.status} ${String(r.body).slice(0, 80)}`])]
-      : ['/api/auth/session sin cookie → 401 gate_required, sin WWW-Authenticate', () => request(base + '/api/auth/session', { accept: 'application/json' }),
-        (r) => (r.status === 401 && r.body.trim() === GATE_JSON && !r.headers['www-authenticate'] ? ['OK'] : ['FALLO', r.error || `llega ${r.status} ${r.body.slice(0, 80)}`])],
-    [`voz: handshake WebSocket /api/uony/live sin cookie → ${apiOpen ? 'lo decide la API, no la puerta (API_OPEN)' : '401 gate_required'}`, () => request(base + '/api/uony/live', {
-      connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-key': wsKey, 'sec-websocket-version': '13', origin: 'https://' + ALIAS,
-      'sec-fetch-mode': 'websocket', 'sec-fetch-dest': 'websocket', 'sec-fetch-site': 'same-origin',
-    }), (r) => (apiOpen
-      ? (!r.error && String(r.body).trim() !== GATE_JSON ? ['OK', `llega ${r.status}`] : ['FALLO', r.error || 'la puerta sigue respondiendo gate_required'])
-      : (r.status === 401 && r.body.trim() === GATE_JSON ? ['OK'] : ['FALLO', r.error || `llega ${r.status}${r.status === 101 ? ': ¡el WebSocket se abre sin puerta!' : ''}`]))],
-    ['/espacio (navegación) sin cookie → 401 con reto Basic', () => request(base + '/espacio', NAV),
-      (r) => (r.status === 401 && /^Basic realm="Uonify DEV"/.test(r.headers['www-authenticate'] || '') ? ['OK'] : ['FALLO', r.error || `llega ${r.status}`])],
-    ['/espacio (subrecurso) sin cookie → 403 de la puerta, sin WWW-Authenticate', () => request(base + '/espacio', { 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }),
-      (r) => (r.status === 403 && r.body === 'Acceso restringido.' && !r.headers['www-authenticate'] ? ['OK'] : ['FALLO', r.error || `llega ${r.status} ${String(r.body).slice(0, 60)}`])],
-    ['/web/home-v22-propuesta/index.html → 200 (pública)', () => request(base + '/web/home-v22-propuesta/index.html', NAV),
-      (r) => (r.status === 200 ? ['OK'] : ['FALLO', r.error || `llega ${r.status}`])],
-    [`HSTS (${HSTS_MAX_AGE} s, sin subdominios) y nosniff en una página servida por S3`, () => request(base + '/web/home-v22-propuesta/index.html', NAV),
-      (r) => (r.headers && r.headers['strict-transport-security'] === `max-age=${HSTS_MAX_AGE}` && r.headers['x-content-type-options'] === 'nosniff'
-        ? ['OK'] : ['FALLO', r.error || `strict-transport-security=${r.headers['strict-transport-security'] || '(falta)'} · x-content-type-options=${r.headers['x-content-type-options'] || '(falta)'}: ¿falta ${HEADERS_POLICY_NAME} en el comportamiento por defecto?`])],
-    [`HSTS en /api/health (respuesta del origen)`, () => request(base + '/api/health', { accept: 'application/json' }),
-      (r) => (r.headers && r.headers['strict-transport-security'] === `max-age=${HSTS_MAX_AGE}`
-        ? ['OK'] : ['FALLO', r.error || `strict-transport-security=${r.headers['strict-transport-security'] || '(falta)'}`])],
-    [rootPublic ? '«/» → 200 (pública mientras ROOT_PUBLIC)' : '«/» sin cookie → 401 con reto Basic', () => request(base + '/', NAV),
-      (r) => ((rootPublic ? r.status === 200 : r.status === 401 && r.headers['www-authenticate']) ? ['OK'] : ['FALLO', r.error || `llega ${r.status}`])],
-    ['/privacidad.html (enlace antiguo) sin cookie → 301 a /privacidad', () => request(base + '/privacidad.html', NAV),
-      (r) => (r.status === 301 && r.headers.location === '/privacidad' ? ['OK'] : ['FALLO', r.error || `llega ${r.status} ${r.headers && r.headers.location ? '→ ' + r.headers.location : ''}`])],
-    [`/privacidad sin cookie → 200 HTML${nojs ? ' sin el JS de la app' : ''}`, () => request(base + '/privacidad', NAV), (r) => {
-      if (r.status === 403) return ['AVISO', 'S3 da 403: faltan las variantes o el dist (legal --apply / paso 15)'];
-      if (r.status !== 200 || !/data-prerendered=/.test(r.body)) return ['FALLO', r.error || `llega ${r.status}`];
-      return nojs && /<script\b[^>]*type=["']?module/i.test(r.body) ? ['FALLO', 'la página pública lleva el JS de la app'] : ['OK'];
-    }],
-  ];
-  if (httpUrl !== 'off') {
-    checks.push(['http:// /api/health → 403 (el visor solo entra por https)', () => request(httpUrl.replace(/\/+$/, '') + '/api/health'),
-      (r) => (r.error ? ['AVISO', `sin respuesta por http (${r.error})`] : r.status === 403 ? ['OK'] : ['FALLO', `llega ${r.status}: ${API_PATH} no está en https-only`])]);
-  }
-  say(`\nverify ${base}`);
-  const tally = { OK: 0, AVISO: 0, FALLO: 0 };
-  for (const [label, run, judge] of checks) {
-    const [verdict, detail] = judge(await run());
-    tally[verdict] += 1;
-    say(`${verdict.padEnd(5)} ${label}${detail ? ' · ' + detail : ''}`);
-  }
-  say(`\n${tally.OK}/${checks.length} OK · ${tally.AVISO} avisos · ${tally.FALLO} fallos`);
-  return tally.FALLO ? 1 : 0;
-}
+const phaseVerify = () => verifyEdge({ base: opt('--base-url', 'https://' + ALIAS), httpUrl: opt('--http-url', 'http://' + ALIAS),
+  gateSrc: gateSource(), apiSrc: localCode(FUNCTIONS.api), say });
 
 // ── plan: estado y cambios previstos, solo lectura ───────────────────────────
 async function phasePlan() {

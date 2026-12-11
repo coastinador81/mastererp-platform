@@ -163,6 +163,7 @@ Publicación manual desde el clon de `dev`, con el perfil AWS del dueño:
 - Se niega a subir si la puerta no se generó para ese dist (`build_gate.mjs --check`): si cambian las rutas prerenderizadas o lo que piden las páginas públicas, primero se regenera y se publica la puerta.
 - La portada (`index.html` raíz) solo se sube con `--root` y con la puerta cerrando ya «/».
 - Las credenciales de la puerta las pone solo el dueño, con `edge/set_gate_credentials.sh`; los cambios de la distribución se hacen con `edge/deploy_edge.mjs`.
+- Retorno OAuth de Amazon (AMZ-11, 10-12-2026): `/integrations/amazon/*` va al mismo origen que `/api/*`, detrás de `gate-api.js`, solo GET y HEAD (`distribution --apply`). Lo atiende el servicio `amazon-gateway` del host (infrastructure). Al añadirlo, `deploy_edge.mjs` se partió (D3) en `deploy_edge_config.mjs` (contrato de la distribución), `deploy_edge_verify.mjs` (verify) y `deploy_edge_io.mjs` (salida sin secretos); `test/mutants.mjs` los muta con las claves c, v y o.
 - ⚠ Publicar nunca borra del bucket: la media pesada solo vive allí, y el bucket guarda versiones.
 
 ## Excepción de 500 líneas de esta capa (D3)
@@ -173,7 +174,6 @@ Lista cerrada (reglas en la sección 3 de las Reglas comunes), con los dos fiche
 | --- | --- | --- |
 | `public/assets/vendor/model-viewer-4.3.1.min.js` | 1118 | Librería de terceros minificada (`@google/model-viewer` 4.3.1), copia exacta; su sha256 empieza por `283b06723846` |
 | `edge/test_gate.mjs` | 965 | ⚠ Fuera de D3 por la letra: no es copia exacta (en DEV, `ce8725c2d73a`; al llegar aquí, `8d680682715c`: solo cambiaba el usuario de prueba, ahora ficticio) y entró sin partir (en infrastructure con el PR #4; aquí, con el PR #9). `6c3da06` (10-11, `API_OPEN`) lo cambió sin partirlo: de 939 a 965 líneas (hoy `f87b7635898d`). Se parte en el siguiente cambio de `edge/` |
-| `edge/deploy_edge.mjs` | 799 | Despliegue del borde de dev.uonify.com. Llegó como copia exacta (`bac84f73599b`, 793 líneas), trasladada desde infrastructure en el PR #9 sin partir; `6c3da06` (10-11, `API_OPEN`) lo cambió sin partirlo y ya no es copia exacta (hoy `5352b9a6e135`). Por la letra de D3, se parte en el siguiente cambio de `edge/` |
 
 La librería no se edita: para cambiar de versión no entra otro fichero de más de 500 líneas, y cómo cargarla se decide con el dueño (`@google/model-viewer` ya está en `package.json`). En `src/`, `scripts/` y el resto de `edge/`, ningún fichero pasa de 500 líneas (comprobado en `dev` 59ae0eb). `package-lock.json` (4688 líneas) es un fichero de bloqueo generado y no cuenta (`docs/DEVELOPMENT_STANDARD.md:5-7`).
 
