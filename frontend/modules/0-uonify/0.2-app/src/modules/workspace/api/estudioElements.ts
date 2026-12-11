@@ -156,8 +156,28 @@ export interface EstudioElementsClient {
   list(signal?: AbortSignal): Promise<EstudioElement[]>;
   create(draft: EstudioElementDraft, signal?: AbortSignal): Promise<EstudioElement>;
   photo(elementId: string, position: number, signal?: AbortSignal): Promise<Blob>;
+  /** Renombra o cambia de tipo (boceto v3). Opcional: los dobles antiguos de las pruebas no lo traen. */
+  update?(elementId: string, change: { name?: string; type?: EstudioElementType }, signal?: AbortSignal): Promise<EstudioElement>;
+  /** Borra el elemento; las piezas ya creadas no cambian. */
+  remove?(elementId: string, signal?: AbortSignal): Promise<void>;
 }
-export const httpEstudioElementsClient: EstudioElementsClient = { list: listEstudioElements, create: createEstudioElement, photo: readEstudioElementPhoto };
+
+export async function updateEstudioElement(elementId: string, change: { name?: string; type?: EstudioElementType },
+  signal?: AbortSignal): Promise<EstudioElement> {
+  const data = await api.patch<{ element?: unknown } | null>(`${PATH}/${encodeURIComponent(elementId)}`, change, { signal });
+  const element = estudioElementOf(data?.element);
+  if (!element) throw bad(data);
+  return element;
+}
+
+export async function removeEstudioElement(elementId: string, signal?: AbortSignal): Promise<void> {
+  await api.delete(`${PATH}/${encodeURIComponent(elementId)}`, { signal });
+}
+
+export const httpEstudioElementsClient: EstudioElementsClient = {
+  list: listEstudioElements, create: createEstudioElement, photo: readEstudioElementPhoto,
+  update: updateEstudioElement, remove: removeEstudioElement,
+};
 
 /** Motivo en llano por el que una foto no vale (formato o tamaño), o null si vale. */
 export function estudioPhotoProblem(file: File): string | null {
@@ -205,6 +225,7 @@ export function estudioElementServerError(error: unknown): { field: EstudioEleme
     case 'upload_too_large':
     case 'body_too_large': return { field: 'files', message: `Alguna foto pesa demasiado: el máximo es ${ESTUDIO_UPLOAD_MAX_MB} MB por foto.` };
     case 'upload_rejected': return { field: 'files', message: 'Alguna foto no se ha podido leer. Prueba con otro JPG o PNG.' };
+    case 'element_not_found': return { field: 'general', message: 'Ese elemento ya no existe. Cierra y vuelve a abrir Elementos.' };
     case 'element_invalid': return { field: 'general', message: 'Revisa el tipo, el nombre y las fotos (de 1 a 3) e inténtalo de nuevo.' };
     case 'cloud_not_ready': return { field: 'general', message: 'Para guardar tus fotos, conecta antes tu Google Cloud. Pídeselo a Uony aquí al lado.' };
     case 'pilot_only': return { field: 'general', message: 'Los elementos aún no están disponibles para tu cuenta.' };

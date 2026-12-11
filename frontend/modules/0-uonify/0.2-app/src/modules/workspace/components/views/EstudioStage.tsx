@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import clsx from 'clsx';
+import { Trash2, X } from 'lucide-react';
 import { Icon } from '@/shared/ui';
+import { estudioClipErrorCode } from '../../api/estudioClip';
 import { drivePreviewUrl, driveFileViewUrl } from '../../model/estudioCard';
 import { estudioVideoDetail, type EstudioLibraryEntry } from '../../model/estudioLibrary';
 import { CHAT_CLIP_DRIVE_NOTE } from '../ConversationClipCard';
@@ -15,12 +17,34 @@ import '../../styles/conversation-estudio-cards.css';
  * descargar. Si aún se crea o se guarda en su Drive, se ven las tarjetas honestas del chat; su «Comprobar de nuevo»
  * vuelve a leer el estado y no crea ni cobra nada.
  */
-export function EstudioStage({ entry, view }: { entry: EstudioLibraryEntry; view?: EstudioClipView }) {
+export function EstudioStage({ entry, view, onDelete, onClose }: {
+  entry: EstudioLibraryEntry;
+  view?: EstudioClipView;
+  /** Papelera (boceto v3): borra la pieza tras confirmarlo. */
+  onDelete?: () => Promise<void>;
+  /** X (boceto v3): cierra la pieza y deja el centro libre. */
+  onClose?: () => void;
+}) {
   const [playing, setPlaying] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const kind = view?.card?.mediaKind ?? 'video';
+  const kindLabel = kind === 'image' ? 'Imagen' : kind === 'audio' ? 'Audio' : 'Vídeo';
+  const remove = () => {
+    if (!onDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
+    onDelete().catch(error => {
+      setDeleting(false);
+      setDeleteError(estudioClipErrorCode(error) === 'piece_busy'
+        ? 'Se está creando. Podrás borrarla cuando termine.' : 'No se ha podido borrar. Inténtalo de nuevo.');
+    });
+  };
   const fileId = view?.phase === 'ready' ? view.card?.previewFileId : undefined;
   const download = view?.card?.downloadUrl ?? (fileId ? driveFileViewUrl(fileId) : undefined);
   const label = view ? estudioPhaseLabel(view.phase) : null;
-  const detail = ['Vídeo', estudioVideoDetail(entry.plan, true), label].filter(Boolean).join(' · ');
+  const detail = [kindLabel, estudioVideoDetail(entry.plan, true), label].filter(Boolean).join(' · ');
   const vertical = entry.plan.meta?.aspect === '9:16';
 
   const media = view?.phase === 'ready' ? view.card?.mediaUrl : undefined;
@@ -31,7 +55,9 @@ export function EstudioStage({ entry, view }: { entry: EstudioLibraryEntry; view
     body = (
       <>
         <div className={clsx('estudio-stage-player', vertical && 'is-vertical')}>
-          <video className="estudio-media" src={media} controls playsInline preload="metadata" aria-label={entry.plan.title} />
+          {kind === 'image' ? <img className="estudio-media" src={media} alt={entry.plan.title} />
+            : kind === 'audio' ? <audio className="estudio-media-audio" src={media} controls aria-label={entry.plan.title} />
+              : <video className="estudio-media" src={media} controls playsInline preload="metadata" aria-label={entry.plan.title} />}
         </div>
         {view.drive?.message ? <p className="estudio-stage-note" role="status">{view.drive.message}</p> : null}
         <div className="estudio-actions">
@@ -81,12 +107,38 @@ export function EstudioStage({ entry, view }: { entry: EstudioLibraryEntry; view
   return (
     <section className="estudio-stage" aria-labelledby="estudio-stage-title">
       <header className="estudio-stage-head">
-        <span className="estudio-stage-icon" aria-hidden="true"><Icon name="video" size={22} /></span>
+        <span className="estudio-stage-icon" aria-hidden="true"><Icon name={kind === 'image' ? 'image' : 'video'} size={22} /></span>
         <div className="estudio-stage-titles">
           <h2 id="estudio-stage-title">{entry.plan.title}</h2>
           <p>{detail}</p>
         </div>
+        {onDelete || onClose ? (
+          <div className="estudio-stage-tools">
+            {onDelete ? (
+              <button type="button" className="estudio-icon-button" aria-label="Borrar esta pieza" title="Borrar"
+                aria-expanded={confirming} onClick={() => { setConfirming(true); setDeleteError(null); }} disabled={deleting}>
+                <Trash2 size={18} strokeWidth={1.7} aria-hidden="true" />
+              </button>
+            ) : null}
+            {onClose ? (
+              <button type="button" className="estudio-icon-button" aria-label="Cerrar esta pieza" title="Cerrar" onClick={onClose}>
+                <X size={18} strokeWidth={1.7} aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </header>
+      {confirming ? (
+        <div className="estudio-stage-confirm" role="alertdialog" aria-labelledby="estudio-delete-title">
+          <p id="estudio-delete-title"><strong>¿Borrar «{entry.plan.title}»?</strong> Se quita de tu Biblioteca y de tu Google Cloud.
+            Si la guardaste en Drive, esa copia se queda.</p>
+          {deleteError ? <p className="estudio-stage-confirm-error" role="alert">{deleteError}</p> : null}
+          <div className="estudio-actions">
+            <button type="button" className="estudio-danger" onClick={remove} disabled={deleting}>{deleting ? 'Borrando…' : 'Borrar'}</button>
+            <button type="button" className="estudio-secondary" onClick={() => setConfirming(false)} disabled={deleting}>Cancelar</button>
+          </div>
+        </div>
+      ) : null}
       {body}
     </section>
   );

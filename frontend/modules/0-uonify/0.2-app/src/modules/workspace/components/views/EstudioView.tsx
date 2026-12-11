@@ -35,18 +35,30 @@ export function EstudioView({ client, elementsClient = httpEstudioElementsClient
   // Al volver desde Elementos con un vídeo elegido, se abre ese.
   const [chosen, setChosen] = useState<string | null>((location.state as EstudioNavigationState | null)?.estudioVideo ?? null);
   const [creating, setCreating] = useState(false);
+  // X de la pieza (boceto v3): el centro queda libre hasta que el cliente elija otra.
+  const [closed, setClosed] = useState(false);
   const { shown, views, checking } = library;
 
   // Al entrar se ve el vídeo terminado más reciente; después, el que elija el cliente.
-  const selected = shown.find(entry => entry.key === chosen)
+  const selected = closed ? undefined : shown.find(entry => entry.key === chosen)
     ?? shown.find(entry => views[entry.key]?.phase === 'ready') ?? shown[0];
+  const choose = (key: string) => { setClosed(false); setChosen(key); };
 
   return (
     <div className="estudio-view">
       <h1 className="sr-only">Estudio</h1>
       <EstudioLibrary library={library} elements={elements} client={client} selectedKey={selected?.key}
-        onSelect={setChosen} onNewElement={() => setCreating(true)} />
-      {selected ? <EstudioStage key={selected.key} entry={selected} view={views[selected.key]} /> : (
+        onSelect={choose} onNewElement={() => setCreating(true)} />
+      {selected ? (
+        <EstudioStage key={selected.key} entry={selected} view={views[selected.key]}
+          onDelete={async () => { await library.remove(selected); setChosen(null); }} onClose={() => setClosed(true)} />
+      ) : closed && shown.length ? (
+        <section className="module-empty" aria-labelledby="estudio-closed-title">
+          <img src={serviceIcon('estudio')} alt="" />
+          <h2 id="estudio-closed-title">Elige una pieza de tu Biblioteca</h2>
+          <p>O pídele una nueva a Uony aquí al lado.</p>
+        </section>
+      ) : (
         <section className="module-empty" aria-labelledby="estudio-empty-title">
           <img src={serviceIcon('estudio')} alt="" />
           <h2 id="estudio-empty-title">{checking ? 'Buscando tus vídeos' : 'Aquí verás tus vídeos'}</h2>
