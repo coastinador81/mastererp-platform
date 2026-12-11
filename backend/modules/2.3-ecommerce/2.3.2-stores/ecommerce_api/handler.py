@@ -35,6 +35,17 @@ def _validate_payment_configuration(changes):
     configuration = changes["configuration"]
     if not isinstance(configuration, dict):
         raise HttpError(400, "Invalid store configuration", code="invalid_request")
+    support = configuration.get("customerSupport", {})
+    if not isinstance(support, dict):
+        raise HttpError(400, "Invalid customer support configuration", code="invalid_store_contact")
+    whatsapp = support.get("whatsapp")
+    if whatsapp is not None:
+        if not isinstance(whatsapp, str) or not whatsapp.startswith('+'):
+            raise HttpError(400, "Support WhatsApp requires an international telephone number", code="invalid_store_contact")
+        try:
+            support['whatsapp'], _ = normalize_phone(whatsapp)
+        except HttpError:
+            raise HttpError(400, "Support WhatsApp requires a valid international telephone number", code="invalid_store_contact") from None
     _validate_discovery_configuration(configuration.get("discovery"))
     if configuration.get("storefrontLayout", "standard") not in ("standard", "salas-correia"):
         raise HttpError(400, "Invalid Storefront layout", code="invalid_request")

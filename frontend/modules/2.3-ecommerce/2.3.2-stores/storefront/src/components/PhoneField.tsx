@@ -5,15 +5,17 @@ import { useBrand } from '../brand';
 import { isPortugueseStore, storeCopy as t } from '../storefront-copy';
 import { colors, radii } from '../theme';
 import type { PhoneCountry } from '../types';
+import { PHONE_COUNTRIES, phoneCountryFlag } from '../../../../../../shared/phone/phone-countries.mjs';
 import { useReducedMotion } from './useReducedMotion';
 
-type Props = { value: string; country: string; countries: PhoneCountry[];
+type Props = { disabled?: boolean; value: string; country: string;
   onChangeText: (value: string) => void; onCountryChange: (country: string) => void };
 
 const searchKey = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
 const countryName = (item: PhoneCountry) => isPortugueseStore ? item.namePt : item.nameEs;
 
-export function PhoneField({ value, country, countries, onChangeText, onCountryChange }: Props) {
+export function PhoneField({ value, country, onChangeText, onCountryChange, disabled = false }: Props) {
+  const countries = PHONE_COUNTRIES;
   const brand = useBrand();
   const reducedMotion = useReducedMotion();
   const [open, setOpen] = useState(false), [query, setQuery] = useState('');
@@ -29,25 +31,26 @@ export function PhoneField({ value, country, countries, onChangeText, onCountryC
     <Text style={styles.label}>{t('Telefone', 'Teléfono')}</Text>
     <View style={styles.row}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${t('País e indicativo', 'País y prefijo')}: ${selected ? countryName(selected) : country}`}
-        accessibilityState={{ expanded: open }} disabled={!countries.length} style={styles.prefix}
+        disabled={disabled} accessibilityState={{ expanded: open, disabled }} style={styles.prefix}
         onPress={() => { setQuery(''); setOpen(true); }}>
+        {selected && <Text accessible={false} style={styles.flag}>{phoneCountryFlag(selected.country)}</Text>}
         <Text style={styles.prefixText}>{selected ? `${selected.country} +${selected.callingCode}` : t('País', 'País')}</Text>
         <Ionicons name="chevron-down" size={15} color={brand.primaryDark} />
       </Pressable>
-      <TextInput accessibilityLabel={t('Número de telefone', 'Número de teléfono')} keyboardType="phone-pad" autoComplete="tel-national"
+      <TextInput editable={!disabled} accessibilityLabel={t('Número de telefone', 'Número de teléfono')} keyboardType="phone-pad" autoComplete="tel-national"
         value={national} onChangeText={onChangeText} maxLength={40} placeholder={t('Número nacional', 'Número nacional')} style={styles.input} />
     </View>
     <Text accessibilityLiveRegion="polite" style={[styles.hint, wrongPrefix && { color: colors.danger }]}>{hint}</Text>
-    {!countries.length && <Text accessibilityRole="alert" style={styles.hint}>{t('Não foi possível carregar os indicativos. Volte a abrir o perfil para tentar novamente.', 'No se pudieron cargar los prefijos. Vuelve a abrir el perfil para reintentar.')}</Text>}
+
     <Modal visible={open} transparent animationType={reducedMotion ? 'none' : 'fade'} onRequestClose={() => setOpen(false)}>
       <View style={styles.backdrop}><View accessibilityViewIsModal style={styles.dialog}>
         <View style={styles.heading}><Text accessibilityRole="header" style={styles.title}>{t('Escolher país', 'Elegir país')}</Text><Pressable accessibilityRole="button" accessibilityLabel={t('Fechar', 'Cerrar')} style={styles.close} onPress={() => setOpen(false)}><Ionicons name="close" size={22} color={brand.primaryDark} /></Pressable></View>
         <TextInput autoFocus accessibilityLabel={t('Pesquisar país ou indicativo', 'Buscar país o prefijo')} placeholder={t('País ou indicativo', 'País o prefijo')} value={query} onChangeText={setQuery} style={styles.search} />
         <FlatList style={styles.options} data={matches} keyExtractor={item => item.country} keyboardShouldPersistTaps="handled"
           ListEmptyComponent={<Text style={styles.hint}>{t('Nenhum país encontrado.', 'No se encontraron países.')}</Text>}
-          renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityState={{ selected: item.country === country }} style={styles.option}
+          renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`${countryName(item)}, ${item.country}, +${item.callingCode}`} accessibilityState={{ selected: item.country === country }} style={styles.option}
             onPress={() => { onChangeText(national); onCountryChange(item.country); setOpen(false); }}>
-            <Text style={styles.name}>{countryName(item)}</Text><Text style={styles.prefixText}>+{item.callingCode}</Text>
+            <Text accessible={false} style={styles.flag}>{phoneCountryFlag(item.country)}</Text><Text style={styles.name}>{countryName(item)} <Text style={styles.countryCode}>{item.country}</Text></Text><Text style={styles.prefixText}>+{item.callingCode}</Text>
             {item.country === country && <Ionicons name="checkmark" size={18} color={brand.primaryDark} />}
           </Pressable>} />
       </View></View>
@@ -56,6 +59,7 @@ export function PhoneField({ value, country, countries, onChangeText, onCountryC
 }
 
 const styles = StyleSheet.create({
+  flag: { fontSize: 21, lineHeight: 26 }, countryCode: { color: colors.muted, fontSize: 11 },
   field: { gap: 6 }, label: { color: colors.text, fontSize: 12, fontWeight: '800' },
   row: { flexDirection: 'row', gap: 8 }, prefix: { minHeight: 50, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: colors.line, borderRadius: radii.md, backgroundColor: colors.canvas },
   prefixText: { color: colors.ink, fontSize: 14 }, input: { flex: 1, minWidth: 0, minHeight: 50, borderWidth: 1, borderColor: colors.line, borderRadius: radii.md, paddingHorizontal: 12, color: colors.ink, backgroundColor: colors.canvas },

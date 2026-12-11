@@ -49,6 +49,8 @@ function StorefrontContent() {
   return <StoreAssistantHost>
     <StorefrontAppShell>
     <Stack screenOptions={{ headerShown: false, animation: reducedMotion ? 'none' : 'fade', animationDuration: motion.route, contentStyle: { backgroundColor: colors.surface } }}>
+      {['profile', 'addresses', 'payment-methods', 'notifications', 'security', 'privacy', 'help'].map(name => <Stack.Screen key={name} name={name} options={{ animation: reducedMotion ? 'none' : 'slide_from_right', animationDuration: motion.account }} />)}
+      <Stack.Screen name="order/[id]" options={{ animation: reducedMotion ? 'none' : 'slide_from_right', animationDuration: motion.orderDetail }} />
       <Stack.Screen name="product/[id]" options={{ presentation: 'transparentModal', animation: reducedMotion ? 'none' : 'slide_from_bottom', animationDuration: motion.product, contentStyle: { backgroundColor: 'transparent' } }} />
     </Stack>
     </StorefrontAppShell>

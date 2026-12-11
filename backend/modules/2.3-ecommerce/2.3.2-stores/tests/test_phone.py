@@ -10,6 +10,7 @@ class PhoneTest(unittest.TestCase):
         for entered in ('912 345 678', '+351 912345678'):
             self.assertEqual(normalize_phone(entered, 'PT'), ('+351912345678', 'PT'))
         self.assertEqual(normalize_phone('0412 1234567', 'VE'), ('+584121234567', 'VE'))
+        self.assertEqual(normalize_phone('4241234567', 'VE'), ('+584241234567', 'VE'))
 
     def test_country_is_not_just_a_shared_calling_prefix(self):
         number = phonenumbers.example_number('CA')

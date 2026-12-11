@@ -2,7 +2,6 @@ import { authorizedIdentityFetch } from '../../../../../shared/auth/cognito.mjs'
 import { assertStorefrontContext, storefrontConfig } from './config';
 import { fetchWithTimeout } from './request-timeout.mjs';
 import { singleFlight } from './single-flight.mjs';
-import { readPhoneCountryCache, writePhoneCountryCache, validPhoneCountries } from './phone-country-cache.mjs';
 import type { CartLine, CustomerAddress, CustomerOrder, CustomerPaymentMethod, CustomerProfile, DeliveryMethod, DeliveryQuote, PayerDetails, PaymentMethod, StorefrontCatalog } from './types';
 
 export type AssistantReply = {
@@ -188,12 +187,7 @@ export async function sendAssistantMessage(message: string, conversationId?: str
 }
 
 export async function loadProfile(): Promise<CustomerProfile> {
-  let storage: Storage | undefined;
-  try { if (typeof localStorage !== 'undefined') storage = localStorage; } catch { /* Private browsing. */ }
-  const reference = readPhoneCountryCache(storage);
-  const profile = await authorizedIdentityFetch(portalUrl('/v1/storefront/me') + (reference ? '' : '&phone_countries=1'), portalOptions()) as CustomerProfile;
-  if (validPhoneCountries(profile.phoneCountries)) writePhoneCountryCache(storage, profile.phoneCountries);
-  return { ...profile, phoneCountries: reference ?? profile.phoneCountries };
+  return await authorizedIdentityFetch(portalUrl('/v1/storefront/me'), portalOptions()) as CustomerProfile;
 }
 export const saveProfile = (profile: Pick<CustomerProfile, 'name' | 'phone' | 'birthDate' | 'photoUrl' | 'phoneCountry'>) => authorizedIdentityFetch(portalUrl('/v1/storefront/me'), portalOptions({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(profile) })) as Promise<CustomerProfile>;
 export const loadAddressSuggestions = async (query: string) => (await authorizedIdentityFetch(`${portalUrl('/v1/storefront/address-suggestions')}&q=${encodeURIComponent(query)}`, portalOptions()) as { items: { display_name: string; latitude: number; longitude: number }[] }).items;
@@ -242,7 +236,7 @@ export async function submitCheckout(lines: CartLine[], address: CustomerAddress
     body: JSON.stringify(requestBody),
   });
   if (paymentMethod !== 'stripe' && paymentMethod !== 'paypal') clearCheckoutKey(storageKey);
-  return result as { id: string; number: string };
+  return result as { id: string; number: string; total: number; currency: string };
 }
 
 export function clearCheckoutKey(storageKey = `mastererp.storefront.checkout-key:${storefrontConfig.tenant}:${storefrontConfig.domain}`) {

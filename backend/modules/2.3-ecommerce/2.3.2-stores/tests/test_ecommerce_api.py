@@ -9,6 +9,16 @@ from ecommerce_api.repository import EcommerceRepository
 
 
 class EcommerceApiTest(unittest.TestCase):
+    def test_store_support_whatsapp_requires_a_real_international_number(self):
+        changes = {"configuration": {"customerSupport": {"whatsapp": "+351 912345678"}}}
+        _validate_payment_configuration(changes)
+        self.assertEqual(changes["configuration"]["customerSupport"]["whatsapp"], "+351912345678")
+        _validate_payment_configuration({"configuration": {"customerSupport": {"whatsapp": None}}})
+        for value in ["https://wa.me/351912345678", "912345678", "+351123", 123]:
+            with self.assertRaises(HttpError) as raised:
+                _validate_payment_configuration({"configuration": {"customerSupport": {"whatsapp": value}}})
+            self.assertEqual(raised.exception.code, "invalid_store_contact")
+
     NODE_ID = "00000000-0000-0000-0000-000000000010"
 
     def test_pickup_quote_reports_the_currency_actually_used(self):

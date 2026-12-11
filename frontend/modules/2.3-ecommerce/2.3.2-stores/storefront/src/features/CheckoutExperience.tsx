@@ -7,6 +7,7 @@ import { startLogin } from '../auth';
 import { PaymentDetailsStep } from '../components/PaymentDetailsStep';
 import { PaymentMethods, paymentLabel } from '../components/PaymentMethods';
 import { storeCopy as t } from '../storefront-copy';
+import { OrderSuccess } from '../components/OrderSuccess';
 import { FastCheckoutSection } from '../components/FastCheckoutSection';
 import { Screen, useAssistantControls } from '../components/Screen';
 import { cleanPayer, needsPayer, needsReference, payerError } from '../payer.mjs';
@@ -32,7 +33,7 @@ export function CheckoutExperience(){
   const brand=useBrand();
   const[addresses,setAddresses]=useState<CustomerAddress[]>([]),[selected,setSelected]=useState<CustomerAddress|null>(null),[deliverySelected,setDeliverySelected]=useState(false);
   const[deliveryMethods,setDeliveryMethods]=useState<DeliveryMethod[]>([]),[selectedDelivery,setSelectedDelivery]=useState<DeliveryMethod|null>(null);
-  const[method,setMethod]=useState<PaymentMethod>('cash'),[paymentChosen,setPaymentChosen]=useState(false),[reference,setReference]=useState(''),[error,setError]=useState(''),[submitting,setSubmitting]=useState(false),[orderNumber,setOrderNumber]=useState('');
+  const[method,setMethod]=useState<PaymentMethod>('cash'),[paymentChosen,setPaymentChosen]=useState(false),[reference,setReference]=useState(''),[error,setError]=useState(''),[submitting,setSubmitting]=useState(false),[receipt,setReceipt]=useState<{ id: string; number: string; total: number; currency: string } | null>(null);
   const[payer,setPayer]=useState<PayerDetails>(EMPTY_PAYER),[savedMethods,setSavedMethods]=useState<CustomerPaymentMethod[]>([]),[quotedFee,setQuotedFee]=useState<number|null>(null),[quoteStatus,setQuoteStatus]=useState<ResourceStatus>('idle'),[quoteError,setQuoteError]=useState('');
   const lastPrivateLoadKey=useRef(''),lastDeliveryLoadKey=useRef('');
   const [quoteAttempt, setQuoteAttempt] = useState(0);
@@ -127,7 +128,7 @@ export function CheckoutExperience(){
       const invalid = cart.find(line => !Number.isInteger(line.quantity) || line.quantity < 1 || cartLineAvailability(current, line) < line.quantity);
       if (invalid) return setError(t('A disponibilidade mudou. Revê os produtos no carrinho.', 'La disponibilidad cambió. Revisa los productos en el carrito.'));
       const order = await submitCheckout(cart, selected, method, reference.trim(), cleanPayer(method, payer), selectedNode, selectedDelivery);
-      if (!order || typeof order.id !== 'string' || !order.id.trim() || typeof order.number !== 'string' || !order.number.trim()) throw new Error('invalid_order_response');
+      if (!order || typeof order.id !== 'string' || !order.id.trim() || typeof order.number !== 'string' || !order.number.trim() || !Number.isFinite(order.total) || !/^[A-Z]{3}$/.test(order.currency)) throw new Error('invalid_order_response');
       if (method === 'paypal' || method === 'stripe') {
         const url = method === 'paypal' ? await createPayPalOrder(order.id) : await createStripeCheckoutSession(order.id);
         // Preserve the checkout idempotency key until the existing provider-return flow resolves it.
@@ -136,7 +137,7 @@ export function CheckoutExperience(){
         window.location.assign(url);
         return;
       }
-      clearCart(); setOrderNumber(order.number);
+      setReceipt(order); clearCart();
     } catch (reason) {
       const status = typeof reason === 'object' && reason && 'status' in reason ? Number(reason.status) : 0;
       const code = typeof reason === 'object' && reason && 'code' in reason ? String(reason.code) : '';
@@ -170,7 +171,7 @@ export function CheckoutExperience(){
     {paymentChosen && needsReference(method) && !needsPayer(method) && <CustomPaymentStep method={method} configuration={catalog?.store.configuration} reference={reference} onReference={setReference} />}
     {paymentChosen && paymentError && <Text accessibilityRole="alert" style={styles.error}>{paymentError}</Text>}
   </>;
-  if(orderNumber)return <Screen><View style={styles.success}><View style={styles.successIcon}><Ionicons name="checkmark" size={42} color={colors.surface}/></View><Text style={styles.successTitle}>{t('Pedido recebido!', '¡Compra recibida!')}</Text><Text style={styles.successText}>Pedido <Text style={[styles.order,{color:brand.primary}]}>{orderNumber}</Text>. {needsReference(method)?t('O pagamento aguarda validação. Podes acompanhar em As minhas compras.', 'Tu pago está en espera de validación por Finanzas. Te mostraremos el resultado en Mis compras.'):t('Podes acompanhar em As minhas compras.', 'Puedes seguirlo desde Mis compras.')}</Text><Pressable style={[styles.primary,styles.successPrimary,{backgroundColor:brand.primary}]} onPress={()=>router.replace('/orders')}><Text style={styles.primaryText}>{t('Ver o meu pedido', 'Ver mi pedido')}</Text></Pressable><Pressable onPress={()=>router.replace('/')}><Text style={[styles.secondaryLink,{color:brand.primaryDark}]}>{t('Voltar ao início', 'Volver al inicio')}</Text></Pressable></View></Screen>;
+  if (receipt) return <Screen background={colors.canvas}><OrderSuccess {...receipt} paid={false} payment={method === 'cash' && selectedDelivery?.type === 'PICKUP' ? t('Pagamento na recolha', 'Pago al recoger') : paymentLabel(method, catalog?.store.configuration)} verification={needsReference(method)} /></Screen>;
   if(!cart.length)return <Screen><View style={styles.success}><Ionicons name="cart-outline" size={52} color={brand.primary}/><Text style={styles.successTitle}>{t('O teu carrinho está vazio', 'Tu carrito está vacío')}</Text><Pressable style={[styles.primary,{backgroundColor:brand.primary}]} onPress={()=>router.replace('/catalog')}><Text style={styles.primaryText}>{t('Ver produtos', 'Ver productos')}</Text></Pressable></View></Screen>;
   return <Screen><View style={styles.fastPage}>
     <Text accessibilityRole="header" style={[styles.fastTitle, { color: brand.primaryDark }]}>{t('Finalizar compra', 'Finalizar compra')}</Text>

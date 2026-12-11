@@ -29,21 +29,23 @@ Cuenta, perfil, carrito, navegación y confirmaciones de tarjetas usan textos en
 portugués para el dominio configurado de Salas; las demás tiendas conservan español.
 Esto no acredita todavía la traducción completa de checkout, direcciones y ayuda.
 
-El perfil incluye selector de país/indicativo junto al número nacional. El catálogo
-único de 245 países y territorios con numeración geográfica vive en Database
-`190_phone_country_reference.sql`; los indicativos compartidos conservan países
-separados. La API lo entrega mediante `GET /v1/storefront/me?domain=…&phone_countries=1`
-solo cuando el cliente no tiene la referencia en caché. Esta referencia pública
-se cachea durante 24 horas en el proceso de API y el navegador; los perfiles no.
-Los nombres ES/PT vienen del catálogo, sin un array paralelo de países en la UI.
+El perfil incluye selector de país/indicativo junto al número nacional. La única
+referencia activa del frontend está en `frontend/shared/phone/phone-countries.mjs`:
+245 regiones, versión explícita y prefijos compartidos sin fusionar países.
+Se distribuye con el bundle de todos los storefronts, sin petición a API/DB ni
+caché adicional en localStorage. El perfil privado continúa cargándose por API.
+
+La migración Database 190 ya publicada permanece intacta. Su tabla y la opción
+legacy `phone_countries=1` quedan por compatibilidad con clientes anteriores;
+el nuevo frontend no las consume. No se elimina historia ni información de DEV.
 
 La API usa `phonenumbers==9.0.45` para interpretar prefijos nacionales, comprobar
 región y guardar E.164, incluida la distinción de países con +1. No acredita
 propiedad del teléfono ni sustituye una verificación por SMS. Fuente y reglas:
 https://pypi.org/project/phonenumbers/. Los formatos del pagador bancario no cambian.
 Si falla cargar el perfil se ofrece reintento y no se permite sobrescribirlo vacío.
-Publicar requiere primero las migraciones Database 189 y 190, después la API
-(incluida su nueva dependencia empaquetada) y después el frontend. Hasta que la
+Guardar teléfonos internacionales requiere la migración Database 189 y la API
+(incluida su dependencia empaquetada). La lista frontend no requiere la 190. Hasta que la
 API publique el catálogo, el selector no tendrá datos y el guardado queda bloqueado.
 
 Puntos comunica que el programa aún no está activo: no hay saldo, niveles ni canjes
@@ -267,7 +269,7 @@ Estado por fases (implementación y verificación son estados distintos):
   check de éxito al recibir cualquier respuesta. Persistencia tras recargar,
   cerrar pestaña o cambiar sesión no queda acreditada por este mecanismo. Pendientes teclado real,
   foco, errores, micrófono, historial web y notificaciones sobre el panel.
-- Fase 4: carrito de Salas refinado con tarjetas compactas, cantidades/importes
+- Fase 4: carrito compartido refinado con tarjetas compactas, cantidades/importes
   inmediatos, resumen y retorno al catálogo. Por indicación posterior del usuario,
   las tarjetas horizontales permiten ajustar cantidad tras añadir;
   esta instrucción sustituye la restricción inicial de no incorporar steppers.
@@ -283,10 +285,50 @@ Estado por fases (implementación y verificación son estados distintos):
   de doble envío y protección de navegación/IA durante creación del pedido.
   Idempotencia se conserva durante el salto al proveedor; bfcache desbloquea
   al volver. Total previo se etiqueta estimado; pago confirmado depende del
-  backend/retornos existentes. Aún no revisada íntegramente contra el documento. Hay cambios previos
-  en carrito/cuenta/puntos, pero no acreditan la fase. Faltan contraste completo
-  de checkout, compras, idiomas y protección de transacción activa.
+  backend/retornos existentes. Cuenta invitada/autenticada, historial, seguimiento
+  vertical y confirmación compartida están preparados; esto no acredita la fase.
+  La revisión del adjunto de cuenta/compras detecta los pendientes descritos debajo.
 - Fase 5: pendiente. No hay capturas comparativas ni mediciones de LCP/INP/CLS.
+
+#### Contraste del adjunto de cuenta y compras · 11/12/2026
+
+El documento original define cinco fases. El adjunto «Modernización de Mi cuenta,
+Mis compras y seguimiento de pedidos» contiene trece apartados de requisitos,
+no una sexta fase: amplía principalmente la fase 4.
+
+Preparado en código: cuenta invitada con acciones separadas; perfil con saludo
+neutro si falta nombre y correo una vez; accesos completos y cierre con
+confirmación; compras invitadas y retorno de autenticación; historial con cuatro
+filtros en URL, contadores del conjunto cargado, agrupación cronológica, hasta
+tres productos, skeleton, vacíos y reintento; seguimiento vertical por método de
+recepción, cancelación sin progreso ficticio; confirmación con copia y distinción
+entre pedido recibido y pago confirmado; ayuda mediante WhatsApp configurado.
+Todo ello es compartido, respetando marca y configuración de cada tienda.
+
+Diferencias abiertas respecto al adjunto:
+
+- Internacionalización: sigue el adaptador temporal por dominio y quedan textos
+  españoles en pedidos/pagos. No está conectado al módulo canónico solicitado.
+- Historial: la agrupación omite el año para el año actual; el adjunto pide mes
+  y año. El filtro se guarda en URL; el retorno al mismo scroll no está probado
+  y no hay restauración explícita en Screen.
+- Estados: historial y tracking todavía tienen mapas de presentación separados;
+  el historial fuerza color de marca para estados no cancelados. Falta unificar
+  la semántica de preparación/listo/completado sin cambiar estados del backend.
+- Sesión expirada: están los estados invitados y retorno de login, pero los
+  errores de carga de pedidos se presentan genéricamente; falta acreditar la
+  recuperación de autenticación ante expiración durante una consulta.
+- Stripe: tras ocho consultas sin PAID se detiene el polling, pero el texto sigue
+  indicando confirmación en curso. Falta un estado explícito de pendiente.
+- Confirmación: AnimatedCheck se monta también para pedidos recibidos con pago
+  pendiente. Confirma recepción, no cobro; requiere resolver el criterio literal
+  del adjunto que prohíbe animación de éxito ante pagos pendientes.
+- Aún faltan typecheck/lint/tests/build de la versión acumulada y validación real
+  de scroll, teclado, retorno de autenticación, accesibilidad, pickup/delivery,
+  fallos y retornos de proveedor. No hay evidencia de cierre visual ni métricas.
+
+Esta auditoría es lectura de código y documentos; `git diff --check` pasó.
+No se han ejecutado pruebas, AWS ni despliegues como parte de este contraste.
 
 `src/theme.ts` reutiliza tokens de marca y centraliza duraciones compartidas.
 No se han cambiado APIs, autenticación ni reglas de pago por Native Motion.
@@ -321,3 +363,71 @@ Traducciones pendientes de conexión al módulo canónico de Ecommerce: la búsq
 local no lo ha localizado. `storefront-copy.ts` sigue siendo un adaptador temporal
 por dominio y NO acredita la integración de idiomas. No publicar esta dependencia
 como resuelta ni crear un diccionario alternativo al módulo solicitado.
+
+
+La búsqueda dentro de Comprar filtra localmente el catálogo en su propia vista,
+sin abrir ComposedSearchResults ni añadir una ruta al historial por cada envío.
+Los parámetros q/search existentes se admiten como enlaces de entrada y conservan
+el catálogo y sus categorías. Limpiar texto restaura los productos de la categoría
+seleccionada; cambiar consulta vuelve a la primera página de resultados.
+Pendiente validar: consulta red/red b, vacíos, limpieza, categorías y regreso
+al mismo catálogo tras abrir una ficha.
+
+
+### Ayuda de pedido por WhatsApp
+
+El detalle autenticado de pedido usa `configuration.customerSupport.whatsapp`
+de la tienda activa para mostrar una única acción de ayuda. Solo acepta un
+número internacional, nunca URLs configuradas. El enlace fijo wa.me incluye un
+texto localizado y la referencia del pedido; no incluye datos del cliente ni
+envía mensajes automáticamente. Sin teléfono válido no aparece el botón.
+
+Ecommerce administra el campo en Configuración de tienda → Atención al cliente.
+Backend normaliza el número con phonenumbers y mantiene las autorizaciones de
+edición existentes. Se utiliza el JSON de configuración y su proyección pública
+actual, sin nueva tabla ni migración. Para verlo operativo hay que publicar API,
+configuración de Ecommerce y Storefront y guardar un número público de atención.
+
+Casos preparados en order-support.test.mjs y test_ecommerce_api.py. Pendientes
+su ejecución, typecheck/lint/build y apertura en móvil con un pedido real de QA.
+
+
+### Pantallas secundarias de Mi cuenta
+
+Direcciones, métodos de pago, notificaciones, seguridad y privacidad reutilizan
+AccountPage: fondo canvas, retorno accesible a la cuenta, título de marca de
+25 px y descripción breve. Tarjetas blancas de 18 px, iconos de línea y texto
+auxiliar legible siguen el patrón de /account en todos los storefronts.
+Direcciones conserva su editor, mapa y acciones; el listado no duplica cabecera.
+El formulario se agrupa en una superficie blanca y las opciones tienen objetivos
+táctiles de al menos 44 px. No cambian endpoints ni persistencia de preferencias.
+Ayuda recibe la misma base por ser consumidor del componente existente.
+
+Preparado en código, pendiente de typecheck, lint, tests, build y revisión visual.
+Los títulos usan el adaptador de traducción existente; la integración canónica
+y los textos heredados de direcciones siguen pendientes, como se indica arriba.
+
+
+El header compacto de Salas reutiliza HeaderMenu, el mismo panel lateral que
+TuMandaito, en lugar del desplegable separado. Conserva el icono compacto y
+los accesos Inicio/Catálogo/Cuenta y nodos reales. Las categorías de Salas se
+muestran según su taxonomía; las agrupaciones de supermercado de TuMandaito
+no se trasladan a otras tiendas. Los filtros reutilizan los parámetros que el
+catálogo ya admite. El panel se ancla al borde izquierdo del viewport como el menú original de
+TuMandaito, con ancho acotado y fondo oscurecido, también en escritorio.
+Apertura lateral de 220 ms y cierre de 200 ms; respeta safe areas y reducción
+de movimiento. Los filtros están abiertos por defecto y se pueden plegar. Pendiente verificar apertura,
+cierre exterior/Atrás, categorías, filtros y cambio de nodo en navegador móvil.
+
+
+Perfil reutiliza AccountPage y separa datos editables y correo de acceso en
+tarjetas. La carga privada muestra skeleton estático conservando cabecera; el
+guardado bloquea doble envío con ref síncrona, deshabilita campos y muestra
+actividad mientras espera. Éxito solo tras saveProfile; fallo conserva datos y
+permite reintentar. Se descartan actualizaciones visuales del guardado al salir.
+Ayuda conserva las tres preguntas existentes, con respuestas adaptadas a
+entrega/recogida, desplegables de 220 ms y respeto a movimiento reducido.
+No se añaden servicios, canales de contacto ni operaciones ficticias.
+Transición de ruta existente: 220 ms. Feedback de perfil: fade de 180 ms.
+Pendientes typecheck/lint/tests/build, consulta fallida, guardado lento/fallido,
+doble pulsación, selector de teléfono y navegación móvil con movimiento reducido.

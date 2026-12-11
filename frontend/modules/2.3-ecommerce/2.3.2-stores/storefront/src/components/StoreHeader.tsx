@@ -20,7 +20,6 @@ export function StoreHeader() {
   const previewLayout = resolveStorefrontLayout(catalog?.store.configuration?.storefrontLayout);
   const brand = useBrand();
   const { registerCartTarget } = useCartFeedback();
-  const [menu, setMenu] = useState(false);
   const [nodesOpen,setNodesOpen]=useState(false);
   const [cartArrived,setCartArrived]=useState(false);
   const cartTargetRef = useRef<ComponentRef<typeof View>>(null);
@@ -57,7 +56,7 @@ export function StoreHeader() {
           <Text numberOfLines={1} style={[styles.composedName, { color: ink }]}>{storeName}</Text>
         </Pressable>
         <Pressable style={styles.composedAction} accessibilityRole="link" accessibilityLabel="Pesquisar" hitSlop={6} onPress={() => router.push({ pathname: '/catalog', params: { search: '1' } })}><Feather name="search" size={16} color={ink} /></Pressable>
-        <Pressable style={styles.composedAction} accessibilityRole="button" accessibilityLabel="Menu" accessibilityState={{ expanded: menu }} hitSlop={7} onPress={() => setMenu(value => !value)}><Feather name="menu" size={16} color={ink} /></Pressable>
+        <HeaderMenu compact />
         <View ref={cartTargetRef} onLayout={measureCartTarget}><Pressable accessibilityRole="link" style={[styles.composedAction, cartArrived && styles.composedCartArrived]} accessibilityLabel={`Carrinho, ${count} produtos`} hitSlop={7} onPress={() => router.push('/cart')}>
           <Feather name="shopping-cart" size={17} color={ink} />
           {count > 0 && <Text style={styles.composedCount}>{count}</Text>}
@@ -65,12 +64,7 @@ export function StoreHeader() {
         </View>
         {previewLayout.countryMark && <Text style={[styles.composedCountry, { borderColor: ink }]}>{previewLayout.countryMark}</Text>}
       </View>
-      {menu && <View style={styles.composedMenu}>
-        <Pressable onPress={() => { setMenu(false); router.push('/'); }}><Text style={{ color: ink }}>Início</Text></Pressable>
-        <Pressable onPress={() => { setMenu(false); router.push('/catalog'); }}><Text style={{ color: ink }}>Catálogo</Text></Pressable>
-        <Pressable onPress={() => { setMenu(false); router.push('/account'); }}><Text style={{ color: ink }}>A minha conta</Text></Pressable>
-        {(catalog?.store.nodes?.length ?? 0) > 1 && catalog?.store.nodes.map(node => <Pressable key={node.id} accessibilityRole="button" accessibilityState={{ selected: node.id === selectedNode }} onPress={() => { setMenu(false); switchNode(node.id); }}><Text style={{ color: ink }}>{node.name}</Text></Pressable>)}
-      </View>}
+
     </View>;
   }
   return (
@@ -127,7 +121,6 @@ const styles = StyleSheet.create({
   composedCartArrived: { transform: [{ scale: 1.12 }] },
   composedCount: { position: 'absolute', right: 0, top: 2, backgroundColor: '#D62828', color: '#fff', borderRadius: 7, minWidth: 12, textAlign: 'center', fontSize: 9 },
   composedCountry: { paddingLeft: 5, fontSize: 14 },
-  composedMenu: { backgroundColor: '#fff', padding: 18, gap: 18 },
 
   shell: { position: 'relative', zIndex: 1000, elevation: 20, overflow: 'visible', backgroundColor: '#fffffff7', borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
   header: { position: 'relative', zIndex: 1001, width: '100%', maxWidth: contentWidth, minHeight: 82, alignSelf: 'center', overflow: 'visible', paddingHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },

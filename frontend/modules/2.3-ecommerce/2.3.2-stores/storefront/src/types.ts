@@ -46,6 +46,7 @@ export type DiscoveryConfiguration = {
   searchAliases?: Record<string, string[]>;
 };
 export type StoreConfiguration = {
+  customerSupport?: { whatsapp?: string | null };
   storefrontLayout?: string;
   currency?: string;
   headline?: string;

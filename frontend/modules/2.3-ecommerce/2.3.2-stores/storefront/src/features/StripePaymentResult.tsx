@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { clearCheckoutKey, loadStripeCheckoutStatus } from '../api';
 import { useBrand } from '../brand';
+import { OrderSuccess } from '../components/OrderSuccess';
+import { startLogin } from '../auth';
 import { Screen } from '../components/Screen';
 import { useStore } from '../store/StoreProvider';
 import { colors, radii, spacing } from '../theme';
@@ -38,6 +40,7 @@ export function StripePaymentResult() {
       cartCleared.current = true; clearCheckoutKey(); clearCart();
     }
   }, [clearCart, paid]);
+  if (paid && status && params.order_id) return <Screen background={colors.canvas}><OrderSuccess id={params.order_id} number={status.order_number} paid payment="Stripe" /></Screen>;
   const unavailable = failed || sessionUnavailable;
   const title = cancelled ? 'Pago cancelado' : paid ? '¡Pago confirmado!' : unavailable ? 'No pudimos consultar el pago' : 'Confirmando tu pago…';
   const copy = cancelled ? 'Tu pedido sigue pendiente y no se registró un pago.' : paid
@@ -50,6 +53,7 @@ export function StripePaymentResult() {
     <Pressable style={[styles.primary, { backgroundColor: brand.primary }]} onPress={() => router.replace('/orders')}>
       <Text style={styles.primaryText}>Ver mis compras</Text>
     </Pressable>
+    {sessionUnavailable ? <Pressable onPress={() => void startLogin()}><Text style={[styles.link, { color: brand.primaryDark }]}>Iniciar sesión para consultar el pago</Text></Pressable> : null}
     {cancelled ? <Pressable onPress={() => router.replace('/checkout')}><Text style={[styles.link, { color: brand.primaryDark }]}>Volver al checkout</Text></Pressable> : null}
   </View></Screen>;
 }

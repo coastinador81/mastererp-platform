@@ -214,16 +214,16 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
         {quickQuantity && cartQuantity > 0 ? <View style={styles.quickQuantityBlock}>
           <Text style={[styles.quickUnitPrice, { color: brand.primaryDark }]}>{money(price)}</Text>
           <View style={[styles.quickQuantity, { backgroundColor: brand.primarySoft }]}>
-            <Pressable style={styles.quickQuantityButton} accessibilityRole="button" accessibilityLabel={`Diminuir quantidade de ${name}`}
+            <Pressable hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }} style={styles.quickQuantityButton} accessibilityRole="button" accessibilityLabel={`Diminuir quantidade de ${name}`}
               onPress={event => { event.stopPropagation(); setQuantity(lineKey, cartQuantity - 1); feedback.showCartForLine(lineKey); }}>
               <Ionicons name="remove" size={16} color={brand.primaryDark} />
             </Pressable>
             <Text style={styles.quickQuantityValue} accessibilityLiveRegion="polite">{cartQuantity}</Text>
-            <Pressable style={[styles.quickQuantityButton, { backgroundColor: brand.secondary }, cartQuantity >= stock && styles.quickDisabled]}
+            <Pressable hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }} style={[styles.quickQuantityButton, { backgroundColor: brand.secondary }, cartQuantity >= stock && styles.quickDisabled]}
               accessibilityRole="button" accessibilityLabel={`Aumentar quantidade de ${name}`} disabled={cartQuantity >= stock}
               accessibilityState={{ disabled: cartQuantity >= stock }}
               onPress={event => { event.stopPropagation(); setQuantity(lineKey, cartQuantity + 1); feedback.showCartForLine(lineKey); }}>
-              <Ionicons name="add" size={16} color={brand.onSecondary} />
+              <Ionicons name="add" size={14} color={rowAccent ? colors.surface : brand.onSecondary} />
             </Pressable>
           </View>
         </View> : <Pressable ref={addButtonRef} onPress={addOne} disabled={!available || adding}
@@ -299,13 +299,13 @@ const styles = StyleSheet.create({
   inlineCartCopy: { flex: 1 },
   inlineCartTitle: { fontSize: 13, fontWeight: '800' },
   inlineCartCount: { fontSize: 12, color: colors.muted, marginTop: 2 },
-  quickQuantityBlock: { width: 104, alignItems: 'flex-end', gap: 2 },
+  quickQuantityBlock: { width: 84, minHeight: 61, justifyContent: 'center', alignItems: 'flex-end', gap: 2 },
   quickUnitPrice: { fontSize: 11, fontWeight: '800' },
-  quickQuantity: { width: 104, height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 22 },
-  quickQuantityButton: { width: 36, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  quickQuantityValue: { minWidth: 24, textAlign: 'center', fontSize: 13, fontWeight: '800', color: colors.ink },
+  quickQuantity: { width: 84, height: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 22 },
+  quickQuantityButton: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  quickQuantityValue: { minWidth: 20, textAlign: 'center', fontSize: 12, fontWeight: '800', color: colors.ink },
   quickDisabled: { opacity: .4 },
-  quickBuy: { width: 104, alignItems: 'flex-end', minHeight: 61 },
+  quickBuy: { width: 84, alignItems: 'flex-end', minHeight: 61 },
   listBuy: { minHeight: 44, justifyContent: 'center' },
   listPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 20, paddingHorizontal: 7, paddingVertical: 4 },
   listPrice: { color: '#fff', fontSize: 10, fontWeight: '900' },

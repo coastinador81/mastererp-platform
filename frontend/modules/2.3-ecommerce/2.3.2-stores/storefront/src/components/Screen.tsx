@@ -76,11 +76,11 @@ export function StoreAssistantHost({ children }: PropsWithChildren) {
   </CartFeedbackProvider>;
 }
 
-export function Screen({ children, scroll = true }: PropsWithChildren<{ scroll?: boolean }>) {
+export function Screen({ children, scroll = true, background }: PropsWithChildren<{ scroll?: boolean; background?: string }>) {
   const { catalog, error, loading, refreshCatalog } = useStore();
   const content = <View nativeID="storefront-page" style={styles.content}>{children}</View>;
   return (
-    <View style={styles.safe}>
+    <View style={[styles.safe, background ? { backgroundColor: background } : undefined]}>
       {catalog && error ? <View style={styles.offline}><Text style={styles.offlineText}>{error}</Text><Pressable disabled={loading} onPress={() => void refreshCatalog()} accessibilityRole="button"><Text style={styles.retry}>{loading ? 'Actualizando…' : 'Reintentar'}</Text></Pressable></View> : null}
       {scroll ? <ScrollView style={styles.scrollViewport} contentContainerStyle={styles.scroll}>{content}</ScrollView> : content}
     </View>

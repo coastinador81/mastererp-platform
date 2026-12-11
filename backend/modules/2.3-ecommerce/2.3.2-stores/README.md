@@ -64,3 +64,17 @@ Capa: backend. Dependencias: contexto autenticado, tenant y contratos del padre 
 Estado verificable: siete pruebas unitarias, paquete Lambda y recorrido SQL integrado aprobados. Despliegue de identidad y smoke DEV pendientes.
 
 Validaciones: estructura local mediante scripts/validate_structure.py. Pendientes: contratos específicos, responsable nominal y pruebas funcionales antes de habilitar esta capacidad.
+
+
+La referencia de indicativos del nuevo frontend vive en
+`frontend/shared/phone/phone-countries.mjs` y se incluye en su bundle. El GET
+con `phone_countries=1` y su lectura de Database permanecen exclusivamente para
+compatibilidad con clientes anteriores; el nuevo storefront no los solicita.
+La validación y persistencia internacional del teléfono siguen en backend.
+
+
+Atención al cliente de tienda: `configuration.customerSupport.whatsapp` guarda
+un número internacional normalizado o null para desactivar la acción de ayuda.
+El PATCH existente valida con phonenumbers y rechaza URLs o números inválidos
+con invalid_store_contact. La configuración pública ya proyectada por catálogo
+alimenta el botón del detalle de pedido. No cambia permisos ni añade SQL.

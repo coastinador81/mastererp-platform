@@ -1,7 +1,6 @@
 import { catalogPresentations, presentationLabel } from '@/standalone-presentations';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ComposedSearchResults } from '@/components/ComposedSearchResults';
 import { ComposedStoreFrame } from '@/components/ComposedStoreFrame';
 import { ProductImage } from '@/components/ProductImage';
 import { variantImageUrl } from '@/types';
@@ -40,7 +39,6 @@ export default function CatalogPage() {
     setCategory(params.category || '');
   }
   const [query, setQuery] = useState(params.q || '');
-  const [categoryQuery, setCategoryQuery] = useState('');
   const [requestedQuery, setRequestedQuery] = useState(params.q);
   if (params.q !== requestedQuery) {
     setRequestedQuery(params.q);
@@ -101,7 +99,7 @@ export default function CatalogPage() {
     return filtered;
   }, [availableOnly, brand, catalog?.products, categories, category, discovery, maxPrice, minPrice, params.offers, previewLayout, query, selectedCategorySlugs, sort]);
   const brands = useMemo(() => [...new Set((catalog?.products || []).map(product => product.brand_ref).filter(Boolean))] as string[], [catalog?.products]);
-  const layout = query.trim() ? previewLayout?.search : previewLayout?.category;
+  const layout = previewLayout?.category;
   const cardWidth = layout === 'list' ? '100%' : width < 520 ? '47%' : '31%';
   const activeFilterCount = Number(availableOnly) + Number(params.offers === '1') + Number(sort !== 'relevance') + Number(Boolean(brand)) + Number(Boolean(minPrice)) + Number(Boolean(maxPrice));
   const totalPages = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
@@ -110,26 +108,9 @@ export default function CatalogPage() {
   const changeCategory = (value: string) => { setCategory(value); setPage(1); };
   const changeQuery = (value: string) => { setQuery(value); setPage(1); };
 
-  if (previewLayout?.search === 'results' && (params.search === '1' || params.q?.trim()) && catalog) {
-    return <ComposedStoreFrame layout={previewLayout} background="#f7f7f7">
-      <ComposedSearchResults query={query} ink={previewLayout.colors.background} products={pagedProducts}
-        categories={catalog.categories ?? []} alphabetical={sort === 'name'} changeQuery={changeQuery}
-        toggleOrder={() => { setSort(sort === 'name' ? 'relevance' : 'name'); setPage(1); }}
-        showAll={() => {
-          changeQuery('');
-          setCategoryQuery('');
-          changeCategory('');
-          setSort('relevance');
-          router.replace('/catalog');
-        }} />
-      {products.length > PAGE_SIZE && <Pagination page={currentPage} pageSize={PAGE_SIZE}
-        totalItems={products.length} onPageChange={setPage} />}
-    </ComposedStoreFrame>;
-  }
-
   if (previewLayout && catalog) {
     const accent = theme.secondary;
-    const title = categories?.find(item => item.slug === category)?.name || (query ? 'Pesquisa' : 'Catálogo');
+    const title = categories?.find(item => item.slug === category)?.name || 'Catálogo';
     const description = previewLayout.categoryDescriptions?.[category];
     return <ComposedStoreFrame layout={previewLayout}>
       <View style={{backgroundColor: '#fff', padding: 22, alignItems: 'center', gap: 16, borderBottomLeftRadius: 16, borderBottomRightRadius: 16}}>
@@ -139,12 +120,8 @@ export default function CatalogPage() {
       <View style={{paddingHorizontal: 16, paddingTop: 20, gap: 16}}>
         {description && <Text style={{color: '#fff', fontSize: 14, lineHeight: 19}}>{description}</Text>}
         <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', width: '100%', maxWidth: 178, gap: 6, marginTop: -12 }}>
-          <SmartSearch presentation="compact-outline" value={previewLayout.search === 'results' ? categoryQuery : query}
-            onChangeText={previewLayout.search === 'results' ? setCategoryQuery : changeQuery} onSearch={() => {
-              Keyboard.dismiss();
-              if (previewLayout.search === 'results') router.push({ pathname: '/catalog',
-                params: { search: '1', q: categoryQuery.trim(), ...(category ? { category } : {}) } });
-            }} placeholder="Procure algo no cardápio" />
+          <SmartSearch presentation="compact-outline" value={query}
+            onChangeText={changeQuery} onSearch={Keyboard.dismiss} placeholder="Procure algo no cardápio" />
           <Pressable accessibilityRole="link" accessibilityLabel="Métodos de pagamento" hitSlop={6}
             onPress={() => router.push('/payment-methods')}>
             <Ionicons name="wallet-outline" size={23} color="#fff" />

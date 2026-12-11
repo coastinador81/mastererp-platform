@@ -68,11 +68,11 @@ export function ComposedHome({ catalog, layout }: { catalog: StorefrontCatalog; 
             {layout.banners.map((source, index) => <View key={index} style={{ width: bannerWidth, height: Math.min(220, bannerWidth / 2.15), flexShrink: 0 }}>
               <Image pointerEvents="none" source={source} resizeMode="cover"
                 accessibilityLabel={`Banner ${index + 1} de ${layout.banners.length}`}
-                style={StyleSheet.absoluteFill} />
+                style={styles.bannerImage} />
             </View>)}
           </ScrollView>
           <Pressable accessibilityRole="button" style={[styles.button, { backgroundColor: layout.colors.background }]} onPress={() => openCatalog()}>
-            <Text style={styles.light}>VER PRODUTOS</Text>
+            <Text style={styles.light}>VER PRODUTO</Text>
           </Pressable>
         </View>
         {layout.banners.length > 1 && <View style={styles.dots}>
@@ -151,6 +151,7 @@ const styles = StyleSheet.create({
   hero: { backgroundColor: '#fff', borderBottomLeftRadius: 26, borderBottomRightRadius: 26, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 8, gap: 8, alignItems: 'center' },
   title: { fontFamily: 'Georgia', fontSize: 26, fontWeight: '800', textAlign: 'center' },
   banner: { alignSelf: 'stretch', aspectRatio: 2.15, maxHeight: 220, borderRadius: 18, overflow: 'hidden', position: 'relative' },
+  bannerImage: { position: 'absolute', width: '100%', height: '100%' },
   button: { position: 'absolute', left: 12, bottom: 12, borderRadius: 24, borderWidth: 2, borderColor: '#fff', paddingHorizontal: 14, paddingVertical: 5 },
   disabledArrow: { opacity: .35 },
   dots: { flexDirection: 'row', gap: 4 },
