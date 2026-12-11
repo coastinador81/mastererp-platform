@@ -276,7 +276,7 @@ it('en compacto separa el proyecto existente y la facturación, conserva ambos a
   mount(null);
   await userEvent.click(await screen.findByRole('button', { name: 'No, elegir uno que ya tengo' }));
   const project = screen.getByRole('combobox', { name: 'Tu proyecto de Google' });
-  await screen.findByRole('option', { name: 'Proyecto de mi empresa · customer-project' });
+  await screen.findByRole('option', { name: 'Proyecto de mi empresa' });
   await userEvent.selectOptions(project, 'customer-project');
   expect(screen.queryByRole('combobox', { name: 'Facturación de Google' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Continuar a la facturación' }));
