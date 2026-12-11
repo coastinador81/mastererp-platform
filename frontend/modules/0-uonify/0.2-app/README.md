@@ -205,3 +205,5 @@ Cambio preparado, no publicado ni probado en navegador. Ejecutar typecheck/lint,
 las pruebas de activación, conversationAccess, manualConversationAccess,
 workspaceAccess, liveServices, model y pruebas de retorno de autenticación.
 Backend también cambia: publicar solo web deja el bloqueo antiguo en los proxies.
+
+Corrección de CI del acceso manual (run 48881843185): aplicado el parche `puerta-regenerada` generado para 076499035ad2b866a95b102df818f2504abd4047, manteniendo `ROOT_PUBLIC=false` y `LEGAL_NOJS=true`. Actualizadas las expectativas de recarga de Nexus y del texto del lanzador. Las pruebas de scroll, primera intención y seguimientos aíslan el control de acceso para probar su comportamiento específico; `manualConversationAccess.test.tsx` conserva la comprobación real del control de acceso del compositor. Pruebas y compilación pendientes de ejecución por Andrea; solo se comprobó `git diff --check` en esta revisión.

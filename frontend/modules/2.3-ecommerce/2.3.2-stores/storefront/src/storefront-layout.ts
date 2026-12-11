@@ -4,7 +4,6 @@ type HomeBlock = 'hero' | 'categories' | 'products';
 type Display = 'list' | 'grid';
 type StorefrontLayout = {
   schemaVersion: 'storefront-layout-v1';
-  colors: { background: string };
   headline: string;
   header?: 'compact';
   countryMark?: string;
@@ -22,7 +21,6 @@ const bebidasDescription = "Refresque o seu dia com a nossa seleção completa d
 const previews: Readonly<Record<string, StorefrontLayout>> = {
   'salas-correia': {
     schemaVersion: 'storefront-layout-v1',
-    colors: { background: '#0d174c' },
     headline: 'Sua adega de confiança',
     header: 'compact',
     countryMark: '🇵🇹',

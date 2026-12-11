@@ -96,7 +96,7 @@ export default function HomePage() {
         <View style={[styles.bannerCopy, { backgroundColor: brand.primary }]}>
           <Text style={[styles.bannerTitle, { color: brand.onPrimary }]} numberOfLines={2}>{banner.title}</Text>
           <Text style={[styles.bannerDetail, { color: brand.onPrimary }]} numberOfLines={2}>{banner.detail}</Text>
-          <View style={[styles.bannerAction, { backgroundColor: brand.secondary }]}><Text style={[styles.bannerActionText, { color: '#003B71' }]}>{banner.action}</Text><Ionicons name="arrow-forward" size={15} color="#003B71" /></View>
+          <View style={[styles.bannerAction, { backgroundColor: brand.secondary }]}><Text style={[styles.bannerActionText, { color: brand.onSecondary }]}>{banner.action}</Text><Ionicons name="arrow-forward" size={15} color={brand.onSecondary} /></View>
         </View>
         <Text style={styles.bannerIndex}>{index + 1}/{banners.length}</Text>
       </Pressable>)}

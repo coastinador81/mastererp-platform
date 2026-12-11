@@ -18,3 +18,11 @@ idempotente, edición versionada, autenticación cerrada y errores sanitizados.
 
 Validaciones: `python -m unittest discover` en `tests/`, generación/inspección
 del ZIP y `scripts/validate_structure.py`. Pendiente: promoción y E2E DEV.
+
+## Información pública ampliada del producto
+
+Productos conserva referencia/SKU, barcode/EAN, marca, categoría y embalaje/factor existentes. Campos opcionales nuevos en `attributes.product_information`: `itf` (14 dígitos), `details`, `logistics`, `ingredients`, `allergens`, `nutrition` (texto con unidades/base), `technical_sheet_url` (HTTPS sin credenciales). Los textos admiten hasta 4000 caracteres; URL hasta 2048. El bloque vacío borra la información. No se interpretan HTML ni valores nutricionales ni se descarga el documento en el servidor. Los campos son públicos: no incluir información interna.
+
+El formulario escribe por POST/PATCH existentes, con permisos, contexto tenant, versión y persistencia JSONB canónicos; no necesita nueva columna ni migración. La API valida el bloque antes de llamar al repositorio. El ITF se conserva como cadena para no perder ceros iniciales. Unidades por caja reutiliza unidad de embalaje y factor existente, sin segunda fuente. Caducidad disponible sigue siendo responsabilidad del stock/lote en Inventario: no existe un campo de catálogo que garantice caducidad del lote a entregar.
+
+La ficha técnica se referencia mediante URL ya publicada; subida de PDF no incluida. La vista Smart Product Sheet sigue limitada a Salas; la edición de datos es compartida. Se añadieron pruebas de contrato y rechazo de datos inválidos; ejecución pendiente del propietario, junto con typecheck/lint/build.

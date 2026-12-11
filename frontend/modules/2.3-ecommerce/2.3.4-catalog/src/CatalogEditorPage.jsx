@@ -1,3 +1,4 @@
+import CatalogProductInformation from './CatalogProductInformation.jsx';
 import EcommerceHelp from '../../src/EcommerceHelp.jsx';
 import React, {useEffect, useState} from 'react';
 import CatalogImageGallery from './CatalogImageGallery.jsx';
@@ -233,6 +234,7 @@ export default function CatalogEditorPage({runtime, catalogLink = catalogHref, d
             </div>
             {selectField('storage_type', 'Tipo de almacenamiento', productStorageTypes, update, 'cat-full')}
           </>}
+          {route === 'products' && <div className="cat-full"><CatalogProductInformation value={draft.attributes?.product_information} disabled={disabled} onChange={information => update('attributes', {...draft.attributes, product_information: information})}/></div>}
           {route !== 'products' && (
             <label>Estado<select value={draft.status} disabled={disabled || !canSetStatus} onChange={e => update('status', e.target.value)}>{definition.statuses.map(status => <option key={status} value={status}>{statusLabels[status]}</option>)}</select></label>
           )}

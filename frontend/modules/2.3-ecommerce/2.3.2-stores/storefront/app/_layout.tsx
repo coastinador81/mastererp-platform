@@ -10,6 +10,7 @@ import { StoreAssistantHost } from '@/components/Screen';
 import { colors, contentWidth, motion } from '@/theme';
 import { useBrand } from '@/brand';
 import { useReducedMotion } from '@/components/useReducedMotion';
+import { storefrontConfig } from '@/config';
 import '../src/storefront-theme.css';
 
 export default function RootLayout() {
@@ -51,7 +52,7 @@ function StorefrontContent() {
     <Stack screenOptions={{ headerShown: false, animation: reducedMotion ? 'none' : 'fade', animationDuration: motion.route, contentStyle: { backgroundColor: colors.surface } }}>
       {['profile', 'addresses', 'payment-methods', 'notifications', 'security', 'privacy', 'help'].map(name => <Stack.Screen key={name} name={name} options={{ animation: reducedMotion ? 'none' : 'slide_from_right', animationDuration: motion.account }} />)}
       <Stack.Screen name="order/[id]" options={{ animation: reducedMotion ? 'none' : 'slide_from_right', animationDuration: motion.orderDetail }} />
-      <Stack.Screen name="product/[id]" options={{ presentation: 'transparentModal', animation: reducedMotion ? 'none' : 'slide_from_bottom', animationDuration: motion.product, contentStyle: { backgroundColor: 'transparent' } }} />
+      <Stack.Screen name="product/[id]" options={{ presentation: 'transparentModal', animation: reducedMotion || storefrontConfig.domain === 'salascorreia.pt' ? 'none' : 'slide_from_bottom', animationDuration: motion.product, contentStyle: { backgroundColor: 'transparent' } }} />
     </Stack>
     </StorefrontAppShell>
   </StoreAssistantHost>;
