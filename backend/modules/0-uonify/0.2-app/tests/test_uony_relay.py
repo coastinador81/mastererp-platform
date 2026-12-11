@@ -48,7 +48,7 @@ def test_stalled_gemini_4_relays_to_flash(monkeypatch):
 def test_flash_keeps_its_normal_first_chunk_limit(monkeypatch):
     model, usage, seen = _model(monkeypatch, lambda request, n: 'ok')
     assert asyncio.run(model._call(_request('gemini-3.5-flash'))) == 'ok'
-    assert seen[0][1] > bg.RELAY_FIRST_CHUNK_MS
+    assert seen[0][1] >= bg.RELAY_FIRST_CHUNK_MS
     assert 'relayModel' not in usage
 
 

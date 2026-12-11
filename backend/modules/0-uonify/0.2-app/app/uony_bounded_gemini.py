@@ -38,7 +38,7 @@ logger = logging.getLogger('app.uony_adk_agent')
 # turno sigue en él (las firmas de pensamiento son de un modelo). Solo la primera
 # llamada: después ya hay contenido del modelo lento en la conversación.
 RELAY_MODEL = 'gemini-3.5-flash'
-RELAY_FIRST_CHUNK_MS = 8_000
+RELAY_FIRST_CHUNK_MS = 20_000  # 11-12 noche: medido 4-16 s cuando Google tiene capacidad.
 RELAY_FAMILIES = ('gemini-4-',)
 
 
