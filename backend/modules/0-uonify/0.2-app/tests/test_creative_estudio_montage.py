@@ -123,7 +123,8 @@ def test_the_card_is_card_safe_free_and_carries_only_an_opaque_token():
     pieces = [{'order': 1, 'kind': 'video', 'jobId': str(uuid4())}, {'order': 2, 'kind': 'music', 'jobId': str(uuid4())}]
     montage_id = str(uuid4())
     card = montage_card('estudio-clip:hilo-1', montage_id, 'Anuncio', 'Un plano con música.', pieces)
-    assert card['maxEur'] is None and card['quoteId'] == montage_id and card['meta']['format'] == 'Montaje'
+    # Regla de la base (uony_estudio_card_valid): maxEur y quoteId van juntos, los dos o ninguno.
+    assert card['maxEur'] == '0' and card['quoteId'] == montage_id and card['meta']['format'] == 'Montaje'
     assert all(piece['jobId'] not in json.dumps(card) for piece in pieces)
     assert 'no tiene coste' in montage_reply('Un plano con música', pieces)
 
@@ -226,3 +227,8 @@ def test_an_engine_failure_is_reported_without_delivering(monkeypatch):
         runner.run_montage(record=store.record, adopted=adopted, cloud_token='c', drive_token='d', drive=drive,
                            store=store, session=object(), clients=(_S3(b''), _Lambda(ok=False)))
     assert drive.uploads == []
+
+
+def test_a_piece_whose_drive_copy_is_pending_can_still_be_montaged():
+    from app import creative_estudio_montage_tool as tool
+    assert {'ready', 'generated_delivery_pending', 'generated_delivery_failed'} == set(tool._USABLE)

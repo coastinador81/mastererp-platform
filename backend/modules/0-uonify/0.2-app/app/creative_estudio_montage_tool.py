@@ -42,6 +42,7 @@ _LABEL = {'video': 'Vídeo', 'image': 'Imagen', 'voice': 'Voz en off', 'music': 
 _MIMES = {'video': ('video/mp4',), 'image': ('image/png', 'image/jpeg'), 'voice': ('audio/mpeg',),
           'music': ('audio/mpeg',)}
 _TTL = 30 * 24 * 3600
+_USABLE = ('ready', 'generated_delivery_pending', 'generated_delivery_failed')
 
 DECLARATION = {
     'name': TOOL_NAME,
@@ -150,7 +151,8 @@ def resolve_pieces(c, user: dict, thread_id: str, orders: tuple[int, ...], now: 
             raise LookupError(f'La pieza {order} no existe en esta conversación.')
         row = rows[order - 1]
         status = quote_job_status(c, user, row, now)
-        if status.get('status') != 'ready' or not status.get('jobId'):
+        # Basta con que la pieza exista en el almacén: la copia en su Drive puede ir aún pendiente.
+        if status.get('status') not in _USABLE or not status.get('jobId'):
             raise LookupError(f'La pieza {order} todavía no está lista.')
         kind = _piece_kind(row['quote_snapshot'])
         try:
@@ -176,7 +178,8 @@ def montage_card(card_thread: str, montage_id: str, title: str, summary: str, pi
         'meta': {'format': FORMAT, 'scenes': visual, 'resolution': '720p', 'engineLabel': 'Montaje de Uonify'},
         'scenes': [{'index': index, 'title': _LABEL[piece['kind']], 'subtitle': f"Pieza {piece['order']}"}
                    for index, piece in enumerate(pieces, start=1)],
-        'maxEur': None, 'quoteId': montage_id,
+        # La regla de la base (uony_estudio_card_valid) exige precio y token juntos: «0» = montar no cuesta nada.
+        'maxEur': '0', 'quoteId': montage_id,
     }
     validate_estudio_card(card)
     return card
