@@ -1,6 +1,34 @@
 # Acceso central con Cognito
 
-## Cambio en preparación: Google y correo
+## Implementación publicada; activación pendiente
+
+Evidencia del 10-12-2026 (Caracas): commit Platform `c83920f8`, migraciones
+Database `70edaecd`. Pasaron 78 pruebas locales de autenticación, 2.538 pruebas
+del frontend, lint, TypeScript, build y prerender. Las CI web `48695238034` y
+backend `48695238260` terminaron correctamente. El frontend se publicó mediante
+`48695238238`: ya no contiene la tarjeta «Acceso unificado».
+
+La publicación conjunta `48695238134` se detuvo **antes de cambiar servicios** por
+la guarda de copias nocturnas de Infrastructure: no desplegar entre 02:00 y 04:00
+UTC. El backend sigue con la imagen anterior y la base con la migración 155.
+El paquete 156 está publicado y fijado, pero no aplicado en el host. Cognito
+continúa sin Google habilitado en el cliente; el modo global continúa apagado.
+
+Después de las 04:00 UTC del 11-12-2026 (00:00 de Caracas), reintentar el job
+fallido conservando su commit y sus comprobaciones:
+
+```sh
+gh run rerun 48695238134 --repo eticayservicios/mastererp-platform --failed
+```
+
+El digest validado es
+`sha256:8dd2fc7953a12672deb8802e758c19dfed6bb3efa41e715081e070f9b51e8943`.
+Solo después de desplegarlo: conservar toda la configuración del cliente actual,
+añadir Google, scope profile, lectura/escritura de name y el callback central;
+activar el fichero privado `login-provider` y reiniciar solo la API. Verificar
+configuración, salud y ambos accesos reales. No saltarse la guarda de copias.
+
+## Google y correo
 
 La entrada pública ofrece «Continuar con Google» y «Iniciar con correo». Ambas
 usan el mismo cliente Cognito y `/api/auth/cognito/callback`, con state, nonce y
