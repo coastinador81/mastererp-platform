@@ -23,7 +23,7 @@ export interface EstudioLibraryEntry {
 export const ESTUDIO_LIBRARY_LIMIT = 40;
 
 /** Fases en las que el vídeo existe y se enseña en la Biblioteca (el resto no tiene vídeo que ver). */
-export const ESTUDIO_LIBRARY_PHASES: readonly ChatClipPhase[] = ['creating', 'delivering', 'deliveryFailed', 'ready'];
+export const ESTUDIO_LIBRARY_PHASES: readonly ChatClipPhase[] = ['creating', 'delivering', 'deliveryFailed', 'stalled', 'ready'];
 
 export function inEstudioLibrary(phase: ChatClipPhase | undefined): boolean {
   return !!phase && ESTUDIO_LIBRARY_PHASES.includes(phase);

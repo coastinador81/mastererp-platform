@@ -18,7 +18,7 @@ import type { EstudioCard, EstudioItem, EstudioSceneState } from './estudioCard'
  *  - `failed`: falló antes de llamar a Google, sin coste. `stuck`: confirmado y aun así sin confirmación vigente.
  *  - `error`: no se pudo comprobar el estado o falló el clic. */
 export type ChatClipPhase = 'checking' | 'plan' | 'expired' | 'authorizing' | 'creating' | 'delivering' | 'ready'
-  | 'deliveryFailed' | 'noVideo' | 'failed' | 'stuck' | 'error';
+  | 'deliveryFailed' | 'noVideo' | 'failed' | 'stuck' | 'stalled' | 'error';
 
 // El contrato manda el quoteId como uuid en minúsculas.
 const QUOTE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -44,6 +44,8 @@ export function chatClipPhase(state: ClipQuoteJobState, confirmed: boolean): Cha
     case 'generated_delivery_failed': return 'deliveryFailed';
     case 'google_no_video': return 'noVideo';
     case 'failed': return 'failed';
+    // Horas «creándose» (boceto v3, 11-12-2026): no terminó y no se promete aviso; se puede borrar.
+    case 'stalled': return 'stalled';
   }
 }
 

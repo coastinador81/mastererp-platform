@@ -1,4 +1,3 @@
-import { USE_MOCKS } from '@/shared/api/config';
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { closeAccountMenu, closeNavDrawer, closeServices, setChatPanel, startNewThread, returnToChat } from '../hooks/actions';
@@ -101,7 +100,7 @@ export function Topbar({ layout = chatLayout({ service: null, centred: true, nar
         >
           <ChatPanelIcon />
         </button>
-        {!preparing && USE_MOCKS && <NotificationsBell />}
+        {!preparing && <NotificationsBell />}
         <HelpButton />
         <button
           ref={trigger}

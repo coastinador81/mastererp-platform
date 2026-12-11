@@ -39,6 +39,7 @@ _STATES = {
     'ready': 'lista y guardada en su Drive', 'failed': 'no creada, sin coste',
     'google_no_video': 'Google no la entregó, sin coste',
     'generated_delivery_failed': 'creada, guardado en Drive pendiente',
+    'stalled': 'no terminó; puede borrarla y pedirla otra vez',
 }
 
 

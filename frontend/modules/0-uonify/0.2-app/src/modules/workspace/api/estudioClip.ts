@@ -69,7 +69,7 @@ export interface ClipPreview { fileId: string }
  * filtro de contenido; no hay nada que reproducir y Google puede cobrarlo). Una confirmación que caducó sin despacho
  * llega como `failed` (terminal y sin coste: «Crear» no la renueva); no tiene un estado propio. */
 export type ClipQuoteJobState = 'quoted' | 'expired' | 'unconfirmed' | 'queued' | 'creating' | 'generated_delivery_pending'
-  | 'generated_delivery_failed' | 'google_no_video' | 'ready' | 'failed';
+  | 'generated_delivery_failed' | 'google_no_video' | 'ready' | 'failed' | 'stalled';
 /** `jobId` solo cuando ya hay trabajo; es un token para sondear y entregar, nunca se muestra. */
 export interface ClipQuoteJob { quoteId: string; status: ClipQuoteJobState; jobId?: string }
 
@@ -93,7 +93,7 @@ const base = (threadId: string) => `/uony/threads/${encodeURIComponent(threadId)
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 const STATES: ClipStatusState[] = ['queued', 'creating', 'ready', 'failed', 'generated_delivery_pending', 'generated_delivery_failed'];
 const QUOTE_STATES: ClipQuoteJobState[] = ['quoted', 'expired', 'unconfirmed', 'queued', 'creating', 'generated_delivery_pending',
-  'generated_delivery_failed', 'google_no_video', 'ready', 'failed'];
+  'generated_delivery_failed', 'google_no_video', 'ready', 'failed', 'stalled'];
 // Sin jobId: sin trabajo todavía, o (`expired`) autorizada sin confirmar con la cotización caducada.
 const WITHOUT_JOB: ClipQuoteJobState[] = ['quoted', 'expired'];
 
