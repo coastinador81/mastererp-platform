@@ -15,6 +15,7 @@ import { useCartFeedback } from '@/components/CartFeedback';
 import { storefrontConfig, storefrontScope } from '@/config';
 
 const favoritesKey = () => `mastererp.storefront.favorites:${storefrontScope()}`;
+const seenProductIds = new Set<string>();
 const readFavoriteIds = () => {
   if (typeof localStorage === 'undefined') return [] as string[];
   try {
@@ -24,6 +25,11 @@ const readFavoriteIds = () => {
 };
 
 export default function ProductPage() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <ProductPageContent key={String(id)} />;
+}
+
+function ProductPageContent() {
   const { id, presentation, related } = useLocalSearchParams<{ id: string; presentation?: string; related?: string }>();
   const router = useRouter();
   const canDismiss = useCanDismiss();
@@ -38,22 +44,12 @@ export default function ProductPage() {
   const [adding, setAdding] = useState(false);
   const [swipeResult, setSwipeResult] = useState<'add' | 'discard' | null>(null);
   const addingRef = useRef(false);
-  const seenProductIds = useRef(new Set<string>());
   const productImageRef = useRef<ComponentRef<typeof View>>(null);
   const [swipeX] = useState(() => new Animated.Value(0));
   const [swipeY] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    seenProductIds.current.add(String(id));
-    setQuantity(1);
-    setDescriptionExpanded(false);
-    setActiveImage(0);
-    setFavoriteState({ id: String(id), value: readFavoriteIds().includes(String(id)) });
-    setAdding(false);
-    addingRef.current = false;
-    setSwipeResult(null);
-    swipeX.setValue(0);
-    swipeY.setValue(0);
-  }, [id, swipeX, swipeY]);
+    seenProductIds.add(String(id));
+  }, [id]);
   const close = () => canDismiss ? router.dismiss() : router.replace('/');
   const product = catalog?.products.find(item => item.id === id);
   const money = (value: number) => formatStoreMoney(value, storeCurrency(catalog));
@@ -116,9 +112,9 @@ export default function ProductPage() {
     };
   });
   const openNextRelated = () => {
-    const next = suggestedProducts.find(item => item.inStock && !seenProductIds.current.has(item.product.id));
+    const next = suggestedProducts.find(item => item.inStock && !seenProductIds.has(item.product.id));
     if (!next) return false;
-    seenProductIds.current.add(next.product.id);
+    seenProductIds.add(next.product.id);
     router.replace({ pathname: '/product/[id]', params: { id: next.product.id, ...(next.variant ? { presentation: next.variant.key } : {}), related: '1' } });
     return true;
   };
