@@ -27,7 +27,7 @@ Finanzas agrupa Administración, Contabilidad, BI y capacidades asociadas. Es un
 
 ## Primer recorrido DEV (sustituye la página inicial)
 
-Entrada index.html y src/main.js; src/Finance.jsx y pantalla compartida de Clientes/Proveedores bajo Administración. Usa el shell y sesión comunes, APIs reales, selección de empresa y controles de autorización del backend. React/Vite fijados por lockfile, sin secretos. Build independiente y composición en el front general desde el mismo código. Ver [contrato de implementación y evidencia](../../../docs/FINANCE_UI_INTEGRATION.md). Otras operaciones financieras siguen pendientes.
+Entrada index.html y src/main.js; src/Finance.jsx y pantalla compartida de Clientes/Proveedores bajo Administración. Usa el shell y sesión comunes, APIs reales, selección de empresa y controles de autorización del backend. React/Vite fijados por lockfile, sin secretos. El build declara y resuelve también `driver.js`, usado por las ayudas de los componentes compartidos de Pedidos. Build independiente y composición en el front general desde el mismo código. Ver [contrato de implementación y evidencia](../../../docs/FINANCE_UI_INTEGRATION.md). Otras operaciones financieras siguen pendientes.
 
 ```powershell
 cd frontend/modules/2.2-finance

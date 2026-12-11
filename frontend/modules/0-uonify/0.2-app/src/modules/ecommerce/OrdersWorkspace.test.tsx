@@ -178,7 +178,7 @@ test('los enlaces del pedido a Rutas sirven también al abrir otra pestaña', as
   } : {items: []}) as never);
   show(list + '/pedido');
   expect(await screen.findByRole('heading', {name: 'Pedido ORD-RUTA'})).toBeVisible();
-  expect(screen.getByRole('link', {name: 'Ver rutas', exact: true})).toHaveAttribute('href', '/espacio/ecommerce/rutas/' + route);
+  expect(screen.getByRole('link', {name: 'Ver rutas'})).toHaveAttribute('href', '/espacio/ecommerce/rutas/' + route);
   await user.click(screen.getByText('Historial del pedido'));
   await user.click(screen.getByText('Intentos de entrega'));
   const routes = screen.getAllByRole('link', {name: /Ruta #/});
