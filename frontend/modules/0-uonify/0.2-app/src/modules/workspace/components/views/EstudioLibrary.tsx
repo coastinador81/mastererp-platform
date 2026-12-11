@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import clsx from 'clsx';
 import { USE_MOCKS } from '@/shared/api/config';
+import { Plus, Upload } from 'lucide-react';
 import { useSession } from '@/modules/auth';
 import { deleteEstudioPiece, hiddenEstudioPieces, type EstudioClipClient } from '../../api/estudioClip';
 import { newConversation, setChatPanel } from '../../hooks/actions';
 import type { EstudioElementsState } from '../../hooks/estudioElements';
 import { useWorkspaceStore } from '../../hooks/workspaceStore';
-import { estudioLibraryEntries, estudioMatches, inEstudioLibrary, type EstudioLibraryEntry } from '../../model/estudioLibrary';
+import {
+  ESTUDIO_LIBRARY_FILTERS, estudioFilterMatches, estudioLibraryEntries, estudioMatches, estudioPieceKind, inEstudioLibrary,
+  type EstudioLibraryEntry, type EstudioLibraryFilter,
+} from '../../model/estudioLibrary';
 import { EstudioElementsCard } from './EstudioElementsCard';
 import { EstudioLibraryItem, type EstudioClipView } from './EstudioLibraryItem';
 
@@ -24,6 +29,8 @@ export interface EstudioLibraryState {
   checking: boolean;
   query: string;
   setQuery: (query: string) => void;
+  filter: EstudioLibraryFilter;
+  setFilter: (filter: EstudioLibraryFilter) => void;
   /** Borra la pieza (boceto v3): sale de la Biblioteca al momento y el servidor borra sus archivos. */
   remove: (entry: EstudioLibraryEntry) => Promise<void>;
 }
@@ -48,6 +55,7 @@ export function useEstudioLibrary(): EstudioLibraryState {
   }, []);
   const [views, setViews] = useState<Record<string, EstudioClipView>>({});
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<EstudioLibraryFilter>('all');
 
   const onState = useCallback((key: string, view: EstudioClipView) => {
     setViews(current => {
@@ -59,9 +67,10 @@ export function useEstudioLibrary(): EstudioLibraryState {
   }, []);
 
   const created = entries.filter(entry => inEstudioLibrary(views[entry.key]?.phase));
-  const shown = created.filter(entry => estudioMatches(entry.plan, query));
+  const shown = created.filter(entry => estudioMatches(entry.plan, query)
+    && estudioFilterMatches(estudioPieceKind(entry.plan, views[entry.key]?.card), filter));
   const checking = historyLoading || entries.some(entry => !views[entry.key] || views[entry.key].phase === 'checking');
-  return { entries, views, onState, created, shown, checking, query, setQuery, remove };
+  return { entries, views, onState, created, shown, checking, query, setQuery, filter, setFilter, remove };
 }
 
 /**
@@ -77,34 +86,64 @@ export function EstudioLibrary({ library, elements, client, selectedKey, element
   onSelect: (key: string) => void;
   onNewElement: () => void;
 }) {
-  const { entries, created, shown, checking, query, setQuery, onState } = library;
-  const videos = created.length === 1 ? '1 vídeo' : `${created.length} vídeos`;
+  const { entries, created, shown, checking, query, setQuery, filter, setFilter, onState } = library;
+  const pieces = created.length === 1 ? '1 pieza' : `${created.length} piezas`;
   const count = elements.elements.length
-    ? `${videos} · ${elements.elements.length === 1 ? '1 elemento' : `${elements.elements.length} elementos`}` : videos;
+    ? `${pieces} · ${elements.elements.length === 1 ? '1 elemento' : `${elements.elements.length} elementos`}` : pieces;
   const visible = new Set(shown.map(entry => entry.key));
   return (
     <aside className="estudio-library" aria-labelledby="estudio-library-title">
-      <p className="module-eyebrow">{checking && !created.length ? 'Tus vídeos' : count}</p>
+      <p className="module-eyebrow">{checking && !created.length ? 'Tus piezas' : count}</p>
       <h2 id="estudio-library-title">Biblioteca</h2>
-      <button type="button" className="estudio-secondary estudio-library-new" onClick={askUonyInEstudio}>
-        <span aria-hidden="true">+</span> Nuevo proyecto
-      </button>
+      <div className="estudio-library-actions">
+        <button type="button" className="estudio-secondary estudio-library-new" onClick={askUonyInEstudio}>
+          <Plus size={15} strokeWidth={1.9} aria-hidden="true" /> Nuevo proyecto
+        </button>
+        {/* Las referencias (fotos de personas, productos y lugares) se guardan como Elementos (dueño, 11-12-2026). */}
+        <button type="button" className="estudio-secondary estudio-library-new" onClick={onNewElement}>
+          <Upload size={15} strokeWidth={1.9} aria-hidden="true" /> Referencias
+        </button>
+      </div>
       {created.length ? (
         <>
           <label className="sr-only" htmlFor="estudio-search">Buscar en la Biblioteca</label>
-          <input id="estudio-search" className="estudio-library-search" type="search" placeholder="Buscar por nombre"
+          <input id="estudio-search" className="estudio-library-search" type="search" placeholder="Buscar por nombre o producto"
             value={query} onChange={event => setQuery(event.target.value)} />
+          <div className="estudio-library-filters" role="group" aria-label="Filtros">
+            <span>Filtros</span>
+            {ESTUDIO_LIBRARY_FILTERS.map(option => (
+              <button key={option.id} type="button" aria-pressed={option.id === filter} onClick={() => setFilter(option.id)}>
+                {option.label}
+              </button>
+            ))}
+          </div>
         </>
       ) : null}
       <EstudioElementsCard state={elements} active={elementsActive} onNew={onNewElement} />
+      {entries.filter(entry => library.views[entry.key]?.phase === 'creating').slice(0, 3).map(entry => {
+        // Boceto v3: lo que se está creando se ve arriba, con su avance, sin tener que abrirlo.
+        const progress = library.views[entry.key]?.card?.progress;
+        const step = progress && progress.total > 1 ? ` · escena ${progress.current} de ${progress.total}` : '';
+        const width = progress && progress.total > 0 ? Math.max(8, Math.round((progress.current / progress.total) * 100)) : null;
+        return (
+          <button key={entry.key} type="button" className="estudio-library-progress" onClick={() => onSelect(entry.key)}>
+            <strong>Creando{step}</strong>
+            <small>{entry.plan.title} · te aviso al terminar</small>
+            <span className={clsx('estudio-library-progress-bar', width === null && 'is-indeterminate')} aria-hidden="true">
+              <span style={width === null ? undefined : { width: `${width}%` }} />
+            </span>
+          </button>
+        );
+      })}
       <ul className="estudio-library-list">
         {entries.map(entry => (
           <EstudioLibraryItem key={entry.key} entry={entry} client={client} selected={entry.key === selectedKey}
             hidden={!visible.has(entry.key)} onSelect={onSelect} onState={onState} />
         ))}
       </ul>
-      {checking && !created.length ? <p className="estudio-library-note" role="status">Buscando tus vídeos…</p> : null}
-      {created.length && !shown.length ? <p className="estudio-library-note" role="status">Ningún vídeo se llama así.</p> : null}
+      {checking && !created.length ? <p className="estudio-library-note" role="status">Buscando tus piezas…</p> : null}
+      {created.length && !shown.length ? <p className="estudio-library-note" role="status">
+        {query.trim() ? 'Ninguna pieza se llama así.' : 'No tienes piezas de este tipo todavía.'}</p> : null}
     </aside>
   );
 }
