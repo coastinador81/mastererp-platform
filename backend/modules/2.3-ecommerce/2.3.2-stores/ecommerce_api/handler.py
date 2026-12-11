@@ -13,6 +13,7 @@ from tenant_security.http import HttpError, api_response, parse_body
 
 from .repository import EcommerceRepository
 from .media import StoreMedia
+from .phone import normalize_phone, profile_country
 from .discovery import validate_discovery_configuration as _validate_discovery_configuration
 
 
@@ -129,12 +130,11 @@ def _validate_customer_profile(payload):
     photo_url = payload.get("photoUrl")
     if photo_url is not None and not isinstance(photo_url, str):
         raise HttpError(400, "La foto del perfil no es válida.", code="invalid_profile_photo")
-    name, phone, birth_date = payload["name"].strip(), payload["phone"].replace(" ", "") , payload["birthDate"].strip()
+    name, birth_date = payload["name"].strip(), payload["birthDate"].strip()
     photo_url = photo_url.strip() if photo_url else None
     if not 1 <= len(name) <= 200:
         raise HttpError(400, "El nombre es obligatorio.", code="invalid_profile_name")
-    if not re.fullmatch(r"\+58(412|414|416|424|426)[0-9]{7}", phone):
-        raise HttpError(400, "Indica un teléfono venezolano válido, por ejemplo +584121234567.", code="invalid_profile_phone")
+    phone, country = normalize_phone(payload['phone'], payload.get('phoneCountry'))
     if birth_date:
         try:
             parsed = date.fromisoformat(birth_date)
@@ -146,7 +146,7 @@ def _validate_customer_profile(payload):
             raise HttpError(400, "Debes tener al menos 13 años para usar la tienda.", code="invalid_profile_birth_date")
     if photo_url and not re.fullmatch(r"https://[^\s]+", photo_url):
         raise HttpError(400, "La foto del perfil no es válida.", code="invalid_profile_photo")
-    return {**payload, "name": name, "phone": phone, "birthDate": birth_date or None, "photoUrl": photo_url}
+    return {**payload, "name": name, "phone": phone, "phoneCountry": country, "birthDate": birth_date or None, "photoUrl": photo_url}
 
 
 def _header(event, name):
@@ -373,7 +373,11 @@ def _customer_portal(event, repository, claims, path):
     profile = _verified_profile(claims)
     if path == "/v1/storefront/me":
         if method == "GET":
-            return 200, repository.customer_read(profile, domain, "profile")
+            result = repository.customer_read(profile, domain, "profile")
+            result = {**result, 'phoneCountry': profile_country(result)}
+            if query.get('phone_countries') == '1':
+                result['phoneCountries'] = repository.phone_countries()
+            return 200, result
         if method != "PATCH":
             raise HttpError(404, "Route not found", code="not_found")
         return 200, repository.update_profile(profile, domain, _validate_customer_profile(parse_body(event)))

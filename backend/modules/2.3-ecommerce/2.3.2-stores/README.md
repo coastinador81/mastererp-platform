@@ -1,5 +1,17 @@
 # eCommerce
 
+Perfil Storefront internacional: `phonenumbers==9.0.45` comprueba el país y el
+número (nacional o internacional) y guarda E.164. `phoneCountry` es opcional para
+clientes anteriores con número internacional; el nuevo selector envía ambos
+campos. No se cambia la identidad ni se acredita posesión del teléfono.
+Requiere Database 189 y 190 antes de publicar API/frontend. El catálogo compartido
+`catalogo.paises_telefono` se consulta solo con `phone_countries=1` en el GET de
+perfil, tras resolver la cuenta/tienda por las guardas existentes. Se cachea solo
+esa referencia durante 24 horas; nunca se cachean perfiles. El empaquetador incluye
+la dependencia y falla explícitamente si falta. Las reglas bancarias no cambian.
+Pruebas preparadas en `test_ecommerce_api.py` y `test_phone.py`; las ejecuta el
+propietario junto con los SQL rollback-only. No se acredita despliegue con el código.
+
 Objetivo específico: Gestionar venta online; catálogo y finanzas conservan sus datos propietarios.
 
 Responsabilidad: eCommerce, dentro de Ecommerce.

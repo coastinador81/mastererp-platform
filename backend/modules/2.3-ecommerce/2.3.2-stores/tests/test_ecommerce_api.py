@@ -257,6 +257,15 @@ class EcommerceApiTest(unittest.TestCase):
         with self.assertRaises(HttpError):
             _validate_customer_profile({"name": "Andrea", "phone": "0412", "birthDate": "", "photoUrl": ""})
 
+    def test_customer_profile_accepts_international_phone_without_changing_identity(self):
+        for entered, normalized in [("+351 (912) 345-678", "+351912345678"),
+                                    ("+58 412 1234567", "+584121234567")]:
+            profile = _validate_customer_profile({"name":"Andrea", "phone":entered, "birthDate":""})
+            self.assertEqual(profile["phone"], normalized)
+        for phone in ("912345678", "+01234567", "+351abc123", "+1234567890123456", "+12"):
+            with self.assertRaises(HttpError):
+                _validate_customer_profile({"name":"Andrea", "phone":phone, "birthDate":""})
+
     def test_logo_upload_is_scoped_to_existing_company_store(self):
         repository, media = Mock(), Mock()
         media.logo_upload_request.return_value = {"url": "https://shop.example/logo.webp", "upload": {}}
@@ -556,6 +565,22 @@ class EcommerceApiTest(unittest.TestCase):
         with self.assertRaises(HttpError):
             _customer_portal({"requestContext": {"http": {"method": "GET"}}}, Mock(), {},
                              "/v1/storefront/me")
+
+    @patch("ecommerce_api.handler._verified_profile")
+    def test_phone_reference_is_requested_separately_from_private_profile(self, verify):
+        verify.return_value = {"iss":"issuer", "sub":"subject"}
+        repository = Mock()
+        repository.customer_read.return_value = {"id":"customer", "phone":"+351912345678"}
+        repository.phone_countries.return_value = {"version":"test-v1", "items":[{"country":"PT","callingCode":"351"}]}
+        event = {"requestContext":{"http":{"method":"GET"}}, "queryStringParameters":{"domain":"shop.example.invalid"}}
+        status, profile = _customer_portal(event, repository, {}, '/v1/storefront/me')
+        self.assertEqual((status, profile['phoneCountry']), (200, 'PT'))
+        self.assertNotIn('phoneCountries', profile)
+        repository.phone_countries.assert_not_called()
+        event['queryStringParameters']['phone_countries'] = '1'
+        _, profile = _customer_portal(event, repository, {}, '/v1/storefront/me')
+        self.assertEqual(profile['phoneCountries']['items'][0]['callingCode'], '351')
+        repository.phone_countries.assert_called_once_with()
 
     @patch.dict("os.environ", {"COGNITO_ISSUER": "https://issuer.invalid", "STOREFRONT_COGNITO_CLIENT_ID": "store-client"})
     def test_profile_requires_storefront_id_token_claims(self):
