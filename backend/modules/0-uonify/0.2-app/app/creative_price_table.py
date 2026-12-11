@@ -108,7 +108,8 @@ IMAGE_OUTPUT_1K = 'gemini_image_1k_output_usd_per_image/'
 LYRIA_CLIP = 'lyria_30s_clip_usd_per_clip/'
 CHIRP_HD = 'cloud_tts_chirp3_hd_usd_per_million_characters'
 # Tokens que Google cuenta por cada imagen de ENTRADA de Nano Banana 2.1 (nota [4] de la página del 10-12).
-IMAGE_INPUT_TOKENS_PER_IMAGE = {ModelId.NANO_BANANA_21.value: 1120}
+IMAGE_INPUT_TOKENS_PER_IMAGE = {ModelId.NANO_BANANA_21.value: 1120, ModelId.NANO_BANANA_3.value: 1120,
+                                ModelId.NANO_BANANA_2_LITE.value: 1120}
 
 _VEO_UNIT = 'USD por segundo de vídeo generado: 720p, con audio y una sola muestra'
 _STORAGE_EVIDENCE = (
@@ -149,6 +150,42 @@ PRICES = (
         'Nota [4] de la captura del 10-12: «Nano Banana 2.1 charges … 1120 tokens ($0.034) for 1K». Cuadra con la '
         'fila «Image Output · Global · $30.00» por millón de tokens (1120 × 30 / 1.000.000 = 0,0336).',
         _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        IMAGE_INPUT + ModelId.NANO_BANANA_3.value, Decimal('1.50'),
+        'USD por millón de tokens de entrada (texto o imagen), región global, nivel estándar',
+        GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Fila «Gemini Nano Banana 3 · Input · Global · $1.50» de la página de Vertex del 10-12 (hilo de modelos, prueba de humo '
+        'superada). Cada imagen de entrada cuenta 1120 tokens.', _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        IMAGE_TEXT_OUTPUT + ModelId.NANO_BANANA_3.value, Decimal('7.50'),
+        'USD por millón de tokens de texto de salida (respuesta y razonamiento), región global',
+        GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Fila «Gemini Nano Banana 3 · Text output · Global · $7.50» de la página de Vertex del 10-12.',
+        _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        IMAGE_OUTPUT_1K + ModelId.NANO_BANANA_3.value, Decimal('0.034'),
+        'USD por imagen de salida a 1K (unos 1 MP), región global',
+        GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Fila «Gemini Nano Banana 3 · Image output · Global · $30.00» por millón de tokens; 1K = 1120 tokens (1120 × 30 / '
+        '1.000.000 = 0,0336).', _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        IMAGE_INPUT + ModelId.NANO_BANANA_2_LITE.value, Decimal('0.25'),
+        'USD por millón de tokens de entrada (texto o imagen), región global, nivel estándar',
+        GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Fila «Nano Banana 2 Lite (gemini-3.1-flash-lite-image) · Input · Global · $0.25» de la página de Vertex del 10-12 (hilo de modelos, prueba de humo '
+        'superada). Cada imagen de entrada cuenta 1120 tokens.', _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        IMAGE_TEXT_OUTPUT + ModelId.NANO_BANANA_2_LITE.value, Decimal('1.50'),
+        'USD por millón de tokens de texto de salida (respuesta y razonamiento), región global',
+        GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Fila «Nano Banana 2 Lite (gemini-3.1-flash-lite-image) · Text output · Global · $1.50» de la página de Vertex del 10-12.',
+        _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        IMAGE_OUTPUT_1K + ModelId.NANO_BANANA_2_LITE.value, Decimal('0.034'),
+        'USD por imagen de salida a 1K (unos 1 MP), región global',
+        GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Fila «Nano Banana 2 Lite (gemini-3.1-flash-lite-image) · Image output · Global · $30.00» por millón de tokens; 1K = 1120 tokens (1120 × 30 / '
+        '1.000.000 = 0,0336).', _GENERATIVE_AI_PAGE_10_12),
     TablePrice(
         LYRIA_CLIP + ModelId.LYRIA_3.value, Decimal('0.04'),
         'USD por clip de música de 30 s', GENERATIVE_AI_PRICING_URL, '2026-12-10',

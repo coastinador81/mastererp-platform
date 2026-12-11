@@ -26,9 +26,14 @@ def test_without_live_state_every_alias_is_its_base():
 
 def test_bases_match_the_audited_catalog_and_uony_code():
     from app import uony_models, uony_live_gateway, uony_live_transcribe
+    from app.creative_price_table import image_rates
     creative = {item.value for item in ModelId} - catalog.FIXED_MODELS
     bases = {alias.base for alias in catalog.ALIASES.values()}
-    assert creative <= bases
+    # Un sucesor de imagen que superó la prueba de humo puede entrar en el catálogo creativo con su
+    # PROPIA fila de precio (Nano Banana 3 y 2 Lite, 11-12): no es base, pero cobra con lo suyo.
+    own_price = set(image_rates()[2]) - bases
+    assert own_price == {ModelId.NANO_BANANA_3.value, ModelId.NANO_BANANA_2_LITE.value}
+    assert creative - own_price <= bases
     assert {uony_models.FLASH, uony_models.LITE, uony_models.PRO} <= bases
     assert set(uony_live_gateway.SUPPORTED_MODELS) <= bases
     assert uony_live_transcribe.MODEL in bases
