@@ -8,6 +8,7 @@ const el = (name: string, type: EstudioElement['type'] = 'product'): EstudioElem
 describe('@ de Elementos en el chat', () => {
   it('el nombre se cita con @ y sin espacios', () => {
     expect(estudioElementHandle('Kheled Automatic')).toBe('@KheledAutomatic');
+    expect(estudioElementHandle('@KheledAutomatic')).toBe('@KheledAutomatic');
   });
 
   it('detecta la @ que se está escribiendo antes del cursor', () => {

@@ -99,6 +99,7 @@ def _ref(n):
 
 def test_element_handle_has_at_and_no_spaces():
     assert element_handle('Kheled Automatic') == '@KheledAutomatic'
+    assert element_handle('@KheledAutomatic') == '@KheledAutomatic'
 
 
 def test_elements_resolve_by_handle_case_and_spaces_insensitive():

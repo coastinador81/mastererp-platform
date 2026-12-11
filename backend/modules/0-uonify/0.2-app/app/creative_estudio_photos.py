@@ -86,7 +86,7 @@ MAX_ELEMENTS = 6
 
 def element_handle(name: str) -> str:
     """El nombre con el que se cita el elemento en el chat: @ y el nombre sin espacios."""
-    return '@' + ''.join(str(name).split())
+    return '@' + ''.join(str(name).split()).lstrip('@')
 
 
 def _key(value: str) -> str:
