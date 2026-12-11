@@ -48,7 +48,7 @@ def test_the_tool_is_declared_for_written_turns_and_adk_never_for_voice_and_noth
     assert not [name for name in declared if any(word in name for word in ('authoriz', 'approv', 'confirm'))]
     properties = DECLARATION['parameters']['properties']
     assert set(properties) == set(TextVideoBrief.model_fields) - {'aspectRatio'}
-    assert set(DECLARATION['parameters']['required']) == set(properties) - {'cameraDetail'}
+    assert set(DECLARATION['parameters']['required']) == set(properties) - {'cameraDetail', 'quality'}
 
 
 def test_the_tool_only_validates_in_memory_and_closes_the_turn_with_a_fixed_reply():
@@ -109,7 +109,7 @@ def test_finish_quotes_once_with_a_stable_request_and_writes_the_server_reply():
     card = outcome.card
     assert card == project_estudio_card(card) and set(card) <= MIGRATION_KEYS and 'items' not in card
     assert card['threadId'] == estudio_clip_thread_id(CHAT_THREAD) and card['maxEur'] == '0.82'
-    assert card['title'] == BRIEF['titleEs'] and card['scenes'] == [{'index': 1, 'title': BRIEF['summaryEs']}]
+    assert card['title'] == BRIEF['titleEs'] and card['scenes'] == [{'index': 1, 'title': BRIEF['summaryEs'], 'subtitle': 'Calidad media'}]
     # D-PROTECCIÓN: ni la instrucción en inglés, ni USD, ni ids de modelo, ni huellas.
     rendered = json.dumps(card, ensure_ascii=False) + outcome.reply
     assert BRIEF['scene'] not in rendered and 'USD' not in rendered and '$' not in rendered

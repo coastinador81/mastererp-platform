@@ -81,8 +81,11 @@ def veo_rate_estimate(request: VideoRequest) -> MediaRateEstimate:
     expected_seconds = _audited_seconds(request.mode, params)
     # Veto de consultor-google (29-11): el texto de 8 s (vídeo desde el chat) solo con Veo 3.1 Fast, que es lo
     # auditado con cargo real. El texto de 4 s de Veo 3.1 (planos del montaje, hoy inerte) queda como estaba.
-    if request.mode == 'text_to_video' and expected_seconds == 8 and request.model != ModelId.VEO_31_FAST:
-        raise ValueError('Solo se auditó el texto de 8 s con Veo 3.1 Fast.')
+    # 11-12 (dueño): la calidad alta del vídeo desde el chat es Veo 3.1. Su tarifa (0,40 $/s, fila VEO_STANDARD)
+    # está en la captura de precios del 10-12; el primer cobro real en ai-dev es su auditoría.
+    if (request.mode == 'text_to_video' and expected_seconds == 8
+            and request.model not in (ModelId.VEO_31_FAST, ModelId.VEO_31)):
+        raise ValueError('Solo se auditó el texto de 8 s con Veo 3.1 y Veo 3.1 Fast.')
     expected = {'sampleCount': 1, 'durationSeconds': expected_seconds,
                 'resolution': '720p', 'aspectRatio': '16:9',
                 'generateAudio': True, 'personGeneration': 'disallow'}

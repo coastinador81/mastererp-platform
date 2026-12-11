@@ -15,6 +15,7 @@ cargo extra); determinista ⇒ `failed`. D-PROTECCIÓN: los motivos son [a-z0-9_
 """
 from __future__ import annotations
 
+import logging
 import json
 import re
 from hashlib import sha256
@@ -226,7 +227,11 @@ def adopt_inline_output(journal, authority, fence, ctx, session: requests.Sessio
     except (ProviderAdoptionTransportUnknown, StorageTransportError):
         journal.record_unknown(authority, fence, reason=INLINE_ADOPTION_UNKNOWN)
         return outcome('unknown', (INLINE_ADOPTION_UNKNOWN,))
-    except ProviderAdoptionTransportError:
+    except ProviderAdoptionTransportError as error:
+        # 11-12: código HTTP y motivo enum de GCS (sin mensaje ni rutas) para saber por qué se rechazó.
+        logging.getLogger('uonify.creative').warning(
+            'inline_adoption_rejected http=%s reason=%s', getattr(error, 'http_status', None),
+            getattr(error, 'gcs_reason', None))
         journal.record_failed(authority, fence, reason=INLINE_ADOPTION_REJECTED)
         return outcome('failed', (INLINE_ADOPTION_REJECTED,))
     except ValueError:
