@@ -12,7 +12,7 @@ import {
 } from '../../../../../shared/auth/cognito.mjs';
 import { assertStorefrontContext, storefrontConfig, storefrontScope } from './config';
 import { fetchWithTimeout } from './request-timeout.mjs';
-import { currentAuthReturnPath, safeAuthReturnPath } from './auth-return.mjs';
+import { authReturnPathForLogin, safeAuthReturnPath } from './auth-return.mjs';
 
 const browserAuthOrigin = typeof window !== 'undefined'
   && storefrontConfig.tenant
@@ -31,7 +31,7 @@ let consumedReturnPath = '';
 function rememberAuthReturn() {
   if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') return;
   consumedReturnPath = '';
-  sessionStorage.setItem(returnKey(), currentAuthReturnPath(window.location));
+  sessionStorage.setItem(returnKey(), authReturnPathForLogin(window.location, sessionStorage.getItem(returnKey())));
 }
 
 export function consumeAuthReturnPath() {

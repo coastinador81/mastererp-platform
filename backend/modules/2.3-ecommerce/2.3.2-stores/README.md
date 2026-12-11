@@ -1,5 +1,17 @@
 # eCommerce
 
+Perfil Storefront internacional: `phonenumbers==9.0.45` comprueba el país y el
+número (nacional o internacional) y guarda E.164. `phoneCountry` es opcional para
+clientes anteriores con número internacional; el nuevo selector envía ambos
+campos. No se cambia la identidad ni se acredita posesión del teléfono.
+Requiere Database 189 y 190 antes de publicar API/frontend. El catálogo compartido
+`catalogo.paises_telefono` se consulta solo con `phone_countries=1` en el GET de
+perfil, tras resolver la cuenta/tienda por las guardas existentes. Se cachea solo
+esa referencia durante 24 horas; nunca se cachean perfiles. El empaquetador incluye
+la dependencia y falla explícitamente si falta. Las reglas bancarias no cambian.
+Pruebas preparadas en `test_ecommerce_api.py` y `test_phone.py`; las ejecuta el
+propietario junto con los SQL rollback-only. No se acredita despliegue con el código.
+
 Objetivo específico: Gestionar venta online; catálogo y finanzas conservan sus datos propietarios.
 
 Responsabilidad: eCommerce, dentro de Ecommerce.
@@ -52,3 +64,17 @@ Capa: backend. Dependencias: contexto autenticado, tenant y contratos del padre 
 Estado verificable: siete pruebas unitarias, paquete Lambda y recorrido SQL integrado aprobados. Despliegue de identidad y smoke DEV pendientes.
 
 Validaciones: estructura local mediante scripts/validate_structure.py. Pendientes: contratos específicos, responsable nominal y pruebas funcionales antes de habilitar esta capacidad.
+
+
+La referencia de indicativos del nuevo frontend vive en
+`frontend/shared/phone/phone-countries.mjs` y se incluye en su bundle. El GET
+con `phone_countries=1` y su lectura de Database permanecen exclusivamente para
+compatibilidad con clientes anteriores; el nuevo storefront no los solicita.
+La validación y persistencia internacional del teléfono siguen en backend.
+
+
+Atención al cliente de tienda: `configuration.customerSupport.whatsapp` guarda
+un número internacional normalizado o null para desactivar la acción de ayuda.
+El PATCH existente valida con phonenumbers y rechaza URLs o números inválidos
+con invalid_store_contact. La configuración pública ya proyectada por catálogo
+alimenta el botón del detalle de pedido. No cambia permisos ni añade SQL.

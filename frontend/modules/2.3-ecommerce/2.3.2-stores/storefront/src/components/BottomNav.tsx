@@ -1,23 +1,37 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, usePathname } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, contentWidth, spacing } from '../theme';
+import { useEffect, useState } from 'react';
+import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { bottomNavHeight, colors, contentWidth, motion, spacing } from '../theme';
 import { useBrand } from '../brand';
+import { useReducedMotion } from './useReducedMotion';
+import { storeCopy as t } from '../storefront-copy';
 
 type BottomNavProps = { assistantOpen: boolean; onAssistantToggle: () => void };
 
 export function BottomNav({ assistantOpen, onAssistantToggle }: BottomNavProps) {
   const pathname = usePathname();
+  const insets = useSafeAreaInsets();
   const brand = useBrand();
-  return <View style={styles.shell}><View style={styles.nav}>
-    <NavItem label="Inicio" path="/" icon="home-outline" activeIcon="home" active={pathname === '/'} />
+  const reducedMotion = useReducedMotion();
+  const [aiPressed, setAiPressed] = useState(false);
+  const [aiScale] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    const animation = Animated.timing(aiScale, { toValue: reducedMotion ? 1 : aiPressed ? .94 : assistantOpen ? 1.04 : 1, duration: reducedMotion ? 0 : aiPressed ? motion.press : motion.selection, useNativeDriver: Platform.OS !== 'web' });
+    animation.start();
+    return () => animation.stop();
+  }, [aiPressed, aiScale, assistantOpen, reducedMotion]);
+  return <View style={[styles.shell, { paddingBottom: insets.bottom }]}><View style={styles.nav}>
+    <NavItem label={t('Início', 'Inicio')} path="/" icon="home-outline" activeIcon="home" active={pathname === '/'} />
     <NavItem label="Comprar" path="/catalog" icon="search-outline" activeIcon="search" active={pathname.startsWith('/catalog')} />
-    <Pressable style={styles.aiItem} onPress={onAssistantToggle} accessibilityRole="button" accessibilityLabel={assistantOpen ? 'Cerrar asistente IA' : 'Abrir asistente IA'} accessibilityState={{ selected: assistantOpen, expanded: assistantOpen }}>
-      <View style={[styles.aiButton, { backgroundColor: '#FFC928', shadowColor: brand.primaryDark }, assistantOpen && styles.aiButtonOpen]}><Ionicons name="sparkles" size={23} color="#003B71" /></View>
+    <Pressable nativeID="storefront-ai-toggle" style={styles.aiItem} onPressIn={() => setAiPressed(true)} onPressOut={() => setAiPressed(false)} onPress={onAssistantToggle} accessibilityRole="button" accessibilityLabel={assistantOpen ? t('Fechar assistente IA', 'Cerrar asistente IA') : t('Abrir assistente IA', 'Abrir asistente IA')} accessibilityState={{ selected: assistantOpen, expanded: assistantOpen }}>
+      <Animated.View style={[styles.aiButton, { transform: [{ scale: aiScale }] }, { backgroundColor: '#FFC928', shadowColor: brand.primaryDark }, assistantOpen && styles.aiButtonOpen]}><Ionicons name={assistantOpen ? "chevron-down" : "sparkles"} size={23} color="#003B71" /></Animated.View>
       <Text style={[styles.aiLabel, { color: brand.primaryDark }]}>IA</Text>
+      <View style={[styles.indicator, { backgroundColor: brand.primaryDark, opacity: assistantOpen ? 1 : 0 }]} />
     </Pressable>
-    <NavItem label="Puntos" path="/points" icon="star-outline" activeIcon="star" active={pathname.startsWith('/points')} />
-    <NavItem label="Mi cuenta" path="/account" icon="person-outline" activeIcon="person" active={pathname === '/account' || pathname === '/profile'} />
+    <NavItem label={t('Pontos', 'Puntos')} path="/points" icon="star-outline" activeIcon="star" active={pathname.startsWith('/points')} />
+    <NavItem label={t('Conta', 'Mi cuenta')} path="/account" icon="person-outline" activeIcon="person" active={['/account', '/profile', '/orders', '/addresses', '/payment-methods', '/notifications', '/security', '/privacy', '/help'].includes(pathname) || pathname.startsWith('/order/')} />
   </View></View>;
 }
 
@@ -25,17 +39,19 @@ function NavItem({ label, path, icon, activeIcon, active }: { label: string; pat
   const brand = useBrand();
   const control = <Pressable style={styles.item} accessibilityLabel={label} accessibilityRole="link" accessibilityState={{ selected: active }}>
     <View><Ionicons name={active ? activeIcon : icon} size={22} color={active ? brand.primaryDark : colors.muted} /></View><Text style={[styles.label, active && styles.active, active && { color: brand.primaryDark }]}>{label}</Text>
+    <View style={[styles.indicator, { backgroundColor: brand.primaryDark, opacity: active ? 1 : 0 }]} />
   </Pressable>;
   return <Link href={path} prefetch asChild>{control}</Link>;
 }
 
 const styles = StyleSheet.create({
-  shell: { position: 'relative', zIndex: 30, elevation: 30, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.surface, overflow: 'visible' },
-  nav: { width: '100%', maxWidth: contentWidth, minHeight: 76, alignSelf: 'center', flexDirection: 'row', paddingHorizontal: spacing.sm, overflow: 'visible' },
-  item: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  shell: { flexShrink: 0, position: 'relative', zIndex: 30, elevation: 30, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.surface, overflow: 'visible' },
+  nav: { width: '100%', maxWidth: contentWidth, minHeight: bottomNavHeight, alignSelf: 'center', flexDirection: 'row', paddingHorizontal: spacing.sm, overflow: 'visible' },
+  item: { position: 'relative', flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 4 },
   aiItem: { position: 'relative', flex: 1, minWidth: 0, alignItems: 'center', justifyContent: "flex-end", paddingBottom: 19 },
   aiButton: { position: 'absolute', top: -27, width: 58, height: 58, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: colors.surface, borderRadius: 29, shadowOpacity: .18, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 8 },
-  aiButtonOpen: { borderColor: '#FFC928', transform: [{ scale: 1.04 }] },
-  aiLabel: { fontSize: 9, fontWeight: '900' },
-  label: { color: colors.muted, fontSize: 9, fontWeight: '700' }, active: { color: colors.primaryDark },
+  aiButtonOpen: { borderColor: '#FFC928' },
+  aiLabel: { fontSize: 11, fontWeight: '800' },
+  indicator: { position: 'absolute', bottom: 7, width: 14, height: 3, borderRadius: 2 },
+  label: { color: colors.muted, fontSize: 11, fontWeight: '500' }, active: { color: colors.primaryDark, fontWeight: '800' },
 });

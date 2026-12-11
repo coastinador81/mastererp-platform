@@ -15,3 +15,8 @@ export function currentAuthReturnPath(location) {
   if (!location) return '/';
   return safeAuthReturnPath(`${location.pathname || '/'}${location.search || ''}${location.hash || ''}`);
 }
+
+/** A retry on the OAuth callback must preserve the original shopping destination. */
+export function authReturnPathForLogin(location, previous) {
+  return location?.pathname === '/auth/callback' ? safeAuthReturnPath(previous) : currentAuthReturnPath(location);
+}
