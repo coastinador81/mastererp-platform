@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { activePresentations, hasBasePresentation, presentationLabel } from '../standalone-presentations';
 import { useRouter } from 'expo-router';
-import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { colors, radii } from '../theme';
 import { cartLineKey, cartLinePrice, saleAvailability, variantImageUrl, type Product, type ProductVariant } from '../types';
@@ -24,10 +24,11 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
   const image = variantImageUrl({ product, variant });
   const addButtonRef = useRef<ComponentRef<typeof View>>(null);
   const addLock = useRef(false);
-  const suppressProductTapUntil = useRef(0);
+  const suppressProductTapRef = useRef(false);
+  const suppressTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [adding, setAdding] = useState(false);
   const openProduct = () => {
-    if (Date.now() < suppressProductTapUntil.current) return;
+    if (suppressProductTapRef.current) return;
     router.push({ pathname: '/product/[id]', params: { id: product.id, ...(variant ? { presentation: variant.key } : {}) } });
   };
   const available = Boolean((variant || hasBasePresentation(product)) && saleAvailability(product, variant) > 0);
@@ -36,7 +37,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
   const discount = onOffer ? Math.round((1 - price / product.price) * 100) : 0;
   const lineKey = cartLineKey({ product, variant });
 
-  const performAdd = (animate: boolean) => {
+  const performAdd = useCallback((animate: boolean) => {
     if (!available || addLock.current || !feedback.claimAdd(lineKey)) return;
     addLock.current = true;
     setAdding(true);
@@ -55,44 +56,44 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       setAdding(false);
       feedback.showToast('No se pudo agregar el producto. Inténtalo de nuevo.', 'error');
     }
-  };
+  }, [add, available, feedback, image, lineKey, product, variant]);
   const addOne = (event: GestureResponderEvent) => { event.stopPropagation(); performAdd(true); };
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dragReady = useRef(false);
   const dragging = useRef(false);
   const holdPoint = useRef({ x: 0, y: 0 });
   const [dragArmed, setDragArmed] = useState(false);
   const dropPending = useRef(false);
-  const beginHold = (point: { pageX?: number; pageY?: number; touches?: readonly { pageX: number; pageY: number }[]; changedTouches?: readonly { pageX: number; pageY: number }[] }) => {
+  const suppressProductTap = useCallback(() => {
+    suppressProductTapRef.current = true;
+    if (suppressTapTimer.current) clearTimeout(suppressTapTimer.current);
+    suppressTapTimer.current = setTimeout(() => { suppressProductTapRef.current = false; }, 1200);
+  }, []);
+  const beginHold = useCallback((point: { pageX?: number; pageY?: number; touches?: readonly { pageX: number; pageY: number }[]; changedTouches?: readonly { pageX: number; pageY: number }[] }) => {
     if (!available) return;
-    dragReady.current = false;
     setDragArmed(false);
     const touch = point.changedTouches?.[0] ?? point.touches?.[0];
     holdPoint.current = { x: touch?.pageX ?? point.pageX ?? 0, y: touch?.pageY ?? point.pageY ?? 0 };
     if (holdTimer.current) clearTimeout(holdTimer.current);
     holdTimer.current = setTimeout(() => {
-      dragReady.current = true;
       setDragArmed(true);
-      suppressProductTapUntil.current = Date.now() + 1200;
+      suppressProductTap();
       feedback.startDrag(holdPoint.current, image || undefined);
       feedback.showToast('Arrastra el producto hasta el carrito.');
     }, 480);
-  };
-  const endHold = () => {
+  }, [available, feedback, image, suppressProductTap]);
+  const endHold = useCallback(() => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
     holdTimer.current = null;
     setDragArmed(false);
     if (!dragging.current) {
-      dragReady.current = false;
       feedback.clearDrag();
     }
-  };
-  const dropAtCart = (point: { x: number; y: number }) => {
+  }, [feedback]);
+  const dropAtCart = useCallback((point: { x: number; y: number }) => {
     if (dropPending.current) return;
     dropPending.current = true;
     dragging.current = false;
-    dragReady.current = false;
-    suppressProductTapUntil.current = Date.now() + 1200;
+    suppressProductTap();
     setDragArmed(false);
     void feedback.isOverCart(point).then(overCart => {
       if (overCart) performAdd(false);
@@ -101,9 +102,15 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       feedback.clearDrag();
       dropPending.current = false;
     });
-  };
+  }, [feedback, performAdd, suppressProductTap]);
+  useEffect(() => () => {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    if (suppressTapTimer.current) clearTimeout(suppressTapTimer.current);
+  }, []);
+  // PanResponder stores these callbacks and invokes them on gestures, not during render.
+  // eslint-disable-next-line react-hooks/refs
   const dragResponder = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, gesture) => dragReady.current && available && (Math.abs(gesture.dx) + Math.abs(gesture.dy) > 5),
+    onMoveShouldSetPanResponder: (_, gesture) => dragArmed && available && (Math.abs(gesture.dx) + Math.abs(gesture.dy) > 5),
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: (_, gesture) => {
       dragging.current = true;
@@ -111,7 +118,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       feedback.startDrag({ x: gesture.x0, y: gesture.y0 }, image || undefined);
     },
     onPanResponderMove: (_, gesture) => {
-      suppressProductTapUntil.current = Date.now() + 1200;
+      suppressProductTap();
       feedback.moveDrag({ x: gesture.moveX, y: gesture.moveY });
     },
     onPanResponderRelease: (_, gesture) => {
@@ -120,18 +127,17 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     },
     onPanResponderTerminate: () => {
       dragging.current = false;
-      dragReady.current = false;
       setDragArmed(false);
       endHold();
       feedback.clearDrag();
     },
-  }), [available, feedback, image, lineKey, product, variant]);
+  }), [available, dragArmed, dropAtCart, endHold, feedback, image, suppressProductTap]);
   const dragPointerHandlers = {
     onPointerDown: (event: { nativeEvent: { pageX: number; pageY: number } }) => beginHold(event.nativeEvent),
     onPointerMove: (event: { nativeEvent: { pageX: number; pageY: number } }) => {
-      if (!dragReady.current || !available) return;
+      if (!dragArmed || !available) return;
       if (!dragging.current) { dragging.current = true; setDragArmed(true); }
-      suppressProductTapUntil.current = Date.now() + 1200;
+      suppressProductTap();
       feedback.moveDrag({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
     },
     onPointerUp: (event: { nativeEvent: { pageX: number; pageY: number } }) => {
