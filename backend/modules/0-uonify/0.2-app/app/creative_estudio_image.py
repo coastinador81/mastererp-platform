@@ -1,0 +1,198 @@
+"""Imagen desde texto del Estudio (Nano Banana), sobre el motor 090 del clip. Director y cotización.
+
+Paso 1 del plan «Activar vídeo, imagen, voz y música en Estudio» (dueña, 10-12-2026): el cliente le pide a Uony
+en el chat escrito una imagen (por ejemplo, la foto de su producto en un escenario) y Uony rellena
+`TextImageBrief`. Con eso, este módulo compone EN EL SERVIDOR:
+  * la instrucción para el modelo de imagen EN INGLÉS, con su plantilla y sus límites (sin marcas ajenas, sin
+    personas reales conocidas, sin testimonios ni precios inventados);
+  * la tarjeta «Para crear» en español (título, la imagen en una frase, el formato y el máximo en €).
+
+Es la misma cadena que el vídeo desde texto (creative_clips_only_text_quote): hilo Estudio dedicado → lista
+piloto → plan DRAFT (ensure) → dirección → draft → operación `image_generation` → binding → techos de la tabla de
+precios en código → cotización persistida con el gate §H en la misma transacción. Cambia lo que se genera: una
+`ImageRequest` síncrona (1 imagen a 1K) en lugar de un clip de Veo. La autorización, la confirmación
+client_explicit del cliente, el despacho del worker y la entrega son las del clip.
+
+D-PROTECCIÓN (regla 1): la instrucción en inglés no sale del servidor. Al navegador solo va la tarjeta: título y
+resumen en español (comprobados card-safe), proporción, «1K», el máximo en € y el quoteId.
+
+El modelo se pide por alias (`imagen.rapida`, model_catalog): hoy Nano Banana 2.1, el único con precio en la tabla.
+PURO salvo `quote_estudio_text_image`, que escribe en la transacción del llamador. No autoriza ni gasta.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import Field, ValidationError, ValidationInfo, field_validator
+
+from .conversation_forms import ui_length
+from .creative_clips_only_text_direction import _clean_text
+from .creative_composite_quote import canonical_sha256
+from .creative_estudio_media import (DirectedEstudioMedia, EstudioMediaError, EstudioMediaQuoteError,
+                                     directed_media, quote_estudio_media)
+from .creative_image_contracts import VERIFIED_IMAGE_SIZE, image_request
+from .creative_media_limits import image_limits
+from .creative_planning import AUDITED_PROJECT
+from .creative_image_contracts import IMAGE_MODELS
+from .creative_price_table import image_rates
+from .model_catalog import resolve_quality
+from .onboarding import StrictBody
+
+IMAGE_ALIAS = 'imagen.rapida'
+_ASPECT_WORDS = {'1:1': 'square 1:1', '4:5': 'vertical 4:5', '3:4': 'vertical 3:4', '4:3': 'horizontal 4:3',
+                 '16:9': 'wide horizontal 16:9', '9:16': 'tall vertical 9:16'}
+
+# --- Plantilla de la instrucción (inglés, SOLO servidor). Cambiarla cambia la identidad del director.
+_OPENING = 'Create one photorealistic, high-quality image.'
+_LIMITS = (
+    'Do not add any brand, logo, trademark or label that is not described.',
+    'Do not depict real, famous or identifiable people.',
+    'No testimonials, reviews, ratings, prices, discounts or claims about results.',
+    'Do not invent product features, certifications or interface states.',
+    'Keep plausible physics: support, contact shadows, reflections and scale.',
+)
+_DIRECTOR = 'estudio_text_image_director'
+_DIRECTOR_VERSION = 'estudio-text-image/1'
+_DIRECTOR_SOURCE_SHA256 = canonical_sha256({
+    'director': _DIRECTOR, 'version': _DIRECTOR_VERSION, 'schemaVersion': 1, 'alias': IMAGE_ALIAS,
+    'imageSize': VERIFIED_IMAGE_SIZE, 'opening': _OPENING, 'limits': list(_LIMITS),
+    'aspects': _ASPECT_WORDS,
+})
+_CARD_TEXT_MAX = {'titleEs': 80, 'summaryEs': 120}
+_REASONS = {'missing': 'missing', 'string_too_short': 'too_short', 'string_too_long': 'too_long',
+            'extra_forbidden': 'not_allowed', 'literal_error': 'invalid'}
+
+
+class EstudioImageError(EstudioMediaError):
+    """Fail-closed: la dirección de la imagen no es válida (no se cotiza nada)."""
+
+
+class _BriefRule(ValueError):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class TextImageBrief(StrictBody):
+    """Lo que Uony entiende de la imagen que pide el cliente. Los campos de la escena van EN INGLÉS (para el
+    modelo de imagen, se quedan en el servidor); `titleEs` y `summaryEs`, EN ESPAÑOL (para la tarjeta)."""
+    subject: str = Field(min_length=8, max_length=400)          # qué se ve: el producto o sujeto principal
+    setting: str = Field(min_length=8, max_length=400)          # dónde: fondo, superficie, lugar
+    composition: str = Field(min_length=8, max_length=300)      # encuadre y punto de vista
+    lighting: str = Field(min_length=8, max_length=300)         # luz
+    style: str = Field(min_length=8, max_length=300)            # estilo, color y acabado
+    aspectRatio: Literal['1:1', '4:5', '3:4', '4:3', '16:9', '9:16'] = '1:1'
+    titleEs: str = Field(min_length=3, max_length=_CARD_TEXT_MAX['titleEs'])
+    summaryEs: str = Field(min_length=8, max_length=_CARD_TEXT_MAX['summaryEs'])
+
+    @field_validator('subject', 'setting', 'composition', 'lighting', 'style', 'titleEs', 'summaryEs',
+                     mode='before')
+    @classmethod
+    def plain_text(cls, value):
+        return _clean_text(value) if isinstance(value, str) else value
+
+    @field_validator('titleEs', 'summaryEs')
+    @classmethod
+    def fits_the_card(cls, value: str, info: ValidationInfo) -> str:
+        if ui_length(value) > _CARD_TEXT_MAX[info.field_name]:
+            raise _BriefRule('too_long')
+        return value
+
+
+def _failures(exc: ValidationError) -> dict[str, str]:
+    failures: dict[str, str] = {}
+    for error in exc.errors():
+        loc = error.get('loc') or ('brief',)
+        field = loc[0] if loc[0] in TextImageBrief.model_fields else 'brief'
+        rule = (error.get('ctx') or {}).get('error')
+        reason = rule.reason if isinstance(rule, _BriefRule) else _REASONS.get(error['type'], 'invalid')
+        failures.setdefault(field, reason)
+    return dict(sorted(failures.items())) or {'brief': 'invalid'}
+
+
+def parse_text_image_brief(brief: TextImageBrief | dict) -> TextImageBrief:
+    """Valida el brief (campos extra, longitudes, texto llano y tarjeta). Fail-closed y sin eco de valores."""
+    if isinstance(brief, TextImageBrief):
+        return brief
+    if not isinstance(brief, dict):
+        raise EstudioImageError('La dirección de la imagen debe ser un objeto.', {'brief': 'invalid'})
+    try:
+        return TextImageBrief.model_validate(brief)
+    except ValidationError as exc:
+        fields = _failures(exc)
+        raise EstudioImageError('Dirección de imagen no válida: ' + ', '.join(fields), fields) from None
+
+
+def _sentence(text: str) -> str:
+    return text if text.endswith(('.', '!', '?')) else text + '.'
+
+
+def _prompt(brief: TextImageBrief) -> str:
+    return ' '.join((
+        _OPENING,
+        f'Subject: {_sentence(brief.subject)}',
+        f'Setting: {_sentence(brief.setting)}',
+        f'Composition: {_sentence(brief.composition)} Format: {_ASPECT_WORDS[brief.aspectRatio]}.',
+        f'Lighting: {_sentence(brief.lighting)}',
+        f'Style: {_sentence(brief.style)}',
+        *_LIMITS))
+
+
+DirectedEstudioImage = DirectedEstudioMedia
+IMAGE_QUALITY = 'media'   # «Auto (Uony)»: la calidad media del catálogo (model_catalog.resolve_quality).
+
+
+def image_model(quality: str = IMAGE_QUALITY) -> str:
+    """El modelo de imagen para la calidad pedida, entre los que este contrato sabe usar Y tienen precio en la tabla
+    (si no, la cotización fallaría cerrada). El cliente nunca elige un id: elige calidad."""
+    supported = set(image_rates()[2]) & set(IMAGE_MODELS)
+    return resolve_quality('imagen', quality, supported or None)
+
+
+def compile_estudio_text_image(brief: TextImageBrief | dict, *, project: str) -> DirectedEstudioMedia:
+    """Dirección «imagen desde texto»: 1 imagen a 1K con el modelo del alias `imagen.rapida`, sin entradas."""
+    parsed = parse_text_image_brief(brief)
+    if project != AUDITED_PROJECT:
+        raise EstudioImageError('El proyecto Google no coincide con la capacidad auditada.')
+    prompt = _prompt(parsed)
+    try:
+        request = image_request(project, image_model(), prompt, aspect_ratio=parsed.aspectRatio)
+    except ValueError as exc:
+        raise EstudioImageError('La petición de imagen no es válida.') from exc
+    if request.input_manifest:
+        raise EstudioImageError('La imagen desde texto no admite entradas.')
+    return directed_media(
+        'image', director_version=_DIRECTOR_VERSION, director_source_sha256=_DIRECTOR_SOURCE_SHA256,
+        brief=parsed, request=request, limits=image_limits(parsed.aspectRatio),
+        strategy={'schemaVersion': 1, 'kind': 'estudio_text_image', 'directorVersion': _DIRECTOR_VERSION,
+                  'brief': parsed.model_dump(mode='json'), 'prompt': prompt})
+
+
+def image_card(thread_id: str, brief: TextImageBrief, quote_id, max_eur) -> dict:
+    """`estudioCard` kind='plan' card-safe de la imagen (cabe en la 148: sin durationSec ni escenas de vídeo)."""
+    return {
+        'kind': 'plan', 'threadId': thread_id, 'title': brief.titleEs,
+        'meta': {'format': 'Imagen', 'scenes': 1, 'aspect': brief.aspectRatio,
+                 'resolution': VERIFIED_IMAGE_SIZE, 'engineLabel': 'Imagen con IA de Google'},
+        'scenes': [{'index': 1, 'title': brief.summaryEs}],
+        'items': [{'index': 1, 'title': 'Imagen', 'state': 'enCola'}],
+        'maxEur': max_eur,
+        'payer': 'customer_google_project',
+        'quoteId': quote_id,
+    }
+
+
+_CLOUD_NOT_READY = {'error': 'cloud_not_ready', 'message': 'Conecta tu Google Cloud para crear la imagen.'}
+_BRIEF_INVALID = {'error': 'brief_invalid', 'message': 'No se pudo preparar esa imagen.'}
+EstudioImageQuoteError = EstudioMediaQuoteError
+
+
+def quote_estudio_text_image(c, *, settings, user: dict, thread_id: str, brief,
+                             now: datetime | None = None, issue_request_id: UUID | None = None) -> dict:
+    """Cotiza la imagen en el hilo Estudio dedicado y devuelve su tarjeta «Para crear» (sin proyectar)."""
+    return quote_estudio_media(
+        c, settings=settings, user=user, thread_id=thread_id, brief=brief, parse=parse_text_image_brief,
+        compile_=compile_estudio_text_image, card=image_card, cloud_not_ready=_CLOUD_NOT_READY,
+        brief_invalid=_BRIEF_INVALID, now=now, issue_request_id=issue_request_id)

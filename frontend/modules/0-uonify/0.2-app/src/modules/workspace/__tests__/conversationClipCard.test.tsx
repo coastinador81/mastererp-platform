@@ -396,3 +396,16 @@ it('sin acceso al Estudio lo dice con el mensaje del servidor y no ofrece «Crea
   expect(await screen.findByRole('alert')).toHaveTextContent('El Estudio no está disponible para tu cuenta.');
   expect(screen.queryByRole('button', { name: 'Crear' })).not.toBeInTheDocument();
 });
+
+it('la voz en off y la música se presentan como audio de Google, nunca con el modelo', () => {
+  const voice: EstudioCard = { ...plan, title: 'Voz del anuncio',
+    meta: { format: 'Voz en off', scenes: 1, engineLabel: 'Chirp 3 HD' } };
+  const music: EstudioCard = { ...plan, title: 'Música del anuncio',
+    meta: { format: 'Música', scenes: 1, durationSec: 30, engineLabel: 'Lyria 3' } };
+  const view = render(<ConversationEstudioCard card={voice} active />);
+  expect(screen.getByText(/Voz en off · 1 escena · Audio con IA de Google/)).toBeInTheDocument();
+  view.unmount();
+  render(<ConversationEstudioCard card={music} active />);
+  expect(screen.getByText(/Música · 1 escena · 30 s · Audio con IA de Google/)).toBeInTheDocument();
+  expect(screen.queryByText(/Lyria|Chirp/)).not.toBeInTheDocument();
+});

@@ -245,9 +245,12 @@ def test_registro_de_imagen_subida_no_cambia(base):
                                          origin='product_photo') == ASSET
     row, = base.owned
     assert (row['kind'], row['origin']) == ('image', 'product_photo')
-    for origin in ('generated', 'drive'):
-        with pytest.raises(ClipsOnlyOwnedInputError, match='origin no admitido para un input subido'):
-            clips_only_record_owned_input(base, owner_id=OWNER, asset_id=ASSET, receipt=receipt, origin=origin)
+    with pytest.raises(ClipsOnlyOwnedInputError, match='origin no admitido para un input subido'):
+        clips_only_record_owned_input(base, owner_id=OWNER, asset_id=ASSET, receipt=receipt, origin='drive')
+    # Imagen GENERADA en el Estudio (plano del storyboard, 10-12): 'generated' solo con PNG o JPEG.
+    webp = StorageReceipt(BUCKET, f'creative/users/{OWNER}/assets/{ASSET}/{SHA}.webp', 7, 'image/webp', 10, SHA)
+    with pytest.raises(ClipsOnlyOwnedInputError, match='origin no admitido para un input subido'):
+        clips_only_record_owned_input(base, owner_id=OWNER, asset_id=ASSET, receipt=webp, origin='generated')
 
 
 @pytest.mark.parametrize('origin,mime,kind', [('upload', 'video/mp4', 'video'),

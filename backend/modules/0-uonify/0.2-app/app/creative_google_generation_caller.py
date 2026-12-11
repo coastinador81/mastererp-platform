@@ -99,7 +99,7 @@ def run_google_generation_once(
     gate_open = gate_decider(claim, ctx.request_sha256) is True
     journal = CreativeExecutionEnvelopeJournal(
         database, settings, max_attempts=max_attempts)
-    return run_google_generation_step(
+    result = run_google_generation_step(
         journal, authority=authority, fence=fence,
         request_snapshot_json=ctx.request_snapshot_json,
         request_sha256=ctx.request_sha256, catalog=ctx.catalog,
@@ -109,6 +109,15 @@ def run_google_generation_once(
         gate_open=gate_open, allowed_buckets=ctx.allowed_buckets,
         output_prefix=ctx.output_prefix,
         allowed_output_buckets=ctx.allowed_output_buckets)
+    if result.state == 'completed':
+        # Medio SÍNCRONO (imagen del Estudio): los bytes vienen en la respuesta. Se suben al staging del MISMO
+        # intento y solo entonces se cierra el paso (el storage_adopt los adopta). Sin POST a Google aquí.
+        from .creative_inline_media_staging import stage_inline_outputs
+        stage_inline_outputs(
+            journal, authority=authority, fence=fence, result=result.dispatch,
+            output_prefix=ctx.output_prefix, preflight_receipt=ctx.preflight_receipt,
+            token=ctx.token, session=session)
+    return result
 
 
 @dataclass(frozen=True)

@@ -161,9 +161,9 @@ def _other_table_version():
 
 
 def test_the_8_second_text_video_with_veo_31_fast_is_priced_from_the_table_without_a_file():
-    # S4: sin fichero de operador y sin reiniciar. La tabla se observó el 28-10, hace más de un día, y vale.
-    c, now = FakeConnection(), datetime.now(timezone.utc)
+    # S4: sin fichero de operador y sin reiniciar. La tabla vale aunque su observación tenga más de un día.
     observed = date.fromisoformat(current_price_table().price(VEO_FAST).observed_at)
+    c, now = FakeConnection(), datetime.combine(observed + timedelta(days=3), datetime.min.time(), timezone.utc)
     assert now.date() - observed > timedelta(days=1)
     card = _quote(c, now)
     (row,) = c.state['quotes'].values()

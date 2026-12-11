@@ -81,6 +81,9 @@ class AdoptionContext:
     # age-disambig de adopt_from_staging (0 objetos en staging: dentro de ventana ⇒ pending; pasada ⇒
     # terminal, nunca un bucle). None ⇒ no se puede acotar por tiempo (conservador: pending).
     parent_provider_started_at: datetime | None = None
+    # Medio SÍNCRONO del Estudio (imagen): no hay operación LRO que consultar; los bytes ya están en el staging
+    # del intento padre y se adoptan desde ahí (creative_inline_media_adoption).
+    inline: bool = False
 
 
 @runtime_checkable
@@ -137,6 +140,12 @@ def run_google_adoption_once(
     # así que la incertidumbre de adopción PODRÍA mapearse a REINTENTO (record_rejected_retryable)
     # en vez de unknown terminal; ambas son seguras. Aquí se mantiene la conservadora (unknown);
     # el dueño decide si prefiere reintento para recuperar el clip ante un fallo transitorio.
+
+    if ctx.inline:
+        from .creative_inline_media_adoption import adopt_inline_output
+        return adopt_inline_output(
+            journal, authority, fence, ctx, session,
+            lambda state, reasons=(), receipt=None: AdoptionOutcome(state, tuple(reasons), receipt))
 
     # 1) Una sola consulta de la operación (recovery con el prefijo persistido).
     try:
@@ -351,6 +360,12 @@ def adopt_from_staging(database, settings, claim: CreativeAttemptClaim, *,
         raise ValueError('El contexto de adopción no es canónico.')
     journal = CreativeExecutionEnvelopeJournal(
         database, settings, kind='storage_adopt', max_attempts=max_attempts)
+
+    if ctx.inline:
+        from .creative_inline_media_adoption import adopt_inline_output
+        return adopt_inline_output(
+            journal, authority, fence, ctx, session,
+            lambda state, reasons=(), receipt=None: AdoptionOutcome(state, tuple(reasons), receipt))
 
     # 1) LISTA READ-ONLY de EXACTAMENTE ctx.expected_output_prefix (prefijo trusted persistido; NO poll al
     # LRO caduco, NO reconstrucción, NO glob). Mapea cada final a la transición durable del journal.

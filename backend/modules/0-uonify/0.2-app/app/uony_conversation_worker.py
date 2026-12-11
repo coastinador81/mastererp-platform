@@ -59,6 +59,10 @@ ADK_ALLOWED_TOOLS = frozenset({
     'get_creative_preparation',
     # Vídeo desde texto (paso 5, 28-11): valida el brief en memoria; la cotización va en finish(), bajo el lease.
     'prepare_text_video',
+    'prepare_image',  # Imagen (paso 1, 10-12): igual que el vídeo desde texto, cotización en finish().
+    'prepare_voiceover', 'prepare_music',  # Voz en off y música (paso 2, 10-12): igual.
+    'prepare_shot_video',  # Vídeo de un plano desde su imagen (10-12): igual que la imagen.
+    'get_estudio_progress',  # Piloto automático (10-12): lectura de las piezas del hilo.
     'request_drive_scope', 'list_drive_folders', 'list_drive_files', 'get_drive_item',
     'count_drive_folders', 'read_drive_document',
     'get_finance_context', 'list_finance_documents', 'get_finance_document',  # ERP: GET, nunca en voz (C5).
@@ -234,6 +238,11 @@ class ConversationWorker:
                     else:  # C5: la credencial del ERP, solo en encargos escritos de este worker.
                         attach_erp(self,user,job,body,context)
                         context.text_video.enable(self.settings,user)  # Vídeo desde texto: solo por escrito.
+                        context.text_image.enable(self.settings,user)  # Imagen: solo por escrito.
+                        context.voiceover.enable(self.settings,user)  # Voz en off: solo por escrito.
+                        context.music.enable(self.settings,user)  # Música: solo por escrito.
+                        context.shot_video.enable(self.settings,user)  # Plano desde imagen: solo por escrito.
+                        context.estudio_progress.enable(self.settings,user)  # Piloto automático: lectura.
                     # A written Drive order reaches the agent, which asks the server
                     # for its scope (request_drive_scope); no regex answers it and
                     # no second click is required («Consultor google», F0).
