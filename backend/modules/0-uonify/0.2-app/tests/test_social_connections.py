@@ -123,7 +123,7 @@ def test_publicar_exige_conexion(environment):
     with client_for(config, provider) as client:
         login(client, provider)
         answer = client.post('/api/connections/social/youtube/publications',
-                             json={'fileId': 'abc', 'title': 'Reloj', 'caption': '', 'requestId': str(uuid4())})
+                             json={'jobId': 'abc', 'title': 'Reloj', 'caption': '', 'requestId': str(uuid4())})
         assert answer.status_code == 409 and answer.json()['error'] == 'not_connected'
 
 
@@ -155,3 +155,13 @@ def test_errores_saneados():
         assert error.code == 'reauthorize'
     else:
         raise AssertionError('debía fallar')
+
+
+def test_una_sola_pieza_por_publicacion(environment):
+    config, provider, database = environment
+    with client_for(config, provider) as client:
+        login(client, provider)
+        both = {'jobId': 'a', 'fileId': 'b', 'title': 'Reloj', 'requestId': str(uuid4())}
+        assert client.post('/api/connections/social/x/publications', json=both).status_code == 400
+        none = {'title': 'Reloj', 'requestId': str(uuid4())}
+        assert client.post('/api/connections/social/x/publications', json=none).status_code == 400

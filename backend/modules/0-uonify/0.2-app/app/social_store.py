@@ -1,8 +1,13 @@
-"""Persistencia y proyecciones de las redes sociales (migración 157). Nada de esto lleva tokens al navegador."""
+"""Persistencia y proyecciones de las redes sociales (migración 158). Nada de esto lleva tokens al navegador."""
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from .google_cloud_provider import CloudError
+import requests
+
+from .creative_clips_only_drive_delivery_store import ClipsOnlyDriveDeliveryStoreError, clips_only_resolve_adopted_clip
+from .creative_clips_only_live_provider import ClipsOnlyIdentity
+from .creative_clips_only_token_provider import ClipsOnlyTokenError, clips_only_token_provider
+from .google_cloud_provider import SCOPE, CloudError
 from .social_networks import SocialError
 
 MAX_VIDEO = 64 * 1024 * 1024
@@ -20,6 +25,8 @@ MESSAGES = {
     'video_too_large': 'El vídeo supera 64 MB. Prueba con una versión más corta o en 720p.',
     'staging_unavailable': 'Threads necesita un enlace temporal al vídeo y aún no está configurado.',
     'not_connected_drive': 'Conecta Google Drive para publicar tus vídeos de Estudio.',
+    'cloud_unavailable': 'No puedo leer la pieza en tu Google Cloud. Vuelve a conectarlo en Nexus.',
+    'piece_not_ready': 'Esa pieza de Estudio aún no está lista.',
 }
 
 
@@ -86,3 +93,42 @@ def public_link(apps, video):
     key = f'publicar/{uuid4()}.mp4'
     s3.put_object(Bucket=bucket, Key=key, Body=video, ContentType='video/mp4')
     return s3.generate_presigned_url('get_object', Params={'Bucket': bucket, 'Key': key}, ExpiresIn=3600)
+
+
+def cloud_video(connection, cloud, cipher, user_id, job_id):
+    """Bytes del MP4 de una pieza de Estudio desde el bucket del propio cliente (su conexión de Cloud)."""
+    user = connection.execute('SELECT id,google_subject FROM users WHERE id=%s', (user_id,)).fetchone()
+    row = connection.execute('''SELECT google_subject,project_id,status,project_check,refresh_encrypted,scope
+        FROM google_cloud_connections WHERE user_id=%s''', (user_id,)).fetchone()
+    checks = row.get('project_check') if row else None
+    if (not row or row['google_subject'] != user['google_subject'] or row['status'] != 'connected'
+            or not isinstance(checks, dict) or checks.get('ready') is not True
+            or SCOPE not in (row.get('scope') or '').split()):
+        raise SocialError('cloud_unavailable')
+    try:
+        adopted = clips_only_resolve_adopted_clip(connection, user_id=str(user_id), job_id=job_id)
+    except ClipsOnlyDriveDeliveryStoreError:
+        raise SocialError('piece_not_ready') from None
+    receipt = adopted.receipt
+    if receipt.mime_type != 'video/mp4':
+        raise SocialError('not_video')
+    identity = ClipsOnlyIdentity(user_id=str(user_id), google_subject=user['google_subject'], project_id=row['project_id'])
+    try:
+        token = clips_only_token_provider(connection_loader=lambda _id: dict(row), cipher=cipher, cloud=cloud)(identity)
+    except (CloudError, ClipsOnlyTokenError):
+        raise SocialError('cloud_unavailable') from None
+    url = ('https://storage.googleapis.com/storage/v1/b/' + requests.utils.quote(receipt.bucket, safe='')
+           + '/o/' + requests.utils.quote(receipt.name, safe=''))
+    answer = requests.get(url, params={'alt': 'media', 'generation': str(receipt.generation)},
+                          headers={'Authorization': 'Bearer ' + token}, stream=True, timeout=(10, 120))
+    if answer.status_code != 200:
+        answer.close()
+        raise SocialError('cloud_unavailable')
+    data, size = [], 0
+    for chunk in answer.iter_content(256 * 1024):
+        size += len(chunk)
+        if size > MAX_VIDEO:
+            answer.close()
+            raise SocialError('video_too_large')
+        data.append(chunk)
+    return b''.join(data)

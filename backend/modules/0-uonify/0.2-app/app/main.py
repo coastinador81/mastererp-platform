@@ -166,8 +166,8 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     drive_router, drive_callback = drive_oauth_routes(settings, database, drive)
     app.include_router(drive_router)
     app.include_router(drive_routes(settings, database, drive))
-    # Nexus · redes sociales (157): conectar cada red y publicar vídeos de Estudio con el clic del cliente.
-    app.include_router(social_routes(settings, database, drive))
+    # Nexus · redes sociales (158): conectar cada red y publicar vídeos de Estudio con el clic del cliente.
+    app.include_router(social_routes(settings, database, drive, cloud))
     app.include_router(cloud_router)
     # Contexto ERP y pantallas; el acceso central se registra con auth.routes.
     login_google = provider or GoogleProvider(settings)

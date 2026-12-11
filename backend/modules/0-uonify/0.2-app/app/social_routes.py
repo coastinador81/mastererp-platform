@@ -5,11 +5,11 @@ POST   /api/connections/social/{red}/start             → {authUrl, flowId}: ab
 GET    /api/connections/social/flows/{flowId}          → estado de esa ventana
 GET    /api/connections/social/{red}/callback          → retorno OAuth de la red
 DELETE /api/connections/social/{red}                   → desconectar
-POST   /api/connections/social/{red}/publications      → publicar un vídeo de Drive (clic del cliente)
+POST   /api/connections/social/{red}/publications      → publicar una pieza de Estudio (jobId) o un MP4 de Drive (fileId)
 GET    /api/connections/social/publications/{id}       → estado de esa publicación
 
 Publicar es un acto del cliente: solo esta ruta, con su sesión y su origen, publica. Uony no tiene
-herramienta para publicar. Tablas de la migración 157 (`social_*`), todas en cascada desde `users`.
+herramienta para publicar. Tablas de la migración 158 (`social_*`), todas en cascada desde `users`.
 """
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
@@ -26,7 +26,7 @@ from .onboarding import StrictBody, require_user
 from .security import SESSION_COOKIE, clear_cookie, digest, limit_start, random_token, require_origin, set_cookie
 from .social_networks import NETWORKS, SocialError, account, app_for, authorization_url, exchange, load_apps, refresh
 from .social_publish import publish
-from .social_store import (MESSAGES, drive_video, public_link, public_publication, row_status, save_connection,
+from .social_store import (MESSAGES, cloud_video, drive_video, public_link, public_publication, row_status, save_connection,
                            set_publication)
 
 COOKIE = 'uonify_social_oauth'
@@ -38,13 +38,15 @@ class StartBody(StrictBody):
 
 
 class PublishBody(StrictBody):
-    fileId: str = Field(pattern=r'^[A-Za-z0-9_-]{1,200}$')
+    """La pieza: `jobId` (Estudio, en el bucket del cliente) o `fileId` (un MP4 de su Drive). Solo uno."""
+    jobId: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_-]{1,200}$')
+    fileId: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_-]{1,200}$')
     title: str = Field(min_length=1, max_length=200)
     caption: str = Field(default='', max_length=3000)
     requestId: UUID = Field(strict=False)
 
 
-def routes(settings, database, drive, http=None, spawn=None):
+def routes(settings, database, drive, cloud=None, http=None, spawn=None):
     router = APIRouter(prefix=PATH)
     cipher = Fernet(settings.encryption_key)
     http = http or requests.Session()
@@ -148,7 +150,7 @@ def routes(settings, database, drive, http=None, spawn=None):
             connection.execute('DELETE FROM social_connections WHERE user_id=%s AND network=%s', (user['id'], network.id))
         return {'network': row_status(network, None, bool(app_for(apps(), network)))}
 
-    def run(publication_id, user_id, network_id, file_id, post):
+    def run(publication_id, user_id, network_id, source, post):
         network = NETWORKS[network_id]
         try:
             with database.connect() as connection:
@@ -157,7 +159,9 @@ def routes(settings, database, drive, http=None, spawn=None):
                                          (user_id, network_id)).fetchone()
                 if not row:
                     raise SocialError('not_connected')
-                video = drive_video(connection, drive, cipher, user_id, file_id)
+                kind, identifier = source
+                video = (cloud_video(connection, cloud, cipher, user_id, identifier) if kind == 'estudio'
+                         else drive_video(connection, drive, cipher, user_id, identifier))
             access = cipher.decrypt(row['access_encrypted'].encode()).decode()
             if row['refresh_encrypted']:
                 fresh = refresh(http, network, app_for(apps(), network),
@@ -185,21 +189,24 @@ def routes(settings, database, drive, http=None, spawn=None):
     def create(network_id: str, body: PublishBody, request: Request):
         require_origin(request, settings.origin)
         network = network_of(network_id)
+        if bool(body.jobId) == bool(body.fileId):
+            raise HTTPException(400, detail={'error': 'invalid_request', 'message': 'Elige una sola pieza para publicar.'})
+        source = ('estudio', body.jobId) if body.jobId else ('drive', body.fileId)
         with database.connect() as connection:
             user = require_user(connection, request)
             row = connection.execute("SELECT status FROM social_connections WHERE user_id=%s AND network=%s",
                                      (user['id'], network.id)).fetchone()
             if not row or row['status'] != 'connected':
                 raise HTTPException(409, detail={'error': 'not_connected', 'message': MESSAGES['not_connected']})
-            item = connection.execute('''INSERT INTO social_publications(id,user_id,network,request_id,drive_file_id,title,caption)
-                VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(user_id,network,request_id) DO NOTHING RETURNING *''',
-                (uuid4(), user['id'], network.id, body.requestId, body.fileId, body.title, body.caption)).fetchone()
+            item = connection.execute('''INSERT INTO social_publications(id,user_id,network,request_id,source_kind,source_id,title,caption)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(user_id,network,request_id) DO NOTHING RETURNING *''',
+                (uuid4(), user['id'], network.id, body.requestId, *source, body.title, body.caption)).fetchone()
             if not item:  # Mismo clic repetido: nunca se publica dos veces.
                 item = connection.execute('SELECT * FROM social_publications WHERE user_id=%s AND network=%s AND request_id=%s',
                                           (user['id'], network.id, body.requestId)).fetchone()
                 return {'publication': public_publication(item)}
         spawn(run, {'publication_id': item['id'], 'user_id': user['id'], 'network_id': network.id,
-                    'file_id': body.fileId, 'post': {'title': body.title, 'caption': body.caption or body.title}})
+                    'source': source, 'post': {'title': body.title, 'caption': body.caption or body.title}})
         return {'publication': public_publication(item)}
 
     @router.get('/publications/{publication_id}')

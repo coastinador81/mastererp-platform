@@ -5,7 +5,8 @@ export type SocialNetworkId = 'youtube' | 'tiktok' | 'facebook' | 'instagram' | 
 export type SocialStatus = 'app_pending' | 'disconnected' | 'connected' | 'reauthorize';
 export interface SocialNetwork { id: SocialNetworkId; name: string; status: SocialStatus; account?: string; privateOnly?: boolean }
 export interface SocialPublication { id: string; network: SocialNetworkId; status: 'queued' | 'publishing' | 'published' | 'failed'; url?: string | null; error?: string; message?: string }
-export interface PublishRequest { fileId: string; title: string; caption?: string; requestId: string }
+/** La pieza: jobId (pieza de Estudio en el Google Cloud del cliente) o fileId (MP4 de su Drive), solo uno. */
+export interface PublishRequest { jobId?: string; fileId?: string; title: string; caption?: string; requestId: string }
 
 const base = '/connections/social';
 /** Contrato de Nexus · redes sociales. Publicar es siempre un clic del cliente; Uony no publica. */
