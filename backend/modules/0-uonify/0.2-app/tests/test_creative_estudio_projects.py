@@ -134,7 +134,7 @@ def test_ajeno_y_validacion(db, estados):
 def test_herramientas_de_uony_guardan_en_commit_y_enlazan_la_pieza(db, estados):
     with db.connect() as c:
         user = _user(c)
-        _element(c, user, 'KheledAutomatic', 'product')
+        _element(c, user, '@KheledAutomatic', 'product')  # en ai-dev el nombre guarda la @
     settings = type('S', (), {'creative_upload_pilot_user_ids': (str(user['id']),)})()
     tools = EstudioProjectTools(db, user, THREAD)
     assert tools.call('get_estudio_projects', {})['error'] == 'not_available'
