@@ -8,7 +8,7 @@ import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { fail, HttpResponse, mock } from '@/shared/mocks/utils';
 import { workspaceRoutes } from '../routes';
 import { useMastererp } from '../hooks/useMastererp';
-import { demoConnection, demoStatus } from '../mocks/demo';
+import { connectDemo, demoStatus } from '../mocks/demo';
 import { handlers } from '../mocks/handlers';
 
 const ui = vi.hoisted(() => ({ isNavigationOpen: false, focusComposer: vi.fn(), announce: vi.fn(), setSheetTitle: vi.fn() }));
@@ -34,7 +34,7 @@ beforeAll(async () => {
 afterAll(() => server.close());
 beforeEach(() => {
   vi.clearAllMocks();
-  demoConnection.set({ connected: false, tenantId: null, companyId: null });
+  connectDemo();
   useMastererp.setState({ status: 'idle', message: null, spaces: [], tenant: '', context: null, company: '' });
 });
 afterEach(() => server.resetHandlers());
@@ -58,21 +58,19 @@ const menu = async () => {
 };
 
 /** Conecta la simulación desde la tarjeta del menú, como haría la persona. */
-async function connect(user: ReturnType<typeof userEvent.setup>) {
+async function connect() {
   const panel = await menu();
-  await user.click(await within(panel).findByRole('button', { name: 'Conectar MasterERP' }));
   expect(await within(panel).findByText('Espacio DEMO · Empresa DEMO', {}, LAZY)).toBeInTheDocument();
   return panel;
 }
 
-test('sin conexión: menú de ejemplo y tarjeta para conectar; al conectar, datos del ERP con sus permisos', async () => {
-  const user = userEvent.setup();
+test('la sesión central aporta el contexto sin controles de conexión manual', async () => {
   renderAt('/espacio/erp');
   const panel = await menu();
-  expect(await within(panel).findByText(/la conexión se simula con datos de ejemplo/)).toBeInTheDocument();
+  expect(within(panel).queryByRole('button', { name: 'Conectar MasterERP' })).not.toBeInTheDocument();
   expect(within(panel).getByRole('button', { name: 'Clientes' })).toBeEnabled();
-  await connect(user);
-  expect(within(panel).getByText('Simulación')).toBeInTheDocument();
+  await connect();
+  expect(within(panel).queryByText('Sin conectar')).not.toBeInTheDocument();
   expect(screen.getByTestId('topbar-center')).toHaveTextContent('Vista local · ERP simulado');
   for (const name of ['Clientes', 'Ventas', 'Proveedores', 'Compras', 'Órdenes de compra', 'Facturas de proveedores', 'Sugerencias de compras']) {
     expect(within(panel).getByRole('button', { name })).toBeEnabled();
@@ -84,9 +82,8 @@ test('sin administration.read en el contexto, Ventas sale como «Sin acceso» (m
     const status = demoStatus();
     return HttpResponse.json({ connection: { ...status, permissions: (status.permissions ?? []).filter(code => code !== 'administration.read') }, accessAllowed: true });
   }));
-  const user = userEvent.setup();
   renderAt('/espacio/erp');
-  const panel = await connect(user);
+  const panel = await connect();
   expect(within(panel).getByText('Ventas').closest('[aria-disabled]')).toHaveTextContent('Sin acceso');
   expect(within(panel).getByRole('button', { name: 'Compras' })).toBeEnabled();
 });
@@ -94,7 +91,7 @@ test('sin administration.read en el contexto, Ventas sale como «Sin acceso» (m
 test('Compras: lista por el servidor con referencias opacas y ficha con los textos del equipo', async () => {
   const user = userEvent.setup();
   const router = renderAt('/espacio/erp');
-  const panel = await connect(user);
+  const panel = await connect();
   await user.click(within(panel).getByRole('button', { name: 'Compras' }));
   const list = await screen.findByRole('complementary', { name: 'Compras' }, LAZY);
   expect(await within(list).findByText('VES 18.450,50 · Suministros Horizonte DEMO')).toBeInTheDocument();
@@ -113,7 +110,7 @@ test('Compras: lista por el servidor con referencias opacas y ficha con los text
 test('Ventas: búsqueda en el servidor (q) y ficha con el detalle de la venta', async () => {
   const user = userEvent.setup();
   renderAt('/espacio/erp');
-  const panel = await connect(user);
+  const panel = await connect();
   await user.click(within(panel).getByRole('button', { name: 'Ventas' }));
   const list = await screen.findByRole('complementary', { name: 'Ventas' }, LAZY);
   expect(await within(list).findByRole('button', { name: /DEMO-VT-1002/ })).toBeInTheDocument();
@@ -129,7 +126,7 @@ test('un 403 de la API enseña el texto del equipo y no ofrece reintentar', asyn
   server.use(http.get(mock('/erp/clientes'), () => fail(403, 'Acceso denegado.', 'erp_denied')));
   const user = userEvent.setup();
   renderAt('/espacio/erp');
-  const panel = await connect(user);
+  const panel = await connect();
   await user.click(within(panel).getByRole('button', { name: 'Clientes' }));
   const list = await screen.findByRole('complementary', { name: 'Clientes' }, LAZY);
   expect(await within(list).findByRole('alert')).toHaveTextContent('Acceso denegado.');

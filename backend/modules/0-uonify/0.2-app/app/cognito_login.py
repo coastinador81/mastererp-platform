@@ -11,11 +11,12 @@ from .mastererp_config import load_mastererp_config
 from .mastererp_types import ErpError
 from .mastererp_api import spaces
 from .mastererp_oauth import resolve_context
+from .cognito_identity_store import resolve as resolve_user
 
 
 @dataclass(repr=False)
 class FederatedIdentity:
-    subject: str
+    subject: str | None
     email: str
     name: str
     cognito_subject: str
@@ -24,6 +25,7 @@ class FederatedIdentity:
     status: str
     tenant_id: str | None
     company_id: str | None
+    auth_provider: str = 'google'
 
 
 def google_subject(claims):
@@ -50,47 +52,36 @@ class CognitoGoogleLogin:
     def __init__(self, settings):
         self.settings = settings
         base = load_mastererp_config()
-        self.config = replace(base, callback_path='/api/auth/google/callback',
+        self.config = replace(base, callback_path='/api/auth/cognito/callback',
                               scopes=base.scopes + (() if 'profile' in base.scopes else ('profile',)))
 
-    def authorization_url(self, state, nonce, verifier):
+    def authorization_url(self, state, nonce, verifier, *, provider='Google'):
         return cognito.authorization_url(self.config, self.settings.origin, state, nonce, verifier,
-                                         identity_provider='Google')
+                                         identity_provider=provider)
 
-    def identity(self, code, nonce, verifier):
+    def identity(self, code, nonce, verifier, *, provider='Google'):
         tokens = cognito.exchange(self.config, self.settings.origin, code, verifier)
         try:
             claims = cognito.validated_id_claims(self.config, tokens['id_token'], nonce)
             access = cognito.check_access_token(self.config, tokens['access_token'])
             email = claims.get('email')
-            if (access['sub'] != claims['sub'] or claims.get('email_verified') is not True
+            if (access['sub'] != claims['sub'] or provider == 'Google' and claims.get('email_verified') is not True
                     or not isinstance(email, str) or '@' not in email or len(email) > 320):
                 raise ErpError('erp_invalid')
-            subject = google_subject(claims)
+            subject = google_subject(claims) if provider == 'Google' or claims.get('identities') is not None else None
             with cognito.http_client() as http:
                 status, tenant, company = resolve_context(
                     tokens['access_token'], None,
                     lambda token, tenant_id=None: spaces(self.config, token, tenant_id, client=http))
             return FederatedIdentity(subject, email, str(claims.get('name', ''))[:200],
                                      claims['sub'], tokens['refresh_token'], access['scope'],
-                                     status, tenant, company)
+                                     status, tenant, company, 'email' if provider == 'COGNITO' else 'google')
         except Exception:
             cognito.revoke(self.config, tokens['refresh_token'])
             raise
 
     def persist(self, connection, cipher, identity):
-        # Serialise creation by Google subject, including the absent-user case.
-        connection.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))',
-                           ('uonify-login:' + identity.subject,))
-        user = connection.execute('SELECT * FROM users WHERE google_subject=%s FOR UPDATE',
-                                  (identity.subject,)).fetchone()
-        if user and user.get('deletion_requested_at'):
-            raise ErpError('erp_denied')
-        if not user:
-            from uuid import uuid4
-            user = connection.execute('''INSERT INTO users(id,google_subject,email,display_name)
-                VALUES(%s,%s,%s,%s) RETURNING *''',
-                (uuid4(), identity.subject, identity.email, identity.name)).fetchone()
+        user = resolve_user(connection,self.config.issuer,identity)
         current = store.load(connection, user['id'])
         if current and (current['issuer'], current['cognito_sub']) != (self.config.issuer, identity.cognito_subject):
             raise ErpError('erp_changed')

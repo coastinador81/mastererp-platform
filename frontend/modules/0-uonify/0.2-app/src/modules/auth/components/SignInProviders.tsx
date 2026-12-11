@@ -4,6 +4,7 @@ import { openEmailView } from '../flows/email';
 import { useAuthConfig, useProviders } from '../hooks/useAuthConfig';
 import { useAuthUi } from '../state/authUi';
 import { BRAND, GoogleMark } from './brand';
+import { navigation } from '../flows/navigation';
 
 /**
  * Las tres formas de entrar. «Continuar con ChatGPT» es el único botón sólido
@@ -50,17 +51,20 @@ export function SignInProviders() {
           </button>
         ) : null}
         {providers.includes('email') ? (
-          <button className="uon-auth-provider is-secondary" type="button" data-auth-provider="email" disabled={providerDisabled} onClick={openEmailView}>
+          <button className="uon-auth-provider is-secondary" type="button" data-auth-provider="email" disabled={providerDisabled}
+            onClick={() => config?.emailMode === 'redirect' ? navigation.hard('/api/auth/email/entrar') : openEmailView()}>
             <span className="uon-auth-provider-mark">
               <Icon name="auth-mail" size={20} />
             </span>
-            <span>Continuar con tu correo</span>
+            <span>{config?.emailMode === 'redirect' ? 'Iniciar con correo' : 'Continuar con tu correo'}</span>
             <span className="uon-auth-provider-arrow" aria-hidden="true">→</span>
           </button>
         ) : null}
       </div>
       <p className="uon-auth-help">
-        {providers.length === 1 && providers[0] === 'google'
+        {config?.emailMode === 'redirect'
+          ? 'Tu contraseña se verifica en la página segura de acceso. Conectar Drive o Gemini requiere una autorización aparte.'
+          : providers.length === 1 && providers[0] === 'google'
           ? 'Google confirma tu nombre y tu correo. Tu contraseña permanece en Google. Conectar Drive o Gemini requerirá otro permiso.'
           : 'Con ChatGPT o Google, Uonify solo recibe tu nombre, tu correo y tu foto de perfil. Nunca ve tu contraseña ni tus conversaciones.'}
       </p>

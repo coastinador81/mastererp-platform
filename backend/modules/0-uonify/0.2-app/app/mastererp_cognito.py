@@ -44,7 +44,7 @@ def authorization_url(config, origin, state, nonce, verifier, *, identity_provid
         'redirect_uri': config.redirect_uri(origin), 'scope': ' '.join(config.scopes),
         'state': state, 'nonce': nonce, 'code_challenge': challenge, 'code_challenge_method': 'S256'}
     if identity_provider is not None:
-        if identity_provider != 'Google':
+        if identity_provider not in ('Google', 'COGNITO'):
             raise ValueError('Unsupported identity provider')
         params['identity_provider'] = identity_provider
     return config.hosted_ui + '/oauth2/authorize?' + urlencode(params)

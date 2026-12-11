@@ -22,6 +22,18 @@ beforeEach(() => {
 });
 afterEach(() => server.resetHandlers());
 
+test('el acceso con correo abre Cognito y no pide códigos ni contraseñas en Uonify', async () => {
+  server.use(http.get(mock('/auth/config'), () => HttpResponse.json({
+    provider:'google', mode:'redirect', providers:['google','email'], emailMode:'redirect', ready:true,
+  })));
+  renderAuthApp('/');
+  await act(() => openSignIn());
+  await userEvent.click(await screen.findByRole('button',{name:'Iniciar con correo'}));
+  expect(hard).toHaveBeenCalledWith('/api/auth/email/entrar');
+  expect(screen.queryByLabelText(/Contraseña/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/código de 6 dígitos/)).not.toBeInTheDocument();
+});
+
 test('usa Google real y no abre el selector de correo de la demo', async () => {
   const user = userEvent.setup();
   server.use(http.post(mock('/auth/google/start'), () => HttpResponse.json({ authUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=test' })));

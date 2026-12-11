@@ -135,7 +135,8 @@ describe('catálogo de Amazon y descargas', () => {
     const proxied: string[] = [];
     server.use(http.get('/api/amazon/aplus/image-proxy', ({ request }) => {
       proxied.push(new URL(request.url).searchParams.get('url') ?? '');
-      return new HttpResponse(new Blob(['jpeg'], { type: 'image/jpeg' }), { headers: { 'Content-Type': 'image/jpeg' } });
+      // Node's Response expects Blob.stream(), which jsdom's Blob does not provide.
+      return new HttpResponse(new TextEncoder().encode('jpeg'), { headers: { 'Content-Type': 'image/jpeg' } });
     }));
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     const user = userEvent.setup();
