@@ -73,7 +73,7 @@ export function EstudioStage({ entry, view }: { entry: EstudioLibraryEntry; view
   } else if (view?.phase === 'creating' && view.card) {
     body = <ConversationEstudioCard card={view.card} active={false} />;
   } else if (view && (view.phase === 'delivering' || view.phase === 'deliveryFailed')) {
-    body = <EstudioDeliveryCard eyebrow={label ?? 'Guardándose en tu Drive'} text={view.message ?? undefined} onRecheck={view.recheck} />;
+    body = <EstudioDeliveryCard eyebrow={label ?? 'Guardándose en tu Google Cloud'} text={view.message ?? undefined} onRecheck={view.recheck} />;
   } else {
     body = <p className="estudio-library-note" role="status">Comprobando tu vídeo…</p>;
   }
