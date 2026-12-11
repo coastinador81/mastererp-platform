@@ -108,10 +108,12 @@ class Settings:
 
 
 def load_settings():
-    login_provider = os.environ.get('UONIFY_LOGIN_PROVIDER', 'google')
+    directory = Path(os.environ.get('UONIFY_SECRETS_DIR', '/run/uonify'))
+    provider_file = directory / 'login-provider'
+    configured_provider = provider_file.read_text().strip() if provider_file.exists() else 'google'
+    login_provider = os.environ.get('UONIFY_LOGIN_PROVIDER', configured_provider)
     if login_provider not in ('google', 'cognito_google'):
         raise RuntimeError('UONIFY_LOGIN_PROVIDER no válido')
-    directory = Path(os.environ.get('UONIFY_SECRETS_DIR', '/run/uonify'))
     client = json.loads((directory / 'google-oauth.json').read_text()).get('web', {})
     origin = os.environ.get('UONIFY_ORIGIN', 'http://127.0.0.1:5173').rstrip('/')
     storefront_api_url = os.environ.get('UONIFY_STOREFRONT_API_URL', '').rstrip('/')

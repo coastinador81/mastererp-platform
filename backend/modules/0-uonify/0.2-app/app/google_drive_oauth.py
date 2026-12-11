@@ -4,7 +4,7 @@ from cryptography.fernet import Fernet
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import JSONResponse, RedirectResponse
 from .security import SESSION_COOKIE, digest, random_token, require_origin, set_cookie, clear_cookie, limit_start
-from .google_account import same_account, connection_matches, require_same_connection
+from .google_account import authorize_service_account, connection_matches, require_same_connection
 from .onboarding import require_user, StrictBody
 from .access import workspace_access
 from .onboarding_setup import preparation_user, preparation_allowed
@@ -119,7 +119,7 @@ def routes(settings, database, provider):
                 if user['id'] != attempt['user_id']:
                     return finish(request, 'invalid_state')
                 identity = provider.exchange(code,attempt['nonce'],cipher.decrypt(attempt['verifier_encrypted'].encode()).decode())
-                if not same_account(user, identity['subject']):
+                if not authorize_service_account(connection, user, identity['subject']):
                     return finish(request, 'account_mismatch')
                 connection.execute('''INSERT INTO google_drive_connections(user_id,google_subject,email,refresh_encrypted,scope)
                     VALUES(%s,%s,%s,%s,%s) ON CONFLICT(user_id) DO UPDATE SET

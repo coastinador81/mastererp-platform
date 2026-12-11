@@ -14,7 +14,7 @@ const HEADINGS: Record<SignInView, { overline: string; title: string }> = {
 function introFor(view: SignInView, email: string): string {
   if (view === 'email') return 'Te enviaremos un código de 6 dígitos para confirmar que el correo es tuyo. Sin contraseñas.';
   if (view === 'code') return `Hemos enviado un código de 6 dígitos a ${email}. Caduca en 10 minutos.`;
-  return 'Elige cómo quieres entrar. No necesitas contraseña.';
+  return 'Elige cómo quieres entrar.';
 }
 
 /**

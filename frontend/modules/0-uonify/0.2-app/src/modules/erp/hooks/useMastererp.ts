@@ -10,7 +10,6 @@ interface MastererpState {
   /** Texto para la persona (literales de la app de Finanzas del equipo). */
   message: string | null;
   recoveryRequired?: boolean;
-  identityLinkingAvailable?: boolean;
   spaces: Space[];
   tenant: string;
   context: SpaceContext | null;
@@ -25,20 +24,20 @@ interface MastererpState {
 const MODULE = 'erp.finance';
 const READ_PERMISSIONS = ['administration.parties.read', 'administration.purchases.read', 'administration.read'];
 
-type Patch = Partial<Pick<MastererpState, 'status' | 'message' | 'recoveryRequired' | 'identityLinkingAvailable' | 'spaces' | 'tenant' | 'context' | 'company' | 'moduleCatalog'>>;
+type Patch = Partial<Pick<MastererpState, 'status' | 'message' | 'recoveryRequired' | 'spaces' | 'tenant' | 'context' | 'company' | 'moduleCatalog'>>;
 
-const EMPTY = { recoveryRequired: false, identityLinkingAvailable: false, spaces: [], tenant: '', context: null, company: '', moduleCatalog: undefined };
+const EMPTY = { recoveryRequired: false, spaces: [], tenant: '', context: null, company: '', moduleCatalog: undefined };
 
 /**
  * Estado que devuelve el servidor de Uonify (custodia la cuenta del ERP, como Drive), con los
  * textos de session.jsx y Finance.jsx del equipo para cada caso.
  */
-function connectionPatch(live: LiveStatus): Patch {
+function fromLive(live: LiveStatus): Patch {
   if (live.subscriptionRequired) return { ...EMPTY, status: 'no-access', message: 'Necesitas una prueba o suscripción vigente para conectar tus herramientas.' };
   if (live.status === 'not_linked') return { ...EMPTY, status: 'no-access', message: 'Tu identidad todavía no tiene acceso asignado en MasterERP.' };
-  if (live.status === 'reauthorize') return { ...EMPTY, status: 'disconnected', recoveryRequired: true, message: 'El acceso a MasterERP necesita renovarse. Tu sesión de Uonify sigue abierta.' };
-  if (live.status === 'account_mismatch') return { ...EMPTY, status: 'error', message: 'La cuenta de MasterERP no coincide con la que conectaste. Desconecta para cambiar de cuenta.' };
-  if (live.status !== 'connected') return { ...EMPTY, status: 'disconnected', recoveryRequired: true, message: 'Conecta tu cuenta de MasterERP para acceder a este espacio.' };
+  if (live.status === 'reauthorize') return { ...EMPTY, status: 'disconnected', recoveryRequired: true, message: 'Tu acceso necesita renovarse. Vuelve a iniciar sesión.' };
+  if (live.status === 'account_mismatch') return { ...EMPTY, status: 'error', recoveryRequired: true, message: 'La identidad no coincide con la cuenta existente. Inicia con correo para conservar tu acceso.' };
+  if (live.status !== 'connected') return { ...EMPTY, status: 'disconnected', recoveryRequired: true, message: 'Inicia sesión para acceder a este espacio.' };
   const spaces = (live.spaces ?? []).filter(space => typeof space?.id === 'string' && typeof space?.name === 'string');
   const tenant = live.tenantId ?? '';
   if (!spaces.length) return { ...EMPTY, status: 'no-access', message: 'Todavía no tienes un espacio asignado.' };
@@ -50,10 +49,6 @@ function connectionPatch(live: LiveStatus): Patch {
   const company = companies.find(item => item.id === live.companyId)?.id ?? '';
   return { spaces, tenant, context, company, recoveryRequired: false, moduleCatalog: live.moduleCatalog, status: 'connected', message: company ? null : 'Selecciona una empresa para continuar.' };
 }
-
-const fromLive = (live: LiveStatus): Patch => ({
-  ...connectionPatch(live), identityLinkingAvailable: live.identityLinkingAvailable === true,
-});
 
 const failure = (error: unknown): Patch =>
   error instanceof MastererpError && error.status === 401

@@ -40,7 +40,7 @@ def routes(settings, database, google, authority=None):
 
     def admitted(connection, request):
         user = entitled(connection, request)
-        if str(user['id']) not in settings.identity_linking_user_ids:
+        if settings.login_provider == 'cognito_google' or str(user['id']) not in settings.identity_linking_user_ids:
             ledger.reject('identity_link_disabled', 403)
         return user
 

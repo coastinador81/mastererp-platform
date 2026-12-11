@@ -59,7 +59,7 @@ PRIVATE_TABLES = (
     'google_drive_connections', 'google_cloud_connections', 'amazon_connections',
     'amazon_vendor_connections', 'erp_identity_link_attempts', 'erp_connections',
     'billing_subscriptions', 'billing_checkouts', 'subscription_selections',
-    'access_periods', 'consent_acceptances', 'onboarding_profiles', 'sessions',
+    'access_periods', 'consent_acceptances', 'onboarding_profiles', 'sessions', 'auth_identities',
 )
 
 

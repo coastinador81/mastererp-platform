@@ -36,7 +36,7 @@ const SIGN_OUT_ERROR = 'No se pudo cerrar la sesión. Inténtalo de nuevo.';
 let signingOut = false;
 
 /** Salida local compartida; el borrado confirmado ya revocó la sesión en servidor. */
-export async function completeSignOut(deletedAccount?: string, broadcast = true): Promise<void> {
+export async function completeSignOut(deletedAccount?: string, broadcast = true, returnTo = HOME_PATH): Promise<void> {
   setSession(SIGNED_OUT);
   clearAuthStorage();
   window.dispatchEvent(new CustomEvent('uonify:identity-changed', { detail: { email: null } }));
@@ -47,7 +47,7 @@ export async function completeSignOut(deletedAccount?: string, broadcast = true)
     if (broadcast) notifyDeletedAccount(deletedAccount);
   }
   setSession(SIGNED_OUT);
-  navigation.hard(HOME_PATH);
+  navigation.hard(returnTo);
 }
 
 if (typeof window !== 'undefined') window.addEventListener('storage', event => {
@@ -68,8 +68,8 @@ export async function signOut(): Promise<void> {
   if (signingOut) return;
   signingOut = true;
   try {
-    await logout();
-    await completeSignOut();
+    const returnTo = await logout();
+    await completeSignOut(undefined, true, returnTo);
   } catch {
     toast.error(SIGN_OUT_ERROR);
   } finally {

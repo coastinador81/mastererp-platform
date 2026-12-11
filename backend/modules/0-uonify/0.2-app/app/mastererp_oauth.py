@@ -174,13 +174,15 @@ def routes(settings, database, identity_link_callback=None):
             user = require_user(connection, request)
             body = {'connection': store.public_status(connection, user, listing), 'available': True,
                     'accessAllowed': allowed}
-            if allowed and str(user['id']) in settings.identity_linking_user_ids:
+            if settings.login_provider != 'cognito_google' and allowed and str(user['id']) in settings.identity_linking_user_ids:
                 body['connection']['identityLinkingAvailable'] = True
         return {**body, 'listingError': error} if error else body
 
     @router.post(BASE + '/start')
     def start(request: Request, body: StartBody = StartBody()):
         require_origin(request, settings.origin)
+        if settings.login_provider == 'cognito_google':
+            return JSONResponse({'error':'central_login_managed','message':'El acceso se gestiona desde el inicio de sesión.'},status_code=409)
         limit_start(database, request)
         prefix = 'erp_popup_' if body.popup else 'erp_ecommerce_' if body.service == 'ecommerce' else 'erp_'
         state = prefix + random_token()
@@ -260,6 +262,8 @@ def routes(settings, database, identity_link_callback=None):
         require_origin(request, settings.origin)
         with database.connect() as connection:
             user = require_user(connection, request)
+            if settings.login_provider == 'cognito_google':
+                return JSONResponse({'error':'central_login_managed','message':'Para salir utiliza Cerrar sesión.'},status_code=409)
             refresh_encrypted = store.remove(connection, user['id'])
         if refresh_encrypted:
             try:

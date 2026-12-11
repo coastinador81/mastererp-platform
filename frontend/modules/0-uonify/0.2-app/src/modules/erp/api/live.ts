@@ -13,7 +13,6 @@ export const MASTERERP_LOGIN_ORIGIN = 'https://mastererp-dev-uonify-277352717693
  * referencias opacas que el servidor resuelve.
  */
 export interface LiveStatus {
-  identityLinkingAvailable?: boolean;
   status: 'connected' | 'disconnected' | 'reauthorize' | 'not_linked' | 'account_mismatch';
   email?: string | null;
   spaces?: Space[];

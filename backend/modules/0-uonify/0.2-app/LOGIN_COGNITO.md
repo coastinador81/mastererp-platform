@@ -1,4 +1,33 @@
-# Login Google unificado con Cognito
+# Acceso central con Cognito
+
+## Cambio en preparación: Google y correo
+
+La entrada pública ofrece «Continuar con Google» y «Iniciar con correo». Ambas
+usan el mismo cliente Cognito y `/api/auth/cognito/callback`, con state, nonce y
+PKCE. La contraseña se introduce en Cognito. Se retiran de la interfaz las tarjetas
+de vinculación y los controles para conectar o desconectar MasterERP. Se conserva
+la selección de espacio y empresa; cada API sigue autorizando las operaciones.
+
+La migración 156 añade `auth_identities(issuer, subject, user_id)` y conserva los
+vínculos existentes. La identidad de acceso sobrevive al cierre de sesión y a la
+revocación de credenciales. Google es opcional para las cuentas que entran con
+correo; su autorización para Drive o Cloud sigue siendo independiente. Nunca se
+fusionan cuentas por correo. Un conflicto de identidad rechaza el acceso.
+
+Activación pendiente: publicar el paquete 156, fijarlo en `migrations.lock`,
+superar CI, desplegar y configurar Google, scope profile y el callback central en
+el cliente existente. Después, el fichero privado `login-provider` con valor
+`cognito_google` activa ambos métodos para todos los nuevos accesos. El valor
+`google` conserva el modo anterior para una reversión controlada.
+
+El cierre de sesión elimina sesiones y credenciales, revoca el refresh y pasa por
+un puente local de un solo propósito hacia el logout de Cognito. No admite URLs
+de retorno proporcionadas por el cliente. No elimina identidades ni empresas.
+
+Las secciones siguientes documentan la implementación histórica de vinculación,
+no la experiencia pública objetivo. En modo central sus rutas quedan deshabilitadas.
+
+## Historial de la transición
 
 Estado 10-12-2026: base de login publicada. Vinculación explícita preparada en el
 árbol de trabajo, pendiente de pruebas y publicación. No se ha vinculado ningún
