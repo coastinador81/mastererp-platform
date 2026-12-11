@@ -78,7 +78,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   const lastProductIds = useRef<string[]>([]);
   const lastQuantities = useRef<Map<string, number>>(new Map());
   const [height] = useState(() => new Animated.Value(COLLAPSED_HEIGHT));
-  const expandedWidth = Math.min(430, Math.max(300, Math.min(width - 20, width * 0.92)));
+  const expandedWidth = Math.min(360, Math.max(260, Math.min(width - 40, width * 0.76))) + 15;
   const expandedHeight = width < 600
     ? Math.max(560, Math.min(Math.round(windowHeight * 0.92), windowHeight - 78))
     : EXPANDED_HEIGHT_DESKTOP;
