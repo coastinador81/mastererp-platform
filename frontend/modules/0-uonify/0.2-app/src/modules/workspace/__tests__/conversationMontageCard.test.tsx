@@ -9,7 +9,7 @@ const THREAD = 'estudio-clip:thread-1';
 const card: EstudioCard = { kind: 'plan', threadId: THREAD, title: 'Anuncio del reloj',
   meta: { format: 'Montaje', scenes: 2, resolution: '720p', engineLabel: 'Montaje de Uonify' },
   scenes: [{ index: 1, title: 'Vídeo', subtitle: 'Pieza 1' }, { index: 2, title: 'Música', subtitle: 'Pieza 3' }],
-  maxEur: null, quoteId: ID };
+  maxEur: '0', quoteId: ID };
 
 function stub(reads: MontageStatus[], start: MontageStatus = { state: 'running' }): EstudioMontageClient {
   const queue = [...reads];
