@@ -2,7 +2,7 @@
 import json
 from urllib.parse import urlsplit
 from botocore.exceptions import BotoCoreError, ClientError
-from botocore.config import Config
+from .identity_link_host import HostCognitoClient
 
 
 class LinkConflict(Exception):
@@ -25,9 +25,7 @@ class CognitoLinkAuthority:
     @property
     def client(self):
         if self._client is None:
-            import boto3
-            self._client = boto3.client('cognito-idp', region_name=self.region,
-                config=Config(connect_timeout=3, read_timeout=5, retries={'total_max_attempts': 1}))
+            raise RuntimeError('identity_link_context_required')
         return self._client
 
     def get(self, username):
@@ -58,6 +56,8 @@ class CognitoLinkAuthority:
     def ensure_link(self, row, *, allow_write):
         if row['cognito_issuer'] != self.issuer:
             raise LinkConflict('identity_changed')
+        if self._client is None:
+            self._client = HostCognitoClient(self.pool, row['user_id'])
         try:
             if self.linked(self.get(row['cognito_username']), row):
                 return  # Reconciliation after success, timeout or a repeated confirmation.

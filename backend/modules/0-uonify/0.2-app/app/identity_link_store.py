@@ -93,7 +93,7 @@ def reserve(connection, user, request, attempt_id):
     binding(connection, user, row)
     lease = uuid4()
     connection.execute('''UPDATE erp_identity_link_attempts SET status='applying',lease_token=%s,
-        lease_until=now()+interval '45 seconds',updated_at=now() WHERE id=%s''', (lease,row['id']))
+        lease_until=now()+interval '180 seconds',updated_at=now() WHERE id=%s''', (lease,row['id']))
     return row, lease
 
 

@@ -7,6 +7,8 @@ from pydantic import ValidationError
 from uuid import UUID, uuid4
 from app.identity_link_authority import CognitoLinkAuthority, LinkConflict, LinkUncertain
 from app.identity_link_routes import AttemptBody
+from app import identity_link_host
+from app.mastererp_control import ControlPlaneUnavailable
 
 ISSUER = 'https://cognito-idp.us-west-1.amazonaws.com/us-west-1_example'
 ROW = {'cognito_issuer':ISSUER,'cognito_sub':'native-sub','cognito_username':'native-user','google_subject':'google-sub'}
@@ -25,6 +27,38 @@ def test_attempt_accepts_json_uuid_string_and_converts_it_to_uuid():
 def test_attempt_rejects_invalid_references_and_extra_fields(payload):
     with pytest.raises(ValidationError):
         AttemptBody.model_validate(payload)
+
+
+def test_runtime_uses_the_host_socket_without_aws_credentials(monkeypatch):
+    calls = []
+    def send(method, path, **kwargs):
+        calls.append((method, path, kwargs))
+        return 200, {'Enabled': True}
+    monkeypatch.setattr(identity_link_host, 'request', send)
+    client = identity_link_host.HostCognitoClient('pool', 'owner')
+    assert client.admin_get_user(UserPoolId='pool', Username='native')['Enabled']
+    assert calls == [('POST', '/v1/identity-links/google/read', {
+        'admin_id': 'owner', 'payload': {'username': 'native'}})]
+    with pytest.raises(ValueError):
+        client.admin_get_user(UserPoolId='another-pool', Username='native')
+    assert len(calls) == 1
+
+
+def test_host_apply_uses_only_fixed_google_and_native_fields(monkeypatch):
+    calls = []
+    monkeypatch.setattr(identity_link_host, 'request', lambda *args, **kwargs: (calls.append((args,kwargs)) or (200, {})))
+    client = identity_link_host.HostCognitoClient('pool', 'owner')
+    client.admin_link_provider_for_user(UserPoolId='pool',
+        DestinationUser={'ProviderName':'Cognito','ProviderAttributeValue':'native'},
+        SourceUser={'ProviderName':'Google','ProviderAttributeName':'Cognito_Subject','ProviderAttributeValue':'google'})
+    assert calls == [(('POST','/v1/identity-links/google/apply'), {
+        'admin_id':'owner','payload':{'username':'native','google_subject':'google'}})]
+
+
+def test_host_transport_failure_is_never_treated_as_success(monkeypatch):
+    monkeypatch.setattr(identity_link_host, 'request', lambda *args, **kwargs: (503, {}))
+    with pytest.raises(ControlPlaneUnavailable):
+        identity_link_host.HostCognitoClient('pool','owner').admin_get_user(UserPoolId='pool',Username='native')
 
 
 class Client:

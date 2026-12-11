@@ -47,8 +47,9 @@ en el mismo directorio que las otras listas piloto. No subir sus UUID reales a G
 Esta lista habilita **vinculación**, no el login federado global. Mantener
 `UONIFY_LOGIN_PROVIDER=google`. Conciliar pendientes antes de retirar admisiones.
 
-El adaptador AWS solo se construye al confirmar. El rol de runtime necesita estas
-acciones limitadas al pool DEV; este fragmento es para revisión, no está aplicado:
+El adaptador se construye al confirmar y usa el socket existente del firmador del
+host (`MASTERERP_CONTROL_SOCKET`), no credenciales AWS dentro de Docker. El rol del
+host necesita estas acciones limitadas al pool DEV; este fragmento es para revisión:
 
 ```json
 {
@@ -61,11 +62,25 @@ acciones limitadas al pool DEV; este fragmento es para revisión, no está aplic
 }
 ```
 
-Hay que identificar el rol efectivo del contenedor y revisar su límite y región
-con el propietario de identidad. No ampliar roles CI ni inyectar claves de un
-administrador. Estas acciones otorgan al backend capacidad administrativa sobre ese
-pool; IAM no comprueba la doble prueba, que reside en el servidor. Esta entrega no
-incluye una autoridad aislada ni cambios de Infrastructure.
+Diagnóstico del operador: el rol del host permite AdminGetUser, pero deniega
+AdminLinkProviderForUser. La API no tiene credenciales AWS y el salto IMDSv2 está en
+1. Se prepara la integración con el firmador existente, manteniendo esos límites.
+No ampliar roles CI ni inyectar claves de administrador ni credenciales del host.
+El firmador admite solo lectura y vinculación Google en el pool fijo, sin devolver
+credenciales ni firmar destinos arbitrarios. También exige admisión en el mismo
+fichero piloto privado del host; no se ha habilitado ninguna cuenta.
+
+Las pruebas OAuth, el destino y el consentimiento se verifican en Platform; IAM y
+el firmador no acreditan por sí solos el control de las dos cuentas. El socket es
+una frontera de transporte/credenciales, no una validación independiente de esas
+pruebas frente a una API comprometida. El lease se amplía a 180 segundos para
+cubrir las lecturas y la escritura secuenciales por el transporte del host.
+
+Infrastructure prepara cambios en `host/control/owner-access-iam.yaml`, el firmador
+existente y la validación de listas piloto del cargador SSM. Pendiente de pruebas,
+publicación, change set IAM revisado y actualización del servicio del firmador.
+Después se publica la nueva imagen Platform. El despliegue de imagen no actualiza
+el servicio systemd del firmador: son pasos distintos. La migración 155 no cambia.
 
 ### URLs necesarias antes del piloto
 
