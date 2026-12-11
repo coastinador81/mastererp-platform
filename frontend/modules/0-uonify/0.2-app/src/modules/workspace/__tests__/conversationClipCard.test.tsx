@@ -120,8 +120,8 @@ it('lista al recargar: «Guardándose en tu Drive» hasta que la entrega da el f
   let deliver: (value: { fileId: string }) => void = () => {};
   const client = stub([withJob('ready')], { preview: vi.fn(() => new Promise<{ fileId: string }>(resolve => { deliver = resolve; })) });
   mount(client);
-  const pending = await screen.findByRole('status', { name: 'Tu vídeo se creó; se está guardando en tu Drive' });
-  expect(pending).toHaveTextContent('Guardándose en tu Drive');
+  const pending = await screen.findByRole('status', { name: 'Tu pieza se creó; se está guardando en tu Google Cloud' });
+  expect(pending).toHaveTextContent('Guardándose en tu Google Cloud');
   await act(async () => deliver({ fileId: FILE }));
   expect(screen.getByRole('region', { name: `Resultado: ${plan.title}` })).toBeInTheDocument();
 });
@@ -159,7 +159,7 @@ it('si Google termina sin vídeo lo dice: ni «se creó» ni «Guardado pendient
   const notice = await screen.findByRole('status', { name: `Sin vídeo: ${plan.title}` });
   expect(notice).toHaveTextContent(CHAT_CLIP_NO_VIDEO);
   expect(notice).not.toHaveTextContent('sin coste');
-  expect(screen.queryByText('Tu vídeo se creó')).not.toBeInTheDocument();
+  expect(screen.queryByText('Tu pieza se creó')).not.toBeInTheDocument();
   expect(screen.queryByText('Guardado pendiente')).not.toBeInTheDocument();
   expect(client.preview).not.toHaveBeenCalled();
 });
@@ -173,7 +173,7 @@ it('si falla antes de llamar a Google o su confirmación caducó sin despacho, �
 it('generado con la entrega fallida: «Guardado pendiente», y «Comprobar de nuevo» vuelve a leer sin crear nada', async () => {
   const client = stub([withJob('generated_delivery_failed'), withJob('ready')]);
   mount(client);
-  const pending = await screen.findByRole('status', { name: 'Tu vídeo se creó; se está guardando en tu Drive' });
+  const pending = await screen.findByRole('status', { name: 'Tu pieza se creó; se está guardando en tu Google Cloud' });
   expect(pending).toHaveTextContent('Guardado pendiente');
   fireEvent.click(screen.getByRole('button', { name: 'Comprobar de nuevo' }));
   expect(await screen.findByRole('region', { name: `Resultado: ${plan.title}` })).toBeInTheDocument();
@@ -187,7 +187,7 @@ it('si falta reconectar Drive para entregarlo, lo dice con el mensaje del servid
     .mockResolvedValueOnce({ fileId: FILE });
   const client = stub([withJob('ready')], { preview });
   mount(client);
-  const pending = await screen.findByRole('status', { name: 'Tu vídeo se creó; falta guardarlo en tu Drive' });
+  const pending = await screen.findByRole('status', { name: 'Tu pieza se creó; falta guardarla en tu Google Cloud' });
   expect(pending).toHaveTextContent('Guardado pendiente');
   expect(pending).toHaveTextContent('Reconecta tu Google Drive concediendo guardar archivos para ver tu clip.');
   expect(pending).not.toHaveTextContent('no tienes que hacer nada');

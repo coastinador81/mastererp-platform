@@ -1,6 +1,31 @@
 # Acceso central con Cognito
 
-## Implementación publicada; activación pendiente
+## Activo en DEV — 11 de diciembre de 2026
+
+El backend y la migración 156 se publicaron mediante despliegues posteriores que
+incluyen `c83920f8`. Se conserva el último despliegue validado `48791217993`, commit
+`aa7d086c`, sin volver a una imagen anterior. Imagen API activa:
+`sha256:b56d7520d94337770a4678e0984f5f182da379a6d4f36e58571af9c6f256ea1d`.
+
+Se habilitó Google en el cliente existente `56psiha6rtmsu8qklace85k8m0` del pool
+DEV, conservando sus otros ajustes y URLs. Se añadieron scope `profile`, lectura y
+escritura de `name` y callback `https://ai-dev.uonify.com/api/auth/cognito/callback`.
+El proveedor Google conserva el cliente OAuth anterior y el mapeo de email,
+email_verified y name; no se copió ni cambió su secreto.
+
+`/uonify/dev/run/login-provider` está en `cognito_google` (SecureString, versión 1).
+Se sincronizó con el cargador existente y se reinició solamente la API. El comando
+SSM `38909c37-b880-40a7-acaf-4a61eef3f57f` terminó correctamente: salud OK,
+proveedores `google,email`, correo en modo redirect, One Tap apagado y las dos
+rutas de autorización verificadas con callback central y PKCE S256. Antes de
+activar se comprobó la migración 156 aplicada y cero vinculaciones inciertas.
+No se modificaron cuentas, empresas, permisos ni las credenciales de Drive.
+
+Falta la prueba interactiva del propietario: cerrar sesión, entrar con Google y
+comprobar su espacio; repetir con correo. Estas verificaciones requieren sus
+credenciales y no se sustituyen por las comprobaciones de rutas anteriores.
+
+## Historial: validación y parada por copias del 10 de diciembre
 
 Evidencia del 10-12-2026 (Caracas): commit Platform `c83920f8`, migraciones
 Database `70edaecd`. Pasaron 78 pruebas locales de autenticación, 2.538 pruebas
@@ -42,11 +67,11 @@ revocación de credenciales. Google es opcional para las cuentas que entran con
 correo; su autorización para Drive o Cloud sigue siendo independiente. Nunca se
 fusionan cuentas por correo. Un conflicto de identidad rechaza el acceso.
 
-Activación pendiente: publicar el paquete 156, fijarlo en `migrations.lock`,
-superar CI, desplegar y configurar Google, scope profile y el callback central en
-el cliente existente. Después, el fichero privado `login-provider` con valor
-`cognito_google` activa ambos métodos para todos los nuevos accesos. El valor
-`google` conserva el modo anterior para una reversión controlada.
+El paquete 156 está publicado, fijado y aplicado. El fichero privado
+`login-provider` con valor `cognito_google` activa ambos métodos para todos los
+nuevos accesos. El valor `google` vuelve al acceso Google anterior para una
+reversión operativa, pero deshabilita el acceso nativo por correo: no constituye
+una reversión transparente para usuarios creados únicamente con correo.
 
 El cierre de sesión elimina sesiones y credenciales, revoca el refresh y pasa por
 un puente local de un solo propósito hacia el logout de Cognito. No admite URLs

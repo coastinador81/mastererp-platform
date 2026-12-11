@@ -48,7 +48,7 @@ export function ConversationClipCard({ card, quoteId, active, last, client }: { 
   if (phase === 'expired') return <ConversationEstudioCard card={card} active={active} planState={{ note: CHAT_CLIP_EXPIRED }} />;
   if (progress) return <ConversationEstudioCard card={progress} active={live} resultState={{ ...RESULT, onSaveDrive: saveToDrive, driveSaving: drive.saving, driveMessage: drive.message }} />;
   if (phase === 'delivering') {
-    return <EstudioDeliveryCard eyebrow={message ? 'Guardado pendiente' : 'Guardándose en tu Drive'} text={message ?? undefined} onRecheck={recheck} secondary={!live} />;
+    return <EstudioDeliveryCard eyebrow={message ? 'Guardado pendiente' : 'Guardándose en tu Google Cloud'} text={message ?? undefined} onRecheck={recheck} secondary={!live} />;
   }
   if (phase === 'deliveryFailed') return <EstudioDeliveryCard eyebrow="Guardado pendiente" onRecheck={recheck} secondary={!live} />;
 
