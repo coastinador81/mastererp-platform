@@ -37,7 +37,7 @@ const RESULT: EstudioResultState = {
  * Estudio: solo en el último mensaje (un solo botón sólido por vista).
  */
 export function ConversationClipCard({ card, quoteId, active, last, client }: { card: EstudioCard; quoteId: string; active: boolean; last: boolean; client?: EstudioClipClient }) {
-  const { phase, card: progress, message, hasJob, create, recheck } = useChatClip({ plan: card, quoteId, client });
+  const { phase, card: progress, message, hasJob, create, recheck, saveToDrive, drive } = useChatClip({ plan: card, quoteId, client });
   // Fuera de «Crear», como el resto de tarjetas del Estudio: acciones solo en el último mensaje.
   const live = active && last;
 
@@ -46,7 +46,7 @@ export function ConversationClipCard({ card, quoteId, active, last, client }: { 
   }
   // Caducada: la nota pide el precio de nuevo y no queda «Crear» (ConversationEstudioCard, `planState.note`).
   if (phase === 'expired') return <ConversationEstudioCard card={card} active={active} planState={{ note: CHAT_CLIP_EXPIRED }} />;
-  if (progress) return <ConversationEstudioCard card={progress} active={live} resultState={RESULT} />;
+  if (progress) return <ConversationEstudioCard card={progress} active={live} resultState={{ ...RESULT, onSaveDrive: saveToDrive, driveSaving: drive.saving, driveMessage: drive.message }} />;
   if (phase === 'delivering') {
     return <EstudioDeliveryCard eyebrow={message ? 'Guardado pendiente' : 'Guardándose en tu Drive'} text={message ?? undefined} onRecheck={recheck} secondary={!live} />;
   }

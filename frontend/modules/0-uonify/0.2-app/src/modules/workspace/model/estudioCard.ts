@@ -40,6 +40,12 @@ export interface EstudioCard {
   downloadUrl?: string;
   /** id OPACO del fichero en el Drive del cliente para el preview nativo (clip 090); nunca una url cruda. */
   previewFileId?: string;
+  /** La pieza servida desde el Google Cloud del cliente (11-12-2026): reproductor directo, sin esperar a Drive. Solo la
+   *  ponen las tarjetas que arma el propio frontend (nunca llega del backend en la tarjeta del turno). */
+  mediaUrl?: string;
+  mediaKind?: 'video' | 'image' | 'audio';
+  /** Carpeta de la pieza en la consola de Google Cloud del cliente. */
+  cloudFolderUrl?: string;
 }
 
 const KINDS: EstudioCardKind[] = ['plan', 'creating', 'result', 'images', 'publish'];
