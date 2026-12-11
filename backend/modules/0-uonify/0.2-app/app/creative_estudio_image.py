@@ -84,6 +84,8 @@ class TextImageBrief(StrictBody):
     lighting: str = Field(min_length=8, max_length=300)         # luz
     style: str = Field(min_length=8, max_length=300)            # estilo, color y acabado
     aspectRatio: Literal['1:1', '4:5', '3:4', '4:3', '16:9', '9:16'] = '1:1'
+    # 11-12: la calidad que elige el cliente (nunca un modelo); Uonify asigna el modelo (model_catalog).
+    quality: Literal['alta', 'media', 'baja'] = 'media'
     titleEs: str = Field(min_length=3, max_length=_CARD_TEXT_MAX['titleEs'])
     summaryEs: str = Field(min_length=8, max_length=_CARD_TEXT_MAX['summaryEs'])
 
@@ -144,6 +146,9 @@ DirectedEstudioImage = DirectedEstudioMedia
 IMAGE_QUALITY = 'media'   # «Auto (Uony)»: la calidad media del catálogo (model_catalog.resolve_quality).
 
 
+QUALITY_LABELS = {'alta': 'Calidad alta', 'media': 'Calidad media', 'baja': 'Calidad baja'}
+
+
 def image_model(quality: str = IMAGE_QUALITY) -> str:
     """El modelo de imagen para la calidad pedida, entre los que este contrato sabe usar Y tienen precio en la tabla
     (si no, la cotización fallaría cerrada). El cliente nunca elige un id: elige calidad."""
@@ -158,7 +163,7 @@ def compile_estudio_text_image(brief: TextImageBrief | dict, *, project: str) ->
         raise EstudioImageError('El proyecto Google no coincide con la capacidad auditada.')
     prompt = _prompt(parsed)
     try:
-        request = image_request(project, image_model(), prompt, aspect_ratio=parsed.aspectRatio)
+        request = image_request(project, image_model(parsed.quality), prompt, aspect_ratio=parsed.aspectRatio)
     except ValueError as exc:
         raise EstudioImageError('La petición de imagen no es válida.') from exc
     if request.input_manifest:
@@ -176,7 +181,8 @@ def image_card(thread_id: str, brief: TextImageBrief, quote_id, max_eur) -> dict
         'kind': 'plan', 'threadId': thread_id, 'title': brief.titleEs,
         'meta': {'format': 'Imagen', 'scenes': 1, 'aspect': brief.aspectRatio,
                  'resolution': VERIFIED_IMAGE_SIZE, 'engineLabel': 'Imagen con IA de Google'},
-        'scenes': [{'index': 1, 'title': brief.summaryEs}],
+        # La calidad va en el subtítulo: la 148 no admite claves nuevas en meta.
+        'scenes': [{'index': 1, 'title': brief.summaryEs, 'subtitle': QUALITY_LABELS[brief.quality]}],
         'items': [{'index': 1, 'title': 'Imagen', 'state': 'enCola'}],
         'maxEur': max_eur,
         'payer': 'customer_google_project',
