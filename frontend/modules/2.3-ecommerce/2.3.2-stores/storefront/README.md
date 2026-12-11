@@ -305,27 +305,25 @@ recepción, cancelación sin progreso ficticio; confirmación con copia y distin
 entre pedido recibido y pago confirmado; ayuda mediante WhatsApp configurado.
 Todo ello es compartido, respetando marca y configuración de cada tienda.
 
-Diferencias abiertas respecto al adjunto:
+Diferencias y correcciones tras la revisión de cierre:
 
-- Internacionalización: sigue el adaptador temporal por dominio y quedan textos
-  españoles en pedidos/pagos. No está conectado al módulo canónico solicitado.
-- Historial: la agrupación omite el año para el año actual; el adjunto pide mes
-  y año. El filtro se guarda en URL; el retorno al mismo scroll no está probado
-  y no hay restauración explícita en Screen.
-- Estados: historial y tracking todavía tienen mapas de presentación separados;
-  el historial fuerza color de marca para estados no cancelados. Falta unificar
-  la semántica de preparación/listo/completado sin cambiar estados del backend.
-- Sesión expirada: están los estados invitados y retorno de login, pero los
-  errores de carga de pedidos se presentan genéricamente; falta acreditar la
-  recuperación de autenticación ante expiración durante una consulta.
-- Stripe: tras ocho consultas sin PAID se detiene el polling, pero el texto sigue
-  indicando confirmación en curso. Falta un estado explícito de pendiente.
-- Confirmación: AnimatedCheck se monta también para pedidos recibidos con pago
-  pendiente. Confirma recepción, no cobro; requiere resolver el criterio literal
-  del adjunto que prohíbe animación de éxito ante pagos pendientes.
-- Aún faltan typecheck/lint/tests/build de la versión acumulada y validación real
-  de scroll, teclado, retorno de autenticación, accesibilidad, pickup/delivery,
-  fallos y retornos de proveedor. No hay evidencia de cierre visual ni métricas.
+- Internacionalización pendiente: sigue el adaptador temporal por dominio y
+  quedan textos españoles. No se ha localizado/conectado el módulo canónico.
+- Historial: mes y año ya son explícitos. Filtro en URL; retorno al mismo scroll
+  pendiente de prueba real, sin restauración explícita propia en Screen.
+- Historial y detalle consumen orderPresentation, que comparte etiquetas,
+  descripciones, iconos y colores semánticos. PREPARED se normaliza a READY;
+  ninguna transición de backend se cambia. Pendiente comprobar visualmente.
+- Errores 401/session_expired de pedidos muestran la entrada de autenticación
+  existente, conservando el destino mediante startLogin. Errores de conexión y
+  403 no se convierten en sesión expirada. Falta prueba real de expiración/retorno.
+- Stripe muestra pendiente de confirmación tras ocho consultas sin PAID; no
+  vacía el carrito ni afirma que el pago no ocurrió. Consultar pedido evita
+  inducir un segundo cobro. Pendiente prueba de retorno en sandbox.
+- Confirmación animada reservada a PAID; pedido recibido con pago pendiente
+  utiliza recibo estático y explica el estado. No se simula confirmación de pago.
+- Typecheck/lint/tests/build de esta revisión y QA móvil siguen sin ejecutar.
+  Ninguna de estas correcciones acredita cierre funcional, visual o rendimiento.
 
 Esta auditoría es lectura de código y documentos; `git diff --check` pasó.
 No se han ejecutado pruebas, AWS ni despliegues como parte de este contraste.

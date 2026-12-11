@@ -18,3 +18,11 @@ test('cancelled, unknown or inconsistent pickup state never pretends completion'
   }
   assert.equal(orderTracking('CANCELLED', true).semantic, 'cancelled');
 });
+
+test('presentation semantics distinguish preparation, availability and cancellation', () => {
+  assert.equal(orderTracking('PREPARING', false).semantic, 'preparing');
+  assert.equal(orderTracking('PREPARED', true).semantic, 'positive');
+  assert.equal(orderTracking('DELIVERED', true).semantic, 'positive');
+  assert.equal(orderTracking('CONFIRMED', false).semantic, 'normal');
+  assert.equal(orderTracking('UNRECOGNIZED', false).semantic, 'unknown');
+});

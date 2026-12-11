@@ -14,34 +14,26 @@ import { colors, radii, spacing } from '../theme';
 import type { CustomerOrder } from '../types';
 import { storeCopy as t, isPortugueseStore } from '../storefront-copy';
 import { formatStoreMoney } from '../money';
+import { orderPresentation } from '../order-presentation';
 import { useBrand } from '../brand';
 
 const ORDER_TABS = ['all', 'active', 'delivered', 'cancelled'] as const;
 
-const STATUS: Record<string, { label: string; step: number; icon: keyof typeof Ionicons.glyphMap; color: string; soft: string }> = {
-  PENDING: { label: t('Recebido', 'Nuevo'), step: 0, icon: 'receipt-outline', color: '#003B71', soft: '#F7F8FA' },
-  CONFIRMED: { label: 'Confirmado', step: 1, icon: 'checkmark-circle-outline', color: '#003B71', soft: '#F7F8FA' },
-  PREPARING: { label: t('Em preparação', 'Preparando'), step: 2, icon: 'time-outline', color: '#003B71', soft: '#F7F8FA' },
-  PREPARED: { label: t('Pronto', 'Listo'), step: 3, icon: 'checkmark-done-outline', color: colors.success, soft: colors.primarySoft },
-  READY: { label: t('Pronto', 'Listo'), step: 3, icon: 'checkmark-done-outline', color: colors.success, soft: colors.primarySoft },
-  OUT_FOR_DELIVERY: { label: t('Em distribuição', 'En ruta'), step: 4, icon: 'bicycle-outline', color: '#003B71', soft: '#F7F8FA' },
-  DELIVERED: { label: t('Entregue', 'Entregado'), step: 5, icon: 'checkmark-circle-outline', color: colors.primary, soft: colors.primarySoft },
-  CANCELLED: { label: t('Cancelado', 'Cancelado'), step: -1, icon: 'close-circle-outline', color: colors.danger, soft: '#fef2f2' },
-};
 const locale = isPortugueseStore ? 'pt-PT' : 'es-VE';
 const money = (value: number, currency = 'USD') => formatStoreMoney(value, currency, locale);
-const statusOf = (value: string) => STATUS[value] || { label: value, step: -1, icon: 'ellipse-outline' as const, color: colors.muted, soft: colors.canvas };
+
 
 export function OrdersExperience() {
   const router = useRouter(), { authenticated, sessionLoading, catalog } = useStore();
   const brand=useBrand();
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [orders, setOrders] = useState<CustomerOrder[] | null>(null), [error, setError] = useState('');
   const params = useLocalSearchParams<{ filter?: string }>();
   const tab = ORDER_TABS.find(value => value === params.filter) || 'all';
   const setTab = (value: typeof tab) => router.setParams({ filter: value });
   const productImages = useMemo(() => Object.fromEntries((catalog?.products || []).map(product => [product.id, product.image_url])), [catalog?.products]);
-  const reload = () => { setError(''); loadOrders().then(setOrders).catch(() => setError('No pudimos cargar tus pedidos.')); };
-  useEffect(() => { if (authenticated && !sessionLoading) loadOrders().then(setOrders).catch(() => setError('No pudimos cargar tus pedidos.')); }, [authenticated, sessionLoading]);
+  const reload = () => { setError(''); loadOrders().then(setOrders).catch(reason => { if (reason?.status === 401 || reason?.code === 'session_expired') { setSessionExpired(true); setOrders(null); } else setError(t('Não foi possível carregar as encomendas.', 'No pudimos cargar tus pedidos.')); }); };
+  useEffect(() => { if (authenticated && !sessionLoading) loadOrders().then(setOrders).catch(reason => { if (reason?.status === 401 || reason?.code === 'session_expired') { setSessionExpired(true); setOrders(null); } else setError(t('Não foi possível carregar as encomendas.', 'No pudimos cargar tus pedidos.')); }); }, [authenticated, sessionLoading]);
   const filtered = useMemo(() => tab === 'all' ? orders || [] : (orders || []).filter(order => tab === 'delivered'
     ? order.status === 'DELIVERED'
     : tab === 'cancelled' ? order.status === 'CANCELLED' : !['DELIVERED', 'CANCELLED'].includes(order.status)), [orders, tab]);
@@ -52,7 +44,7 @@ export function OrdersExperience() {
       const key = `${date.getFullYear()}-${date.getMonth()}`;
       let group = result.find(item => item.key === key);
       if (!group) {
-        group = { key, label: date.toLocaleDateString(locale, { month: 'long', year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }), items: [] };
+        group = { key, label: date.toLocaleDateString(locale, { month: 'long', year: 'numeric' }), items: [] };
         result.push(group);
       }
       group.items.push(order);
@@ -62,7 +54,7 @@ export function OrdersExperience() {
   const counts = useMemo(() => ({ all: (orders || []).length, active: (orders || []).filter(order => !['DELIVERED', 'CANCELLED'].includes(order.status)).length, delivered: (orders || []).filter(order => order.status === 'DELIVERED').length, cancelled: (orders || []).filter(order => order.status === 'CANCELLED').length }), [orders]);
   if (sessionLoading) return <Screen><AppLoading title="Recuperando tu sesión…" detail="Estamos preparando tus compras." /></Screen>;
   return <Screen background={colors.canvas}><View style={styles.page}><Text style={[styles.eyebrow,{color:brand.primary}]}>{t('AS SUAS ENCOMENDAS', 'TUS PEDIDOS')}</Text><Text style={styles.title}>{t('As minhas compras', 'Mis compras')}</Text><Text style={styles.intro}>{t('Consulta o estado das tuas compras e encomendas anteriores.', 'Consulta el estado de tus compras y revisa pedidos anteriores.')}</Text>
-    {!authenticated ? <LoginCard onLogin={() => void startLogin()} /> : <><View style={styles.tabs}>{ORDER_TABS.map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: tab === value }} style={[styles.tab, tab === value && { backgroundColor: brand.primary }]} onPress={() => setTab(value)}><Text style={[styles.tabText, tab === value && { color: brand.onPrimary, fontWeight: '800' }]}>{value === 'all' ? 'Todos' : value === 'active' ? t('Em curso', 'En curso') : value === 'delivered' ? t('Entregues', 'Entregados') : t('Cancelados', 'Cancelados')}</Text>{<View style={[styles.tabCount, tab === value && styles.tabCountActive]}><Text style={[styles.tabCountText, tab === value && { color: brand.onPrimary }]}>{counts[value]}</Text></View>}</Pressable>)}</View>
+    {!authenticated || sessionExpired ? <LoginCard onLogin={() => void startLogin()} /> : <><View style={styles.tabs}>{ORDER_TABS.map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: tab === value }} style={[styles.tab, tab === value && { backgroundColor: brand.primary }]} onPress={() => setTab(value)}><Text style={[styles.tabText, tab === value && { color: brand.onPrimary, fontWeight: '800' }]}>{value === 'all' ? 'Todos' : value === 'active' ? t('Em curso', 'En curso') : value === 'delivered' ? t('Entregues', 'Entregados') : t('Cancelados', 'Cancelados')}</Text>{<View style={[styles.tabCount, tab === value && styles.tabCountActive]}><Text style={[styles.tabCountText, tab === value && { color: brand.onPrimary }]}>{counts[value]}</Text></View>}</Pressable>)}</View>
       {orders === null && !error ? <OrdersSkeleton /> : null}
       {error ? <View style={styles.errorCard}><Text style={styles.error}>{error}</Text><Pressable onPress={reload}><Text style={styles.retry}>{t('Tentar novamente', 'Intentar de nuevo')}</Text></Pressable></View> : null}
       <View key={tab} nativeID="storefront-orders-results" style={styles.resultGroups}>{groups.map(group => <View key={group.key} style={styles.monthGroup}><Text style={styles.month}>{group.label}</Text>{group.items.map(order => <OrderHistoryCard key={order.id} order={order} productImages={productImages} onPress={() => router.push(`/order/${order.id}`)} />)}</View>)}
@@ -72,7 +64,7 @@ export function OrdersExperience() {
 
 function OrderHistoryCard({ order, productImages, onPress }: { order: CustomerOrder; productImages: Record<string, string | undefined>; onPress: () => void }) {
   const brand = useBrand();
-  const meta = { ...statusOf(order.status), ...(order.status !== 'CANCELLED' ? { color: brand.primary, soft: brand.primarySoft } : {}) };
+  const meta = { ...orderPresentation(order.status, order.delivery?.kind === 'PICKUP', brand.primary), soft: colors.canvas };
   const paymentState = String(order.payment?.status || '');
   const amountLabel = ['PAID', 'SUCCEEDED', 'VALIDATED', 'APPROVED'].includes(paymentState)
     ? t('Total pago', 'Total pagado') : order.status !== 'CANCELLED' && ['PENDING_PAYMENT', 'PENDING_COLLECTION', 'PENDING_VERIFICATION'].includes(paymentState)
@@ -97,15 +89,16 @@ function OrderHistoryCard({ order, productImages, onPress }: { order: CustomerOr
 export function OrderDetailExperience({ id }: { id?: string }) {
   const router = useRouter(), { authenticated, sessionLoading, catalog } = useStore();
   const brand=useBrand();
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [order, setOrder] = useState<CustomerOrder | null>(null), [error, setError] = useState('');
-  useEffect(() => { if (authenticated && !sessionLoading && id) loadOrder(id).then(setOrder).catch(() => setError('No pudimos abrir este pedido.')); }, [authenticated, id, sessionLoading]);
+  useEffect(() => { if (authenticated && !sessionLoading && id) loadOrder(id).then(setOrder).catch(reason => { if (reason?.status === 401 || reason?.code === 'session_expired') { setSessionExpired(true); setOrder(null); } else setError(t('Não foi possível abrir esta encomenda.', 'No pudimos abrir este pedido.')); }); }, [authenticated, id, sessionLoading]);
   const retry = () => {
     if (!id) return;
     setOrder(null); setError('');
-    loadOrder(id).then(setOrder).catch(() => setError('No pudimos abrir este pedido.'));
+    loadOrder(id).then(setOrder).catch(reason => { if (reason?.status === 401 || reason?.code === 'session_expired') { setSessionExpired(true); setOrder(null); } else setError(t('Não foi possível abrir esta encomenda.', 'No pudimos abrir este pedido.')); });
   };
   if (sessionLoading) return <Screen><AppLoading title="Recuperando tu sesión…" detail="Estamos protegiendo los datos de tu pedido." /></Screen>;
-  if (!authenticated) return <Screen><View style={styles.page}><Pressable style={styles.back} onPress={() => router.back()}><Ionicons name="arrow-back" size={20} color={colors.ink} /><Text style={styles.backText}>Volver</Text></Pressable><LoginCard onLogin={() => void startLogin()} /></View></Screen>;
+  if (!authenticated || sessionExpired) return <Screen><View style={styles.page}><Pressable style={styles.back} onPress={() => router.back()}><Ionicons name="arrow-back" size={20} color={colors.ink} /><Text style={styles.backText}>Volver</Text></Pressable><LoginCard onLogin={() => void startLogin()} /></View></Screen>;
   if (!order && !error) return <Screen><AppLoading title="Cargando el pedido…" detail="Consultando estado, entrega y pago." /></Screen>;
   if (!order) return <Screen><View style={styles.center}><Text style={styles.error}>{error}</Text><View style={styles.errorActions}><Pressable style={[styles.primary,{backgroundColor:brand.primary}]} onPress={retry}><Text style={styles.primaryText}>Reintentar</Text></Pressable><Pressable style={styles.secondaryButton} onPress={() => router.back()}><Text style={styles.secondaryText}>Volver a mis compras</Text></Pressable></View></View></Screen>;
   const delivery = order.delivery || {}, payment = order.payment || {};

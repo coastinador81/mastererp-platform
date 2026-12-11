@@ -26,7 +26,7 @@ export function OrderSuccess({ id, number, total, currency, paid, payment, verif
   const displayedTotal = total ?? confirmedAmount?.total;
   const displayedCurrency = currency ?? confirmedAmount?.currency;
   return <View style={styles.page}>
-    <AnimatedCheck />
+    {paid ? <AnimatedCheck /> : <View style={styles.received}><Ionicons name="receipt-outline" size={42} color={brand.primary}/></View>}
     <Text accessibilityRole="header" style={[styles.title, { color: brand.primary }]}>{paid ? t('Pagamento confirmado!', '¡Pago confirmado!') : t('Encomenda recebida!', '¡Pedido recibido!')}</Text>
     <Text accessibilityLiveRegion="polite" style={styles.copy}>{paid ? t('O servidor confirmou o pagamento da sua encomenda.', 'El servidor confirmó el pago de tu pedido.') : verification ? t('Recebemos a encomenda. O pagamento aguarda validação.', 'Recibimos el pedido. El pago está pendiente de validación.') : t('Recebemos a encomenda. O pagamento será efetuado na entrega ou recolha.', 'Recibimos el pedido. El pago se realizará al entregar o recoger.')}</Text>
     <View style={styles.summary}>
@@ -39,6 +39,7 @@ export function OrderSuccess({ id, number, total, currency, paid, payment, verif
   </View>;
 }
 const styles = StyleSheet.create({
+  received: { width: 80, height: 80, borderRadius: 24, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center' },
   page: { paddingTop: 24, paddingBottom: 20, gap: 16, alignItems: 'center' },
   title: { fontSize: 24, lineHeight: 31, fontWeight: '800', textAlign: 'center' },
   copy: { fontSize: 13, lineHeight: 20, color: colors.muted, textAlign: 'center' },
