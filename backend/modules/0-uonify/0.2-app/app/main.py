@@ -39,6 +39,7 @@ from .amazon_provider import AmazonProvider
 from .amazon_routes import routes as amazon_routes
 from .amazon_vendor_read import routes as amazon_vendor_read_routes
 from .amazon_vendor_listing import routes as amazon_vendor_listing_routes
+from .amazon_vendor_operations import routes as amazon_vendor_operations_routes
 from .amazon_incidents_service import AmazonIncidents
 from .amazon_incidents_routes import routes as incident_routes
 from .blender_routes import routes as blender_routes
@@ -178,6 +179,8 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     app.include_router(amazon_vendor_read_routes(settings, database, amazon))
     # Alta de productos Vendor: validar siempre; publicar solo con amazon-vendor-publish-enabled.
     app.include_router(amazon_vendor_listing_routes(settings, database, amazon))
+    # Pedidos, envíos e informes Vendor: solo lectura.
+    app.include_router(amazon_vendor_operations_routes(settings, database, amazon))
     app.include_router(incident_routes(settings, database, amazon, incidents=incidents))
     app.include_router(routes(settings, database, login_google, cloud_callback, drive_callback, linking_callback))
     app.include_router(onboarding_routes(settings, database))

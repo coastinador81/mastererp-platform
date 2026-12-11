@@ -4,6 +4,7 @@ import { amazonVendorApi } from '../api/amazonVendorApi';
 import { useAmazonVendorConnection } from '../hooks/useAmazonVendorConnection';
 import { AMAZON_WINDOW_BUSY, useAmazonWindow, type AmazonConnectionPlacement, type AmazonWindowSource } from '../hooks/useAmazonWindow';
 import { AmazonVendorListingTest } from './AmazonVendorListingTest';
+import { AmazonVendorOperations } from './AmazonVendorOperations';
 import { AMAZON_VENDOR_UNAVAILABLE, amazonVendorFlowError, amazonVendorReady, connectedSince } from '../model/vendor';
 
 interface Props {
@@ -106,7 +107,7 @@ function AccountConnectionSettings({ account, placement = 'nexus', onBusyChange,
         <button className="nxs-text-button" disabled={busy} onClick={() => confirm ? void disconnect() : setConfirm(true)}>{busy ? 'Desconectando…' : confirm ? 'Confirmar desconexión' : 'Desconectar Amazon Vendor'}</button>
         {confirm && <button className="nxs-text-button" disabled={busy} onClick={() => setConfirm(false)}>Mantener conexión</button>}
       </div>}
-      {placement === 'nexus' && connected && !popup.pending && <AmazonVendorListingTest />}
+      {placement === 'nexus' && connected && !popup.pending && <><AmazonVendorOperations /><AmazonVendorListingTest /></>}
       {!popup.pending && !confirm && <button className="nxs-text-button amz-check-connection" disabled={busy || state.isFetching} onClick={() => void state.refetch()}>{state.isFetching ? 'Comprobando…' : 'Comprobar conexión'}</button>}
     </>}
     {result && <p ref={resultFocus} tabIndex={-1} role="status">{result}</p>}
