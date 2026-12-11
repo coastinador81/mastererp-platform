@@ -429,3 +429,105 @@ No se añaden servicios, canales de contacto ni operaciones ficticias.
 Transición de ruta existente: 220 ms. Feedback de perfil: fade de 180 ms.
 Pendientes typecheck/lint/tests/build, consulta fallida, guardado lento/fallido,
 doble pulsación, selector de teléfono y navegación móvil con movimiento reducido.
+
+
+Los colores de marca proceden exclusivamente de store.branding.primaryColor y
+secondaryColor para todas las tiendas. Se retira la excepción que imponía azul/
+amarillo por el nombre TuMandaito y el fondo fijo del preset Salas. Los presets
+conservan su composición y assets, sin sustituir colores guardados en Ecommerce.
+useBrand centraliza contrastes y derivados; valores ausentes o inválidos usan
+los tokens de respaldo existentes. El botón IA conserva su amarillo aprobado.
+Pruebas de precedencia y contraste preparadas en brand-colors.test.mjs; pendientes
+de ejecución junto con typecheck/lint/build y revisión visual en ambas tiendas.
+
+
+### Smart Product Sheet · solo Salas Correia
+
+La ruta de producto conserva ProductDetail como dueño de variantes, favoritos,
+precios y agregado al carrito. Solo el dominio salascorreia.pt renderiza
+SalasProductSheet; TuMandaito y las demás tiendas conservan la ficha anterior.
+Esta excepción de presentación fue solicitada expresamente por el propietario.
+El modal mantiene la cabecera de categoría y acceso al carrito. Una galería de
+altura proporcional con selección/swipe de imágenes, favorito, nombre y precio
+da paso a información progresiva. La cabecera y el bloque cantidad/total/compra
+no están dentro del scroll; hay un único scroll vertical central. La galería es
+horizontal y no comparte los gestos de añadir/descartar de la ficha anterior.
+No se cambia el contexto de catálogo al cerrar. Escape cierra la ficha web.
+
+ProductInformation lee una lista explícita de campos ya publicados: marca,
+categoría, SKU, código de barras, contenido de la presentación, embalaje, factor
+y almacenamiento. El código de barras no se presenta como EAN validado. Unidades
+por caja requiere venta en unidades, caja y factor entero positivo; no se hereda
+a variantes. No hay volcado indiscriminado de attributes ni exposición de costes.
+Máximo cuatro atributos rápidos y acordeones solo con filas reales, sin guiones
+ni valores ficticios. Nutrición, alérgenos, documentación, ITF y validez por lote
+no tienen aquí un contrato público confirmado y no se muestran. No se infiere
+caducidad desde una fecha del catálogo ni se añaden datos de ejemplo.
+
+Los acordeones usan 220 ms y respetan movimiento reducido. Variantes/cantidad se
+deshabilitan durante el feedback de agregado existente; la ficha no simula
+persistencia remota del carrito. En Salas el límite descuenta la cantidad de la
+misma presentación ya en el carrito; el backend mantiene la validación final.
+Sugeridos conserva la selección por categoría, prioriza stock y limita a seis
+resultados. Su presentación específica de Salas es ahora el carrusel descrito abajo. No requiere API, SQL ni dependencias.
+Los textos portugueses de esta vista específica siguen pendientes de conexión
+al módulo canónico de traducciones, igual que el adaptador actual.
+
+Validación preparada: product-sheet-information.test.mjs prueba campos vacíos,
+lista permitida, variantes y factores. Pendientes typecheck/lint/tests/build y
+QA en 320/375/390/414 px, Safari iPhone/Chrome Android, galería, expansión,
+producto sin foto/datos/stock, variante, precio por cantidad, agregado repetido,
+favoritos y retorno al catálogo en su posición. Comparar TuMandaito antes de
+publicar para acreditar que conserva su ficha. Solo git diff --check ejecutado.
+
+
+### Sugeridos de Salas · carrusel y navegación dentro de una ficha
+
+SuggestedProductsRail sustituye el bloque con imagen de categoría y grid solo
+en Salas. Su ancho permite ver aproximadamente 2,4 tarjetas, con scroll horizontal
+nativo y flechas acotadas. Imagen, nombre y precio abren el producto; el botón
+verde de compra es una acción hermana, sin botón anidado ni navegación. Añade
+una unidad de la presentación elegida por la selección existente, respeta stock
+del catálogo/nodo menos carrito, bloquea doble pulsación y confirma el cambio
+local con feedback. No realiza checkout ni afirma persistencia remota.
+
+useProductSheetTrail cambia id/presentación con router.setParams en la misma
+ruta modal, sin push/replace de otra ficha. Su historial vive solo mientras esa
+ficha está abierta y conserva scroll vertical, imagen, cantidad, descripción,
+acordeones y posición horizontal de sugeridos. Volver restaura esos datos; con
+el historial agotado, cierra hacia la tienda. usePreventRemove aplica el mismo
+regreso a Atrás de navegación. El cambio de contenido tiene fade de 180 ms y
+respeta movimiento reducido. TuMandaito mantiene la ficha y grid anteriores.
+
+Pruebas de snapshots preparadas en product-sheet-history.test.mjs. No acreditan
+restauración real: validar A→B→C→B→A con cabecera, Atrás del navegador/teléfono,
+acordeones abiertos y scroll largo; probar compra rápida sin navegar, sin stock,
+doble pulsación y variantes. Ejecutar typecheck/lint/tests/build antes de publicar.
+La aplicación de usePreventRemove a historial web requiere prueba de navegador.
+
+
+### Salas · barra persistente y galería ampliable
+
+La barra continúa fuera del scroll: precio unitario y cantidad arriba, acción
+y total calculado dentro del botón. El agregado mantiene la ficha abierta y
+confirma temporalmente el cambio local; no acredita una operación de backend.
+El carrito del canal es local y precios/stock se validan al confirmar checkout.
+No se añade una petición artificial ni una confirmación de pago a este gesto.
+
+Galería con contain para conservar proporción, swipe e indicadores solo cuando
+hay varias imágenes. galleryImageWindow monta la foto actual y vecinas inmediatas,
+sin descargar todas las imágenes al abrir. La ampliación ocupa una capa dentro
+de la ficha, sin otro modal de producto: vista ajustada y zoom web 100–300 % con
+desplazamiento de la imagen. Se informa carga/fallo, el fondo queda inerte y
+el foco regresa al control al cerrar. Escape, cierre y Atrás resuelven primero
+la ampliación; no se pierde la posición de la ficha. Movimiento reducido
+conserva controles sin añadir animaciones decorativas.
+
+Pruebas de ventana de carga preparadas en gallery-window.test.mjs. Pendientes
+validación real de zoom/pinch, teclado/foco, Atrás en navegador y teléfono,
+foto fallida, una/muchas imágenes, cantidad/stock y barra al final del contenido.
+Solo git diff --check ejecutado; typecheck/lint/tests/build los ejecuta el dueño.
+
+Ajuste de comportamiento de la ficha Salas: bloqueo del scroll y foco de los contenedores cubiertos en web, con restauración al desmontar; indicador vertical neutro de 3 px; apertura con fade/escala .98→1 de 240 ms que no se repite al explorar sugeridos, y fade del contenido de 220 ms. Respeta movimiento reducido. No se ha validado en navegador ni se han ejecutado typecheck/lint/tests en esta revisión. La salida animada de 200 ms y los tiempos exactos de galería/contador siguen pendientes de integrar con la navegación. No existe una consulta pública de detalle separada identificada: no se simula carga diferida de datos técnicos.
+
+La ficha Salas consume ahora `attributes.product_information`: detalles, logística, ingredientes, alérgenos, nutrición y ficha técnica HTTPS; cada sección vacía se oculta. ITF del producto base no se atribuye a otra variante. La información nutricional conserva las unidades y base indicadas por el editor, sin cálculos ni datos ficticios. No se publica caducidad desde catálogo. El enlace abre la ficha técnica existente; no garantiza descarga forzada en dominios externos. El formulario y validación pertenecen a Catálogo/Productos. No requiere migración nueva porque se usa el JSONB versionado existente. Pendiente ejecutar las pruebas indicadas por el propietario.

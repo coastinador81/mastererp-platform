@@ -1,12 +1,14 @@
 import { type PropsWithChildren } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useBrand } from '../brand';
 import { contentWidth } from '../theme';
 import { useStore } from '../store/StoreProvider';
 import type { StorefrontLayout } from '../storefront-layout';
 
-export function ComposedStoreFrame({ layout, children, background }: PropsWithChildren<{ layout: StorefrontLayout; background?: string }>) {
+export function ComposedStoreFrame({ children, background }: PropsWithChildren<{ layout: StorefrontLayout; background?: string }>) {
   const { error, loading, refreshCatalog } = useStore();
-  const ink = background ?? layout.colors.background;
+  const { primary } = useBrand();
+  const ink = background ?? primary;
   return <View style={[styles.shell, { backgroundColor: ink }]}>
     <ScrollView nativeID="storefront-main-scroll" directionalLockEnabled style={styles.scrollViewport} contentContainerStyle={styles.scroll}>
     <View nativeID="storefront-page" style={styles.page}>
