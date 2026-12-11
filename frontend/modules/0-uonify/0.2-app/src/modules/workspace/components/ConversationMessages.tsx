@@ -34,6 +34,7 @@ import { chatClipQuoteId } from '../model/chatClip';
 import { estudioClipThreadId } from '../api/estudioClip';
 import { ConversationEstudioCard } from './ConversationEstudioCard';
 import { ConversationClipCard } from './ConversationClipCard';
+import { ConversationMontageCard, montageIdOf } from './ConversationMontageCard';
 import { ConversationRecovery } from './ConversationRecovery';
 import { ConversationFollowUpCards } from './ConversationFollowUpCards';
 import { ConversationProductProposal } from './ConversationProductProposal';
@@ -118,6 +119,9 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
   const estudioOf = (entry: ChatMessage) => !USE_MOCKS && account ? estudioCardOf(entry.estudioCard, entry.role) : undefined;
   const clipThread = thread ? estudioClipThreadId(thread.id) : null;
   const clipQuoteOf = (estudio?: EstudioCard) => estudio && clipThread ? chatClipQuoteId(estudio, clipThread) : null;
+  // Montaje (11-12-2026): la tarjeta «Para montar» va por su propio flujo (sin coste); no cuenta como tarjeta de vídeo.
+  const montageOf = (estudio?: EstudioCard) => estudio && clipThread ? montageIdOf(estudio, clipThread) : null;
+  let lastMontageIndex = -1;
   const lastIntakeIndex = new Map<string, number>();
   const lastInstructionJobIndex = new Map<string, number>();
   // La tarjeta de vídeo más reciente es la última «Para crear» de este hilo, tenga precio o no: si la última llega sin
@@ -129,7 +133,8 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
     const instruction = instructionMaterialAnalysisOf(materialAnalysisOf(entry.materialAnalysis, entry.role));
     if (instruction) lastInstructionJobIndex.set(instruction.jobId, index);
     const estudio = estudioOf(entry);
-    if (estudio?.kind === 'plan' && estudio.threadId === clipThread) lastClipIndex = index;
+    if (estudio && montageOf(estudio)) lastMontageIndex = index;
+    else if (estudio?.kind === 'plan' && estudio.threadId === clipThread) lastClipIndex = index;
   });
   const previous = useRef<{ id?: string; count: number; pending: boolean; preview?: string; writing?: string } | null>(null);
   const followLatest = useRef(true);
@@ -280,7 +285,10 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
           {/* La tarjeta de vídeo más reciente del hilo conserva «Crear» aunque el cliente escriba después (dueño,
               02-12-2026, opción (a) de H1); sus demás acciones y las del resto de tarjetas del Estudio, solo en el
               último mensaje. */}
-          {estudio && (clipQuote
+          {estudio && montageOf(estudio)
+            ? <ConversationMontageCard key={montageOf(estudio)!} card={estudio} montageId={montageOf(estudio)!}
+              active={index === lastMontageIndex || index === thread.messages.length - 1} />
+            : estudio && (clipQuote
             ? <ConversationClipCard key={clipQuote} card={estudio} quoteId={clipQuote} active={index === lastClipIndex}
               last={index === thread.messages.length - 1} />
             : <ConversationEstudioCard card={estudio} active={index === thread.messages.length - 1} />)}

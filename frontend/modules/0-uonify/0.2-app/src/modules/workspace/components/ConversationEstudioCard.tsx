@@ -29,6 +29,8 @@ function isAudio(card: EstudioCard): boolean {
   return format === 'Voz en off' || format === 'Música';
 }
 function engineLabel(card: EstudioCard): string {
+  // Montaje (11-12-2026): no es IA; la suite de montaje nunca se nombra al cliente.
+  if ((card.meta ?? card.imageMeta)?.format === 'Montaje') return 'Montaje de Uonify';
   if (isAudio(card)) return 'Audio con IA de Google';
   return isImage(card) ? 'Imagen con IA de Google' : 'Vídeo con IA de Google';
 }
