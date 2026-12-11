@@ -2,6 +2,78 @@ import type { Category, DiscoveryConfiguration, DiscoveryProfile, Product } from
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').trim();
 
+export const SEARCH_STOP_WORDS = new Set([
+  'busca', 'buscar', 'encuentra', 'muestra', 'dame', 'ver', 'listar', 'mostrar',
+  'producto', 'productos', 'categoria', 'categorias', 'catalogo', 'tienda', 'item', 'items',
+  'de', 'del', 'la', 'el', 'los', 'las', 'en', 'un', 'una', 'unos', 'unas', 'al', 'lo',
+  'quiero', 'necesito', 'hay', 'tienes', 'tienen', 'para', 'con', 'por', 'me', 'te', 'y', 'o',
+]);
+
+/** Quita órdenes del chat (“busca productos de…”) y deja el término útil del catálogo. */
+export function prepareAssistantCatalogQuery(query: string) {
+  const normalized = normalize(query);
+  const stripped = normalized
+    .replace(/^(busca(r)?|encuentra|muestra|dame|ver|listar)\s+(productos?\s+)?(de(l| la| los| las)?\s+)*/u, '')
+    .trim();
+  return stripped || normalized;
+}
+
+const RECIPE_INTENT = /receta|cocinar|cocina|plato|comida|armar|armame|preparar|hacer |hazme|quiero hacer|dame una receta|ingredientes para|menu|arepa|lasaña|lasana|sopa |guiso/i;
+
+export function isRecipeIntent(query: string) {
+  return RECIPE_INTENT.test(normalize(query));
+}
+
+export function isProductCatalogIntent(query: string) {
+  if (isRecipeIntent(query)) return false;
+  const q = normalize(query);
+  if (/busca|buscar|producto|catalogo|precio|cuanto cuesta|hay |tienen|stock|marca /.test(q)) return true;
+  const prepared = prepareAssistantCatalogQuery(query);
+  const tokens = prepared.split(/\s+/).filter(word => word.length > 1 && !SEARCH_STOP_WORDS.has(word));
+  return tokens.length > 0 && tokens.length <= 5;
+}
+
+function significantTokens(query: string) {
+  const prepared = prepareAssistantCatalogQuery(query);
+  return (prepared.match(/[a-z]+\d*/g) ?? []).filter(token => !SEARCH_STOP_WORDS.has(token) && token.length > 2);
+}
+
+function passesProductAnchors(product: Product, categories: Category[], query: string) {
+  const tokens = significantTokens(query);
+  if (!tokens.length) return true;
+  const name = normalize(product.name);
+  const category = normalize(categories.find(item => item.slug === product.category_ref)?.name || '');
+  const slug = normalize(product.category_ref?.replace(/-/g, ' ') || '');
+  const haystack = `${name} ${category} ${slug}`;
+
+  const asksHarina = tokens.some(token => token.startsWith('harin'));
+  if (asksHarina) {
+    if (/aceite|mazeite|grasas?\b/.test(name) && !/harina/.test(name)) return false;
+    if (!/harina|mezcla.*maiz|maiz.*mezcla/.test(haystack)) return false;
+  }
+
+  const asksAceite = tokens.includes('aceite') && !asksHarina;
+  if (asksAceite) {
+    if (!/aceite|mazeite|oliva|girasol|canola|gras/.test(haystack)) return false;
+    if (/salsa/.test(name) && !/aceite/.test(name)) return false;
+  }
+
+  if (tokens.includes('maiz') && asksHarina) {
+    if (/aceite|mazeite/.test(name) && !/harina|mezcla/.test(name)) return false;
+  }
+
+  const asksTrigo = tokens.includes('trigo');
+  if (asksTrigo) {
+    if (!/trigo|wheat/.test(haystack)) return false;
+    if (/maiz/.test(haystack) && !/trigo/.test(haystack)) return false;
+  }
+  if (asksHarina && asksTrigo) {
+    if (!/harina/.test(name) || !/trigo|wheat|integral/.test(haystack)) return false;
+  }
+
+  return true;
+}
+
 const groceryIntents: Record<string, string[]> = {
   antojos: ['snack', 'snacks', 'galleta', 'galletas', 'chocolate', 'chocolates', 'dulce', 'dulces', 'caramelo', 'golosina', 'pasapalo', 'cotufa', 'palomita', 'papa', 'papas', 'papita', 'chips', 'helado', 'postre'],
   desayuno: ['cafe', 'leche', 'cereal', 'avena', 'pan', 'huevo', 'huevos', 'mantequilla', 'mermelada', 'queso', 'yogur', 'yogurt'],
@@ -45,18 +117,20 @@ const profileIntents: Record<DiscoveryProfile, Record<string, string[]>> = {
 };
 
 const queryTerms = (query: string, discovery?: DiscoveryConfiguration) => {
-  const normalized = normalize(query);
-  const words = normalized.match(/\d+(?:[.,]\d+)?\s*(?:kg|ml|g|l)\b|\d+(?:[.,]\d+)?|[a-z]+\d*/g) ?? [];
+  const normalized = normalize(prepareAssistantCatalogQuery(query));
+  const words = (normalized.match(/\d+(?:[.,]\d+)?\s*(?:kg|ml|g|l)\b|\d+(?:[.,]\d+)?|[a-z]+\d*/g) ?? [])
+    .filter(word => !SEARCH_STOP_WORDS.has(word));
   const configured = Object.fromEntries(Object.entries(discovery?.searchAliases || {}).map(([intent, terms]) => [normalize(intent), terms.map(normalize)]));
   const intents = { ...profileIntents[discovery?.profile || 'GENERAL'], ...configured };
   const related = Object.entries(intents).flatMap(([intent, terms]) =>
     normalized.includes(intent) ? terms : [],
   );
-  return {words, related};
+  return { words, related };
 };
 
-export function matchesSmartSearch(product: Product, query: string, categories: Category[] = [], discovery?: DiscoveryConfiguration, presentation?: {key: string; sku?: string; values?: Record<string, string>}, parentName?: string) {
-  const {words, related} = queryTerms(query, discovery);
+export function matchesSmartSearch(product: Product, query: string, categories: Category[] = [], discovery?: DiscoveryConfiguration, presentation?: { key: string; sku?: string; values?: Record<string, string> }, parentName?: string) {
+  if (!passesProductAnchors(product, categories, query)) return false;
+  const { words, related } = queryTerms(query, discovery);
   if (!words.length) return true;
   const category = categories.find(item => item.slug === product.category_ref);
   const brand = product.brand_ref;
@@ -67,5 +141,61 @@ export function matchesSmartSearch(product: Product, query: string, categories: 
     const color = (value: string) => value.replace(/^(blanc|amarill|roj|negr)[oa]s?$/, '$1');
     return tokens.some(token => token.startsWith(word) || color(token) === color(word) || (word.endsWith('s') && token === word.slice(0, -1)));
   });
+  const asksAceite = words.includes('aceite');
+  if (asksAceite && words.length <= 2) {
+    return fields.includes('aceite') || fields.includes('mazeite') || fields.includes('oliva');
+  }
   return direct || (words.length === 1 && related.some(term => fields.includes(term)));
+}
+
+export function searchCatalogProducts(
+  products: Product[],
+  categories: Category[] = [],
+  rawQuery: string,
+  discovery?: DiscoveryConfiguration,
+  limit = 8,
+) {
+  const prepared = prepareAssistantCatalogQuery(rawQuery);
+  const normPrepared = normalize(prepared);
+  if (!normPrepared) return [];
+
+  const categoryMatches = categories.filter(category => {
+    const name = normalize(category.name);
+    const slugText = normalize(category.slug.replace(/-/g, ' '));
+    if (normPrepared === name || normPrepared === slugText) return true;
+    if (name.includes(normPrepared) || normPrepared.includes(name)) return true;
+    const tokens = normPrepared.split(/\s+/).filter(token => token.length > 2 && !SEARCH_STOP_WORDS.has(token));
+    return tokens.length > 0 && tokens.every(token => name.includes(token) || slugText.includes(token));
+  });
+  const categorySlugs = new Set(categoryMatches.map(category => category.slug));
+
+  const scored = products.map(product => {
+    if (!passesProductAnchors(product, categories, rawQuery)) return { product, score: 0 };
+    let score = 0;
+    if (categorySlugs.has(product.category_ref)) score += 25;
+    if (matchesSmartSearch(product, prepared, categories, discovery)) score += 12;
+    const tokens = normPrepared.match(/[a-z]+\d*/g) ?? [];
+    const haystack = normalize([
+      product.name,
+      product.brand_ref,
+      product.description,
+      categories.find(item => item.slug === product.category_ref)?.name,
+    ].filter(Boolean).join(' '));
+    score += tokens.filter(token => !SEARCH_STOP_WORDS.has(token) && haystack.includes(token)).length * 4;
+    return { product, score };
+  }).filter(entry => entry.score > 0);
+
+  scored.sort((left, right) => right.score - left.score);
+  const ranked = scored.map(entry => entry.product);
+  if (categorySlugs.size && ranked.length < limit) {
+    const seen = new Set(ranked.map(product => product.id));
+    for (const product of products) {
+      if (!categorySlugs.has(product.category_ref) || seen.has(product.id)) continue;
+      if (!passesProductAnchors(product, categories, rawQuery)) continue;
+      ranked.push(product);
+      seen.add(product.id);
+      if (ranked.length >= limit) break;
+    }
+  }
+  return ranked.slice(0, limit);
 }

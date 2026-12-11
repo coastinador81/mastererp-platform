@@ -43,6 +43,7 @@ export function StoreAssistantHost({ children }: PropsWithChildren) {
     <ScreenAssistantContext.Provider value={{ openAssistant, assistantOpen, toggleAssistant }}>
       {children}
       <View pointerEvents="box-none" style={styles.globalAssistantLayer}>
+        {assistantOpen ? <Pressable style={styles.assistantBackdrop} onPress={() => setAssistantOpen(false)} accessibilityRole="button" accessibilityLabel="Cerrar asistente y ver la tienda" /> : null}
         <ShoppingAssistant expanded={assistantOpen} onExpandedChange={setAssistantOpen} promptRequest={assistantPrompt} />
       </View>
     </ScreenAssistantContext.Provider>
@@ -67,7 +68,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.surface },
   scroll: { flexGrow: 1, paddingBottom: 96 },
   content: { width: '100%', maxWidth: contentWidth, alignSelf: 'center', paddingHorizontal: spacing.md },
-  globalAssistantLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 72, zIndex: 100, elevation: 100, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 10 },
+  globalAssistantLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 72, zIndex: 100, elevation: 100, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 22 },
+  assistantBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(18, 28, 22, 0.38)' },
   offline: { width: '100%', maxWidth: contentWidth, minHeight: 48, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, backgroundColor: '#fff7ed', borderBottomWidth: 1, borderBottomColor: '#fed7aa' },
   offlineText: { flex: 1, color: '#D62828', fontSize: 11, lineHeight: 16 },
   retry: { color: '#D62828', fontSize: 11, fontWeight: '900' },
