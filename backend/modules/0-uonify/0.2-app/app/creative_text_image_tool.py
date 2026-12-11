@@ -45,7 +45,10 @@ DECLARATION = {
         'style': {'type': 'STRING', 'description': 'En inglés: estilo, color y acabado. De 8 a 300 caracteres.'},
         'aspectRatio': {'type': 'STRING', 'enum': ['1:1', '4:5', '3:4', '4:3', '16:9', '9:16'],
                         'description': ('1:1 ficha de producto o Amazon; 4:5 publicación de Instagram o Facebook; '
-                                        '9:16 historias, reels o TikTok; 16:9 portada o YouTube; 3:4 y 4:3, otros.')},
+                                        '9:16 historias, reels o TikTok; 16:9 portada o YouTube; 3:4 y 4:3, otros. '
+                                        'Si la imagen es la de partida de un vídeo (storyboard, un plano, '
+                                        '«anímala»), 16:9 (o 9:16 si el vídeo es vertical): con otra proporción el '
+                                        'vídeo sale con bandas negras.')},
         'referencePhotos': {'type': 'ARRAY', 'items': {'type': 'INTEGER'},
                             'description': ('Números (de list_estudio_photos) de las fotos del cliente que deben usarse '
                                             'como referencia del producto, de 1 a 14. Úsalo siempre que el cliente haya '
