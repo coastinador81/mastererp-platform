@@ -58,7 +58,12 @@ export function EstudioViewer({ card, onClose, publish = true }: { card: Estudio
           </div>
         </header>
         <div className="estudio-viewer-stage">
-          {card.previewFileId ? (
+          {card.mediaUrl ? (
+            // 11-12-2026: la pieza desde el Google Cloud del cliente.
+            card.mediaKind === 'image' ? <img className="estudio-media" src={card.mediaUrl} alt={card.title} />
+              : card.mediaKind === 'audio' ? <audio className="estudio-media-audio" src={card.mediaUrl} controls aria-label={card.title} />
+                : <video className="estudio-media" src={card.mediaUrl} controls playsInline autoPlay aria-label={card.title} />
+          ) : card.previewFileId ? (
             // Preview NATIVO en el Drive del cliente (fileId opaco, card-safe). No reproducimos nosotros.
             <iframe className="estudio-viewer-drive" src={drivePreviewUrl(card.previewFileId)} title={card.title} allow="autoplay" />
           ) : (

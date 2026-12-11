@@ -124,7 +124,14 @@ export interface EstudioPlanState { busy?: boolean; note?: string }
  *  (ConversationClipCard), por decisión del dueño del 02-12-2026: `publish: false` quita «Publicar» de la tarjeta y de
  *  su vista ampliada, porque ahí no haría nada (ese vídeo aún no tiene forma de publicarse), y `note` añade una línea
  *  bajo los metadatos. Sin ellas, la tarjeta de resultado es la de siempre. */
-export interface EstudioResultState { publish?: boolean; note?: string }
+export interface EstudioResultState {
+  publish?: boolean;
+  note?: string;
+  /** «Guardar en Drive» (11-12-2026): opcional, la pieza ya está en su Google Cloud. */
+  onSaveDrive?: () => void;
+  driveSaving?: boolean;
+  driveMessage?: string | null;
+}
 
 /** Tarjeta del Estudio en el chat. Los datos vienen del backend (card-safe); las
  *  acciones usan las rutas del clip, la conversación (sendPrompt) o abren el visor; nada se simula. */
@@ -235,10 +242,19 @@ export function ConversationEstudioCard({ card, active, handlers, planState, res
   // APAÑO: abrir la VISTA del archivo en Drive (no el enlace `uc?export=download`, que fuerza authuser=0 y da 403 si
   // el clip vive en el Drive de otra cuenta). Desde la vista de Drive el cliente descarga con su cuenta correcta.
   const downloadHref = card.downloadUrl ?? (canPlay ? driveFileViewUrl(card.previewFileId as string) : undefined);
+  // 11-12-2026 (dueño): la pieza se ve directamente desde su Google Cloud (sin esperar a Drive).
+  const media = card.mediaUrl;
   return (
     <section className="estudio-card" aria-label={`Resultado: ${card.title}`}>
       <div className="estudio-player">
-        {playing && canPlay && !viewer ? (
+        {media && viewer ? (
+          // Con el visor ampliado abierto no hay un segundo reproductor en la tarjeta (el dueño lo leía como «dos vídeos»).
+          <span className="estudio-player-title">{card.title}</span>
+        ) : media ? (
+          card.mediaKind === 'image' ? <img className="estudio-media" src={media} alt={card.title} />
+            : card.mediaKind === 'audio' ? <audio className="estudio-media-audio" src={media} controls preload="metadata" aria-label={card.title} />
+              : <video className="estudio-media" src={media} controls playsInline preload="metadata" aria-label={card.title} />
+        ) : playing && canPlay && !viewer ? (
           // Reproducción INLINE: el MISMO embed nativo de Drive del visor, dentro de la tarjeta. No abre modal.
           // Al abrir el visor ampliado (`viewer`) se desmonta este iframe: nunca dos reproductores de Drive a la vez
           // (el dueño confundía el reproductor del modal + este de fondo con «dos vídeos / dos cobros»).
@@ -267,12 +283,25 @@ export function ConversationEstudioCard({ card, active, handlers, planState, res
         </div>
       ) : null}
       {card.meta ? <p className="estudio-meta">{card.version ? `Versión ${card.version} · ` : ''}{metaLine(card)}</p> : null}
-      {resultState?.note ? <p className="estudio-foot">{resultState.note}</p> : null}
+      {resultState?.note && !media ? <p className="estudio-foot">{resultState.note}</p> : null}
+      {media && resultState?.driveMessage ? <p className="estudio-foot" role="status">{resultState.driveMessage}</p> : null}
       {active ? (
         <div className="estudio-actions">
           {resultState?.publish === false ? null
             : <button type="button" className="estudio-primary" onClick={onPublish ?? (() => sendPrompt('Sí, publícalo.'))}>Publicar</button>}
-          <button type="button" className="estudio-secondary" disabled={!downloadHref} onClick={() => { if (downloadHref) window.open(downloadHref, '_blank', 'noopener'); }}><Icon name="download" size={14} /> Descargar</button>
+          {media && downloadHref ? (
+            <a className="estudio-secondary" href={downloadHref} download><Icon name="download" size={14} /> Descargar</a>
+          ) : (
+            <button type="button" className="estudio-secondary" disabled={!downloadHref} onClick={() => { if (downloadHref) window.open(downloadHref, '_blank', 'noopener'); }}><Icon name="download" size={14} /> Descargar</button>
+          )}
+          {media ? (canPlay ? (
+            <a className="estudio-secondary" href={driveFileViewUrl(card.previewFileId as string)} target="_blank" rel="noopener noreferrer"><Icon name="check" size={14} /> Ver en Drive</a>
+          ) : resultState?.onSaveDrive ? (
+            <button type="button" className="estudio-secondary" disabled={resultState.driveSaving} onClick={resultState.onSaveDrive}><Icon name="upload-cloud" size={14} /> {resultState.driveSaving ? 'Guardando en Drive…' : 'Guardar en Drive'}</button>
+          ) : null) : null}
+          {card.cloudFolderUrl ? (
+            <a className="estudio-secondary" href={card.cloudFolderUrl} target="_blank" rel="noopener noreferrer"><Icon name="external-link" size={14} /> Abrir carpeta en Cloud</a>
+          ) : null}
           <button type="button" className="estudio-secondary" onClick={onChange}><Icon name="refresh-cw" size={14} /> Cambiar una escena</button>
           {/* «Abrir en Estudio» RETIRADO (29-10, decisión del dueño): el Estudio vive en el chat (no hay vista de módulo
               ni deep-link de la pieza), así que no tiene destino; y el modal ampliado debe abrirse SOLO con el botón ⤢.
