@@ -100,3 +100,19 @@
   .estudio-element-photo { height: min(46vh, 360px); }
   .estudio-element-types { grid-template-columns: 1fr; }
 }
+
+/* Boceto v3 (11-12-2026): la barra de Elementos enseña la foto de cada uno, no un icono genérico. */
+.estudio-element-chip { overflow: hidden; }
+.estudio-element-chip .estudio-element-cover { width: 100%; height: 100%; margin: 0; border-radius: 50%; background: transparent; }
+.estudio-element-chip .estudio-element-cover.is-character .estudio-element-initial { width: auto; height: auto; border: 0; background: transparent; font-size: 15px; }
+/* Ficha del elemento: editar y borrar. */
+.estudio-element-edit { display: grid; gap: 12px; }
+.estudio-element-edit label { display: grid; gap: 6px; font-size: 13px; font-weight: 650; color: var(--ink); }
+.estudio-element-edit input { min-height: 40px; padding: 8px 12px; border: 1px solid #d5e0ec; border-radius: 9px; font: inherit; }
+.estudio-element-types { display: flex; flex-wrap: wrap; gap: 8px; }
+.estudio-element-types button { min-height: 36px; padding: 6px 12px; border: 1px solid #d5e0ec; border-radius: 9px; background: #fff; font-size: 13px; }
+.estudio-element-types button[aria-pressed="true"] { border-color: #9ec1ee; background: #eaf2fd; color: var(--blue-dark); font-weight: 650; }
+.estudio-element-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.estudio-element-footer .estudio-element-footer-end { display: flex; gap: 8px; margin-left: auto; }
+.estudio-element-footer-note { flex-basis: 100%; margin: 0; color: var(--ink); font-size: 13.5px; }
+.estudio-element-footer-error { flex-basis: 100%; margin: 0; color: #b42318; font-size: 13px; }

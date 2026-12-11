@@ -2,15 +2,15 @@ import { Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { ESTUDIO_ELEMENT_LABELS } from '../../api/estudioElements';
 import type { EstudioElementsState } from '../../hooks/estudioElements';
-import { EstudioElementMark } from './EstudioElementMark';
+import { EstudioElementCover } from './EstudioElementCover';
 
 /** Dirección de la vista de Elementos del Estudio. */
 export const ESTUDIO_ELEMENTS_PATH = '/espacio/estudio/elementos';
 const SHOWN = 4;
 
 /**
- * Tarjeta «Elementos» de la Biblioteca (boceto v3, paso 4.1): hasta cuatro elementos con su inicial o el icono de su
- * tipo, «Ver todos» y «Nuevo», que abre el diálogo para crear uno con fotos.
+ * Tarjeta «Elementos» de la Biblioteca (boceto v3, paso 4.1): hasta cuatro elementos con la foto de cada uno (o su
+ * inicial o el icono de su tipo mientras llega), «Ver todos» y «Nuevo», que abre el diálogo para crear uno con fotos.
  */
 export function EstudioElementsCard({ state, active = false, onNew }: {
   state: EstudioElementsState;
@@ -28,7 +28,7 @@ export function EstudioElementsCard({ state, active = false, onNew }: {
       <ul>
         {elements.slice(0, SHOWN).map(element => (
           <li key={element.id} title={`${element.name} · ${ESTUDIO_ELEMENT_LABELS[element.type].one}`}>
-            <span className="estudio-element-chip" aria-hidden="true"><EstudioElementMark element={element} /></span>
+            <span className="estudio-element-chip" aria-hidden="true"><EstudioElementCover element={element} /></span>
             <span className="estudio-element-chip-name">{element.name}</span>
           </li>
         ))}
@@ -39,7 +39,7 @@ export function EstudioElementsCard({ state, active = false, onNew }: {
           </button>
         </li>
       </ul>
-      {!elements.length && !loading && !failed ? <p className="estudio-elements-card-note">Guarda aquí personajes, productos, lugares y estilos.</p> : null}
+      {!elements.length && !loading && !failed ? <p className="estudio-elements-card-note">Guarda aquí personajes, productos u objetos y lugares.</p> : null}
       {failed && !elements.length ? <p className="estudio-elements-card-note" role="status">No se han podido cargar tus elementos.</p> : null}
     </section>
   );

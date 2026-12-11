@@ -95,6 +95,21 @@ class Base:
             return self._insert_ref(params)
         if 'FROM creative_elements e LEFT JOIN creative_element_references r' in text:
             return self._listar(params[0])
+        if text.startswith('SELECT id,type,name FROM creative_elements WHERE user_id=%s AND id=%s'):
+            return Rows(e for e in self.elements if (e['user_id'], e['id']) == params)
+        if text.startswith('DELETE FROM creative_element_references'):
+            self.refs = [r for r in self.refs if (r['user_id'], r['element_id']) != params]
+            return Rows([])
+        if text.startswith('DELETE FROM creative_elements'):
+            self.elements = [e for e in self.elements if (e['user_id'], e['id']) != params]
+            return Rows([])
+        if text.startswith('UPDATE creative_elements SET name=%s,type=%s'):
+            for e in self.elements:
+                if (e['user_id'], e['id']) == params[2:]:
+                    e['name'], e['type'] = params[0], params[1]
+            return Rows([])
+        if text.startswith('SELECT count(*) AS n FROM creative_element_references'):
+            return Rows([{'n': sum((r['user_id'], r['element_id']) == params for r in self.refs)}])
         raise AssertionError('Sentencia no prevista: ' + text)
 
     def input(self, *, id, sha256, user_id=OWNER, origin='product_photo', kind='image', estado='allowed'):

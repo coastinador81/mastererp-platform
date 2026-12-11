@@ -56,7 +56,7 @@ export function EstudioElementsView({ client, elementsClient = httpEstudioElemen
       <EstudioElementsPanel state={elements} tab={tab} onTab={setTab} onNew={() => setCreating(true)} onOpen={element => setOpenId(element.id)}
         cloudReturns={cloud.returns} />
       {open ? <EstudioElementViewer key={open.id} element={open} client={elementsClient} cloud={cloud} onConnect={connectCloud}
-        onClose={() => setOpenId(null)} /> : null}
+        onClose={() => setOpenId(null)} onChanged={elements.reload} /> : null}
       {creating ? (
         <EstudioElementDialog client={elementsClient} onClose={() => setCreating(false)} onCreated={element => {
           setCreating(false);
