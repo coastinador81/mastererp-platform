@@ -1,4 +1,5 @@
 """Durable, account-owned setup intent; never retries an uncertain AI call."""
+from datetime import datetime, timezone
 from uuid import uuid4
 from fastapi import HTTPException
 from psycopg import sql
@@ -13,6 +14,13 @@ from .google_setup_recovery import source_operation
 from .google_setup_diagnostics import public_failure
 from .google_setup_access import access_check, structural
 from .google_setup_activation import activate
+
+
+def new_project(today=None):
+    """Nombre e identificador de un proyecto nuevo: «Uonify AAAA-MM-DD» (límite de Google: 4-30
+    caracteres) y «uonify-AAAAMMDD-» + 14 hexadecimales (límite: 6-30, minúsculas, cifras y guiones)."""
+    day = (today or datetime.now(timezone.utc)).strftime('%Y-%m-%d')
+    return 'uonify-' + day.replace('-','') + '-' + uuid4().hex[:14], 'Uonify ' + day
 
 
 MESSAGES = {
@@ -72,14 +80,15 @@ def begin(connection, user, body):
     if body.acceptAdditionalModelCost and not retry:
         raise HTTPException(400,detail={'error':'setup_retry_required','message':'La autorización adicional debe corresponder a una comprobación anterior.'})
     mode = 'existing' if retry else body.mode
-    identifier = previous['project_id'] if retry else 'uonify-' + uuid4().hex[:20] if mode == 'create' else body.projectId
+    identifier, created_name = new_project() if mode == 'create' else (None, None)
+    identifier = previous['project_id'] if retry else identifier if mode == 'create' else body.projectId
     billing = previous['billing_account_name'] if retry else body.billingAccountName
     return connection.execute('''INSERT INTO google_setup_operations(id,user_id,google_subject,mode,project_id,
         project_name,billing_account_name,model_consented_at,retry_of,revision_of,additional_cost_accepted_at,configuration_approved_at)
         VALUES(%s,%s,%s,%s,%s,%s,%s,CASE WHEN %s THEN now() ELSE NULL END,%s,%s,
         CASE WHEN %s THEN now() ELSE NULL END,coalesce(%s,now())) RETURNING *''',
         (body.requestId,user['id'],user['google_subject'],mode,identifier,
-         previous['project_name'] if retry else 'Uonify' if mode == 'create' else identifier,
+         previous['project_name'] if retry else created_name if mode == 'create' else identifier,
          billing,body.modelTestConsent,body.retryOf,body.revisionOf,retry and body.acceptAdditionalModelCost,
          previous['configuration_approved_at'] if retry else None)).fetchone()
 
@@ -125,7 +134,7 @@ def configure(connection, request, cipher, provider, operation):
         connection.commit()
         user, token = credentials(connection,request,cipher,provider,operation)
         try:
-            name = provider.create_project(token,identifier)
+            name = provider.create_project(token,identifier,operation['project_name'] or 'Uonify')
             update(connection,operation,external_operation=name,message=MESSAGES['project_not_ready'])
         except CloudError as error:
             if error.code != 'already_exists':
@@ -146,7 +155,7 @@ def configure(connection, request, cipher, provider, operation):
             connection.commit()
             user, token = credentials(connection,request,cipher,provider,operation)
             try:
-                name = provider.create_project(token,identifier)
+                name = provider.create_project(token,identifier,operation['project_name'] or 'Uonify')
                 update(connection,operation,external_operation=name)
             except CloudError as error:
                 if error.code != 'already_exists':

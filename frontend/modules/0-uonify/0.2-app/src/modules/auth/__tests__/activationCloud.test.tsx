@@ -80,6 +80,7 @@ it('con facturación disponible prepara directamente, sin comprobación redundan
   await userEvent.click(await screen.findByRole('button', { name: 'Sí, crear un proyecto Uonify' }));
   await screen.findByLabelText('Facturación de Google');
   expect(screen.queryByRole('button', { name: /Ya he terminado, comprobar/ })).not.toBeInTheDocument();
+  expect(screen.getByText(`Crearemos en tu cuenta un proyecto con el nombre «Uonify ${new Date().toISOString().slice(0, 10)}».`)).toBeInTheDocument();
   const manage = screen.getByText('Abrir Google ↗');
   expect(screen.getByRole('button', { name: 'Gestionar mi facturación de Google' })).toHaveAttribute('aria-expanded', 'false');
   expect(manage).not.toBeVisible();
@@ -276,7 +277,7 @@ it('en compacto separa el proyecto existente y la facturación, conserva ambos a
   mount(null);
   await userEvent.click(await screen.findByRole('button', { name: 'No, elegir uno que ya tengo' }));
   const project = screen.getByRole('combobox', { name: 'Tu proyecto de Google' });
-  await screen.findByRole('option', { name: 'Proyecto de mi empresa · customer-project' });
+  await screen.findByRole('option', { name: 'Proyecto de mi empresa' });
   await userEvent.selectOptions(project, 'customer-project');
   expect(screen.queryByRole('combobox', { name: 'Facturación de Google' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Continuar a la facturación' }));

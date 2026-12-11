@@ -36,9 +36,9 @@ def test_project_creation_has_reserved_id_and_never_creates_billing_account(monk
         calls.append((method,url,kwargs.get('json')))
         return Response({'name':'operations/cp.123'})
     monkeypatch.setattr(setup.requests,'request',request)
-    assert setup.create_project('fixture','uonify-abc123') == 'operations/cp.123'
+    assert setup.create_project('fixture','uonify-abc123','Uonify 2026-12-11') == 'operations/cp.123'
     assert calls == [('POST','https://cloudresourcemanager.googleapis.com/v3/projects',
-                      {'projectId':'uonify-abc123','displayName':'Uonify'})]
+                      {'projectId':'uonify-abc123','displayName':'Uonify 2026-12-11'})]
 
 
 def test_operation_names_are_validated_before_http_and_provider_errors_are_bounded(monkeypatch):
