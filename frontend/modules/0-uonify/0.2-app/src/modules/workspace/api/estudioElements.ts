@@ -30,7 +30,7 @@ const READABLE_TYPES: readonly EstudioElementType[] = [...ESTUDIO_ELEMENT_TYPES,
 
 /** Nombre con el que se cita el elemento en el chat (como en Flow): @ y el nombre sin espacios. */
 export function estudioElementHandle(name: string): string {
-  return `@${name.replace(/\s+/g, '')}`;
+  return `@${name.replace(/\s+/g, '').replace(/^@+/, '')}`;
 }
 
 export interface EstudioElement {
