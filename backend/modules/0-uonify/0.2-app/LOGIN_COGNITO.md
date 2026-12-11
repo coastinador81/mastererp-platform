@@ -52,7 +52,7 @@ en la interfaz y el servidor revalida el contexto mediante las APIs del ERP.
 - `GET /api/auth/session`: identidad y estado de la sesión.
 - `POST /api/auth/logout`: cuerpo `{"scope":"this"|"all"}` (la web pregunta). «this» cierra solo
   este navegador; «all», todos. Las credenciales ERP se borran y el refresh se revoca
-  cuando no queda ninguna sesión abierta. Sin cuerpo: todos (comportamiento anterior).
+  cuando no queda ninguna sesión abierta. Sin cuerpo: solo este navegador.
 - `GET /api/auth/cognito/logout`: puente de retorno fijo, protegido por cookie
   cifrada de corta duración. Sin prueba válida vuelve al origen, sin redirección
   arbitraria.
