@@ -68,3 +68,18 @@ it('enseña el estado de confirmación y recepción de cada línea', async () =>
   expect(await screen.findByText('Recibida en parte')).toBeVisible();
   expect(screen.getByText('Aceptada')).toBeVisible();
 });
+
+it('prepara el fichero EDI de stock y precios sin enviarlo', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ fileName: 'RETAIL_FEED_1Z9NZ_20261211_01.TXT', rows: 1, sent: false,
+    content: 'ISBN|EAN|VENDOR_STOCK_ID|TITLE|QTY_ON_HAND|LIST_PRICE_EXCL_TAX|LIST_PRICE_INCL_TAX|COST_PRICE|DISCOUNT|ISO_CURRENCY_CODE\n|8400000000017|UON-KIT-01|Kit|12|34.90|34.90|||EUR\n' });
+  render(<AmazonVendorOperations />);
+  await userEvent.click(screen.getByRole('tab', { name: 'Stock y precios (EDI)' }));
+  const button = screen.getByRole('button', { name: 'Preparar fichero' });
+  expect(button).toBeDisabled();
+  await userEvent.type(screen.getByLabelText('Código de proveedor'), '1Z9NZ');
+  await userEvent.type(screen.getByLabelText(/Productos/), '8400000000017;UON-KIT-01;12;34,90;Kit');
+  await userEvent.click(button);
+  expect(post).toHaveBeenCalledWith(`${base}/edi/retail-feed/preview`, { vendorCode: '1Z9NZ', currency: 'EUR',
+    rows: [{ ean: '8400000000017', sku: 'UON-KIT-01', qty_on_hand: 12, price: '34,90', title: 'Kit' }] }, expect.anything());
+  expect(await screen.findByText(/RETAIL_FEED_1Z9NZ_20261211_01.TXT: 1 productos. No se ha enviado a Amazon./)).toBeVisible();
+});
