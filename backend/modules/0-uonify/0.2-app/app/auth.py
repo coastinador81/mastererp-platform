@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import logging
+from typing import Literal
 from uuid import uuid4
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -23,6 +24,11 @@ LOGOUT_PATH = '/api/auth/cognito/logout'
 class StartBody(BaseModel):
     model_config = ConfigDict(extra='forbid')
     returnTo: str = Field(max_length=512)
+
+
+class LogoutBody(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    scope: Literal['this', 'all']
 
 
 def routes(settings, database, google, cloud_callback=None, drive_callback=None):
@@ -283,17 +289,27 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
         return int(row['remaining']) if row else 0
 
     @router.post('/logout')
-    def logout(request: Request):
+    def logout(request: Request, body: LogoutBody | None = None):
         require_origin(request, settings.origin)
+        # «this» cierra solo este navegador; «all», todos. Sin cuerpo se conserva el comportamiento
+        # anterior de cada modo (Cognito: todos; Google: este).
+        scope = body.scope if body else ('all' if federated else 'this')
         refresh = None
         with database.connect() as connection:
             session_hash = digest(request.cookies.get(SESSION_COOKIE, ''))
-            if federated:
-                session = connection.execute('SELECT user_id FROM sessions WHERE token_hash=%s AND expires_at>now()',
-                                             (session_hash,)).fetchone()
-                if session:
-                    connection.execute('SELECT id FROM users WHERE id=%s FOR UPDATE', (session['user_id'],))
+            session = connection.execute('SELECT user_id FROM sessions WHERE token_hash=%s AND expires_at>now()',
+                                         (session_hash,)).fetchone()
+            if session:
+                connection.execute('SELECT id FROM users WHERE id=%s FOR UPDATE', (session['user_id'],))
+                if scope == 'all':
                     connection.execute('DELETE FROM sessions WHERE user_id=%s', (session['user_id'],))
+                else:
+                    connection.execute('DELETE FROM sessions WHERE token_hash=%s', (session_hash,))
+                # La credencial del ERP es de la cuenta: se borra y revoca cuando ya no queda
+                # ninguna sesión abierta en ningún navegador.
+                others = connection.execute('SELECT 1 FROM sessions WHERE user_id=%s AND expires_at>now() LIMIT 1',
+                                            (session['user_id'],)).fetchone()
+                if federated and not others:
                     refresh = mastererp_store.remove(connection, session['user_id'])
             else:
                 connection.execute('DELETE FROM sessions WHERE token_hash=%s', (session_hash,))

@@ -136,10 +136,13 @@ function transientLogoutError(error: unknown): boolean {
     (error instanceof ApiError && [408, 502, 503, 504].includes(error.status));
 }
 
-export async function logout(): Promise<string | undefined> {
+/** «this»: solo este navegador · «all»: todos los navegadores con la cuenta abierta. */
+export type LogoutScope = 'this' | 'all';
+
+export async function logout(scope: LogoutScope = 'this'): Promise<string | undefined> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const result = await api.post<{ logoutUrl?: unknown }>(AUTH_ENDPOINTS.logout, undefined, { signal: timeout() });
+      const result = await api.post<{ logoutUrl?: unknown }>(AUTH_ENDPOINTS.logout, { scope }, { signal: timeout() });
       // Accept only the fixed local bridge; the server chooses the Cognito destination.
       return result?.logoutUrl === '/api/auth/cognito/logout' ? result.logoutUrl : undefined;
     } catch (error) {

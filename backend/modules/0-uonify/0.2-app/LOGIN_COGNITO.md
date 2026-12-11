@@ -50,7 +50,9 @@ en la interfaz y el servidor revalida el contexto mediante las APIs del ERP.
 - `GET /api/auth/email/entrar`: formulario nativo de Cognito.
 - `GET /api/auth/cognito/callback`: intercambio y validación de ambos métodos.
 - `GET /api/auth/session`: identidad y estado de la sesión.
-- `POST /api/auth/logout`: elimina sesiones y credenciales y revoca el refresh.
+- `POST /api/auth/logout`: cuerpo `{"scope":"this"|"all"}` (la web pregunta). «this» cierra solo
+  este navegador; «all», todos. Las credenciales ERP se borran y el refresh se revoca
+  cuando no queda ninguna sesión abierta. Sin cuerpo: todos (comportamiento anterior).
 - `GET /api/auth/cognito/logout`: puente de retorno fijo, protegido por cookie
   cifrada de corta duración. Sin prueba válida vuelve al origen, sin redirección
   arbitraria.
