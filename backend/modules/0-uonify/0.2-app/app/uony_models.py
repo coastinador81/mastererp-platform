@@ -15,13 +15,17 @@ LITE='gemini-3.5-flash-lite'
 PRO='gemini-3.1-pro-preview'
 # Decisión del dueño (10-12-2026): el cliente nunca ve ni elige modelos, elige CALIDAD. Cada
 # hueco es una calidad del chat; el modelo real lo asigna model_catalog (live_id) y cambia solo.
+# Decisión del dueño (11-12-2026): avisar de que los modelos grandes tardan, por qué, y qué usar a diario.
+SLOW_NOTE=('La mejor calidad para análisis complejos · puede tardar hasta 20 s en empezar: Google comparte '
+           'este modelo entre muchos clientes y a veces no tiene capacidad libre. Para el día a día, Auto.')
+SLOW_FAMILIES=('gemini-4-','gemini-3.1-pro')
 MODELS=[
  {'id':FLASH,'label':'Calidad media','short':'Media','detail':'Trabajo habitual y herramientas de Uony'},
  {'id':LITE,'label':'Calidad baja','short':'Baja','detail':'Tareas sencillas, respuestas ágiles y más económicas'},
- {'id':PRO,'label':'Calidad alta','short':'Alta','detail':'La mejor calidad para análisis complejos · tarifa más alta de Google'},
+ {'id':PRO,'label':'Calidad alta','short':'Alta','detail':SLOW_NOTE},
 ]
 EFFORTS=[{'id':'low','label':'Bajo'},{'id':'medium','label':'Medio'},{'id':'high','label':'Alto'}]
-POLICY='Auto usa la calidad baja en razonamiento Bajo y la media en Medio o Alto. Si esa opción no está comprobada, usa la media. La alta solo se elige manualmente. Uonify asigna y actualiza el modelo de Google de cada calidad. No cambia de calidad tras un error.'
+POLICY='Recomendado para el día a día: responde en segundos. Auto usa la calidad baja en razonamiento Bajo y la media en Medio o Alto. Si esa opción no está comprobada, usa la media. La alta solo se elige manualmente. Uonify asigna y actualiza el modelo de Google de cada calidad. No cambia de calidad tras un error.'
 
 class Preferences(StrictBody):
     model: Model = 'auto'
@@ -50,7 +54,9 @@ def options(connection,user):
             if option['quality']:
                 parts.append(f"hoy es la calidad {option['quality']}")
             models.append({'id':option['id'],'label':option['name'],'short':option['name'],
-                           'detail':' · '.join(parts) or 'Modelo de Google',
+                           'detail':' · '.join(parts+(['puede tardar hasta 20 s en empezar (capacidad de Google)']
+                                                       if option['id'].startswith(SLOW_FAMILIES) else []))
+                                    or 'Modelo de Google',
                            'efforts':list(medium),'group':'advanced'})
     saved=connection.execute('SELECT model,effort FROM uony_preferences WHERE user_id=%s',(user['id'],)).fetchone()
     return {'models':models,'efforts':EFFORTS,'preferences':saved or {'model':'auto','effort':'medium'},'autoPolicy':POLICY}

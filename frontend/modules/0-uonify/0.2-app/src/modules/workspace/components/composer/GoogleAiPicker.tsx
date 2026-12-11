@@ -1,4 +1,4 @@
-import { type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { openSignIn, useSession } from '@/modules/auth';
 import { useGoogleOptions, useGooglePreferences, saveGooglePreferences } from '../../hooks/googlePreferences';
 import { useComposerStore } from '../../hooks/composerStore';
@@ -26,6 +26,13 @@ function AuthenticatedGoogleAiPicker({ form, account }: { form: RefObject<HTMLFo
   const data = selection.account === account ? selection.data : null;
   const saving = selection.account === account && selection.saving;
   const pending = useUiStore(state => Boolean(state.pendingReply));
+  // Uony puede cambiar la IA cuando el cliente se lo pide en el chat (set_ai_model, 11-12-2026):
+  // al acabar cada respuesta se relee la preferencia guardada para que el selector la muestre.
+  const wasPending = useRef(pending);
+  useEffect(() => {
+    if (wasPending.current && !pending) void query.refetch();
+    wasPending.current = pending;
+  }, [pending, query]);
   if (!data?.models.length || query.isError) return <div className="composer-ai-picker composer-ai-unavailable">
     <button type="button" className="composer-model-trigger composer-ai-setup" disabled={query.isFetching}
       aria-label={query.isError ? 'Reintentar carga de modelos' : query.isLoading ? 'Comprobando modelos de IA' : 'Configurar IA en esta conversación'}

@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '@/shared/api/client';
@@ -37,4 +37,16 @@ it('Auto guardado no vuelve a «Alta» al montarse otro selector con la caché a
   render(<QueryClientProvider client={client}><Picker /></QueryClientProvider>);
   await waitFor(() => expect(screen.getByRole('button', { name: /^Modelo: Auto/ })).toBeInTheDocument());
   expect(screen.queryByRole('button', { name: /^Modelo: Calidad alta/ })).not.toBeInTheDocument();
+});
+
+it('al acabar una respuesta relee la IA guardada, por si Uony la cambió desde el chat', async () => {
+  const get = vi.spyOn(api, 'get').mockResolvedValueOnce(data)
+    .mockResolvedValueOnce({ ...data, preferences: { model: 'auto', effort: 'medium' } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+  render(<QueryClientProvider client={client}><Picker /></QueryClientProvider>);
+  await screen.findByRole('button', { name: /^Modelo: Calidad alta/ });
+  act(() => setUi({ pendingReply: { threadId: 't', requestId: 'r' } as never }));
+  act(() => setUi({ pendingReply: null }));
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Modelo: Auto/ })).toBeInTheDocument());
+  expect(get).toHaveBeenCalledTimes(2);
 });

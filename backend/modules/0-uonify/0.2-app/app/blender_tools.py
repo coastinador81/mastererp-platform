@@ -32,6 +32,7 @@ from .product_materials_guide import MaterialTools, DECLARATIONS as MATERIAL_DEC
 from .product_intake import IntakeTools, DECLARATION as INTAKE_DECLARATION
 from .product_memory import ProductLinkTools, LINK_DECLARATION
 from .uony_assignment_tool import AssignmentTools, DECLARATION as ASSIGNMENT_DECLARATION
+from .uony_model_choice_tool import ModelChoiceTools, DECLARATION as MODEL_CHOICE_DECLARATION, TOOL_NAME as MODEL_CHOICE_TOOL
 from .drive_read_tools import DriveReadTools, DRIVE_READ_DECLARATIONS, DRIVE_READ_NAMES
 from .finance_read_tools import FinanceReadTools, FINANCE_READ_DECLARATIONS, FINANCE_READ_NAMES
 from .blender_metrics import record
@@ -79,7 +80,7 @@ def form_requested(user_text):
 
 
 class BusinessTools(ProductTools):
-    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,ESTUDIO_PHOTOS_DECLARATION,ESTUDIO_ELEMENTS_DECLARATION,SHOT_VIDEO_DECLARATION,MONTAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
+    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,ESTUDIO_PHOTOS_DECLARATION,ESTUDIO_ELEMENTS_DECLARATION,SHOT_VIDEO_DECLARATION,MONTAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION,MODEL_CHOICE_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
 
     def __init__(self,status,database,user,active,request_id,incidents=None,materials=None,thread_id=None,user_text=''):
         super().__init__(status,database,user,active)
@@ -113,6 +114,7 @@ class BusinessTools(ProductTools):
         # Piloto automático (10-12): Uony lee en qué punto están las piezas del hilo. Solo lectura.
         self.estudio_progress=EstudioProgressTools(database,user,thread_id)
         self.estudio_photos=EstudioPhotosTools(database,user)  # Fotos del cliente como referencia (11-12).
+        self.model_choice=ModelChoiceTools(database,user)  # Cambiar la IA desde el chat (11-12).
         # Texto fijo que cierra el turno sin otra llamada al modelo (ADK y clásico); finish() pone el definitivo.
         self.final_reply=None
         self.incidents=IncidentTools(incidents,user['id'],request_id)
@@ -142,6 +144,8 @@ class BusinessTools(ProductTools):
             return self.drive_read.call(name,args)
         if name==ESTUDIO_PROGRESS_TOOL:  # Solo lectura, como Drive: no prepara ninguna acción.
             return self.estudio_progress.call(args)
+        if name==MODEL_CHOICE_TOOL:  # Guarda la preferencia del selector; rige desde el siguiente mensaje.
+            return self.model_choice.call(args)
         if name==ESTUDIO_ELEMENTS_TOOL:  # Solo lectura: los Elementos (@nombre) del cliente (11-12).
             return self.estudio_photos.call(args,ESTUDIO_ELEMENTS_TOOL)
         if name==ESTUDIO_PHOTOS_TOOL:  # Solo lectura: las fotos del cliente, numeradas.
