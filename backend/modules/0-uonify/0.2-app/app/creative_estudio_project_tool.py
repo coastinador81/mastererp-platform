@@ -131,7 +131,7 @@ class EstudioProjectTools:
                 'number': number, 'title': detail['title'], 'aspectRatio': detail['aspect'],
                 'durationSec': detail['durationSec'], 'state': detail['state'],
                 'scenes': [{'scene': s['position'], 'title': s['title'], 'durationSec': s['durationSec'],
-                            'elements': ['@' + e['name'] for e in s['elements']],
+                            'elements': ['@' + e['name'].lstrip('@') for e in s['elements']],
                             'state': _STATE_TEXT.get(s['state'], s['state'])} for s in detail['scenes']]})
         return {'projects': projects, 'count': len(projects)}
 

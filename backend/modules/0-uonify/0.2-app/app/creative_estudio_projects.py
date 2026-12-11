@@ -139,7 +139,8 @@ def resolve_elements(c, user_id, values) -> list[UUID]:
         except ValueError:
             rows = c.execute(
                 '''SELECT id FROM creative_elements WHERE user_id=%s
-                   AND (lower(btrim(name))=lower(%s) OR lower(replace(name,' ',''))=lower(replace(%s,' ','')))''',
+                   AND (lower(ltrim(btrim(name),'@'))=lower(%s)
+                        OR lower(replace(ltrim(btrim(name),'@'),' ',''))=lower(replace(%s,' ','')))''',
                 (user_id, text, text)).fetchall()
             if len(rows) > 1:
                 raise ProjectError(409, 'element_ambiguous', f'Hay varios elementos llamados «{text}».')
