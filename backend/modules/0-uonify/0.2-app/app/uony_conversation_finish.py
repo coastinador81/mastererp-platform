@@ -65,6 +65,9 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
         # Vídeo de un plano desde su imagen de partida (piloto automático, 10-12): igual.
         text_video=text_video or context.shot_video.commit(c,settings=worker.settings,user=user,
                                                            request_id=job['request_id'])
+        # Montaje de las piezas listas (11-12): tarjeta «Para montar», sin coste; arranca con el clic «Montar».
+        text_video=text_video or context.montage.commit(c,settings=worker.settings,user=user,
+                                                        request_id=job['request_id'])
         # A model-produced create/update is only a proposal. A separate
         # owner-bound typed decision may apply it after customer review.
         proposal=prepare_product_proposal(c,user,body.threadId,body.requestId,context.pending)
