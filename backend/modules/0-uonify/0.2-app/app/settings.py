@@ -25,6 +25,8 @@ class Settings:
     # Staged rollout. The public Google button and session contract stay the same.
     login_provider: str = 'google'
     cognito_session_seconds: int = 12 * 60 * 60
+    # Explicit identity-linking pilot, loaded from the existing private files mechanism.
+    identity_linking_user_ids: tuple[str, ...] = ()
     # Kept off until provider parity and an approved chat presentation are verified.
     streaming_enabled: bool = False
     # Staged ADK coordinator. A job keeps its chosen engine even after restart.
@@ -106,10 +108,12 @@ class Settings:
 
 
 def load_settings():
-    login_provider = os.environ.get('UONIFY_LOGIN_PROVIDER', 'google')
+    directory = Path(os.environ.get('UONIFY_SECRETS_DIR', '/run/uonify'))
+    provider_file = directory / 'login-provider'
+    configured_provider = provider_file.read_text().strip() if provider_file.exists() else 'google'
+    login_provider = os.environ.get('UONIFY_LOGIN_PROVIDER', configured_provider)
     if login_provider not in ('google', 'cognito_google'):
         raise RuntimeError('UONIFY_LOGIN_PROVIDER no válido')
-    directory = Path(os.environ.get('UONIFY_SECRETS_DIR', '/run/uonify'))
     client = json.loads((directory / 'google-oauth.json').read_text()).get('web', {})
     origin = os.environ.get('UONIFY_ORIGIN', 'http://127.0.0.1:5173').rstrip('/')
     storefront_api_url = os.environ.get('UONIFY_STOREFRONT_API_URL', '').rstrip('/')
@@ -191,6 +195,7 @@ def load_settings():
     semantic_pilot = load_semantic_model_pilot(directory, pilot_user_ids, test_projects)
     return Settings(
         login_provider=login_provider,
+        identity_linking_user_ids=pilot_users('identity-linking-pilot-users.json'),
         origin=origin,
         secrets_directory=str(directory),
         database={'host': os.environ.get('PGHOST', 'db'), 'dbname': 'uonify',

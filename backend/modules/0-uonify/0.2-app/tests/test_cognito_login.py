@@ -30,9 +30,9 @@ def enter(client, erp):
     assert query['identity_provider'] == ['Google']
     assert 'profile' in query['scope'][0].split()
     assert query['code_challenge_method'] == ['S256']
-    assert query['redirect_uri'][0].endswith('/api/auth/google/callback')
+    assert query['redirect_uri'][0].endswith('/api/auth/cognito/callback')
     state, code = erp.authorize(url)
-    return client.get('/api/auth/google/callback', params={'state': state, 'code': code})
+    return client.get('/api/auth/cognito/callback', params={'state': state, 'code': code})
 
 
 def test_preserves_user_and_connection_and_closes_all_uonify_sessions(environment, erp):
@@ -147,9 +147,9 @@ def test_callback_is_bound_to_browser_and_single_use(environment, erp):
         start = owner.post('/api/auth/google/start', json={'returnTo': config.return_url})
         state, code = erp.authorize(start.json()['authUrl'])
         params = {'state': state, 'code': code}
-        assert 'invalid_state' in attacker.get('/api/auth/google/callback', params=params).headers['location']
-        assert owner.get('/api/auth/google/callback', params=params).headers['location'] == config.return_url
-        assert 'invalid_state' in owner.get('/api/auth/google/callback', params=params).headers['location']
+        assert 'invalid_state' in attacker.get('/api/auth/cognito/callback', params=params).headers['location']
+        assert owner.get('/api/auth/cognito/callback', params=params).headers['location'] == config.return_url
+        assert 'invalid_state' in owner.get('/api/auth/cognito/callback', params=params).headers['location']
 
 
 @pytest.mark.parametrize('identities', [None, {}, 'null', [

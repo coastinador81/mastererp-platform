@@ -265,7 +265,8 @@ mapfile -t PYTEST_LISTA < <(docker run --rm --entrypoint sh "$IMAGEN" -c 'ls tes
   tests/test_amazon_vendor_read.py tests/test_amazon_oauth.py tests/test_amazon_provider.py tests/test_amazon_catalog.py \
   tests/test_amazon_chat.py tests/test_account_deletion*.py tests/test_access.py tests/test_auth_entrar.py tests/test_auth_one_tap.py \
   tests/test_mastererp_connection.py tests/test_cognito_login.py tests/test_erp_recovery.py \
-  tests/test_security_cookies.py tests/test_model_catalog.py tests/test_model_watch.py tests/test_model_tiers.py 2>/dev/null')
+  tests/test_security_cookies.py tests/test_model_catalog.py tests/test_model_watch.py tests/test_model_tiers.py \
+  tests/test_identity_linking.py tests/test_identity_link_authority.py tests/test_cognito_email.py 2>/dev/null')
 [ "${#PYTEST_LISTA[@]}" -gt 0 ] || fallo "ningún fichero de la lista de pytest está en la imagen"
 echo "Pytest de la lista: ${PYTEST_LISTA[*]}"
 # Base propia para pytest (alias dbpytest): cada prueba aplica la cadena entera en su esquema y el WAL no cabe
@@ -287,13 +288,17 @@ done
 inicio=$(date +%s%N)
 # Las pruebas usan el origen por defecto: con dev.uonify.com el Host no está en TrustedHostMiddleware
 # (app/main.py:100) y cada petición da 400 antes de la ruta. Docker se queda con el último -e repetido.
-docker run --rm "${backend[@]}" -e PGHOST=dbpytest -e UONIFY_ORIGIN=http://127.0.0.1:5173 "$IMAGEN" timeout 480 python -m pytest -p no:cacheprovider -vv -o addopts= --tb=short -rfE \
+docker run --rm "${backend[@]}" -e PGHOST=dbpytest -e UONIFY_ORIGIN=http://127.0.0.1:5173 "$IMAGEN" timeout 720 python -m pytest -p no:cacheprovider -vv -o addopts= --tb=short -rfE \
   "${PYTEST_LISTA[@]}" > "$TRABAJO/pytest.txt" 2>&1 || {
+  pytest_codigo=$?
   # Con pipefail, un grep sin líneas (pytest cortado por timeout o caído al importar) pararía aquí sin
   # llamar a fallo: entonces se enseña el final de la salida.
   grep -E '^(E |/app/|FAILED|ERROR|.*[0-9]+ (passed|failed))' "$TRABAJO/pytest.txt" | tail -n 400 ||
     tail -n 80 "$TRABAJO/pytest.txt" || true
-  fallo "pytest de la lista no pasa"
+  if [ "$pytest_codigo" = 124 ]; then
+    fallo "pytest superó los 720 s"
+  fi
+  fallo "pytest de la lista no pasa (código $pytest_codigo)"
 }
 echo "Pytest de la lista (${#PYTEST_LISTA[@]} ficheros) en verde en $(ms "$inicio") ms: $(tail -n 1 "$TRABAJO/pytest.txt")"
 

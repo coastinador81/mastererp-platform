@@ -120,6 +120,7 @@ export interface AuthConfig {
   onboarding?: { step: 'terms' | 'you' | 'work' | 'pending' };
   ready?: boolean;
   mode: 'preview' | 'redirect';
+  emailMode?: 'code' | 'redirect';
   /** Accesos disponibles (por defecto, los tres). */
   providers?: AuthProvider[];
 }

@@ -1,6 +1,22 @@
 name: Publicar Uonify DEV
 
 on:
+  push:
+    branches: [dev]
+    paths:
+      - 'backend/modules/0-uonify/0.2-app/**'
+      - 'backend/modules/2.3-ecommerce/2.3.4-catalog/2.3.4.1-products/**'
+      - 'frontend/modules/0-uonify/0.2-app/**'
+      - 'frontend/modules/2.1-inventory/**'
+      - 'frontend/modules/2.3-ecommerce/**'
+      - '!frontend/modules/2.3-ecommerce/2.3.2-stores/storefront/**'
+      - 'frontend/modules/2.10-transport/**'
+      - 'frontend/shared/**'
+      - 'scripts/catalog_change_set.py'
+      - 'scripts/deploy_catalog_dev.sh'
+      - '.github/workflows/release-uonify-dev.yml'
+      - '.github/workflows/uonify-*-ci.yml'
+      - '!**/*.md'
   workflow_dispatch:
     inputs:
       target:
@@ -31,7 +47,7 @@ jobs:
       id-token: write
     env:
       GH_TOKEN: ${{ github.token }}
-      TARGET: ${{ inputs.target }}
+      TARGET: ${{ inputs.target || 'ambas' }}
       INFRA_REF: ${{ vars.UONIFY_DEV_INFRA_REF }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,7 +56,7 @@ jobs:
 
       # Las comprobaciones OIDC preceden a la CI y no exportan credenciales al job.
       - name: Comprobar acceso OIDC de Catálogo
-        if: inputs.target == 'ambas'
+        if: env.TARGET == 'ambas'
         timeout-minutes: 1
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
@@ -102,7 +118,7 @@ jobs:
           fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: inputs.target != 'web'
+        if: env.TARGET != 'web'
         with:
           repository: eticayservicios/mastererp-infrastructure
           ref: ${{ vars.UONIFY_DEV_INFRA_REF }}
@@ -111,13 +127,13 @@ jobs:
           persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: inputs.target != 'api'
+        if: env.TARGET != 'api'
         with:
           node-version: '24.20.0'
           package-manager-cache: false
 
       - name: Verificar el artefacto y probar la puerta offline
-        if: inputs.target != 'api'
+        if: env.TARGET != 'api'
         working-directory: frontend/modules/0-uonify/0.2-app
         env:
           WEB_RUN: ${{ steps.source.outputs.web_run }}
@@ -149,7 +165,7 @@ jobs:
           workflow=$(jq -er .workflow_id <<< "$current")
           created=$(jq -er .created_at <<< "$current")
           later=$(gh api --paginate --slurp -X GET "$api/actions/workflows/$workflow/runs" \
-            -f branch=dev -f event=workflow_dispatch -f "created=>=$created" -f per_page=100)
+            -f branch=dev -f "created=>=$created" -f per_page=100)
           ids=$(jq -er --argjson current "$GITHUB_RUN_NUMBER" '
             if .[0].total_count >= 1000 then error("Historial de publicación incompleto")
             else [.[].workflow_runs[] | select(.run_number > $current) | .id] | join(" ")
@@ -167,12 +183,12 @@ jobs:
             "$GITHUB_SHA" "$tip" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Empaquetar Productos para ARM64
-        if: inputs.target == 'ambas'
+        if: env.TARGET == 'ambas'
         timeout-minutes: 5
         run: bash scripts/deploy_catalog_dev.sh package "$RUNNER_TEMP/catalog"
 
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
-        if: inputs.target == 'ambas'
+        if: env.TARGET == 'ambas'
         with:
           role-to-assume: ${{ vars.UONIFY_DEV_CATALOG_ROLE_ARN }}
           aws-region: us-west-1
@@ -180,7 +196,7 @@ jobs:
 
       # El validador de Catálogo también comprueba las dependencias calculadas por CloudFormation.
       - name: Desplegar y verificar Catálogo DEV
-        if: inputs.target == 'ambas'
+        if: env.TARGET == 'ambas'
         timeout-minutes: 15
         run: |
           set -euo pipefail

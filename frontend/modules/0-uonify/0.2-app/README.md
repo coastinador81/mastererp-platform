@@ -8,6 +8,11 @@ exacta de autorización del Cognito DEV configurado. Ver el contrato operativo e
 `backend/modules/0-uonify/0.2-app/LOGIN_COGNITO.md` de Platform. Cambio local sin
 validación funcional ni publicación; el login federado sigue desactivado por defecto.
 
+La tarjeta de vinculación explícita solo se monta si el backend admite al usuario
+en su lista piloto. Exige verificar Google y la cuenta nativa y confirmar después;
+un resultado incierto ofrece reconciliación del mismo intento. Su cobertura está
+en `src/modules/erp/__tests__/IdentityLinkCard.test.tsx`, pendiente de ejecución.
+
 Carpeta `0.2-app` de la capa frontend. Antes de trabajar aquí, leer el [README de `0-uonify`](../README.md): sus Reglas comunes valen también para esta carpeta y aquí no se repiten.
 
 Objetivo específico: la interfaz web de Uonify en `https://dev.uonify.com`.

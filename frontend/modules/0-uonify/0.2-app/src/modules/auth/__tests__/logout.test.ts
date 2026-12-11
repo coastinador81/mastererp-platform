@@ -22,6 +22,16 @@ afterAll(() => server.close());
 beforeEach(() => { recovery.run.mockReset(); recovery.useMocks = true; resetAuthDb(); signInAs('salida@example.test'); });
 afterEach(() => server.resetHandlers());
 
+test('el cierre central devuelve solo el puente local permitido', async () => {
+  server.use(http.post(mock('/auth/logout'), () => HttpResponse.json({ok:true,logoutUrl:'/api/auth/cognito/logout'})));
+  await expect(logout()).resolves.toBe('/api/auth/cognito/logout');
+});
+
+test('ignora destinos externos incluso si aparecen en la respuesta de salida', async () => {
+  server.use(http.post(mock('/auth/logout'), () => HttpResponse.json({ok:true,logoutUrl:'https://other.example.test'})));
+  await expect(logout()).resolves.toBeUndefined();
+});
+
 test('reintenta una caída de red y cierra la sesión', async () => {
   let calls = 0;
   server.use(http.post(mock('/auth/logout'), () => {

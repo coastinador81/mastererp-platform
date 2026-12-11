@@ -1,9 +1,9 @@
 from datetime import datetime, timedelta, timezone
 import logging
 from uuid import uuid4
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, HTTPException, Request
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlencode
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from .onboarding import onboarding_state
@@ -15,6 +15,9 @@ from .security import (SESSION_COOKIE, OAUTH_COOKIE, digest, random_token,
 
 logger = logging.getLogger(__name__)
 ONE_TAP = 'onetap_'
+EMAIL_STATE = 'cognito_email_'
+LOGOUT_COOKIE = 'uonify_cognito_logout'
+LOGOUT_PATH = '/api/auth/cognito/logout'
 
 
 class StartBody(BaseModel):
@@ -22,7 +25,7 @@ class StartBody(BaseModel):
     returnTo: str = Field(max_length=512)
 
 
-def routes(settings, database, google, cloud_callback=None, drive_callback=None):
+def routes(settings, database, google, cloud_callback=None, drive_callback=None, identity_link_callback=None):
     router = APIRouter(prefix='/api/auth')
     cipher = Fernet(settings.encryption_key)
     federated = settings.login_provider == 'cognito_google'
@@ -33,7 +36,8 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
 
     @router.get('/config')
     def config():
-        return {'provider': 'google', 'mode': 'redirect', 'providers': ['google'],
+        return {'provider': 'google', 'mode': 'redirect', 'providers': ['google','email'] if federated else ['google'],
+                'emailMode': 'redirect' if federated else 'code',
                 'onboardingStage': 'profile', 'ready': settings.google_ready, 'oneTap': one_tap}
 
     def one_tap_origin(request):
@@ -128,18 +132,31 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
         set_cookie(response, OAUTH_COOKIE, browser, 600, '/api/auth')
         return response
 
-    def begin(request):
+    @router.get('/email/entrar')
+    def enter_email(request: Request):
+        if (request.headers.get('sec-fetch-mode','navigate') != 'navigate'
+                or request.headers.get('sec-fetch-dest','document') != 'document'):
+            raise HTTPException(400,detail={'error':'invalid_request'})
+        if not federated:
+            raise HTTPException(503,detail={'error':'central_login_unavailable'})
+        auth_url, browser = begin(request,provider='COGNITO')
+        response = RedirectResponse(auth_url,status_code=303)
+        set_cookie(response,OAUTH_COOKIE,browser,600,'/api/auth')
+        return response
+
+    def begin(request, *, provider='Google'):
         limit_start(database, request)
         state, browser, nonce, verifier = [random_token() for _ in range(4)]
         if federated:
-            state = 'cognito_login_' + state
+            state = (EMAIL_STATE if provider == 'COGNITO' else 'cognito_login_') + state
         expires = datetime.now(timezone.utc) + timedelta(minutes=10)
         previous = request.cookies.get(OAUTH_COOKIE, '')
         with database.connect() as connection:
             connection.execute('DELETE FROM oauth_attempts WHERE expires_at < now() OR browser_hash=%s', (digest(previous),))
             connection.execute('INSERT INTO oauth_attempts VALUES (%s,%s,%s,%s,%s)',
                                (digest(state), digest(browser), nonce, cipher.encrypt(verifier.encode()).decode(), expires))
-        return login.authorization_url(state, nonce, verifier), browser
+        url = login.authorization_url(state,nonce,verifier,provider=provider) if federated else login.authorization_url(state,nonce,verifier)
+        return url, browser
 
     def current_user_id(request):
         token = request.cookies.get(SESSION_COOKIE, '')
@@ -151,7 +168,10 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
         return row['user_id'] if row else None
 
     @router.get('/google/callback')
+    @router.get('/cognito/callback')
     def callback(request: Request):
+        if identity_link_callback and request.query_params.get('state', '').startswith('identity_link_google_'):
+            return identity_link_callback(request, 'google')
         if drive_callback and request.query_params.get('state', '').startswith('drive_'):
             return drive_callback(request)
         if cloud_callback and request.query_params.get('state', '').startswith('cloud_'):
@@ -165,7 +185,8 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
                 AND browser_hash=%s AND expires_at>now() RETURNING *''', (digest(state), digest(browser))).fetchone()
         if not attempt:
             return failed('invalid_state')
-        if state.startswith('cognito_login_') != federated or state.startswith(ONE_TAP):
+        if (state.startswith(('cognito_login_',EMAIL_STATE)) != federated or state.startswith(ONE_TAP)
+                or federated and request.url.path != '/api/auth/cognito/callback'):
             return failed('invalid_state')
         if query.get('error'):
             return failed('access_denied' if query['error'] == 'access_denied' else 'provider_error')
@@ -173,7 +194,10 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
         if not code or len(code) > 4096:
             return failed('provider_error')
         try:
-            identity = login.identity(code, attempt['nonce'], cipher.decrypt(attempt['verifier_encrypted'].encode()).decode())
+            verifier = cipher.decrypt(attempt['verifier_encrypted'].encode()).decode()
+            identity = (login.identity(code,attempt['nonce'],verifier,
+                        provider='COGNITO' if state.startswith(EMAIL_STATE) else 'Google') if federated
+                        else login.identity(code,attempt['nonce'],verifier))
         except Exception:
             # No imprimir respuestas de Google, códigos, tokens ni información personal.
             return failed('provider_error')
@@ -213,8 +237,8 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
                 (uuid4(), identity['sub'], identity['email'], identity['name'])).fetchone()
             previous = request.cookies.get(SESSION_COOKIE, '')
             connection.execute('DELETE FROM sessions WHERE token_hash=%s OR expires_at<now()', (digest(previous),))
-            connection.execute('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES (%s,%s,%s)',
-                               (digest(token), user['id'], expires))
+            connection.execute('INSERT INTO sessions(token_hash,user_id,expires_at,auth_provider) VALUES (%s,%s,%s,%s)',
+                               (digest(token), user['id'], expires, identity.auth_provider if federated else 'google'))
         return user['id']
 
     def failed(error):
@@ -228,17 +252,18 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
         if not token or len(token) > 256:
             return {'authenticated': False}
         with database.connect() as connection:
-            user = connection.execute('''SELECT users.* FROM users JOIN sessions ON users.id=sessions.user_id
+            user = connection.execute('''SELECT users.*,sessions.auth_provider AS session_auth_provider FROM users JOIN sessions ON users.id=sessions.user_id
                 WHERE token_hash=%s AND expires_at>now()''', (digest(token),)).fetchone()
             progress = onboarding_state(connection, user) if user else None
         if not user:
             response = JSONResponse({'authenticated': False})
             clear_cookie(response, SESSION_COOKIE)
             return response
+        provider = user['session_auth_provider']
         return {'authenticated': True, 'email': user['email'],
                 'accountDeletionPending': bool(user.get('deletion_requested_at')),
-                'account': {'email': user['email'], 'provider': 'google'},
-                'identity': {'provider': 'google', 'email': user['email'], 'name': user['display_name']},
+                'account': {'email': user['email'], 'provider': provider},
+                'identity': {'provider': provider, 'email': user['email'], 'name': user['display_name']},
                 **progress, 'chatgptPlan': {'status': 'not_connected'}}
 
     @router.post('/logout')
@@ -259,9 +284,25 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
             connection.execute('DELETE FROM oauth_attempts WHERE browser_hash=%s', (digest(request.cookies.get(OAUTH_COOKIE, '')),))
         if refresh:
             login.revoke_encrypted(cipher, refresh)
-        response = JSONResponse({'ok': True})
+        response = JSONResponse({'ok': True, **({'logoutUrl':LOGOUT_PATH} if federated else {})})
+        if federated:
+            set_cookie(response,LOGOUT_COOKIE,cipher.encrypt(b'cognito-logout-v1').decode(),60,'/api/auth')
         clear_cookie(response, SESSION_COOKIE)
         clear_cookie(response, OAUTH_COOKIE, '/api/auth')
+        return response
+
+    @router.get('/cognito/logout')
+    def cognito_logout(request: Request):
+        destination = settings.origin + '/'
+        try:
+            value = request.cookies.get(LOGOUT_COOKIE,'')
+            if federated and value and len(value) <= 512 and cipher.decrypt(value.encode(),ttl=60) == b'cognito-logout-v1':
+                destination = login.config.hosted_ui + '/logout?' + urlencode({
+                    'client_id':login.config.client_id,'logout_uri':settings.origin+'/'})
+        except (InvalidToken,ValueError):
+            pass
+        response = RedirectResponse(destination,status_code=303)
+        clear_cookie(response,LOGOUT_COOKIE,'/api/auth')
         return response
 
     return router

@@ -45,7 +45,7 @@ export const isAuthReturn = (search: string): boolean => new URLSearchParams(sea
  * tipifica el error; un código desconocido usa el texto genérico.
  */
 const RETURN_ERRORS: Record<string, string> = {
-  account_link_required: 'Hay que verificar el vínculo de tu cuenta antes de completar el acceso. Contacta con quien administra tu espacio.',
+  account_link_required: 'Entra con el correo y la contraseña de tu cuenta original para conservar tu espacio y tus permisos.',
   access_denied: 'Has cancelado el acceso. Puedes intentarlo de nuevo cuando quieras.',
   consent_declined: 'No has concedido el permiso. Puedes intentarlo de nuevo cuando quieras.',
   org_blocked: 'Tu organización no permite entrar en Uonify con esta cuenta. Prueba con otra forma de acceso.',

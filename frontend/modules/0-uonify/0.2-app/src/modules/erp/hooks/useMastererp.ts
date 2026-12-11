@@ -35,9 +35,9 @@ const EMPTY = { recoveryRequired: false, spaces: [], tenant: '', context: null, 
 function fromLive(live: LiveStatus): Patch {
   if (live.subscriptionRequired) return { ...EMPTY, status: 'no-access', message: 'Necesitas una prueba o suscripción vigente para conectar tus herramientas.' };
   if (live.status === 'not_linked') return { ...EMPTY, status: 'no-access', message: 'Tu identidad todavía no tiene acceso asignado en MasterERP.' };
-  if (live.status === 'reauthorize') return { ...EMPTY, status: 'disconnected', recoveryRequired: true, message: 'El acceso a MasterERP necesita renovarse. Tu sesión de Uonify sigue abierta.' };
-  if (live.status === 'account_mismatch') return { ...EMPTY, status: 'error', message: 'La cuenta de MasterERP no coincide con la que conectaste. Desconecta para cambiar de cuenta.' };
-  if (live.status !== 'connected') return { ...EMPTY, status: 'disconnected', recoveryRequired: true, message: 'Conecta tu cuenta de MasterERP para acceder a este espacio.' };
+  if (live.status === 'reauthorize') return { ...EMPTY, status: 'disconnected', recoveryRequired: true, message: 'Tu acceso necesita renovarse. Vuelve a iniciar sesión.' };
+  if (live.status === 'account_mismatch') return { ...EMPTY, status: 'error', recoveryRequired: true, message: 'La identidad no coincide con la cuenta existente. Inicia con correo para conservar tu acceso.' };
+  if (live.status !== 'connected') return { ...EMPTY, status: 'disconnected', recoveryRequired: true, message: 'Inicia sesión para acceder a este espacio.' };
   const spaces = (live.spaces ?? []).filter(space => typeof space?.id === 'string' && typeof space?.name === 'string');
   const tenant = live.tenantId ?? '';
   if (!spaces.length) return { ...EMPTY, status: 'no-access', message: 'Todavía no tienes un espacio asignado.' };

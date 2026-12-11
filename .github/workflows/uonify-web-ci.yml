@@ -1,8 +1,3 @@
-# Uonify · CI de la web de dev.uonify.com (frontend/modules/0-uonify/0.2-app). Paso F1.3 del plan F1 (DISENO-F1-GHA-20261120,
-# «Workflows y jobs»; decisión 10 del roadmap). Comprueba, compila y prueba la web desde git en un runner x64 de GitHub, sin
-# AWS, sin secretos y sin publicar nada: solo deja su artefacto; publicar sigue siendo cosa del dueño (README de 0.2-app).
-# Reglas de Uonify: acciones fijadas por SHA, persist-credentials: false, timeouts, datos del evento solo por env: (ningún
-# ${{ }} dentro de run), permissions: {} y contents: read, sin caché ni dispatch, solo PR del propio repo y sin roles de AWS.
 name: Uonify · CI de la web
 on:
   pull_request:
@@ -15,26 +10,17 @@ on:
       - 'backend/modules/0-uonify/0.2-app/app/creative_google_capabilities.py'
   push:
     branches: [dev]
-    paths:
-      - 'frontend/modules/0-uonify/0.2-app/**'
-      - '!frontend/modules/0-uonify/0.2-app/README.md'
-      - '.github/workflows/uonify-web-ci.yml'
-      - 'frontend/modules/2.3-ecommerce/2.3.4-catalog/src/Catalog*Page.jsx'
-      - 'backend/modules/0-uonify/0.2-app/app/creative_google_capabilities.py'
-      - '.github/workflows/release-uonify-dev.yml'
 permissions: {}
 # Un PR cancela su ejecución anterior; cada push a dev corre entero, porque su artefacto es el que se publica.
 concurrency:
   group: uonify-web-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  web:
-    name: Web de dev.uonify.com · comprobar, compilar y probar
+  build:
+    name: Uonify web · compilar y comprobar la puerta
     # Un PR desde un fork no corre: gastaría minutos de pago de todo el equipo (riesgo 2 del diseño).
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    # Holgado hasta medir la primera ejecución (2 vCPU; con mutantes, 30-45 min estimados).
     timeout-minutes: 90
     permissions:
       contents: read
@@ -258,36 +244,6 @@ jobs:
         timeout-minutes: 10
         run: npm run lint
 
-      - name: Pruebas (npm run test), salvo la única que necesita la media de fuera de git
-        id: pruebas
-        if: (success() || failure()) && steps.deps.outcome == 'success'
-        working-directory: frontend/modules/0-uonify/0.2-app
-        timeout-minutes: 25
-        env:
-          SIN_MEDIA: 'cada imagen, modelo y vídeo del ejemplo existe con su peso y sus medidas'
-          E2E: 'cruza el cliente real con FastAPI en un esquema aislado: aplazar, cierre, replay, 409 y cuenta'
-        run: |
-          set -euo pipefail
-          trap 'echo "duracion=${SECONDS}s" >> "$GITHUB_OUTPUT"' EXIT
-          # Esa prueba (src/modules/catalog/__tests__/sampleProduct.test.ts) mide 3 GLB y 1 MP4 que, por la regla
-          # de la media de más de 1 MiB, no están en git. Se omite solo ella; que la prueba distinga esa media va
-          # en su propio PR, que quita esta omisión.
-          grep -qF "'$SIN_MEDIA'" src/modules/catalog/__tests__/sampleProduct.test.ts \
-            || { echo "::error::Ya no hay una prueba con ese nombre: quitar la omisión de este workflow"; exit 1; }
-          echo "::warning::Se omite «$SIN_MEDIA»: lee media que no está en git (media-fuera-de-git.sha256)."
-          resultado="$RUNNER_TEMP/vitest.json"
-          # 2 vCPU: sin --maxWorkers, Vitest 5 usaría un solo proceso (núcleos - 1).
-          npm run test -- --maxWorkers=2 --testNamePattern "^(?!.*$SIN_MEDIA)" --reporter=default --reporter=json \
-            --outputFile.json="$resultado"
-          # Sin pasar, exactamente 2, cada una en su fichero: esta y la e2e que solo corre con una URL viva (it.skipIf).
-          jq -e --arg m "$SIN_MEDIA" --arg e "$E2E" '.success and .numFailedTests == 0 and .numPassedTests > 0
-            and ([.testResults[] | (.name | sub("^.*/0\\.2-app/"; "")) as $f | .assertionResults[]
-                  | select(.status != "passed") | [$f, .title]] | sort)
-              == ([["src/modules/catalog/__tests__/sampleProduct.test.ts", $m],
-                   ["src/modules/workspace/__tests__/conversationCards.contract.e2e.test.ts", $e]] | sort)' \
-            "$resultado" >/dev/null \
-            || { echo "::error::Vitest: las pruebas omitidas o fallidas no son exactamente las 2 previstas"; exit 1; }
-
       - name: Compilar con la receta del dist aprobado (VITE_SITE_URL y sin las otras variables)
         id: build
         if: (success() || failure()) && steps.deps.outcome == 'success'
@@ -480,14 +436,13 @@ jobs:
           RUTAS: ${{ steps.puerta.outputs.rutas }}
           PRUEBAS: ${{ steps.test_gate.outputs.pruebas }}
           MUTANTES: ${{ steps.mutantes.outputs.mutantes }}
-          T_PRUEBAS: ${{ steps.pruebas.outputs.duracion }}
           T_MUTANTES: ${{ steps.mutantes.outputs.duracion }}
           DIGEST: ${{ steps.subir.outputs.artifact-digest }}
         run: |
           {
             echo "### Web de dev.uonify.com · $GITHUB_SHA"
             echo "- Puerta: huella ${HUELLA:-?} · ${RUTAS:-?} rutas prerenderizadas · test_gate ${PRUEBAS:-sin resultado} · mutantes ${MUTANTES:-no ejecutados}"
-            echo "- Duración (para recalibrar los minutos del diseño): Vitest ${T_PRUEBAS:-?} · mutantes ${T_MUTANTES:-no ejecutados}"
+            echo "- Duración (para recalibrar los minutos del diseño): mutantes ${T_MUTANTES:-no ejecutados}"
             echo "- Pendiente: check:contract (scripts/check-live-contract.mjs no lee aún el backend de 0.2-app) y la prueba de la media del producto de ejemplo, omitida en la CI."
             if [ -n "${DIGEST:-}" ]; then
               echo "- Artefacto uonify-web-dist (7 días), sha256 del zip: $DIGEST"
@@ -497,4 +452,49 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-# Reconstruye el artefacto web DEV para el mismo commit.
+  vitest:
+    name: Uonify web · Vitest
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: frontend/modules/0-uonify/0.2-app
+    env:
+      TZ: Europe/Madrid
+      NPM_CONFIG_AUDIT: 'false'
+      NPM_CONFIG_FUND: 'false'
+      NPM_CONFIG_UPDATE_NOTIFIER: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
+        with:
+          node-version: '24.20.0'
+          package-manager-cache: false
+      - name: Instalar dependencias del lockfile
+        timeout-minutes: 5
+        run: npm ci --ignore-scripts
+      - name: Ejecutar Vitest
+        timeout-minutes: 25
+        env:
+          SIN_MEDIA: 'cada imagen, modelo y vídeo del ejemplo existe con su peso y sus medidas'
+          E2E: 'cruza el cliente real con FastAPI en un esquema aislado: aplazar, cierre, replay, 409 y cuenta'
+        run: bash scripts/test-web-ci.sh
+  web:
+    name: Web de dev.uonify.com · comprobar, compilar y probar
+    if: always() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: [build, vitest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      BUILD: ${{ needs.build.result }}
+      TESTS: ${{ needs.vitest.result }}
+    steps:
+      - name: Confirmar ambos checks
+        run: test "$BUILD" = success && test "$TESTS" = success
