@@ -182,3 +182,19 @@ def test_a_bad_brief_returns_fields_without_values():
 def test_the_reply_without_price_never_offers_to_create():
     card = {'meta': {'aspect': '1:1', 'resolution': '1K'}, 'scenes': [{'title': 'Un reloj'}], 'maxEur': None}
     assert 'no se puede crear' in server_reply(card)
+
+
+def test_each_image_quality_model_is_quoted_with_its_own_price_row(monkeypatch):
+    """11-12: Nano Banana 3 (alta) y Nano Banana 2 Lite (baja) cobran con SUS filas, no con las de la base."""
+    import app.creative_estudio_image as module
+    totals = {}
+    for model in ('gemini-nano-banana-3', 'gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image'):
+        monkeypatch.setattr(module, 'image_model', lambda quality='media', model=model: model)
+        c = FakeConnection()
+        _quote(c)
+        (row,) = c.state['quotes'].values()
+        (operation,) = row['quote_snapshot']['execution']['requestOperations']
+        assert operation['model'] == model
+        totals[model] = row['max_total_usd']
+    assert totals['gemini-nano-banana-3'] == totals['gemini-nano-banana-2.1']   # mismas cifras en la página
+    assert Decimal('0') < totals['gemini-3.1-flash-lite-image'] < totals['gemini-nano-banana-2.1']

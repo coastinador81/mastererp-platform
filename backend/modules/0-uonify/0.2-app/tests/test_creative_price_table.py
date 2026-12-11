@@ -70,10 +70,13 @@ def test_every_price_carries_its_source_date_evidence_and_unit():
     assert table.valid is True and table.sha256 == price_table_sha256()
     # Lo que pide la cotización del vídeo de 8 s, Veo 3.1 (ya en creative_pricing) y, desde el 10-12, la imagen
     # de Nano Banana 2.1, el clip de Lyria 3 y la voz Chirp 3 HD del Estudio: nada sin evidencia.
-    nano, lyria = 'gemini-nano-banana-2.1', 'lyria-3-clip-preview'
+    # Desde el 11-12 también Nano Banana 3 (calidad alta) y Nano Banana 2 Lite (calidad baja).
+    lyria = 'lyria-3-clip-preview'
+    images = ('gemini-nano-banana-2.1', 'gemini-nano-banana-3', 'gemini-3.1-flash-lite-image')
     assert {item.key for item in table.prices} == {
         VEO_FAST, VEO_STANDARD, GCS_STORAGE, GCS_CLASS_A, GCS_CLASS_B, GCS_TRANSFER, TRANSCODER_HD,
-        IMAGE_INPUT + nano, IMAGE_TEXT_OUTPUT + nano, IMAGE_OUTPUT_1K + nano, LYRIA_CLIP + lyria, CHIRP_HD}
+        LYRIA_CLIP + lyria, CHIRP_HD,
+        *(prefix + model for model in images for prefix in (IMAGE_INPUT, IMAGE_TEXT_OUTPUT, IMAGE_OUTPUT_1K))}
     for item in table.prices:
         assert isinstance(item.usd, Decimal) and item.usd > 0
         assert item.unit.startswith('USD por ')
@@ -120,7 +123,7 @@ def test_the_fingerprint_is_the_canonical_hash_of_the_whole_table():
 
 # La huella de la tabla, fijada (consultor-google, 29-11): cambiar una cifra, una fuente, una evidencia, el cambio a
 # euros o la vigencia obliga a cambiar esta línea en el mismo PR, con el veto del Consultor y la revisión de REA.
-PRICE_TABLE_SHA256 = '7831d6caac228f97978dc70f401ceafcb608654c33d8b7329e8336ecf1a5179f'
+PRICE_TABLE_SHA256 = '428f0a781ab087325aa862795e76795050b790a16634286177c308785c40b812'
 
 
 def test_the_price_table_fingerprint_is_pinned():

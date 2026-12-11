@@ -172,8 +172,10 @@ def _text_bytes(parts: object) -> int:
 
 def _image_maximum(request: ImageRequest,
                    rates: GoogleGenerationRateSnapshot) -> tuple[Decimal, dict]:
-    # Un sucesor del catálogo (model_catalog) cobra con la tarifa de su modelo base.
-    model = canonical_model(request.model)
+    # Un modelo con fila propia cobra con SU tarifa; un sucesor del catálogo (model_catalog) sin fila propia
+    # cobra con la de su modelo base.
+    model = (request.model if request.model in rates.image_1k_output_usd
+             else canonical_model(request.model))
     if model not in _IMAGE_MODELS:
         raise ValueError("Modelo de imagen sin tarifa cerrada.")
     if any(model not in prices for prices in (
