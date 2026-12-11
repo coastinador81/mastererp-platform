@@ -17,7 +17,7 @@ import threading
 
 import requests
 from cryptography.fernet import Fernet
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import Field
 
@@ -26,6 +26,7 @@ from .onboarding import StrictBody, require_user
 from .security import SESSION_COOKIE, clear_cookie, digest, limit_start, random_token, require_origin, set_cookie
 from .social_networks import NETWORKS, SocialError, account, app_for, authorization_url, exchange, load_apps, refresh
 from .social_publish import publish
+from .social_schema import ensure_schema
 from .social_store import (MESSAGES, cloud_video, drive_video, public_link, public_publication, row_status, save_connection,
                            set_publication)
 
@@ -47,7 +48,7 @@ class PublishBody(StrictBody):
 
 
 def routes(settings, database, drive, cloud=None, http=None, spawn=None):
-    router = APIRouter(prefix=PATH)
+    router = APIRouter(prefix=PATH, dependencies=[Depends(lambda: ensure_schema(database))])
     cipher = Fernet(settings.encryption_key)
     http = http or requests.Session()
     apps = lambda: load_apps(settings.secrets_directory)  # noqa: E731 — se relee: añadir una app no pide reinicio.
