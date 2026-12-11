@@ -186,3 +186,11 @@ it('la bienvenida lleva el pie global debajo de la conversación: nunca se ocult
   expect(within(footers[0]).getByRole('button', { name: 'Idioma' })).toHaveAttribute('aria-haspopup', 'dialog');
 });
 
+
+it('un módulo manual se monta con sesión y sin preparar Google ni completar Uony', () => {
+  const get = vi.mocked(api.get); get.mockClear();
+  render(<QueryClientProvider client={queryClient}><MemoryRouter><ConversationActivationGate manual><p>Módulo con autorización propia</p></ConversationActivationGate></MemoryRouter></QueryClientProvider>);
+  expect(screen.getByText('Módulo con autorización propia')).toBeVisible();
+  expect(get).not.toHaveBeenCalled();
+  expect(screen.queryByLabelText('Conversación de bienvenida con Uony')).not.toBeInTheDocument();
+});

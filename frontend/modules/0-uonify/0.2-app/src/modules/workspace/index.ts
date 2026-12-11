@@ -16,6 +16,7 @@ export {
   SERVICE_ORDER,
   SERVICE_CATALOG,
   servicePath,
+  isServiceId,
   serviceIcon,
   parseWorkspacePath,
   PRODUCT_NEW_SEGMENT,

@@ -186,3 +186,22 @@ La librería no se edita: para cambiar de versión no entra otro fichero de más
 - Acceso: DEV usa Cognito para Google y correo con una sesión en cookie del backend; contrato y estado comprobado en `backend/modules/0-uonify/0.2-app/LOGIN_COGNITO.md`.
 - El lanzador del equipo enlaza su «Chat principal» a `https://dev.uonify.com/` (`frontend/shared/module-launcher/module-launcher.mjs:3` y `2.2-finance/src/UonifyChatLink.jsx:5`): qué ve ese usuario al llegar a la puerta de DEV lo decide el dueño con el arquitecto.
 - La fecha de vigor de los textos legales (`FECHA_VIGOR`, `src/modules/public-site/components/legal/legalData.ts`) es la del día en que se publica la web con el apartado 3.2 del Estudio y el 8.3 de las Condiciones: la decisión del dueño del 02-12-2026, solo su clic en «Crear» crea y gasta (ver «Reglas de la web»). Es global y re-data todos los textos legales (decisión de Legal del 03-12-2026). Con ella sube la versión de consentimiento `terms` en la web (`src/modules/auth/model/legal.ts`) y en el servidor (`backend/modules/0-uonify/0.2-app/app/onboarding.py`, `DOCUMENTS`). Las tres versiones del paso «Condiciones» tienen que ser idénticas en los dos sitios o el alta da 409, y lo comprueba `src/modules/auth/__tests__/consentVersionsContract.test.ts`. `privacy` se queda en la del 09-11-2026. Publicar y borrar siguen con la regla del 22-10-2026 (el botón, o un «sí» claro mientras la tarjeta está a la vista, según el apartado 8.3). Por eso la tarjeta «Para publicar» (`src/modules/workspace/components/ConversationEstudioCard.tsx:203`) conserva su «o contesta «sí»».
+
+
+## Aplicaciones manuales y preparación de Uony
+
+Las rutas de módulos del espacio no exigen completar Google Cloud, facturación
+de Google ni activación de Uony. Conservan sesión y las autorizaciones del
+módulo/empresa en sus APIs; el catálogo visual no concede permisos. El lanzador
+permite salir de la preparación hacia aplicaciones autorizadas. Tras login se
+respeta el servicio pendiente, y recargar un módulo conserva su destino.
+El acceso a la conversación sigue comprobando la activación y el acceso de Uony:
+el compositor compartido muestra Configurar Uony sin bloquear el módulo manual.
+No se falsifica profileComplete ni se conceden periodos o membresías. Baja
+pendiente conserva su bloqueo. Los servicios que ejecuten IA mantienen sus
+requisitos y validaciones de backend; una pantalla accesible no los exime.
+
+Cambio preparado, no publicado ni probado en navegador. Ejecutar typecheck/lint,
+las pruebas de activación, conversationAccess, manualConversationAccess,
+workspaceAccess, liveServices, model y pruebas de retorno de autenticación.
+Backend también cambia: publicar solo web deja el bloqueo antiguo en los proxies.

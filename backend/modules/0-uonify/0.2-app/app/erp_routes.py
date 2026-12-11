@@ -1,7 +1,7 @@
 """Pantallas de ERP · Finanzas con datos reales: lista y ficha de solo lectura.
 
 GET /api/erp/{kind}?after=<cursor>&limit=<1..25>&q=<solo ventas> y GET /api/erp/{kind}/{ref}, con
-kind en COLLECTIONS. Exige sesión, prueba o suscripción vigente (como Drive) y la conexión del ERP
+kind en COLLECTIONS. Exige sesión y la conexión del ERP
 del usuario (mastererp_store.credential_provider): el servidor pone el token, el inquilino y la
 empresa, y la web solo recibe proyecciones en lista blanca con referencias y cursores opacos,
 nunca un UUID ni un token. Las llamadas a la API van fuera de la transacción de la cuenta: no se
@@ -12,7 +12,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
 from . import mastererp_store as store
-from .google_drive_oauth import entitled
+from .onboarding import require_user as entitled
 from .mastererp_api import get_record, list_records, spaces
 from .mastererp_oauth import FINANCE_MODULE
 from .mastererp_config import load_mastererp_config

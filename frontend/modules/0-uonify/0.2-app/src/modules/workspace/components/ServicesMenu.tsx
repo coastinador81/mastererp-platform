@@ -46,8 +46,7 @@ export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObjec
   }, [open, trigger, more]);
 
   const goService = (service: ServiceCatalogEntry['id']) => {
-    if (preparing) { closeServices(); document.querySelector<HTMLElement>('#activation-progress')?.focus(); }
-    else selectService(service);
+    selectService(service);
   };
 
   // Una casilla del catálogo: activa (abre su vista) o deshabilitada con su estado.
@@ -82,7 +81,7 @@ export function ServicesMenu({ trigger, preparing = false }: { trigger: RefObjec
           Conocer Uonify <span aria-hidden="true">↗</span>
         </a>
       </div>
-      {preparing && <p className="services-preparation-note">Termina de preparar tu cuenta para utilizar estas herramientas.</p>}
+      {preparing && <p className="services-preparation-note">Puedes abrir tus aplicaciones autorizadas. Prepara Uony cuando quieras utilizar la conversación.</p>}
       <div className="services-grid">
         {catalog.filter(entry => entry.status !== 'soon').map(renderEntry)}
         {!preparing && EXTERNAL_APPS.map(app => (

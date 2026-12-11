@@ -39,3 +39,5 @@ export { useAccessTransition } from './hooks/useAccessTransition';
 export { ConversationActivationGate, ConversationActivationAccess } from './components/ConversationActivation';
 export type { FirstIntentDelivery } from './model/activation';
 export { acknowledgePendingPrompt, readPendingPrompt } from './flows/entry';
+
+export { isManualWorkspacePath } from './model/workspaceAccess';
