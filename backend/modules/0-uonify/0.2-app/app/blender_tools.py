@@ -26,7 +26,8 @@ from .creative_audio_tools import (MUSIC_DECLARATION, MUSIC_PENDING, MUSIC_TOOL,
 from .creative_estudio_montage_tool import (DECLARATION as MONTAGE_DECLARATION, PENDING_REPLY as MONTAGE_PENDING,
                                             TOOL_NAME as MONTAGE_TOOL, MontageTools)
 from .creative_estudio_project_tool import (DECLARATIONS as ESTUDIO_PROJECT_DECLARATIONS, NAMES as ESTUDIO_PROJECT_TOOLS,
-                                            EstudioProjectTools)
+                                            USE_TOOL as ESTUDIO_SCENE_TOOL, EstudioProjectTools, pop_scene,
+                                            with_scene_params)
 from .products import find, fail
 from .product_guide import DECLARATION as GUIDE_DECLARATION
 from .incident_guide import IncidentTools, DECLARATIONS as INCIDENT_DECLARATIONS
@@ -82,7 +83,7 @@ def form_requested(user_text):
 
 
 class BusinessTools(ProductTools):
-    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,ESTUDIO_PHOTOS_DECLARATION,ESTUDIO_ELEMENTS_DECLARATION,SHOT_VIDEO_DECLARATION,MONTAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION,MODEL_CHOICE_DECLARATION]+ESTUDIO_PROJECT_DECLARATIONS+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
+    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,with_scene_params(TEXT_IMAGE_DECLARATION),VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,ESTUDIO_PHOTOS_DECLARATION,ESTUDIO_ELEMENTS_DECLARATION,with_scene_params(SHOT_VIDEO_DECLARATION),MONTAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION,MODEL_CHOICE_DECLARATION]+ESTUDIO_PROJECT_DECLARATIONS+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
 
     def __init__(self,status,database,user,active,request_id,incidents=None,materials=None,thread_id=None,user_text=''):
         super().__init__(status,database,user,active)
@@ -164,6 +165,13 @@ class BusinessTools(ProductTools):
                     self.conversation_forms.present() or self.materials.sku or self.incidents.result or
                     self.creative.prepared or self.guide_sku or self.connection_actions.present()):
                 return {'error':'one_change','message':'Presenta primero la acción ya preparada.'}
+            # Proyectos (11-12): la escena de la pieza, si la hay. Solo en estas dos: el brief del vídeo desde
+            # texto ya tiene un campo `scene` propio.
+            args,scene=pop_scene(args) if name in (TEXT_IMAGE_TOOL,SHOT_VIDEO_TOOL) else (args,None)
+            if scene:
+                linked=self.estudio_projects.call(ESTUDIO_SCENE_TOOL,scene)
+                if linked.get('error'):
+                    return linked
             result=tool.call(args,written=not self.get('liveHandoffIntent'))
             if result.get('prepared'):
                 self.final_reply=ESTUDIO_PIECES[name][1]
