@@ -9,7 +9,7 @@ import { presentationLabel } from '../standalone-presentations';
 import { cartLineKey, cartLinePrice, saleAvailability, type Product } from '../types';
 import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
-import { isProductCatalogIntent, prepareAssistantCatalogQuery, searchCatalogProducts } from '../smart-search';
+import { isExplicitRecipeIntent, isProductCatalogIntent, prepareAssistantCatalogQuery, searchCatalogProducts } from '../smart-search';
 import { ProductImage } from './ProductImage';
 import { useCartFeedback } from './CartFeedback';
 
@@ -569,6 +569,14 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
     }
 
     const wantsCatalogProducts = isProductCatalogIntent(normalized);
+    const localCatalogHits = () => searchCatalogProducts(
+      catalog?.products ?? [],
+      catalog?.categories ?? [],
+      normalized,
+      discovery,
+      8,
+    );
+
     const respondNoCatalog = (rawQuery: string) => {
       const term = prepareAssistantCatalogQuery(rawQuery) || rawQuery.trim();
       lastProductIds.current = [];
@@ -616,14 +624,8 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
       touch();
     };
 
-    if (wantsCatalogProducts && catalog?.products?.length) {
-      const localHits = searchCatalogProducts(
-        catalog.products,
-        catalog.categories ?? [],
-        normalized,
-        discovery,
-        8,
-      );
+    if (!isExplicitRecipeIntent(normalized) && catalog?.products?.length) {
+      const localHits = localCatalogHits();
       if (localHits.length) {
         respondWithCatalog(
           localHits.map(product => product.id),
@@ -631,8 +633,10 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         );
         return;
       }
-      respondNoCatalog(normalized);
-      return;
+      if (wantsCatalogProducts) {
+        respondNoCatalog(normalized);
+        return;
+      }
     }
 
     if (!assistantConfigured) {
@@ -659,6 +663,11 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         ],
       }]);
       touch();
+      return;
+    }
+
+    if (wantsCatalogProducts) {
+      respondNoCatalog(normalized);
       return;
     }
 
@@ -691,14 +700,16 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         }
       }
 
-      if (wantsCatalogProducts) {
+      if (wantsCatalogProducts || (!isExplicitRecipeIntent(normalized) && (result.mercado?.length || result.receta_total != null))) {
         const catalogIds = matchPageCatalog(normalized);
         if (catalogIds.length) {
           respondWithCatalog(catalogIds, 'Estas opciones salen del catálogo de la tienda:');
-        } else {
-          respondNoCatalog(normalized);
+          return;
         }
-        return;
+        if (wantsCatalogProducts) {
+          respondNoCatalog(normalized);
+          return;
+        }
       }
 
       const fromAgent = (result.product_ids ?? []).filter(id => productById.has(id));

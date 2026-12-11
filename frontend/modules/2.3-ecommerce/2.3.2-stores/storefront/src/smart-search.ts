@@ -18,19 +18,24 @@ export function prepareAssistantCatalogQuery(query: string) {
   return stripped || normalized;
 }
 
-const RECIPE_INTENT = /receta|cocinar|cocina|plato|comida|armar|armame|preparar|hacer |hazme|quiero hacer|dame una receta|ingredientes para|menu|arepa|lasaña|lasana|sopa |guiso/i;
+/** Solo bloquea catálogo cuando el usuario pide receta/plato de forma explícita. */
+const EXPLICIT_RECIPE_INTENT = /receta|dame una receta|ideas? de receta|quiero (una )?receta|cocinar|cocina\b|ingredientes para|mercado para|pasos para|como preparar|como hacer|armame (un )?(plato|mercado|receta)|arma(me)? (el )?mercado|menu del dia|menu de hoy/i;
 
 export function isRecipeIntent(query: string) {
-  return RECIPE_INTENT.test(normalize(query));
+  return isExplicitRecipeIntent(query);
+}
+
+export function isExplicitRecipeIntent(query: string) {
+  return EXPLICIT_RECIPE_INTENT.test(normalize(query));
 }
 
 export function isProductCatalogIntent(query: string) {
-  if (isRecipeIntent(query)) return false;
+  if (isExplicitRecipeIntent(query)) return false;
   const q = normalize(query);
-  if (/busca|buscar|producto|catalogo|precio|cuanto cuesta|hay |tienen|stock|marca /.test(q)) return true;
+  if (/busca|buscar|producto|catalogo|precio|cuanto cuesta|cuesta la|cuesta el|hay |tienen|tienes|stock|marca |venden|necesito|comprar|dame |muestrame|mostrar/.test(q)) return true;
   const prepared = prepareAssistantCatalogQuery(query);
   const tokens = prepared.split(/\s+/).filter(word => word.length > 1 && !SEARCH_STOP_WORDS.has(word));
-  return tokens.length > 0 && tokens.length <= 5;
+  return tokens.length > 0 && tokens.length <= 8;
 }
 
 function significantTokens(query: string) {

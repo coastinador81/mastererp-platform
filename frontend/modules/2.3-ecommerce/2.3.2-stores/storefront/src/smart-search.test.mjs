@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchesSmartSearch, searchCatalogProducts } from './smart-search.ts';
+import { isExplicitRecipeIntent, isProductCatalogIntent, matchesSmartSearch, searchCatalogProducts } from './smart-search.ts';
 
 const product = (name, description = '', category_ref = '') => ({ id: name, name, description, category_ref, price: 1, available: 1 });
 const categories = [{ slug: 'pasapalos', name: 'Pasapalos y snacks' }];
@@ -64,6 +64,16 @@ test('harina de trigo no devuelve harina de maíz', () => {
   assert.equal(wheat.some(item => /maíz|maiz/i.test(item.name) && !/trigo/i.test(item.name)), false);
   const none = searchCatalogProducts([product('P.A.N. Harina de Maíz', '', 'harina-de-maiz')], [], 'harina de trigo', { version: 1, profile: 'GROCERY' }, 8);
   assert.equal(none.length, 0);
+});
+
+test('harina y aceite son búsqueda de catálogo, no receta', () => {
+  assert.equal(isProductCatalogIntent('harina'), true);
+  assert.equal(isProductCatalogIntent('aceite de maíz'), true);
+  assert.equal(isProductCatalogIntent('cuánto cuesta la harina'), true);
+  assert.equal(isProductCatalogIntent('harina para hacer pan'), true);
+  assert.equal(isExplicitRecipeIntent('harina para hacer pan'), false);
+  assert.equal(isProductCatalogIntent('dame una receta con harina'), false);
+  assert.equal(isExplicitRecipeIntent('dame una receta con harina'), true);
 });
 
 test('aceite no devuelve salsa de tomate', () => {
