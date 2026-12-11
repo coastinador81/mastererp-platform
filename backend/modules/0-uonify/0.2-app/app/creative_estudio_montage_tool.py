@@ -191,8 +191,8 @@ def montage_reply(summary: str, pieces: list[dict]) -> str:
               if any(piece['kind'] == kind for piece in pieces)]
     under = f" con {' y '.join(extras)} debajo" if extras else ''
     text = summary if summary.endswith(('.', '!', '?', '…')) else summary + '.'
-    return (f'Te propongo este montaje: {text} Uno {visual} '
-            f"{'plano' if visual == 1 else 'planos'} seguidos{under}. Montar no tiene coste. "
+    shots = 'Un solo plano' if visual == 1 else f'Une {visual} planos seguidos'
+    return (f'Te propongo este montaje: {text} {shots}{under}. Montar no tiene coste. '
             'Si te encaja, pulsa «Montar» en la tarjeta; si quieres otro orden, dímelo.')
 
 

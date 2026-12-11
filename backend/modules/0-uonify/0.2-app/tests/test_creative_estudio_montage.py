@@ -232,3 +232,11 @@ def test_an_engine_failure_is_reported_without_delivering(monkeypatch):
 def test_a_piece_whose_drive_copy_is_pending_can_still_be_montaged():
     from app import creative_estudio_montage_tool as tool
     assert {'ready', 'generated_delivery_pending', 'generated_delivery_failed'} == set(tool._USABLE)
+
+
+def test_montage_reply_wording():
+    from app.creative_estudio_montage_tool import montage_reply
+    one = montage_reply('Reloj', [{'kind': 'video'}])
+    two = montage_reply('Reloj', [{'kind': 'image'}, {'kind': 'video'}, {'kind': 'music'}])
+    assert 'Un solo plano.' in one and 'Uno' not in one
+    assert 'Une 2 planos seguidos con la música debajo.' in two
