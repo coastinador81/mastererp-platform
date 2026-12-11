@@ -4,11 +4,16 @@ import { AccessibilityInfo, Animated, Image, Platform, StyleSheet, Text, View } 
 import { useBrand } from '../brand';
 
 type Rect = { x: number; y: number; width: number; height: number };
+type Point = { x: number; y: number };
 type MeasureTarget = (callback: (rect: Rect) => void) => void;
 type ToastKind = 'success' | 'error';
 type CartFeedbackValue = {
   registerCartTarget: (rect: Rect, onArrival?: () => void, measureTarget?: MeasureTarget) => void;
   animateToCart: (origin: Rect, imageUrl?: string, onArrival?: () => void) => boolean;
+  startDrag: (point: Point, imageUrl?: string) => void;
+  moveDrag: (point: Point) => void;
+  clearDrag: () => void;
+  isOverCart: (point: Point) => Promise<boolean>;
   showToast: (message: string, kind?: ToastKind) => void;
   claimAdd: (key: string) => boolean;
   releaseAdd: (key: string) => void;
@@ -33,6 +38,9 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
   const [scale] = useState(() => new Animated.Value(1));
   const [opacity] = useState(() => new Animated.Value(1));
   const [flight, setFlight] = useState<{ imageUrl?: string; imageFailed?: boolean } | null>(null);
+  const [dragPreview, setDragPreview] = useState<{ imageUrl?: string } | null>(null);
+  const [dragPosition] = useState(() => new Animated.ValueXY());
+  const dragRootOffset = useRef<Point>({ x: 0, y: 0 });
   const [toast, setToast] = useState<{ message: string; kind: ToastKind } | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
   const reducedMotionRef = useRef(reducedMotion);
@@ -100,18 +108,38 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
       else if (cartTarget.current) animate(cartTarget.current);
       return true;
     }, [opacity, scale, translate]);
+  const startDrag = useCallback((point: Point, imageUrl?: string) => {
+    containerRef.current?.measureInWindow((rootX, rootY) => {
+      dragRootOffset.current = { x: rootX, y: rootY };
+      dragPosition.setValue({ x: point.x - rootX - 24, y: point.y - rootY - 24 });
+      setDragPreview({ imageUrl });
+    });
+  }, [dragPosition]);
+  const moveDrag = useCallback((point: Point) => {
+    dragPosition.setValue({ x: point.x - dragRootOffset.current.x - 24, y: point.y - dragRootOffset.current.y - 24 });
+  }, [dragPosition]);
+  const clearDrag = useCallback(() => setDragPreview(null), []);
+  const isOverCart = useCallback((point: Point) => new Promise<boolean>(resolve => {
+    const contains = (target: Rect) => resolve(point.x >= target.x && point.x <= target.x + target.width && point.y >= target.y && point.y <= target.y + target.height);
+    if (measureCartTarget.current) measureCartTarget.current(contains);
+    else if (cartTarget.current) contains(cartTarget.current);
+    else resolve(false);
+  }), []);
   const claimAdd = useCallback((key: string) => {
       if (pendingAdds.current.has(key)) return false;
       pendingAdds.current.add(key);
       return true;
     }, []);
   const releaseAdd = useCallback((key: string) => { pendingAdds.current.delete(key); }, []);
-  const value = useMemo<CartFeedbackValue>(() => ({ registerCartTarget, animateToCart, showToast, claimAdd, releaseAdd }), [animateToCart, claimAdd, registerCartTarget, releaseAdd, showToast]);
+  const value = useMemo<CartFeedbackValue>(() => ({ registerCartTarget, animateToCart, startDrag, moveDrag, clearDrag, isOverCart, showToast, claimAdd, releaseAdd }), [registerCartTarget, animateToCart, startDrag, moveDrag, clearDrag, isOverCart, showToast, claimAdd, releaseAdd]);
 
   return <CartFeedbackContext.Provider value={value}>
     <View ref={containerRef} style={styles.container}>
       {children}
       <View pointerEvents="none" style={styles.overlay}>
+        {dragPreview ? <Animated.View style={[styles.dragPreview, { transform: dragPosition.getTranslateTransform() }]}>
+          {dragPreview.imageUrl ? <Image source={{ uri: dragPreview.imageUrl }} style={styles.flightImage} resizeMode="cover" /> : <Ionicons name="cart-outline" size={23} color={brand.primaryDark} />}
+        </Animated.View> : null}
         {flight ? <Animated.View style={[styles.flight, { backgroundColor: brand.primarySoft, shadowColor: brand.primaryDark, opacity, transform: [{ translateX: translate.x }, { translateY: translate.y }, { scale }] }]}>
           {flight.imageUrl && !flight.imageFailed ? <Image source={{ uri: flight.imageUrl }} style={styles.flightImage} resizeMode="cover" onError={() => setFlight(current => current ? { ...current, imageFailed: true } : null)} /> : <Ionicons name="cart-outline" size={23} color={brand.primaryDark} />}
         </Animated.View> : null}
@@ -124,6 +152,7 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
 const styles = StyleSheet.create({
   container: { flex: 1, position: 'relative' },
   overlay: { ...StyleSheet.absoluteFill, zIndex: 100, elevation: 100 },
+  dragPreview: { position: 'absolute', left: 0, top: 0, width: 48, height: 48, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff', borderRadius: 24, backgroundColor: '#FFC928', shadowColor: '#003B71', shadowOpacity: .25, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 10 },
   flight: { position: 'absolute', left: 0, top: 0, width: 42, height: 42, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff', borderRadius: 21, shadowOpacity: .25, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } },
   flightImage: { width: '100%', height: '100%' },
   toast: { position: 'absolute', left: 18, right: 18, bottom: 88, minHeight: 44, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 14, shadowOpacity: .16, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCanDismiss, useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Animated, Easing, Image, PanResponder, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '@/store/StoreProvider';
@@ -24,7 +24,7 @@ const readFavoriteIds = () => {
 };
 
 export default function ProductPage() {
-  const { id, presentation } = useLocalSearchParams<{ id: string; presentation?: string }>();
+  const { id, presentation, related } = useLocalSearchParams<{ id: string; presentation?: string; related?: string }>();
   const router = useRouter();
   const canDismiss = useCanDismiss();
   const feedback = useCartFeedback();
@@ -38,9 +38,22 @@ export default function ProductPage() {
   const [adding, setAdding] = useState(false);
   const [swipeResult, setSwipeResult] = useState<'add' | 'discard' | null>(null);
   const addingRef = useRef(false);
+  const seenProductIds = useRef(new Set<string>());
   const productImageRef = useRef<ComponentRef<typeof View>>(null);
   const [swipeX] = useState(() => new Animated.Value(0));
   const [swipeY] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    seenProductIds.current.add(String(id));
+    setQuantity(1);
+    setDescriptionExpanded(false);
+    setActiveImage(0);
+    setFavoriteState({ id: String(id), value: readFavoriteIds().includes(String(id)) });
+    setAdding(false);
+    addingRef.current = false;
+    setSwipeResult(null);
+    swipeX.setValue(0);
+    swipeY.setValue(0);
+  }, [id, swipeX, swipeY]);
   const close = () => canDismiss ? router.dismiss() : router.replace('/');
   const product = catalog?.products.find(item => item.id === id);
   const money = (value: number) => formatStoreMoney(value, storeCurrency(catalog));
@@ -102,6 +115,13 @@ export default function ProductPage() {
       inStock: saleAvailability(item, variant) > 0,
     };
   });
+  const openNextRelated = () => {
+    const next = suggestedProducts.find(item => item.inStock && !seenProductIds.current.has(item.product.id));
+    if (!next) return false;
+    seenProductIds.current.add(next.product.id);
+    router.replace({ pathname: '/product/[id]', params: { id: next.product.id, ...(next.variant ? { presentation: next.variant.key } : {}), related: '1' } });
+    return true;
+  };
   const toggleFavorite = () => {
     const ids = readFavoriteIds();
     const nextFavorite = !ids.includes(product.id);
@@ -132,7 +152,7 @@ export default function ProductPage() {
       if (navigated) return;
       navigated = true;
       if (navigationTimer) clearTimeout(navigationTimer);
-      close();
+      if (!openNextRelated()) close();
     };
     navigationTimer = setTimeout(returnToStore, 900);
     const startFlight = (x: number, y: number, imageWidth: number, imageHeight: number) => {
@@ -158,7 +178,7 @@ export default function ProductPage() {
     if (swipeLeft) {
       setSwipeResult('discard');
       setTimeout(() => setSwipeResult(null), 850);
-      tossCard(-1, () => setTimeout(close, 220));
+      tossCard(-1, () => setTimeout(() => { if (!openNextRelated()) close(); }, 220));
       return;
     }
     if (swipeRight && !available) feedback.showToast(isSalas ? 'Este produto não está disponível' : 'Este producto no está disponible', 'error');
@@ -307,6 +327,10 @@ export default function ProductPage() {
         </View>
 
         <View style={styles.productInfo}>
+          {related === '1' ? <View style={styles.relatedPrompt}>
+            <Ionicons name="sparkles" size={16} color="#003B71" />
+            <Text style={styles.relatedPromptText}>{isSalas ? 'Também pode gostar deste produto' : 'También te puede interesar para completar tu compra'}</Text>
+          </View> : null}
           <View style={styles.availabilityRow}>
             <View style={[styles.availabilityDot, { backgroundColor: available ? brand.primaryDark : colors.muted }]} />
             <Text style={[styles.availability, { color: available ? brand.primaryDark : colors.muted }]}>{available ? (isSalas ? 'Disponível' : 'Disponible') : (isSalas ? 'Indisponível' : 'No disponible por ahora')}</Text>
@@ -373,6 +397,8 @@ const styles = StyleSheet.create({
   imageDotActive: { width: 16 },
   favoriteButton: { position: 'absolute', top: 10, right: 10, width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, borderWidth: 1, borderColor: colors.line, backgroundColor: '#ffffffeb', elevation: 2 },
   productInfo: { paddingHorizontal: 18, paddingTop: 18 },
+  relatedPrompt: { minHeight: 36, marginBottom: 12, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, backgroundColor: '#FFF7D6' },
+  relatedPromptText: { flex: 1, color: '#003B71', fontSize: 11, lineHeight: 15, fontWeight: '800' },
   availabilityRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   availabilityDot: { width: 7, height: 7, borderRadius: 4 },
   availability: { fontSize: 11, fontWeight: '800' },
