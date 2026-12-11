@@ -20,3 +20,9 @@ export const spacing = { xs: 6, sm: 10, md: 16, lg: 24, xl: 32 } as const;
 
 /** Columna móvil en web (mismo ancho que customer-app legacy). */
 export const contentWidth = 440;
+
+/** Altura del cuerpo de navegación; el área segura se añade una sola vez. */
+export const bottomNavHeight = 76;
+
+/** Durations from Native Motion; reduced-motion callers bypass transitions. */
+export const motion = { press: 120, control: 150, selection: 180, route: 180, product: 220, assistantOpen: 300, assistantClose: 220 } as const;

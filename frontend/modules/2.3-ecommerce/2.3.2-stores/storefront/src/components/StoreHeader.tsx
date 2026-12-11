@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import Feather from '@expo/vector-icons/Feather';
 import { Link, usePathname, useRouter } from 'expo-router';
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import {useCallback, useRef, useState, type ComponentRef} from 'react';
@@ -55,10 +56,10 @@ export function StoreHeader() {
           {showConfiguredLogo && <Image source={{ uri: logoUrl }} style={styles.composedLogo} resizeMode="contain" />}
           <Text numberOfLines={1} style={[styles.composedName, { color: ink }]}>{storeName}</Text>
         </Pressable>
-        <Pressable accessibilityLabel="Pesquisar" hitSlop={7} onPress={() => router.push({ pathname: '/catalog', params: { search: '1' } })}><Ionicons name="search" size={21} color={ink} /></Pressable>
-        <Pressable accessibilityLabel="Menu" accessibilityState={{ expanded: menu }} hitSlop={7} onPress={() => setMenu(value => !value)}><Ionicons name="menu" size={22} color={ink} /></Pressable>
-        <View ref={cartTargetRef} onLayout={measureCartTarget}><Pressable accessibilityRole="link" style={cartArrived && styles.cartArrived} accessibilityLabel={`Carrinho, ${count} produtos`} hitSlop={7} onPress={() => router.push('/cart')}>
-          <Ionicons name="cart" size={22} color={ink} />
+        <Pressable style={styles.composedAction} accessibilityRole="link" accessibilityLabel="Pesquisar" hitSlop={6} onPress={() => router.push({ pathname: '/catalog', params: { search: '1' } })}><Feather name="search" size={16} color={ink} /></Pressable>
+        <Pressable style={styles.composedAction} accessibilityRole="button" accessibilityLabel="Menu" accessibilityState={{ expanded: menu }} hitSlop={7} onPress={() => setMenu(value => !value)}><Feather name="menu" size={16} color={ink} /></Pressable>
+        <View ref={cartTargetRef} onLayout={measureCartTarget}><Pressable accessibilityRole="link" style={[styles.composedAction, cartArrived && styles.composedCartArrived]} accessibilityLabel={`Carrinho, ${count} produtos`} hitSlop={7} onPress={() => router.push('/cart')}>
+          <Feather name="shopping-cart" size={17} color={ink} />
           {count > 0 && <Text style={styles.composedCount}>{count}</Text>}
         </Pressable>
         </View>
@@ -117,13 +118,15 @@ export function StoreHeader() {
 }
 
 const styles = StyleSheet.create({
-  composedShell: { width: '100%', maxWidth: 620, alignSelf: 'center', backgroundColor: '#fff' },
-  composedHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#fff', paddingHorizontal: 22, paddingTop: 17, paddingBottom: 8, minHeight: 66 },
+  composedShell: { width: '100%', maxWidth: contentWidth, alignSelf: 'center', backgroundColor: '#fff' },
+  composedHeader: { flexDirection: 'row', alignItems: 'center', gap: 0, backgroundColor: '#fff', paddingHorizontal: 16, paddingVertical: 4, minHeight: 56 },
   composedIdentity: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
   composedLogo: { width: 40, height: 40 },
-  composedName: { flexShrink: 1, fontSize: 19, fontWeight: '900' },
-  composedCount: { position: 'absolute', right: -3, top: -2, backgroundColor: '#D62828', color: '#fff', borderRadius: 7, minWidth: 12, textAlign: 'center', fontSize: 9 },
-  composedCountry: { borderLeftWidth: 1, paddingLeft: 7, fontSize: 16 },
+  composedName: { flexShrink: 1, fontSize: 17, fontWeight: '800' },
+  composedAction: { width: 32, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  composedCartArrived: { transform: [{ scale: 1.12 }] },
+  composedCount: { position: 'absolute', right: 0, top: 2, backgroundColor: '#D62828', color: '#fff', borderRadius: 7, minWidth: 12, textAlign: 'center', fontSize: 9 },
+  composedCountry: { paddingLeft: 5, fontSize: 14 },
   composedMenu: { backgroundColor: '#fff', padding: 18, gap: 18 },
 
   shell: { position: 'relative', zIndex: 1000, elevation: 20, overflow: 'visible', backgroundColor: '#fffffff7', borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },

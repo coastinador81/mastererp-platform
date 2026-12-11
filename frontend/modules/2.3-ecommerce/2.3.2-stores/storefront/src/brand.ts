@@ -26,6 +26,7 @@ export function useBrand() {
     primary,
     onPrimary: foreground(primary),
     secondary,
+    onSecondary: foreground(secondary),
     primaryDark: mix(primary, '#000000', 0.22),
     primarySoft: isTumandaito ? '#F7F8FA' : mix(primary, '#ffffff', 0.9),
     primaryInk: mix(primary, '#000000', 0.68),

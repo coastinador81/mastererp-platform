@@ -136,7 +136,7 @@ export default function CatalogPage() {
         <Text accessibilityRole="header" style={{color: previewLayout.colors.background, fontSize: 36, fontWeight: '900', textAlign: 'center'}}>{title.toLocaleUpperCase('pt-PT')}</Text>
         <View style={{width: 32, height: 4, borderRadius: 4, backgroundColor: previewLayout.colors.background}} />
       </View>
-      <View style={{paddingHorizontal: '10%', paddingTop: 24, gap: 20}}>
+      <View style={{paddingHorizontal: 16, paddingTop: 20, gap: 16}}>
         {description && <Text style={{color: '#fff', fontSize: 14, lineHeight: 19}}>{description}</Text>}
         <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', width: '100%', maxWidth: 178, gap: 6, marginTop: -12 }}>
           <SmartSearch presentation="compact-outline" value={previewLayout.search === 'results' ? categoryQuery : query}
@@ -154,19 +154,19 @@ export default function CatalogPage() {
           <FilterChip label="Todos" active={!category} onPress={() => changeCategory('')} />
           {rootCategories.map(item => <FilterChip key={item.slug} label={item.name} active={mainCategory === item.slug} onPress={() => changeCategory(item.slug)} />)}
         </ScrollView>
-        <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap: 28, paddingTop: 10}}>
+        <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap: 20, paddingTop: 4}}>
           {pagedProducts.map(({product, variant}) => layout === 'list'
             ? <ProductCard key={product.id + ':' + (variant?.key || '')} product={product} standaloneVariant={variant} width="100%" row rowAccent={accent} />
             : <Pressable key={product.id + ':' + (variant?.key || '')} accessibilityRole="link"
                 accessibilityLabel={`Ver ${product.name}`}
                 onPress={() => router.push({pathname:'/product/[id]',params:{id:product.id,...(variant ? {presentation:variant.key} : {})}})}
-                style={{width:'44%',gap:5,alignItems:'center'}}>
+                style={{width:'47%',gap:6,alignItems:'center'}}>
                 <View style={{width:'100%',maxWidth: 160, aspectRatio: 1.32,borderRadius:9,borderWidth:2,borderColor:'#fff',overflow:'hidden'}}>
                   <ProductImage uri={variantImageUrl({product,variant})} style={{width:'100%',height:'100%'}} />
                 </View>
-                <Text numberOfLines={2} style={{color:'#fff',fontSize:12,fontWeight:'900',textAlign:'center'}}>{product.name}</Text>
-                <Text style={{color:'#fff',fontSize:11,textAlign:'center'}}>{presentationLabel(product, variant)}</Text>
-                <Text style={{color:'#fff',fontSize:10,borderWidth:1,borderColor:'#fff',borderRadius:16,paddingHorizontal:12,paddingVertical:2}}>Ver produto</Text>
+                <Text numberOfLines={2} style={{color:'#fff',fontSize:14,lineHeight:19,minHeight:38,fontWeight:'800',textAlign:'center'}}>{product.name}</Text>
+                <Text numberOfLines={1} style={{color:'#fff',fontSize:11,textAlign:'center'}}>{presentationLabel(product, variant)}</Text>
+                <Text style={{color:'#fff',fontSize:11,borderWidth:1,borderColor:'#fff',borderRadius:16,paddingHorizontal:12,paddingVertical:5}}>Ver produto</Text>
               </Pressable>)}
         </View>
         {!products.length && <Text style={{color:'#fff'}}>Nenhum produto encontrado.</Text>}

@@ -5,8 +5,11 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StoreProvider, useStore } from '@/store/StoreProvider';
 import { StorefrontSkeleton } from '@/components/StorefrontSkeleton';
+import { StorefrontAppShell } from '@/components/StorefrontAppShell';
 import { StoreAssistantHost } from '@/components/Screen';
-import { colors, contentWidth } from '@/theme';
+import { colors, contentWidth, motion } from '@/theme';
+import { useBrand } from '@/brand';
+import { useReducedMotion } from '@/components/useReducedMotion';
 import '../src/storefront-theme.css';
 
 export default function RootLayout() {
@@ -23,8 +26,20 @@ export default function RootLayout() {
 }
 
 function StorefrontContent() {
+  const { secondary } = useBrand();
+  const reducedMotion = useReducedMotion();
   const { catalog, loading } = useStore();
   const storeName = catalog?.store.name?.trim();
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const previous = root.style.getPropertyValue('--storefront-scroll-thumb');
+    root.style.setProperty('--storefront-scroll-thumb', secondary);
+    return () => {
+      if (previous) root.style.setProperty('--storefront-scroll-thumb', previous);
+      else root.style.removeProperty('--storefront-scroll-thumb');
+    };
+  }, [secondary]);
   useEffect(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined' && storeName) {
       document.title = storeName;
@@ -32,21 +47,27 @@ function StorefrontContent() {
   }, [storeName]);
   if (!catalog && loading) return <StorefrontSkeleton />;
   return <StoreAssistantHost>
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface } }}>
-      <Stack.Screen name="product/[id]" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent' } }} />
+    <StorefrontAppShell>
+    <Stack screenOptions={{ headerShown: false, animation: reducedMotion ? 'none' : 'fade', animationDuration: motion.route, contentStyle: { backgroundColor: colors.surface } }}>
+      <Stack.Screen name="product/[id]" options={{ presentation: 'transparentModal', animation: reducedMotion ? 'none' : 'slide_from_bottom', animationDuration: motion.product, contentStyle: { backgroundColor: 'transparent' } }} />
     </Stack>
+    </StorefrontAppShell>
   </StoreAssistantHost>;
 }
 
 const styles = StyleSheet.create({
   viewport: {
     flex: 1,
-    alignItems: Platform.OS === 'web' ? 'center' : 'stretch',
+    minHeight: 0,
+    alignItems: 'center',
     backgroundColor: Platform.OS === 'web' ? colors.canvas : colors.surface,
   },
   appShell: {
     flex: 1,
+    minHeight: 0,
     width: '100%',
+    maxWidth: contentWidth,
+    position: 'relative',
     backgroundColor: colors.surface,
     ...Platform.select({
       web: {

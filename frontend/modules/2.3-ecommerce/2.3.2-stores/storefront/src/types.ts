@@ -77,6 +77,16 @@ export function saleAvailability(product: Product, variant?: ProductVariant) {
   return Math.max(0, Math.min(product.available, variant?.available ?? product.available));
 }
 
+/** Read the active node's catalog, never the cart's older product snapshot. */
+export function cartLineAvailability(catalog: StorefrontCatalog | null, line: CartLine) {
+  const product = catalog?.products.find(item => item.id === line.product.id);
+  if (!product) return 0;
+  const variants = product.attributes?._catalog?.variants ?? [];
+  const variant = line.variant ? variants.find(item => item.key === line.variant?.key && item.active !== false) : undefined;
+  if (line.variant && !variant || !line.variant && variants.length && !product.attributes?._catalog?.original_presentation) return 0;
+  return saleAvailability(product, variant);
+}
+
 export function saleUnitLabel(variant?: ProductVariant) {
   if (variant?.sale_unit === 'BOX' || variant?.sale_unit === 'CASE') return ' por caja';
   return '';
@@ -84,7 +94,9 @@ export function saleUnitLabel(variant?: ProductVariant) {
 
 export const variantImageUrl = ({product, variant}: Pick<CartLine, 'product' | 'variant'>) =>
   variant ? variant.image_url || undefined : product.image_url;
-export type CustomerProfile = { id: string; name: string; code: string; phone: string; birthDate: string; photoUrl?: string };
+export type PhoneCountry = { country: string; callingCode: string; nameEs: string; namePt: string };
+export type PhoneCountryReference = { version: string; maxAgeSeconds: number; items: PhoneCountry[] };
+export type CustomerProfile = { id: string; name: string; code: string; phone: string; birthDate: string; photoUrl?: string; phoneCountry?: string | null; phoneCountries?: PhoneCountryReference };
 export type CustomerAddress = { id: string; label: string; address: string; zone: string; unit?: string; reference?: string; latitude: number; longitude: number; default: boolean; version: number };
 export type DeliveryMethod = {
   id: string;

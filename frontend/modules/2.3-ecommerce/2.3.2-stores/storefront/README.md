@@ -1,5 +1,74 @@
 # Storefront Expo
 
+## Salas Correia: revisión de experiencia pendiente de validar
+
+Se conserva la identidad azul y la composición del prototipo de Salas. El buscador
+permanece en su fila original. El catálogo muestra cuatro filas y permite recorrer
+el resto con scroll interno y sus controles. No se limita a ocho productos.
+La ficha usa el mismo componente y ancho que TuMandaito en todas las tiendas:
+marca, idioma, imágenes, precios y presentaciones proceden de la tienda/catálogo.
+La composición compartida sigue la referencia: volver/categoría/carrito, imagen
+cuadrada, miniaturas reales seleccionables, nombre y precio en una fila, cantidad,
+descripción ampliable y acción de añadir antes de los sugeridos. No se publican
+marcas ficticias, texto de relleno ni promesas de envío gratuito de la maqueta.
+Se retira el render alternativo específico de Salas. Los sugeridos priorizan
+disponibilidad y no apilan fichas modales.
+Añadir al carrito conserva la ficha y desbloquea el botón al terminar la
+confirmación; no abre otro producto ni cierra el modal. Favoritos comparte un
+botón con pulso breve, corazón relleno y confirmación textual, sin movimiento
+cuando el dispositivo lo reduce.
+
+Las transiciones de páginas y apertura del producto son breves; web respeta
+`prefers-reduced-motion` y la navegación nativa escucha `reduceMotionChanged`.
+No se altera la composición para añadir movimiento.
+
+Carrito distingue subtotal y entrega pendiente. Compara las líneas con el catálogo
+del nodo activo, señala cambios de disponibilidad y permite corregir cantidades o
+eliminar líneas sin perder el carrito. El servidor sigue validando la compra.
+Cuenta, perfil, carrito, navegación y confirmaciones de tarjetas usan textos en
+portugués para el dominio configurado de Salas; las demás tiendas conservan español.
+Esto no acredita todavía la traducción completa de checkout, direcciones y ayuda.
+
+El perfil incluye selector de país/indicativo junto al número nacional. El catálogo
+único de 245 países y territorios con numeración geográfica vive en Database
+`190_phone_country_reference.sql`; los indicativos compartidos conservan países
+separados. La API lo entrega mediante `GET /v1/storefront/me?domain=…&phone_countries=1`
+solo cuando el cliente no tiene la referencia en caché. Esta referencia pública
+se cachea durante 24 horas en el proceso de API y el navegador; los perfiles no.
+Los nombres ES/PT vienen del catálogo, sin un array paralelo de países en la UI.
+
+La API usa `phonenumbers==9.0.45` para interpretar prefijos nacionales, comprobar
+región y guardar E.164, incluida la distinción de países con +1. No acredita
+propiedad del teléfono ni sustituye una verificación por SMS. Fuente y reglas:
+https://pypi.org/project/phonenumbers/. Los formatos del pagador bancario no cambian.
+Si falla cargar el perfil se ofrece reintento y no se permite sobrescribirlo vacío.
+Publicar requiere primero las migraciones Database 189 y 190, después la API
+(incluida su nueva dependencia empaquetada) y después el frontend. Hasta que la
+API publique el catálogo, el selector no tendrá datos y el guardado queda bloqueado.
+
+Puntos comunica que el programa aún no está activo: no hay saldo, niveles ni canjes
+simulados. Implementar fidelización requiere su contrato y servicio canónicos.
+
+Validación de esta revisión: `git diff --check` realizado. Por instrucción del
+propietario, pruebas, compilación, revisión visual y despliegue los ejecuta él;
+no se declaran aprobados ni publicados con estos cambios locales.
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+EXPO_PUBLIC_STOREFRONT_PREVIEW_LAYOUT=salas-correia npm run build:local
+npm run preview:local
+```
+
+En la vista local comprobar 320/390/440 px: buscar, abrir una ficha, seleccionar
+presentación, abrir sugerido, añadir, editar carrito, cambiar nodo y comprobar
+agotados; después carga fallida/reintento y guardado de perfil con teléfono +351.
+Comprobar buscador en su posición original, cuatro filas con scroll, selector de
+países con búsqueda (+351/PT, +58/VE y +1/US/CA), y que el botón de compra no tapa contenido y que Puntos no muestra datos
+inventados. Los assets y productos de muestra existentes no acreditan un catálogo
+comercial listo para lanzar.
+
 App universal Expo/React Native Web, pública, multi-tenant y configurable. La
 primera recuperación visual conserva la experiencia de TuMandadito para inicio,
 catálogo, producto, carrito y checkout, usando la paleta de MasterERP. Consume
@@ -155,3 +224,100 @@ Las alternativas conservan su clave y el checkout admite la clave histórica del
 En la ficha, «Productos sugeridos» reúne la imagen de la categoría exacta
 (`category.image_url`) y todas las fichas de esa categoría que devuelve el
 catálogo de la tienda. Incluye el producto abierto y los productos agotados.
+
+
+### Native Motion · referencia y estado de implementación
+
+Referencia aprobada: `Salas_Correia_Native_Motion.md` facilitado por el usuario.
+Sus extractos posteriores aclaran los mismos criterios; no representan fases
+nuevas ni justifican volver a implementar componentes ya resueltos.
+
+Alcance global: shell móvil persistente, cabecera y navegación fuera del Stack,
+carrito/sesión en StoreProvider, IA y feedback en sus proveedores existentes.
+Ancho máximo existente: 440 px. Cada tienda conserva identidad y composición.
+Solo Salas Correia utiliza la home de dos scrolls y el preset visual aprobado.
+Sus tarjetas son blancas, con descripción sobre gris claro; no alternan azul.
+
+Estado por fases (implementación y verificación son estados distintos):
+
+- Fase 1: cambios de shell, safe areas y viewport preparados en código. El scroll
+  principal pertenece a la ruta; el listado de cuatro filas de Salas mantiene
+  encadenamiento nativo auto. Baseline visual y pruebas de dispositivo pendientes.
+- Fase 2: cabecera compacta con iconos finos, banner con swipe/snap e indicadores,
+  categorías con flechas acotadas, búsqueda compacta con limpieza, listado y grid
+  conservados. La ficha mantiene galería y miniaturas, variantes y agregado sin
+  navegación automática. Pendiente validar scroll/filtros al volver, gestos,
+  contraste, zonas táctiles y geometría en 320/375/390/414/480 px.
+- Fase 3: bienvenida visual compartida con nombre de tienda y estado real del
+  servicio, chips existentes, mensajes de usuario con contraste de marca y envío
+  amarillo habilitado por texto. Indicador de proceso ligado a petición real.
+  Navegación persistente, indicador activo y pulsación breve de IA;
+  panel con apertura 300 ms/cierre 220 ms, movimiento reducido, foco/Escape,
+  Atrás nativo, conservación de borrador/conversación y bloqueo de doble envío.
+  Error de red recupera el texto para reintento explícito. Voz se marca activa
+  tras onstart real y evita arrancar otra captura mientras exista una.
+  El panel es no modal y no modifica el historial web.
+  Contraste de estados del apartado 6: disponible sin bucles; abierto con acción
+  de minimizar; procesando solo durante petición real; escuchando tras onstart
+  con micrófono resaltado. Minimizar no desmonta el asistente ni cancela la
+  petición, por lo que conserva la respuesta al reabrir durante esta sesión.
+  No hay estado genérico de operación completada: AssistantReply no proporciona
+  un recibo de ejecución. El carrito actual es local en StoreProvider: su toast
+  no confirma una operación de backend, un pedido o un pago. No se añade un
+  check de éxito al recibir cualquier respuesta. Persistencia tras recargar,
+  cerrar pestaña o cambiar sesión no queda acreditada por este mecanismo. Pendientes teclado real,
+  foco, errores, micrófono, historial web y notificaciones sobre el panel.
+- Fase 4: carrito de Salas refinado con tarjetas compactas, cantidades/importes
+  inmediatos, resumen y retorno al catálogo. Por indicación posterior del usuario,
+  las tarjetas horizontales permiten ajustar cantidad tras añadir;
+  esta instrucción sustituye la restricción inicial de no incorporar steppers.
+  Reserva espacio para el selector y limita incrementos al stock del catálogo.
+  El acceso al carrito aparece debajo de la última tarjeta modificada, dentro
+  del listado; no al final del bloque ni superpuesto a IA/nav. No se añade
+  undo ni CTA flotante; no hay carrito remoto que permita acreditar rollback de
+  servidor. Checkout conserva validación final de precios/stock existente.
+  Fast Checkout compartido por todos los storefronts: una pantalla con secciones expandibles
+  de entrega/pago y resumen; reutiliza DeliveryStep, PaymentMethods y campos
+  condicionales existentes. No hay bifurcación de checkout por dominio.
+  Cotización asociada a selección/carrito, validación previa, bloqueo síncrono
+  de doble envío y protección de navegación/IA durante creación del pedido.
+  Idempotencia se conserva durante el salto al proveedor; bfcache desbloquea
+  al volver. Total previo se etiqueta estimado; pago confirmado depende del
+  backend/retornos existentes. Aún no revisada íntegramente contra el documento. Hay cambios previos
+  en carrito/cuenta/puntos, pero no acreditan la fase. Faltan contraste completo
+  de checkout, compras, idiomas y protección de transacción activa.
+- Fase 5: pendiente. No hay capturas comparativas ni mediciones de LCP/INP/CLS.
+
+`src/theme.ts` reutiliza tokens de marca y centraliza duraciones compartidas.
+No se han cambiado APIs, autenticación ni reglas de pago por Native Motion.
+Los cambios de teléfonos son trabajo previo separado, con dependencias,
+migraciones y validación independientes.
+
+Comprobación ejecutada sobre estas ediciones: `git diff --check`.
+No se han ejecutado typecheck, lint, tests ni build de esta revisión: el usuario
+mantiene su ejecución, así como AWS y despliegues. Ninguna fase está cerrada
+hasta acreditar sus criterios; revisar código no equivale a probar el navegador.
+
+Desde Storefront: `npm run typecheck && npm run lint && npm test && npm run build`.
+Preview Salas:
+`EXPO_PUBLIC_STOREFRONT_PREVIEW_LAYOUT=salas-correia npm run dev:configured`.
+Validar Safari iPhone y Chrome Android, teclado, ambos extremos de scroll,
+pulsación larga/arrastre sin acciones accidentales, rutas/modales y estados de
+carrito/IA. No usar compras reales para estas comprobaciones.
+
+
+Validación específica pendiente de Fast Checkout: ejecutar
+`node --test src/checkout-confirmation.test.mjs`, typecheck, lint y suite existente.
+Los casos nuevos cubren cotización obsoleta al cambiar dirección/entrega/local/
+carrito y tarifa nula, inválida o pendiente, sin confundirla con retiro gratuito.
+En DEV autorizado probar pickup/delivery, métodos realmente publicados,
+referencias, fallo/reintento, doble clic, regreso desde direcciones y cancelación/
+retorno de Stripe/PayPal. No se han ejecutado estas pruebas ni cobros.
+
+
+Corrección de alcance: carrito compacto, selector de cantidad en tarjetas
+horizontales y Fast Checkout son compartidos por todos los storefronts.
+Traducciones pendientes de conexión al módulo canónico de Ecommerce: la búsqueda
+local no lo ha localizado. `storefront-copy.ts` sigue siendo un adaptador temporal
+por dominio y NO acredita la integración de idiomas. No publicar esta dependencia
+como resuelta ni crear un diccionario alternativo al módulo solicitado.
