@@ -71,10 +71,10 @@ it('al crear, una respuesta sin elemento válido es un error', async () => {
 it('valida tipo, nombre y de 1 a 3 fotos JPG o PNG de hasta 10 MB', () => {
   expect(validateEstudioElementDraft({ type: null, name: ' ', files: [] })).toEqual({
     type: 'Elige qué tipo de elemento es.', name: 'Ponle un nombre: así lo reconocerá Uony.', files: 'Sube al menos una foto.' });
-  expect(validateEstudioElementDraft({ type: 'style', name: 'x'.repeat(121), files: [photo()] }).name).toMatch(/120/);
-  expect(validateEstudioElementDraft({ type: 'style', name: 'Luz', files: [photo(), photo(), photo(), photo()] }).files)
+  expect(validateEstudioElementDraft({ type: 'place', name: 'x'.repeat(121), files: [photo()] }).name).toMatch(/120/);
+  expect(validateEstudioElementDraft({ type: 'place', name: 'Luz', files: [photo(), photo(), photo(), photo()] }).files)
     .toBe('Como máximo 3 fotos.');
-  expect(validateEstudioElementDraft({ type: 'style', name: 'Luz', files: [photo()] })).toEqual({});
+  expect(validateEstudioElementDraft({ type: 'place', name: 'Luz', files: [photo()] })).toEqual({});
   expect(estudioPhotoProblem(photo('luz.webp', 'image/webp'))).toBe('«luz.webp» no es una foto JPG o PNG.');
   expect(estudioPhotoProblem(photo('grande.jpg', 'image/jpeg', 10 * 1024 * 1024 + 1))).toMatch(/10 MB/);
   expect(estudioPhotoProblem(photo('justa.jpg', 'image/jpeg', 10 * 1024 * 1024))).toBeNull();

@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import { Upload, X } from 'lucide-react';
 import { Button, Dialog } from '@/shared/ui';
 import {
-  ESTUDIO_ELEMENT_LABELS, ESTUDIO_ELEMENT_MAX_PHOTOS, ESTUDIO_ELEMENT_NAME_MAX, ESTUDIO_ELEMENT_TYPES,
+  ESTUDIO_ELEMENT_LABELS, estudioElementHandle, ESTUDIO_ELEMENT_MAX_PHOTOS, ESTUDIO_ELEMENT_NAME_MAX, ESTUDIO_ELEMENT_TYPES,
   estudioElementServerError, estudioPhotoProblem, httpEstudioElementsClient, validateEstudioElementDraft,
   type EstudioElement, type EstudioElementDraftErrors, type EstudioElementType, type EstudioElementsClient,
 } from '../../api/estudioElements';
@@ -122,8 +122,9 @@ export function EstudioElementDialog({ client = httpEstudioElementsClient, onClo
           <label htmlFor={`${ids}-name`}>Nombre</label>
           <input id={`${ids}-name`} type="text" value={name} maxLength={ESTUDIO_ELEMENT_NAME_MAX} autoComplete="off" disabled={saving}
             aria-invalid={errors.name ? true : undefined} aria-describedby={errors.name ? errorId('name') : undefined}
-            onChange={event => { setName(event.target.value); setErrors(current => ({ ...current, name: undefined })); }} />
-          {errors.name ? <p id={errorId('name')} className="estudio-element-error">{errors.name}</p> : null}
+            onChange={event => { setName(event.target.value.replace(/^@+/, '')); setErrors(current => ({ ...current, name: undefined })); }} />
+          {errors.name ? <p id={errorId('name')} className="estudio-element-error">{errors.name}</p>
+            : name.trim() ? <p className="estudio-element-hint">En el chat: {estudioElementHandle(name.trim())}</p> : null}
         </div>
 
         <fieldset aria-describedby={errors.files ? errorId('files') : `${ids}-files-hint`}>

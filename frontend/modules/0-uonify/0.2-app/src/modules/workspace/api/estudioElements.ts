@@ -23,7 +23,15 @@ import { ESTUDIO_UPLOAD_MAX_MB } from './estudioUploads';
  */
 
 export type EstudioElementType = 'character' | 'product' | 'place' | 'style';
-export const ESTUDIO_ELEMENT_TYPES: readonly EstudioElementType[] = ['character', 'product', 'place', 'style'];
+// 11-12-2026 (dueño): Estilo se retira; la luz, el ángulo y la cámara van en la indicación de cada plano. Los estilos
+// antiguos se siguen leyendo sin romper la lista, pero no se enseñan ni se crean.
+export const ESTUDIO_ELEMENT_TYPES: readonly EstudioElementType[] = ['character', 'product', 'place'];
+const READABLE_TYPES: readonly EstudioElementType[] = [...ESTUDIO_ELEMENT_TYPES, 'style'];
+
+/** Nombre con el que se cita el elemento en el chat (como en Flow): @ y el nombre sin espacios. */
+export function estudioElementHandle(name: string): string {
+  return `@${name.replace(/\s+/g, '')}`;
+}
 
 export interface EstudioElement {
   /** uuid opaco del elemento. */
@@ -63,7 +71,7 @@ export function estudioElementOf(value: unknown): EstudioElement | null {
   const v = value as Partial<EstudioElement> | null;
   if (!v || typeof v !== 'object') return null;
   if (typeof v.id !== 'string' || !UUID.test(v.id)) return null;
-  if (!ESTUDIO_ELEMENT_TYPES.includes(v.type as EstudioElementType)) return null;
+  if (!READABLE_TYPES.includes(v.type as EstudioElementType)) return null;
   if (typeof v.name !== 'string' || !v.name.trim() || v.name.length > ESTUDIO_ELEMENT_NAME_MAX) return null;
   if (!Number.isInteger(v.photoCount) || (v.photoCount as number) < 0) return null;
   return { id: v.id, type: v.type as EstudioElementType, name: v.name, photoCount: v.photoCount as number };
@@ -77,7 +85,7 @@ export async function listEstudioElements(signal?: AbortSignal): Promise<Estudio
   if (!data || !Array.isArray(data.elements)) throw bad(data);
   const elements = data.elements.map(estudioElementOf);
   if (elements.some(element => element === null)) throw bad(data);
-  return (elements as EstudioElement[]).sort(byName);
+  return (elements as EstudioElement[]).filter(element => element.type !== 'style').sort(byName);
 }
 
 export interface EstudioElementDraft {

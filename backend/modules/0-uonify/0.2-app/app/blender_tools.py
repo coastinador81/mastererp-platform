@@ -15,7 +15,8 @@ from .creative_text_video_tool import (DECLARATION as TEXT_VIDEO_DECLARATION, PE
 from .creative_text_image_tool import (DECLARATION as TEXT_IMAGE_DECLARATION, PENDING_REPLY as TEXT_IMAGE_PENDING,
                                        TOOL_NAME as TEXT_IMAGE_TOOL, TextImageTools)
 from .creative_estudio_photos import (DECLARATION as ESTUDIO_PHOTOS_DECLARATION, TOOL_NAME as ESTUDIO_PHOTOS_TOOL,
-                                      EstudioPhotosTools)
+                                      ELEMENTS_DECLARATION as ESTUDIO_ELEMENTS_DECLARATION,
+                                      ELEMENTS_TOOL_NAME as ESTUDIO_ELEMENTS_TOOL, EstudioPhotosTools)
 from .creative_estudio_progress_tool import (DECLARATION as ESTUDIO_PROGRESS_DECLARATION, TOOL_NAME as ESTUDIO_PROGRESS_TOOL,
                                              EstudioProgressTools)
 from .creative_estudio_shot_video import (DECLARATION as SHOT_VIDEO_DECLARATION, PENDING_REPLY as SHOT_VIDEO_PENDING,
@@ -78,7 +79,7 @@ def form_requested(user_text):
 
 
 class BusinessTools(ProductTools):
-    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,ESTUDIO_PHOTOS_DECLARATION,SHOT_VIDEO_DECLARATION,MONTAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
+    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,ESTUDIO_PHOTOS_DECLARATION,ESTUDIO_ELEMENTS_DECLARATION,SHOT_VIDEO_DECLARATION,MONTAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
 
     def __init__(self,status,database,user,active,request_id,incidents=None,materials=None,thread_id=None,user_text=''):
         super().__init__(status,database,user,active)
@@ -141,6 +142,8 @@ class BusinessTools(ProductTools):
             return self.drive_read.call(name,args)
         if name==ESTUDIO_PROGRESS_TOOL:  # Solo lectura, como Drive: no prepara ninguna acción.
             return self.estudio_progress.call(args)
+        if name==ESTUDIO_ELEMENTS_TOOL:  # Solo lectura: los Elementos (@nombre) del cliente (11-12).
+            return self.estudio_photos.call(args,ESTUDIO_ELEMENTS_TOOL)
         if name==ESTUDIO_PHOTOS_TOOL:  # Solo lectura: las fotos del cliente, numeradas.
             return self.estudio_photos.call(args)
         if name in FINANCE_READ_NAMES:  # Solo lectura, como Drive: no prepara ninguna acción.

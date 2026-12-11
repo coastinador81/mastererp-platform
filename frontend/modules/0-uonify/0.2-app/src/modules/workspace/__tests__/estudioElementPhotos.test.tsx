@@ -79,7 +79,7 @@ it('la tarjeta se abre con el teclado y enseña el nombre, el tipo y sus fotos, 
   render(tree(client));
   const user = userEvent.setup();
   const ana = await card(ANA);
-  expect(ana).toHaveAccessibleName('Ana Personaje · 3 fotos');
+  expect(ana).toHaveAccessibleName('Ana Personaje · 3 fotos @Ana');
   ana.focus();
   await user.keyboard('{Enter}');
   const dialog = await screen.findByRole('dialog', { name: 'Ana' });

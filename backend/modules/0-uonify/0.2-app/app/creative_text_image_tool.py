@@ -50,6 +50,10 @@ DECLARATION = {
                             'description': ('Números (de list_estudio_photos) de las fotos del cliente que deben usarse '
                                             'como referencia del producto, de 1 a 14. Úsalo siempre que el cliente haya '
                                             'subido fotos de su producto: así el producto sale idéntico. Vacío si no hay.')},
+        'elements': {'type': 'ARRAY', 'items': {'type': 'STRING'},
+                     'description': ('Los Elementos del Estudio que el cliente cita con @ (personaje, producto u objeto, '
+                                     'lugar), tal como los escribe, p. ej. «@KheledAutomatic». Sus fotos entran como '
+                                     'referencia y salen idénticos. Hasta 6. Vacío si no cita ninguno.')},
         'quality': {'type': 'STRING', 'enum': ['alta', 'media', 'baja'],
                     'description': ('La calidad que eligió el cliente: alta (la más avanzada), media o baja (la más '
                                      'económica). Si no eligió o pidió hacerlo todo automático, media.')},

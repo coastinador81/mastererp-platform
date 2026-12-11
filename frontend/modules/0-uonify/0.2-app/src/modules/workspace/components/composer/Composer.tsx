@@ -17,6 +17,7 @@ import { GoogleAiPicker } from './GoogleAiPicker';
 import { Attachments, MoreButton, MoreMenu } from './MoreMenu';
 import { UsagePanel, UsageTrigger } from './Usage';
 import { ContextUsage } from './ContextUsage';
+import { useElementMentions } from './ElementMentions';
 import { submitPendingFirstIntent } from '../../hooks/initialIntent';
 import { acknowledgePendingPrompt } from '@/modules/auth';
 import { activeThreadOf, useWorkspaceStore } from '../../hooks/workspaceStore';
@@ -71,6 +72,7 @@ export function Composer() {
   const navOpen = useUiStore(state => state.navOpen);
   const form = useRef<HTMLFormElement>(null);
   const draft = useRef<HTMLTextAreaElement>(null);
+  const mentions = useElementMentions(draft, shownText, value => useComposerStore.getState().setDraft(value));
   const usageTrigger = useRef<HTMLButtonElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const id = useId().replace(/:/g, '');
@@ -171,6 +173,7 @@ export function Composer() {
     else draft.current?.focus();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentions.onKeyDown(event)) return;
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     form.current?.requestSubmit();
@@ -197,9 +200,12 @@ export function Composer() {
         placeholder={inEstudio ? 'Pídele a Uony lo que necesites en Estudio.' : '¿Qué quieres hacer posible hoy?'}
         value={shownText}
         readOnly={!!spokenText}
-        onChange={event => { if (!spokenText) useComposerStore.getState().setDraft(event.target.value); }}
+        onChange={event => { if (!spokenText) { useComposerStore.getState().setDraft(event.target.value); mentions.track(); } }}
         onKeyDown={onKeyDown}
+        onKeyUp={mentions.track}
+        onClick={mentions.track}
       />
+      {mentions.menu}
       <Attachments />
       <div className="composer-bottom">
         <MoreButton buttonRef={moreButton} menuId={moreMenuId} />

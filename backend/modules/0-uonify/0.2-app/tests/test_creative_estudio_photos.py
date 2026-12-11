@@ -76,3 +76,49 @@ def test_the_maximum_counts_each_reference_photo():
                                              references=tuple(p.reference for p in photos)).request
     plain = compile_estudio_text_image(BRIEF, project=AUDITED_PROJECT).request
     assert _image_maximum(with_photos, rates)[0] > _image_maximum(plain, rates)[0]
+
+
+# --- Elementos del Estudio citados con @ (11-12-2026) ---
+from app.creative_estudio_photos import element_handle, elements_by_handle, list_elements
+
+
+class _ElementsConn:
+    def __init__(self, elements, refs):
+        self.elements, self.refs = elements, refs
+
+    def execute(self, sql, params=()):
+        rows = self.refs.get(params[1], []) if 'creative_element_references r' in sql and 'JOIN creative_owned_inputs' in sql \
+            else self.elements
+        return type('R', (), {'fetchall': lambda _self: rows})()
+
+
+def _ref(n):
+    return {'id': f'in-{n}', 'sha256': f'{n:064x}', 'mime_type': 'image/jpeg', 'byte_size': 100,
+            'storage_bucket': 'b', 'storage_name': f'x/{n}.jpg', 'storage_generation': n, 'created_at': None}
+
+
+def test_element_handle_has_at_and_no_spaces():
+    assert element_handle('Kheled Automatic') == '@KheledAutomatic'
+
+
+def test_elements_resolve_by_handle_case_and_spaces_insensitive():
+    conn = _ElementsConn([{'id': 'e1', 'type': 'product', 'name': 'Kheled Automatic'}],
+                         {'e1': [_ref(1), _ref(2), _ref(3)]})
+    (element,) = elements_by_handle(conn, {'id': 'u'}, ['@khELEDautomatic'])
+    assert element.handle == '@KheledAutomatic' and element.kind == 'Producto u objeto'
+    assert [p.asset_id for p in element.photos] == ['in-1', 'in-2', 'in-3']
+
+
+def test_unknown_or_photoless_element_fails_closed():
+    conn = _ElementsConn([{'id': 'e1', 'type': 'place', 'name': 'Playa'}], {'e1': []})
+    for handles in (['@Nadie'], ['@Playa']):
+        try:
+            elements_by_handle(conn, {'id': 'u'}, handles)
+        except ValueError:
+            continue
+        raise AssertionError('debía fallar cerrado')
+
+
+def test_list_elements_is_card_safe():
+    conn = _ElementsConn([{'id': 'e1', 'type': 'character', 'name': 'Ana', 'photos': 2}], {})
+    assert list_elements(conn, {'id': 'u'}) == [{'handle': '@Ana', 'type': 'Personaje', 'photos': 2}]

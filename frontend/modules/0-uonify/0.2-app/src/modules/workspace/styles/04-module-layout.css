@@ -107,3 +107,10 @@
   .workspace-column.is-module .workspace-brand img { width: 72px; }
   .topbar-module { display: none; }
 }
+
+/* «@» en el chat: lista de Elementos del Estudio (11-12-2026). */
+.composer-mentions { position: absolute; left: 12px; bottom: calc(100% + 6px); z-index: 30; min-width: 240px; max-width: 320px; margin: 0; padding: 6px; list-style: none; border: 1px solid #d8e4f1; border-radius: 12px; background: #fff; box-shadow: 0 12px 32px #1d487121; }
+.composer-mentions button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink, #374151); font-size: 13.5px; text-align: left; cursor: pointer; }
+.composer-mentions button.is-selected, .composer-mentions button:hover { background: #eef4fb; }
+.composer-mentions strong { font-weight: 600; }
+.composer-mentions small { margin-left: auto; color: #667085; font-size: 12px; }

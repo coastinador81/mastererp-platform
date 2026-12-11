@@ -38,7 +38,8 @@ from .onboarding import require_user
 from .security import require_origin
 
 RUTA = "/api/uony/estudio/elements"
-TIPOS = ("character", "product", "place", "style")
+# 11-12-2026 (dueño): Estilo retirado; la luz, el ángulo y la cámara van en la indicación de cada plano.
+TIPOS = ("character", "product", "place")
 MAX_NOMBRE = 120
 MAX_FOTOS = 3
 # Firma mínima por tipo admitido: el tipo declarado por el navegador debe casar con los bytes.

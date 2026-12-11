@@ -75,6 +75,90 @@ def list_photos_result(c, user) -> dict:
                 'El cliente aún no ha subido fotos: pídele que las adjunte con el botón + del chat.'}
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Elementos del Estudio (11-12-2026, decisión del dueño): las referencias viven en Elementos (Personaje, Producto u
+# objeto, Lugar), cada uno con sus fotos y un nombre que el cliente cita en el chat con @. Uony pasa esos nombres en
+# `elements` de prepare_image y sus fotos entran como referencia, como en Flow. Estilo no se usa: la luz, el ángulo y la
+# cámara van en la indicación de cada plano.
+ELEMENT_TYPES = {'character': 'Personaje', 'product': 'Producto u objeto', 'place': 'Lugar'}
+MAX_ELEMENTS = 6
+
+
+def element_handle(name: str) -> str:
+    """El nombre con el que se cita el elemento en el chat: @ y el nombre sin espacios."""
+    return '@' + ''.join(str(name).split())
+
+
+def _key(value: str) -> str:
+    return ''.join(ch for ch in str(value).lower() if ch.isalnum())
+
+
+@dataclass(frozen=True)
+class ElementPhotos:
+    handle: str
+    kind: str
+    photos: tuple[ClientPhoto, ...]
+
+
+def list_elements(c, user) -> list[dict]:
+    rows = c.execute(
+        """SELECT e.id, e.type, e.name, count(r.input_id) AS photos
+             FROM creative_elements e
+             LEFT JOIN creative_element_references r ON r.user_id=e.user_id AND r.element_id=e.id
+            WHERE e.user_id=%s AND e.type = ANY(%s)
+            GROUP BY e.id, e.type, e.name ORDER BY e.name""",
+        (str(user['id']), list(ELEMENT_TYPES))).fetchall()
+    return [{'handle': element_handle(r['name']), 'type': ELEMENT_TYPES[r['type']], 'photos': int(r['photos'] or 0)}
+            for r in rows]
+
+
+def elements_by_handle(c, user, handles) -> tuple[ElementPhotos, ...]:
+    """Los elementos citados (con o sin @, sin importar mayúsculas ni espacios) y sus fotos propias y vigentes.
+    Uno que no existe, repetido o sin fotos → ValueError (fail-closed; nunca se inventa el producto)."""
+    rows = c.execute(
+        """SELECT id, type, name FROM creative_elements WHERE user_id=%s AND type = ANY(%s)""",
+        (str(user['id']), list(ELEMENT_TYPES))).fetchall()
+    by_key: dict[str, list[dict]] = {}
+    for row in rows:
+        by_key.setdefault(_key(row['name']), []).append(row)
+    chosen, seen = [], set()
+    for handle in handles:
+        key = _key(handle)
+        matches = by_key.get(key) or []
+        if not key or key in seen or len(matches) != 1:
+            raise ValueError('Elemento no encontrado o ambiguo.')
+        seen.add(key)
+        element = matches[0]
+        refs = c.execute(
+            """SELECT o.id, o.sha256, o.mime_type, o.byte_size, o.storage_bucket, o.storage_name,
+                      o.storage_generation, o.created_at
+                 FROM creative_element_references r
+                 JOIN creative_owned_inputs o ON o.user_id=r.user_id AND o.id=r.input_id
+                WHERE r.user_id=%s AND r.element_id=%s AND o.kind='image' AND o.authorization_state='allowed'
+                ORDER BY r.position""",
+            (str(user['id']), str(element['id']))).fetchall()
+        if not refs:
+            raise ValueError('El elemento no tiene fotos.')
+        photos = tuple(ClientPhoto(
+            0, str(row['id']),
+            ImageGcsReference(f"gs://{row['storage_bucket']}/{row['storage_name']}", row['mime_type'],
+                              row['byte_size'], row['sha256'], row['storage_generation']),
+            row.get('created_at')) for row in refs)
+        chosen.append(ElementPhotos(element_handle(element['name']), ELEMENT_TYPES[element['type']], photos))
+    return tuple(chosen)
+
+
+ELEMENTS_TOOL_NAME = 'list_estudio_elements'
+ELEMENTS_DECLARATION = {
+    'name': ELEMENTS_TOOL_NAME,
+    'description': (
+        'Lista los Elementos del Estudio del cliente (personajes, productos u objetos y lugares), cada uno con su '
+        'nombre @ y su número de fotos. Cuando el cliente cite un @nombre, pásalo en elements de prepare_image para '
+        'que sus fotos hagan de referencia y salga idéntico. Solo lee; no crea ni gasta.'),
+    'parameters': {'type': 'OBJECT', 'properties': {}},
+}
+
+
 class EstudioPhotosTools:
     """Lectura de las fotos del cliente. Cerrada hasta que el worker la habilita (turno escrito y lista piloto)."""
 
@@ -85,10 +169,14 @@ class EstudioPhotosTools:
     def enable(self, settings, user) -> None:
         self.enabled = str(user['id']) in getattr(settings, 'creative_upload_pilot_user_ids', ())
 
-    def call(self, args) -> dict:
+    def call(self, args, tool: str = TOOL_NAME) -> dict:
         if args not in ({}, None):
             return {'error': 'invalid_tool', 'message': 'Esta consulta no recibe argumentos.'}
         if not self.enabled:
             return {'error': 'not_available', 'message': 'El Estudio no está disponible en esta conversación.'}
         with self.database.connect() as c:
+            if tool == ELEMENTS_TOOL_NAME:
+                elements = list_elements(c, self.user)
+                return {'elements': elements, 'note': '' if elements else
+                        'El cliente aún no tiene Elementos: puede crearlos en Estudio → Elementos con sus fotos.'}
             return list_photos_result(c, self.user)
