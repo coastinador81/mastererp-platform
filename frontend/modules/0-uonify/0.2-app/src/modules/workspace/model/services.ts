@@ -139,7 +139,8 @@ const SERVICE_MODULES: Partial<Record<CatalogServiceId, readonly string[]>> = {
   erp: ['erp.'],
   ecommerce: ['digital_sales.ecommerce'],
   logistica: ['erp.transport', 'erp.operations', 'digital_sales.ecommerce'],
-  estudio: ['video.creation'],
+  // Estudio no depende de MasterERP (dueño, 11-12-2026): es un servicio propio de Uonify que paga el proyecto de
+  // Google del cliente; su API decide el acceso. «video.creation» no contratado no lo marca «No incluido».
 };
 
 /**

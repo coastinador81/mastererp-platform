@@ -170,11 +170,13 @@ it('si falla antes de llamar a Google o su confirmación caducó sin despacho, �
   noCreate();
 });
 
-it('generado con la entrega fallida: «Guardado pendiente», y «Comprobar de nuevo» vuelve a leer sin crear nada', async () => {
+it('generado con la entrega fallida: «No se pudo guardar», sin prometer que se guarda, y «Comprobar de nuevo» vuelve a leer sin crear nada', async () => {
   const client = stub([withJob('generated_delivery_failed'), withJob('ready')]);
   mount(client);
-  const pending = await screen.findByRole('status', { name: 'Tu pieza se creó; se está guardando en tu Google Cloud' });
-  expect(pending).toHaveTextContent('Guardado pendiente');
+  const pending = await screen.findByRole('status', { name: 'Tu pieza se creó; falta guardarla en tu Google Cloud' });
+  expect(pending).toHaveTextContent('No se pudo guardar');
+  expect(pending).not.toHaveTextContent('no tienes que hacer nada');
+  expect(pending).not.toHaveTextContent('sin coste');
   fireEvent.click(screen.getByRole('button', { name: 'Comprobar de nuevo' }));
   expect(await screen.findByRole('region', { name: `Resultado: ${plan.title}` })).toBeInTheDocument();
   expect(client.authorize).not.toHaveBeenCalled();

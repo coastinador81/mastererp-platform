@@ -24,9 +24,14 @@ it('adapta servicios al catálogo efectivo sin ocultar capacidades nativas de Uo
   expect(status('erp')).toBe('active');
   expect(status('ecommerce')).toBe('unavailable');
   expect(status('logistica')).toBe('soon');
-  expect(status('estudio')).toBe('suspended');
+  // Estudio es propio de Uonify: no lo apaga el módulo de MasterERP (dueño, 11-12-2026).
+  expect(status('estudio')).toBe('active');
   expect(status('producto')).toBe('unavailable');
   expect(status('nexus')).toBe('active');
+});
+it('Estudio sigue activo aunque la empresa de MasterERP no tenga contratado video.creation', () => {
+  const catalog = serviceCatalogForModules([{ code: 'video.creation', status: 'not_acquired' }, { code: 'uonify.core', status: 'available' }]);
+  expect(catalog.find(entry => entry.id === 'estudio')?.status).toBe('active');
 });
 it('un servicio en «Próximamente» no se activa por tener contratado su módulo', () => {
   const catalog = serviceCatalogForModules([{ code: 'erp.transport', status: 'available' }]);
