@@ -63,8 +63,17 @@ export function chatClipCreatingCard(plan: EstudioCard, state: EstudioSceneState
     items: [sceneItem(plan, state)], progress: { current: 1, total: 1 } };
 }
 
-/** Tarjeta aprobada de resultado, con el reproductor de su Drive (fileId confirmado por la entrega). */
-export function chatClipResultCard(plan: EstudioCard, previewFileId: string): EstudioCard {
+/** La pieza en el Google Cloud del cliente, tal como la enseña la tarjeta. */
+export interface ChatClipCloudMedia { mediaUrl: string; downloadUrl: string; cloudFolderUrl: string; mediaKind: 'video' | 'image' | 'audio' }
+
+/** Tipo de pieza a partir de su mime. */
+export function mediaKindOf(mimeType: string): 'video' | 'image' | 'audio' {
+  return mimeType.startsWith('image/') ? 'image' : mimeType.startsWith('audio/') ? 'audio' : 'video';
+}
+
+/** Tarjeta aprobada de resultado: con la pieza desde su Google Cloud (`cloud`) y/o el reproductor de su Drive
+ *  (`previewFileId`, cuando ya la guardó allí). */
+export function chatClipResultCard(plan: EstudioCard, previewFileId?: string | null, cloud?: ChatClipCloudMedia | null): EstudioCard {
   return { kind: 'result', threadId: plan.threadId, title: plan.title, version: 1, meta: plan.meta,
-    items: [sceneItem(plan, 'lista')], previewFileId };
+    items: [sceneItem(plan, 'lista')], ...(previewFileId ? { previewFileId } : {}), ...(cloud ?? {}) };
 }

@@ -1,4 +1,5 @@
 import { ApiError, api } from '@/shared/api/client';
+import { apiUrl } from '@/shared/api/config';
 import { estudioCardOf, type EstudioCard } from '../model/estudioCard';
 
 /**
@@ -180,6 +181,23 @@ export async function clipPreview(jobId: string, signal?: AbortSignal): Promise<
   return p;
 }
 
+/** La pieza en el Google Cloud del cliente (11-12-2026): se ve y se descarga desde su bucket, sin esperar a Drive. */
+export interface ClipCloud { mimeType: string; fileName: string; folderUrl: string; driveFileId: string | null }
+
+/** 6) GET /api/uony/estudio/clips/{jobId}/cloud — tipo, carpeta de su consola de Cloud y, si ya la guardó, su Drive. */
+export async function clipCloud(jobId: string, signal?: AbortSignal): Promise<ClipCloud> {
+  const c = await api.get<Partial<ClipCloud> | null>(`/uony/estudio/clips/${encodeURIComponent(jobId)}/cloud`, { signal });
+  if (!c || !text(c.mimeType) || !text(c.fileName) || typeof c.folderUrl !== 'string'
+    || !c.folderUrl.startsWith('https://console.cloud.google.com/')) throw bad(c);
+  const drive = typeof c.driveFileId === 'string' && /^[A-Za-z0-9_-]{10,128}$/.test(c.driveFileId) ? c.driveFileId : null;
+  return { mimeType: c.mimeType, fileName: c.fileName, folderUrl: c.folderUrl, driveFileId: drive };
+}
+
+/** URL de la pieza servida desde el bucket del cliente (misma sesión). `download`: la baja como archivo. */
+export function clipMediaUrl(jobId: string, download = false): string {
+  return apiUrl(`/uony/estudio/clips/${encodeURIComponent(jobId)}/media${download ? '?download=1' : ''}`);
+}
+
 /** Código de error card-safe del backend (409 `creative_input_not_owned`, 400 `not_authorizable`/`not_confirmable`, etc.). */
 export function estudioClipErrorCode(error: unknown): string | null {
   if (error instanceof ApiError) {
@@ -200,6 +218,8 @@ export interface EstudioClipClient {
   /** Estado de la cotización de la tarjeta del chat y de su trabajo (sin efectos). */
   quoteJob(threadId: string, quoteId: string, signal?: AbortSignal): Promise<ClipQuoteJob>;
   preview(jobId: string, signal?: AbortSignal): Promise<ClipPreview>;
+  /** La pieza en su Google Cloud. Opcional: sin él (maquetas, pruebas antiguas) se sigue el camino de Drive. */
+  cloud?(jobId: string, signal?: AbortSignal): Promise<ClipCloud>;
 }
 
 /** Cliente REAL (rutas HTTP del contrato v1). */
@@ -211,4 +231,5 @@ export const httpEstudioClipClient: EstudioClipClient = {
   latest: clipLatest,
   quoteJob: clipQuoteJob,
   preview: clipPreview,
+  cloud: clipCloud,
 };
