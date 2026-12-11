@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
 import { errorMessage } from '@/shared/api/client';
-import { amazonVendorApi, type VendorMarket, type VendorOrder, type VendorReport, type VendorReportType, type VendorShipment } from '../api/amazonVendorApi';
+import { amazonVendorApi, type VendorMarket, type VendorOrder, type VendorReport, type VendorReportType, type VendorShipment, type VendorLabelSet, type VendorOrderStatus } from '../api/amazonVendorApi';
 import '../styles/amazon-vendor-listing.css';
 
-type Tab = 'orders' | 'shipments' | 'reports';
+type Tab = 'orders' | 'status' | 'shipments' | 'labels' | 'reports';
 const MARKETS: { id: VendorMarket; label: string }[] = [
   { id: 'ES', label: 'España' }, { id: 'DE', label: 'Alemania' }, { id: 'FR', label: 'Francia' }, { id: 'IT', label: 'Italia' },
 ];
@@ -19,6 +19,18 @@ const STATUS: Record<string, string> = { IN_QUEUE: 'En cola en Amazon', IN_PROGR
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 function lastWeek() { const end = new Date(); const start = new Date(end.getTime() - 7 * 86_400_000); return { start: iso(start), end: iso(end) }; }
 const amount = (value: { amount: number | string | null; unit: string | null } | null) => value ? `${value.amount ?? ''} ${value.unit ?? ''}`.trim() : '';
+const CONFIRMATION: Record<string, string> = { ACCEPTED: 'Aceptada', PARTIALLY_ACCEPTED: 'Aceptada en parte', REJECTED: 'Rechazada', UNCONFIRMED: 'Sin confirmar' };
+const RECEIVE: Record<string, string> = { NOT_RECEIVED: 'Sin recibir', PARTIALLY_RECEIVED: 'Recibida en parte', RECEIVED: 'Recibida' };
+function downloadLabel(set: VendorLabelSet, index: number) {
+  const label = set.labels[index];
+  if (!label?.label) return;
+  const bytes = Uint8Array.from(atob(label.label), c => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  const link = document.createElement('a');
+  link.href = url; link.download = `etiqueta-${set.shipmentId ?? set.reference ?? 'amazon'}-${label.sequence ?? index + 1}.pdf`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 const cell = (value: unknown) => value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
 
 /** Pedidos de compra, envíos e informes de Retail Analytics de Amazon Vendor. Solo lectura. */
@@ -31,6 +43,8 @@ export function AmazonVendorOperations() {
   const [orders, setOrders] = useState<VendorOrder[] | null>(null);
   const [shipments, setShipments] = useState<VendorShipment[] | null>(null);
   const [report, setReport] = useState<VendorReport | null>(null);
+  const [labels, setLabels] = useState<VendorLabelSet[] | null>(null);
+  const [statuses, setStatuses] = useState<VendorOrderStatus[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const ids = useId();
@@ -43,7 +57,9 @@ export function AmazonVendorOperations() {
   };
   const load = () => run(async () => {
     if (tab === 'orders') setOrders((await amazonVendorApi.purchaseOrders(vendorCode, start, end)).orders);
+    else if (tab === 'status') setStatuses((await amazonVendorApi.orderStatus(vendorCode, start, end)).orders);
     else if (tab === 'shipments') setShipments((await amazonVendorApi.shipments(start, end)).shipments);
+    else if (tab === 'labels') setLabels((await amazonVendorApi.labels(start, end)).labels);
     else {
       setReport(null);
       const { reportId } = await amazonVendorApi.createReport(market, reportType, start, end);
@@ -51,18 +67,19 @@ export function AmazonVendorOperations() {
     }
   });
   const refresh = () => report && run(async () => setReport(await amazonVendorApi.report(report.reportId)));
-  const tabs: { id: Tab; label: string }[] = [{ id: 'orders', label: 'Pedidos de compra' }, { id: 'shipments', label: 'Envíos' }, { id: 'reports', label: 'Informes' }];
+  const tabs: { id: Tab; label: string }[] = [{ id: 'orders', label: 'Pedidos de compra' }, { id: 'status', label: 'Estado de pedidos' }, { id: 'shipments', label: 'Envíos' }, { id: 'labels', label: 'Etiquetas' }, { id: 'reports', label: 'Informes' }];
+  const needsCode = tab === 'orders' || tab === 'status';
 
   return <section className="amz-listing" aria-labelledby={`${ids}-title`}>
     <h3 id={`${ids}-title`}>Tus datos de proveedor</h3>
-    <p>Pedidos, envíos e informes de tu cuenta de Amazon Vendor. Solo lectura: Uonify no confirma ni cambia nada.</p>
+    <p>Pedidos, estado de recepción, envíos, etiquetas de transporte e informes de tu cuenta de Amazon Vendor. Solo lectura: Uonify no confirma ni envía nada a Amazon.</p>
     <div className="amz-ops-tabs" role="tablist" aria-label="Datos de proveedor">
       {tabs.map(t => <button key={t.id} role="tab" aria-selected={tab === t.id} className="nxs-text-button" onClick={() => { setTab(t.id); setMessage(''); }}>{t.label}</button>)}
     </div>
     <div className="amz-listing-grid">
-      {tab !== 'shipments' && <label>Tienda<select value={market} onChange={e => setMarket(e.target.value as VendorMarket)}>
+      {tab === 'reports' && <label>Tienda<select value={market} onChange={e => setMarket(e.target.value as VendorMarket)}>
         {MARKETS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>}
-      {tab === 'orders' && <label>Código de proveedor<input value={vendorCode} maxLength={5} placeholder="Ej.: 1Z9NZ" autoComplete="off"
+      {needsCode && <label>Código de proveedor<input value={vendorCode} maxLength={5} placeholder="Ej.: 1Z9NZ" autoComplete="off"
         onChange={e => setVendorCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} /></label>}
       {tab === 'reports' && <label>Informe<select value={reportType} onChange={e => setReportType(e.target.value as VendorReportType)}>
         {REPORTS.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}</select></label>}
@@ -70,7 +87,7 @@ export function AmazonVendorOperations() {
       <label>Hasta<input type="date" value={end} onChange={e => setRange({ start, end: e.target.value })} /></label>
     </div>
     <div className="nxs-detail-actions">
-      <button className="nxs-primary" disabled={busy || (tab === 'orders' && !codeOk)} onClick={() => void load()}>
+      <button className="nxs-primary" disabled={busy || (needsCode && !codeOk)} onClick={() => void load()}>
         {busy ? 'Consultando Amazon…' : tab === 'reports' ? 'Pedir informe a Amazon' : 'Consultar en Amazon'}</button>
     </div>
     {message && <p role="alert">{message}</p>}
@@ -81,6 +98,15 @@ export function AmazonVendorOperations() {
     {tab === 'shipments' && shipments && (shipments.length ? <table className="amz-ops-table"><thead><tr><th>Envío</th><th>Creado</th><th>Estado</th><th>Destino</th><th>Pedidos</th></tr></thead>
       <tbody>{shipments.map(s => <tr key={s.shipmentId}><td>{s.shipmentId}</td><td>{s.created?.slice(0, 10)}</td><td>{s.status}</td><td>{s.shipTo}</td><td>{s.purchaseOrders.join(', ')}</td></tr>)}</tbody></table>
       : <p role="status">Amazon no tiene envíos para esas fechas.</p>)}
+    {tab === 'status' && statuses && (statuses.length ? <div className="amz-ops-scroll"><table className="amz-ops-table"><thead><tr><th>Pedido</th><th>Estado</th><th>Línea</th><th>ASIN</th><th>Confirmación</th><th>Aceptadas</th><th>Recibidas</th><th>Recepción</th></tr></thead>
+      <tbody>{statuses.flatMap(o => o.items.map(i => <tr key={`${o.purchaseOrderNumber}-${i.line}`}><td>{o.purchaseOrderNumber}</td><td>{o.status}</td><td>{i.line}</td><td>{i.asin}</td>
+        <td>{CONFIRMATION[i.confirmation ?? ''] ?? i.confirmation}</td><td>{amount(i.accepted)}</td><td>{amount(i.received)}</td><td>{RECEIVE[i.receiveStatus ?? ''] ?? i.receiveStatus}</td></tr>))}</tbody></table></div>
+      : <p role="status">Amazon no tiene pedidos para ese código y esas fechas.</p>)}
+    {tab === 'labels' && labels && (labels.length ? <table className="amz-ops-table"><thead><tr><th>Envío</th><th>Referencia (ARN)</th><th>Almacén</th><th>Creada</th><th>Etiquetas</th></tr></thead>
+      <tbody>{labels.map((set, n) => <tr key={`${set.shipmentId}-${n}`}><td>{set.shipmentId}</td><td>{set.reference}</td><td>{set.warehouse}</td><td>{set.created?.slice(0, 10)}</td>
+        <td>{set.labels.map((label, i) => <button key={i} className="nxs-text-button" disabled={!label.label} onClick={() => downloadLabel(set, i)}>
+          {`PDF ${label.sequence ?? i + 1}${label.carrier ? ` · ${label.carrier}` : ''}${label.trackingId ? ` · ${label.trackingId}` : ''}`}</button>)}</td></tr>)}</tbody></table>
+      : <p role="status">Amazon no tiene etiquetas de transporte para esas fechas.</p>)}
     {tab === 'reports' && report && <div className="amz-listing-result" role="status">
       <strong>{STATUS[report.status] ?? report.status}</strong>
       {report.status !== 'DONE' && report.status !== 'CANCELLED' && report.status !== 'FATAL' && <p><button className="nxs-text-button" disabled={busy} onClick={() => void refresh()}>Comprobar de nuevo</button></p>}

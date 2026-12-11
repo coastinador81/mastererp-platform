@@ -39,3 +39,32 @@ it('muestra las filas de un informe listo', async () => {
   expect(await screen.findByText('salesByAsin: 1 filas')).toBeVisible();
   expect(screen.getByRole('cell', { name: 'B0TEST0001' })).toBeVisible();
 });
+
+it('lista las etiquetas de transporte y descarga el PDF sin enviar nada', async () => {
+  const get = vi.spyOn(api, 'get').mockResolvedValue({ nextToken: null, labels: [{ created: '2026-12-01T10:00:00Z', reference: 'ARN1', shipmentId: 'S-1', vendorCode: '1Z9NZ',
+    warehouse: 'MAD4', shipTo: 'MAD4', masterTrackingId: null, shipMode: null, total: 1, labels: [{ sequence: 1, format: 'PDF', carrier: 'UPS', trackingId: 'T1', label: 'JVBERi0x' }] }] });
+  const post = vi.spyOn(api, 'post');
+  const create = vi.fn(() => 'blob:etiqueta');
+  Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  render(<AmazonVendorOperations />);
+  await userEvent.click(screen.getByRole('tab', { name: 'Etiquetas' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Consultar en Amazon' }));
+  expect(get).toHaveBeenCalledWith(`${base}/logistics/labels`, expect.anything());
+  await userEvent.click(await screen.findByRole('button', { name: 'PDF 1 · UPS · T1' }));
+  expect(create).toHaveBeenCalled();
+  expect(click).toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('enseña el estado de confirmación y recepción de cada línea', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ nextToken: null, orders: [{ purchaseOrderNumber: 'PO9', status: 'OPEN', date: null, updated: null, vendorCode: '1Z9NZ', shipTo: 'MAD4',
+    items: [{ line: '1', asin: 'B0TEST0001', vendorSku: null, netCost: null, confirmation: 'ACCEPTED', accepted: { amount: 10, unit: 'Eaches' }, rejected: null,
+      received: { amount: 4, unit: 'Eaches' }, receiveStatus: 'PARTIALLY_RECEIVED', lastReceived: null }] }] });
+  render(<AmazonVendorOperations />);
+  await userEvent.click(screen.getByRole('tab', { name: 'Estado de pedidos' }));
+  await userEvent.type(screen.getByLabelText('Código de proveedor'), '1Z9NZ');
+  await userEvent.click(screen.getByRole('button', { name: 'Consultar en Amazon' }));
+  expect(await screen.findByText('Recibida en parte')).toBeVisible();
+  expect(screen.getByText('Aceptada')).toBeVisible();
+});
