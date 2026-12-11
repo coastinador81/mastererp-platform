@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+import contextvars
 import json
 import logging
 import os
@@ -364,6 +365,36 @@ def resolve_quality(capability: str, quality: str, supported=None) -> str:
     return sorted(allowed)[0] if allowed else base
 
 
+def catalog_options(capability: str) -> list:
+    """Modelos que el cliente puede elegir en «Avanzado» para una capacidad, del más avanzado al
+    menos: solo los probados y vigentes de las calidades de hoy, con nombre comercial, precio de
+    referencia de Google (USD) y la calidad que ocupan, si alguna. Se rellena solo cada día."""
+    state = STORE.state()
+    tiers = (state.get('tiers') or {}).get(capability) or {}
+    if not tiers.get('priced'):
+        return []
+    prices = state.get('prices') or {}
+    occupied = {}
+    for quality in naming.QUALITIES:
+        occupied.setdefault(tiers.get(quality), quality)
+    return [{'id': model, 'name': naming.display_name(model), 'price': prices.get(model),
+             'quality': occupied.get(model)}
+            for model in tiers.get('order') or () if isinstance(model, str)
+            and tier_usable(model, capability, state)]
+
+
+# Elección «Avanzado» del chat para la petición en curso: sustituye a la calidad media (el hueco
+# con el que se comprueba y registra la petición) solo mientras dure esa petición.
+CHAT_CHOICE_SLOT = 'gemini-3.5-flash'
+_CHAT_CHOICE = contextvars.ContextVar('uonify_chat_choice', default=None)
+
+
+def set_chat_choice(model) -> None:
+    """Fija (o borra, con None o un id que no está en el catálogo) la elección avanzada."""
+    allowed = {option['id'] for option in catalog_options('chat')} if model else set()
+    _CHAT_CHOICE.set(model if model in allowed else None)
+
+
 def quality_snapshot() -> dict:
     """Qué modelo sirve hoy cada calidad de cada capacidad (vista interna, sin secretos)."""
     return {capability: {quality: resolve_quality(capability, quality)
@@ -377,6 +408,9 @@ _BASE_TO_ALIAS = {alias.base: alias.name for alias in ALIASES.values()}
 def live_id(model: str) -> str:
     """El id que se manda a Google para un id BASE (el que guardan BD, comprobaciones y
     listas blancas). Un id que no es base de ninguna función se devuelve igual."""
+    choice = _CHAT_CHOICE.get()
+    if choice and model == CHAT_CHOICE_SLOT:
+        return choice
     alias_name = _BASE_TO_ALIAS.get(model) if isinstance(model, str) else None
     return resolve_model(alias_name) if alias_name else model
 

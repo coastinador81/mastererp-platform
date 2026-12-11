@@ -210,3 +210,51 @@ def test_model_without_release_date_counts_as_just_released():
     result = tiers.assign({'gemini-4-argon': 20, 'gemini-4-carbon': 20, 'gemini-3.8-flash': 3},
                           naming.QUALITY_BASES['chat'], {'gemini-4-argon': '2026-10-13'})
     assert result['alta'] == 'gemini-4-carbon'
+
+
+def test_display_names_never_show_raw_ids():
+    assert naming.display_name('gemini-4-carbon') == 'Gemini 4 Carbon'
+    assert naming.display_name('gemini-nano-banana-3') == 'Nano Banana 3'
+    assert naming.display_name('gemini-3.1-flash-lite-image') == 'Nano Banana 2 Lite'
+    assert naming.display_name('veo-3.1-fast-generate-001') == 'Veo 3.1 Fast'
+    assert naming.display_name('gemini-3.1-flash-lite') == 'Gemini 3.1 Flash-Lite'
+    assert naming.display_name('gemini-3.8-flash-tts') == 'Gemini 3.8 Flash TTS'
+    assert naming.display_name('lyria-3-pro-preview') == 'Lyria 3 Pro (Preview)'
+
+
+def test_advanced_options_and_per_request_chat_choice():
+    state = _state(CHAT, CHAT_PRICES)
+    state['tiers'] = tiers.compute(state, TODAY)
+    catalog.STORE.override(state)
+    try:
+        options = catalog.catalog_options('chat')
+        assert options[0] == {'id': 'gemini-4-carbon', 'name': 'Gemini 4 Carbon', 'price': 20,
+                               'quality': 'alta'}
+        assert 'gemini-4-argon' not in {option['id'] for option in options}  # sin prueba
+        catalog.set_chat_choice('gemini-4-hydrogen')
+        assert catalog.live_id('gemini-3.5-flash') == 'gemini-4-hydrogen'
+        assert catalog.live_id('gemini-3.5-flash-lite') == 'gemini-3.1-flash-lite'  # internos
+        catalog.set_chat_choice('gemini-4-argon')  # no está en el catálogo: se ignora
+        assert catalog.live_id('gemini-3.5-flash') == 'gemini-4-neon'
+    finally:
+        catalog.set_chat_choice(None)
+        catalog.STORE.override({})
+    assert catalog.catalog_options('chat') == []
+
+
+def test_uony_resolves_an_advanced_choice_through_the_medium_slot():
+    from fastapi import HTTPException
+    from app import uony_models
+    catalog_view = {'models': [
+        {'id': uony_models.FLASH, 'efforts': ['medium']},
+        {'id': 'gemini-4-neon', 'label': 'Gemini 4 Neon', 'efforts': ['medium'],
+         'group': 'advanced'}]}
+    assert uony_models.resolve('gemini-4-neon', 'medium', catalog_view) == (
+        uony_models.FLASH, 'Avanzado: Gemini 4 Neon')
+    for model, effort in (('gemini-4-neon', 'high'), ('gemini-4-argon', 'medium')):
+        try:
+            uony_models.resolve(model, effort, catalog_view)
+        except HTTPException as error:
+            assert error.status_code == 409
+        else:
+            raise AssertionError('combinación no comprobada aceptada')

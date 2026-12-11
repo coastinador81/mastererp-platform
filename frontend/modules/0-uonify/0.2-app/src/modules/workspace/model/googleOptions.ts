@@ -1,7 +1,8 @@
 export type GoogleEffort = 'low'|'medium'|'high';
 export interface GooglePreferences { model:string; effort:GoogleEffort }
 export interface GoogleOptions {
-  models:{id:string;label:string;short:string;detail:string;efforts:GoogleEffort[]}[];
+  /** group 'advanced': cualquier modelo del catálogo vivo de Google, con su precio («Avanzado»). */
+  models:{id:string;label:string;short:string;detail:string;efforts:GoogleEffort[];group?:'advanced'}[];
   efforts:{id:GoogleEffort;label:string}[];
   preferences:GooglePreferences;
   autoPolicy:string;
