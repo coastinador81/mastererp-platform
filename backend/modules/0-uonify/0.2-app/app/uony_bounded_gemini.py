@@ -42,6 +42,15 @@ RELAY_FIRST_CHUNK_MS = 20_000  # 11-12 noche: medido 4-16 s cuando Google tiene 
 RELAY_FAMILIES = ('gemini-4-',)
 
 
+# Arranque rápido (11-12-2026, hilo «Uony tan rápido como Gemini»): en ai-dev, Flash en
+# `global` da su primer trozo en 1,7-3,3 s, pero algunas llamadas se quedan 17-20 s sin
+# empezar (capacidad compartida de Vertex). Si el PRIMER intento de una llamada de Flash no
+# empieza en QUICK_FIRST_CHUNK_MS, se repite al momento, sin pausa; el reintento tiene el
+# plazo normal. No toca el relevo de Gemini 4 (RELAY_*), que va antes.
+QUICK_FIRST_CHUNK_MS = 8_000
+QUICK_FIRST_CHUNK_MODELS = frozenset({'gemini-3.5-flash', 'gemini-3.5-flash-lite',
+                                      'gemini-3.8-flash'})
+
 SKIP_SIGNATURE = b'skip_thought_signature_validator'
 
 
@@ -185,6 +194,10 @@ class _BoundedGemini(Gemini):
                      and needs_relay(request.model or self.model))
             if relay:
                 first_chunk = min(first_chunk, RELAY_FIRST_CHUNK_MS)
+            quick = (streamed and first_chunk and attempt == 1 and not relay
+                     and (request.model or self.model) in QUICK_FIRST_CHUNK_MODELS)
+            if quick:
+                first_chunk = min(first_chunk, QUICK_FIRST_CHUNK_MS)
             try:
                 return await self._attempt(request, ordinal, attempt, started, first_chunk)
             except LeaseLost:
@@ -199,6 +212,11 @@ class _BoundedGemini(Gemini):
                         and str(error) == 'first_chunk'):
                     self._start_relay(request)
                     wait = 0
+                elif (quick and wait is not None and isinstance(error, StreamTimeout)
+                        and str(error) == 'first_chunk'):
+                    logger.warning('ADK agent quick retry model=%s first_chunk_ms=%d',
+                                   request.model or self.model, first_chunk)
+                    wait = 0  # Flash atascado: otro intento ya, con el plazo normal.
                 elif (wait is not None and not self._relay and not isinstance(error, StreamTimeout)
                         and needs_relay(request.model or self.model)):
                     # 11-12 noche (prueba real «vuelve a Auto»): Carbon devolvió 504 dos veces
