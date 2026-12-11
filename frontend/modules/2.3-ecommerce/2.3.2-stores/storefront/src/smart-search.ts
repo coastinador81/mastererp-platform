@@ -177,7 +177,7 @@ export function searchCatalogProducts(
   const scored = products.map(product => {
     if (!passesProductAnchors(product, categories, rawQuery)) return { product, score: 0 };
     let score = 0;
-    if (categorySlugs.has(product.category_ref)) score += 25;
+    if (product.category_ref && categorySlugs.has(product.category_ref)) score += 25;
     if (matchesSmartSearch(product, prepared, categories, discovery)) score += 12;
     const tokens = normPrepared.match(/[a-z]+\d*/g) ?? [];
     const haystack = normalize([
@@ -195,7 +195,7 @@ export function searchCatalogProducts(
   if (categorySlugs.size && ranked.length < limit) {
     const seen = new Set(ranked.map(product => product.id));
     for (const product of products) {
-      if (!categorySlugs.has(product.category_ref) || seen.has(product.id)) continue;
+      if (!product.category_ref || !categorySlugs.has(product.category_ref) || seen.has(product.id)) continue;
       if (!passesProductAnchors(product, categories, rawQuery)) continue;
       ranked.push(product);
       seen.add(product.id);
