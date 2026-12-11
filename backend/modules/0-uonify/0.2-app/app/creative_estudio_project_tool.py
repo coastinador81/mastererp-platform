@@ -1,8 +1,8 @@
 """Herramientas de Uony para los proyectos con escenas del Estudio (dueño, 11-12-2026, boceto «Estudio v3»).
 
 Uony guarda el storyboard como PROYECTO con sus ESCENAS (sin coste) y, al preparar la pieza de una escena (la
-imagen de partida con prepare_image o su vídeo con prepare_shot_video), dice de qué escena es con
-use_estudio_scene: finish() enlaza la cotización a esa escena como su versión elegida. Leer y guardar no gastan;
+imagen de partida con prepare_image o su vídeo con prepare_shot_video), pasa projectNumber y scene en esa misma
+llamada (BusinessTools los quita del brief y los resuelve con use_estudio_scene): finish() enlaza la cotización a esa escena como su versión elegida. Leer y guardar no gastan;
 el gasto sigue siendo el clic «Crear» del cliente en cada tarjeta.
 
 Las llamadas solo validan y leen; las escrituras van en `commit()`, dentro de la transacción de finish() bajo el
@@ -35,7 +35,7 @@ DECLARATIONS = [
     {'name': SAVE_TOOL, 'description': (
         'Guarda en Estudio un proyecto de vídeo con sus escenas en orden (el storyboard), sin coste. Úsala cuando el '
         'cliente pida un vídeo de varias escenas o planos, o apruebe un storyboard. Después, cada escena se crea con '
-        'su imagen de partida (prepare_image) y su vídeo (prepare_shot_video), llamando antes a use_estudio_scene.'),
+        'su imagen de partida (prepare_image) y su vídeo (prepare_shot_video), pasando projectNumber y scene.'),
      'parameters': {'type': 'OBJECT', 'properties': {
          'title': {'type': 'STRING', 'description': 'Nombre del proyecto (p. ej. «Vídeo para la ficha»).'},
          'productLabel': {'type': 'STRING', 'description': 'Producto protagonista, si lo hay.'},
@@ -57,14 +57,32 @@ DECLARATIONS = [
         'punto está cada una (pendiente, imagen esperando «Crear», imagen lista, vídeo creándose, lista…). Úsala '
         'para saber qué escena toca después. No gasta nada.'),
      'parameters': {'type': 'OBJECT', 'properties': {}}},
-    {'name': USE_TOOL, 'description': (
-        'Indica que la pieza que preparas en este mensaje (imagen de partida con prepare_image o vídeo con '
-        'prepare_shot_video) es de esta escena del proyecto. Llámala en el mismo mensaje que la pieza.'),
-     'parameters': {'type': 'OBJECT', 'properties': {
-         'projectNumber': {'type': 'INTEGER', 'description': 'Número del proyecto según get_estudio_projects.'},
-         'scene': {'type': 'INTEGER', 'description': 'Número de la escena.'},
-     }, 'required': ['projectNumber', 'scene']}},
 ]
+
+# La pieza de una escena: projectNumber y scene van como campos opcionales de prepare_image y prepare_shot_video
+# (BusinessTools los quita antes de validar el brief). Una sola llamada: ADK rechaza lotes con dos herramientas que
+# preparan algo, y tras preparar una pieza el turno se cierra sin otra llamada al modelo.
+SCENE_PARAMS = {
+    'projectNumber': {'type': 'INTEGER', 'description': (
+        'Solo si la pieza es de una escena de un proyecto del Estudio: el número del proyecto según '
+        'get_estudio_projects. Va junto con scene.')},
+    'scene': {'type': 'INTEGER', 'description': 'Solo con projectNumber: el número de la escena.'},
+}
+
+
+def with_scene_params(declaration: dict) -> dict:
+    """Copia de la declaración de una pieza con los dos campos opcionales de la escena."""
+    params = declaration['parameters']
+    return {**declaration, 'parameters': {**params, 'properties': {**params['properties'], **SCENE_PARAMS}}}
+
+
+def pop_scene(args):
+    """Quita projectNumber y scene de los argumentos de una pieza. Devuelve (args sin ellos, destino o None)."""
+    if not isinstance(args, dict) or not ({'projectNumber', 'scene'} & set(args)):
+        return args, None
+    rest = {k: v for k, v in args.items() if k not in ('projectNumber', 'scene')}
+    return rest, {'projectNumber': args.get('projectNumber'), 'scene': args.get('scene')}
+
 
 _UNAVAILABLE = {'error': 'not_available', 'message': 'El Estudio no está disponible en esta conversación.'}
 _STATE_TEXT = {
