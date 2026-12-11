@@ -33,6 +33,7 @@ export function SuggestedProductsRail({items,width,money,onOpen,initialOffset,on
 function SuggestedCard({item,width,money,onOpen}:{item:SuggestedItem;width:number;money:(value:number)=>string;onOpen:()=>void}){
   const brand=useBrand(),{catalog,cart,add}=useStore(),feedback=useCartFeedback();
   const [added,setAdded]=useState(false);
+  const addOrigin=useRef<ComponentRef<typeof View>>(null);
   const lock=useRef(false),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
   useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current);},[]);
   const key=cartLineKey(item);
@@ -44,6 +45,7 @@ function SuggestedCard({item,width,money,onOpen}:{item:SuggestedItem;width:numbe
     try{
       add(item.product,1,item.variant);
       setAdded(true);feedback.showToast('Adicionado ao carrinho');
+      addOrigin.current?.measureInWindow((x,y,width,height)=>feedback.animateToCart({x,y,width,height},item.image));
       timer.current=setTimeout(()=>{lock.current=false;setAdded(false);timer.current=null;},650);
     }catch{lock.current=false;feedback.showToast('Não foi possível adicionar o produto. Tente novamente.','error');}
   };
@@ -54,7 +56,7 @@ function SuggestedCard({item,width,money,onOpen}:{item:SuggestedItem;width:numbe
       <Text style={[styles.price,{color:brand.primary}]}>{money(item.price)}</Text>
     </Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel={available ? `Adicionar ${item.product.name} ao carrinho` : `${item.product.name}: sem mais stock disponível`} accessibilityState={{disabled:!available || added}} disabled={!available || added} style={styles.buyTarget} onPress={quickAdd}>
-      <View style={[styles.buy,(!available && !added)&&styles.unavailable]}><Ionicons name={added ? 'checkmark' : 'add'} size={18} color="#fff"/></View>
+      <View ref={addOrigin} collapsable={false} style={[styles.buy,(!available && !added)&&styles.unavailable]}><Ionicons name={added ? 'checkmark' : 'add'} size={18} color="#fff"/></View>
     </Pressable>
   </View>;
 }

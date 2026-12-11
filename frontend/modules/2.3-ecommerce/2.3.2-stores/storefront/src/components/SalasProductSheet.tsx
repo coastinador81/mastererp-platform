@@ -90,7 +90,7 @@ export function SalasProductSheet(props: Props) {
         contentOffset={{x:0,y:initialView.scrollOffset}} scrollEventThrottle={32}
         onScroll={event=>onViewChange({scrollOffset:event.nativeEvent.contentOffset.y})}
         onContentSizeChange={()=>{if(!restored.current){bodyRef.current?.scrollTo({y:initialView.scrollOffset,animated:false});restored.current=true;}}} contentContainerStyle={styles.content} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled">
-        <View ref={productImageRef} style={[styles.gallery,{height:galleryHeight}]}>
+        <View style={[styles.gallery,{height:galleryHeight}]}>
           <ScrollView ref={galleryRef} contentOffset={{x:initialView.activeImage*galleryWidth,y:0}} horizontal scrollEnabled={images.length>1} pagingEnabled directionalLockEnabled showsHorizontalScrollIndicator={false}
             scrollEventThrottle={32} onScroll={event => onImage(Math.max(0,Math.min(Math.max(0,images.length-1),Math.round(event.nativeEvent.contentOffset.x/Math.max(1,galleryWidth)))))}>
             {(images.length ? images : [undefined]).map((uri,index) => <View key={uri || `image-${index}`} style={{width:galleryWidth,height:galleryHeight}}>
@@ -123,7 +123,7 @@ export function SalasProductSheet(props: Props) {
         <ProductInformation product={product} variant={variant} categoryName={categoryName} initialExpanded={initialView.expandedSections} onExpanded={expandedSections=>onViewChange({expandedSections})}/>
         {recommendations}
       </ScrollView>
-      <View style={styles.footer}>
+      <View ref={productImageRef} collapsable={false} style={styles.footer}>
         <View style={styles.purchaseRow}>
           <View style={styles.unitPrice}><Text style={styles.meta}>Preço unitário{unitLabel}</Text><Text style={[styles.unitPriceValue,{color:brand.primary}]}>{money(price)}</Text></View>
           <View style={styles.quantityControl}>

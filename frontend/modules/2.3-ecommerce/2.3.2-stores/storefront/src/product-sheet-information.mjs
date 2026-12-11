@@ -7,8 +7,6 @@ export function collectProductInformation(product, variant, categoryName) {
   const information = attributes.product_information || {};
   const unit = variant || attributes._catalog?.original_presentation;
   const details = [
-    ...row('brand', text(product.brand_ref)),
-    ...row('category', text(categoryName)),
     ...row('reference', text(variant ? variant.sku : unit?.sku) || (!variant ? text(attributes.sku) : '')),
     ...row('barcode', text(variant ? variant.barcode : attributes.barcode)),
   ];

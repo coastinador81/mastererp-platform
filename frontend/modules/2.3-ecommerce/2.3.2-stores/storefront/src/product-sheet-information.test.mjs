@@ -7,7 +7,7 @@ test('empty product data does not fabricate information or placeholders',()=>{
 test('explicit allowlist never exposes costs, supplier fields or catalog expiry',()=>{
   const result=collectProductInformation({brand_ref:'Marca',attributes:{sku:'REF-1',barcode:'12345678',cost_price:9,supplier_identification:'private',expiry_date:'2099-01-01',_catalog:{original_presentation:{net_content:'330 ml'}}}},undefined,'Bebidas');
   assert.equal(result.quick.length,3);
-  assert.deepEqual(result.details.map(row=>row.key),['brand','category','reference','barcode']);
+  assert.deepEqual(result.details.map(row=>row.key),['reference','barcode']);
   assert.ok(!JSON.stringify(result).includes('2099'));
   assert.ok(!JSON.stringify(result).includes('private'));
 });
@@ -36,4 +36,10 @@ test('optional public facts expose only populated sections and safe document lin
     assert.equal(collectProductInformation({attributes:{product_information:{technical_sheet_url:url}}}).documents.length,0);
   }
   assert.ok(!collectProductInformation({attributes:{product_information:{itf:'12345678901234'}}},{sku:'OTHER'}).logistics.length);
+});
+
+test('brand and category appear once in quick attributes without an empty details accordion',()=>{
+  const info=collectProductInformation({brand_ref:'eneryeti',attributes:{}},undefined,'Bebidas');
+  assert.deepEqual(info.quick.map(item=>item.key),['brand','category']);
+  assert.deepEqual(info.details,[]);
 });
