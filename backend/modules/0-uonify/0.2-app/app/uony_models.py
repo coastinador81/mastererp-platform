@@ -34,6 +34,10 @@ def options(connection,user):
     if connection_matches(user, cloud) and cloud['status']=='connected' and (cloud['project_check'] or {}).get('ready'):
         rows=connection.execute("SELECT model,effort FROM uony_model_checks WHERE user_id=%s AND project_id=%s AND google_subject=%s",(user['id'],cloud['project_id'],cloud['google_subject'])).fetchall()
     models=[{**m,'efforts':[e['id'] for e in EFFORTS if any(r['model']==m['id'] and r['effort']==e['id'] for r in rows)]} for m in MODELS]
+    # Las calidades alta y baja usan modelos que el vigilante ya probó en Google: si la cuenta
+    # tiene comprobada la media, se ofrecen con sus mismos razonamientos (antes solo la media).
+    checked=next((m['efforts'] for m in models if m['id']==FLASH),[])
+    models=[{**m,'efforts':m['efforts'] or (list(checked) if m['id'] in (LITE,PRO) else [])} for m in models]
     models=[m for m in models if m['efforts']]
     # «Avanzado» (decisión del dueño, 10-12-2026): cualquier modelo de chat del catálogo, con su
     # precio. Corre en el mismo proyecto y con los razonamientos comprobados de la calidad media.
