@@ -13,6 +13,9 @@ export interface EstudioClipView {
   card: EstudioCard | null;
   message: string | null;
   recheck: () => void;
+  /** «Guardar en Drive» (11-12-2026): opcional, la pieza ya está en su Google Cloud. */
+  saveToDrive?: () => void;
+  drive?: { saving: boolean; message: string | null };
 }
 
 /** Rótulo del estado mientras el vídeo no está listo para verse (los de las tarjetas del chat). */
@@ -37,8 +40,8 @@ export function EstudioLibraryItem({ entry, client, selected, hidden = false, on
   onSelect: (key: string) => void;
   onState: (key: string, view: EstudioClipView) => void;
 }) {
-  const { phase, card, message, recheck } = useChatClip({ plan: entry.plan, quoteId: entry.quoteId, client });
-  useEffect(() => { onState(entry.key, { phase, card, message, recheck }); }, [entry.key, phase, card, message, recheck, onState]);
+  const { phase, card, message, recheck, saveToDrive, drive } = useChatClip({ plan: entry.plan, quoteId: entry.quoteId, client });
+  useEffect(() => { onState(entry.key, { phase, card, message, recheck, saveToDrive, drive }); }, [entry.key, phase, card, message, recheck, saveToDrive, drive, onState]);
   if (hidden || !inEstudioLibrary(phase)) return null;
   const label = estudioPhaseLabel(phase);
   const detail = [estudioVideoDetail(entry.plan), label].filter(Boolean).join(' · ');
