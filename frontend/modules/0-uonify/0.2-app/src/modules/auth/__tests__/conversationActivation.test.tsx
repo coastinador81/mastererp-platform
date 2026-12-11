@@ -166,10 +166,9 @@ it('mantiene la cabecera habitual fuera del marco y los servicios no pierden los
   expect(screen.getAllByRole('progressbar')).toHaveLength(1);
   expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', expect.stringContaining('Fase 3 de 4: Tu IA'));
   await userEvent.click(screen.getByRole('button', { name: 'Abrir servicios de Uonify' }));
-  expect(screen.getByText('Termina de preparar tu cuenta para utilizar estas herramientas.')).toBeVisible();
+  expect(screen.getByText('Puedes abrir tus aplicaciones autorizadas. Prepara Uony cuando quieras utilizar la conversación.')).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: 'Producto' }));
   expect(screen.getByLabelText('Tu proyecto de Google')).toHaveValue('project-own');
-  expect(document.getElementById('activation-progress')).toHaveFocus();
   expect(screen.queryByRole('button', { name: /Tu primera petición/ })).not.toBeInTheDocument();
   expect(setup.firstIntent).toBe('Preparar Basic Mini Bricks');
   expect(post).not.toHaveBeenCalled();

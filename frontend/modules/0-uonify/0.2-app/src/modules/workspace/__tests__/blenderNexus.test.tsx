@@ -14,8 +14,9 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); window.history.replaceState({
 
 it('conserva la entrada de Nexus que envía el conector local', () => {
   expect(entryRedirect('/espacio/nexus', `?blenderPair=${pairId}`)).toBeNull();
-  expect(entryRedirect('/espacio/nexus', '')).toBe('/espacio');
-  expect(entryRedirect('/espacio/producto', `?blenderPair=${pairId}`)).toBe('/espacio');
+  expect(entryRedirect('/espacio/nexus', '')).toBeNull();
+  // A pairing query belongs to Nexus and must not displace another module.
+  expect(entryRedirect('/espacio/producto', `?blenderPair=${pairId}`)).toBeNull();
 });
 
 it('Blender participa en búsqueda y filtro solo con el estado real de la conexión', async () => {
