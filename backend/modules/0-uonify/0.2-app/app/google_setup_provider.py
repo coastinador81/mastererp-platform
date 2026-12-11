@@ -51,9 +51,9 @@ def project(token, identifier):
     return {'id':identifier,'name':data.get('displayName',identifier),'resource':data['name']}
 
 
-def create_project(token, identifier):
+def create_project(token, identifier, display_name='Uonify'):
     data = _request(token,'POST','https://cloudresourcemanager.googleapis.com/v3/projects',
-                    {'projectId':identifier,'displayName':'Uonify'})
+                    {'projectId':identifier,'displayName':display_name})
     return data.get('name')
 
 

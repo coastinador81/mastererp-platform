@@ -80,6 +80,7 @@ it('con facturación disponible prepara directamente, sin comprobación redundan
   await userEvent.click(await screen.findByRole('button', { name: 'Sí, crear un proyecto Uonify' }));
   await screen.findByLabelText('Facturación de Google');
   expect(screen.queryByRole('button', { name: /Ya he terminado, comprobar/ })).not.toBeInTheDocument();
+  expect(screen.getByText(`Crearemos en tu cuenta un proyecto con el nombre «Uonify ${new Date().toISOString().slice(0, 10)}».`)).toBeInTheDocument();
   const manage = screen.getByText('Abrir Google ↗');
   expect(screen.getByRole('button', { name: 'Gestionar mi facturación de Google' })).toHaveAttribute('aria-expanded', 'false');
   expect(manage).not.toBeVisible();
