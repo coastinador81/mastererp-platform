@@ -1,9 +1,10 @@
 import { useId, useState } from 'react';
 import { errorMessage } from '@/shared/api/client';
 import { amazonVendorApi, type VendorMarket, type VendorOrder, type VendorReport, type VendorReportType, type VendorShipment, type VendorLabelSet, type VendorOrderStatus } from '../api/amazonVendorApi';
+import { AmazonVendorEdi } from './AmazonVendorEdi';
 import '../styles/amazon-vendor-listing.css';
 
-type Tab = 'orders' | 'status' | 'shipments' | 'labels' | 'reports';
+type Tab = 'orders' | 'status' | 'shipments' | 'labels' | 'reports' | 'edi';
 const MARKETS: { id: VendorMarket; label: string }[] = [
   { id: 'ES', label: 'España' }, { id: 'DE', label: 'Alemania' }, { id: 'FR', label: 'Francia' }, { id: 'IT', label: 'Italia' },
 ];
@@ -67,7 +68,7 @@ export function AmazonVendorOperations() {
     }
   });
   const refresh = () => report && run(async () => setReport(await amazonVendorApi.report(report.reportId)));
-  const tabs: { id: Tab; label: string }[] = [{ id: 'orders', label: 'Pedidos de compra' }, { id: 'status', label: 'Estado de pedidos' }, { id: 'shipments', label: 'Envíos' }, { id: 'labels', label: 'Etiquetas' }, { id: 'reports', label: 'Informes' }];
+  const tabs: { id: Tab; label: string }[] = [{ id: 'orders', label: 'Pedidos de compra' }, { id: 'status', label: 'Estado de pedidos' }, { id: 'shipments', label: 'Envíos' }, { id: 'labels', label: 'Etiquetas' }, { id: 'reports', label: 'Informes' }, { id: 'edi', label: 'Stock y precios (EDI)' }];
   const needsCode = tab === 'orders' || tab === 'status';
 
   return <section className="amz-listing" aria-labelledby={`${ids}-title`}>
@@ -76,6 +77,7 @@ export function AmazonVendorOperations() {
     <div className="amz-ops-tabs" role="tablist" aria-label="Datos de proveedor">
       {tabs.map(t => <button key={t.id} role="tab" aria-selected={tab === t.id} className="nxs-text-button" onClick={() => { setTab(t.id); setMessage(''); }}>{t.label}</button>)}
     </div>
+    {tab === 'edi' ? <AmazonVendorEdi /> : <>
     <div className="amz-listing-grid">
       {tab === 'reports' && <label>Tienda<select value={market} onChange={e => setMarket(e.target.value as VendorMarket)}>
         {MARKETS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>}
@@ -90,6 +92,7 @@ export function AmazonVendorOperations() {
       <button className="nxs-primary" disabled={busy || (needsCode && !codeOk)} onClick={() => void load()}>
         {busy ? 'Consultando Amazon…' : tab === 'reports' ? 'Pedir informe a Amazon' : 'Consultar en Amazon'}</button>
     </div>
+    </>}
     {message && <p role="alert">{message}</p>}
     {tab === 'orders' && orders && (orders.length ? <table className="amz-ops-table"><thead><tr><th>Pedido</th><th>Fecha</th><th>Estado</th><th>Destino</th><th>Artículos</th></tr></thead>
       <tbody>{orders.map(o => <tr key={o.purchaseOrderNumber}><td>{o.purchaseOrderNumber}</td><td>{o.date?.slice(0, 10)}</td><td>{o.state}</td><td>{o.shipTo}</td>
