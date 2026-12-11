@@ -31,6 +31,19 @@ from .uony_conversation_queue import LeaseLost
 from .uony_last_call import visible_text
 
 logger = logging.getLogger('app.uony_adk_agent')
+# Relevo (11-12-2026): Gemini 4 en Vertex se queda a veces sin empezar a responder
+# por falta de capacidad (medido en el proyecto: Carbon 4 de 6 llamadas sin nada en
+# 30 s, Neon 4-23 s; 3.5 Flash 2 s siempre). Si la PRIMERA llamada del turno no da
+# su primer trozo en RELAY_FIRST_CHUNK_MS, se repite con RELAY_MODEL, y el resto del
+# turno sigue en él (las firmas de pensamiento son de un modelo). Solo la primera
+# llamada: después ya hay contenido del modelo lento en la conversación.
+RELAY_MODEL = 'gemini-3.5-flash'
+RELAY_FIRST_CHUNK_MS = 8_000
+RELAY_FAMILIES = ('gemini-4-',)
+
+
+def needs_relay(model):
+    return isinstance(model, str) and model.startswith(RELAY_FAMILIES)
 
 
 def progressive():
@@ -74,6 +87,7 @@ class _BoundedGemini(Gemini):
     _last_config: object = PrivateAttr(default=None)
     _live: object = PrivateAttr(default=None)
     _last_ms: int = PrivateAttr(default=0)
+    _relay: object = PrivateAttr(default=None)
 
     def set_usage(self, usage, on_attempt=None, on_complete=None, policy=None, ledger=None,
                   last_config=None, live=None):
@@ -100,6 +114,8 @@ class _BoundedGemini(Gemini):
         request.config.automatic_continuation = False
         request.config.automatic_function_calling = types.AutomaticFunctionCallingConfig(
             disable=True)
+        if self._relay:  # The rest of a relayed turn stays on the relay model.
+            request.model = self._relay
         while True:
             collected = await self._call(request)
             # Gemini occasionally emits an unparseable function call, or (lote
@@ -153,9 +169,13 @@ class _BoundedGemini(Gemini):
             elif self._on_attempt:
                 self._on_attempt(ordinal)
             started = time.monotonic()
+            first_chunk = timeout_ms if streamed else None
+            relay = (streamed and first_chunk and ordinal == 1 and not self._relay
+                     and needs_relay(request.model or self.model))
+            if relay:
+                first_chunk = min(first_chunk, RELAY_FIRST_CHUNK_MS)
             try:
-                return await self._attempt(request, ordinal, attempt, started,
-                                           timeout_ms if streamed else None)
+                return await self._attempt(request, ordinal, attempt, started, first_chunk)
             except LeaseLost:
                 raise
             except Exception as error:
@@ -164,6 +184,10 @@ class _BoundedGemini(Gemini):
                 kind, code = error_kind(error), http_code(error)
                 wait = (backoff_seconds(kind, retry=attempt)
                         if retry_kind(error) and not shown else None)
+                if (relay and not shown and isinstance(error, StreamTimeout)
+                        and str(error) == 'first_chunk'):
+                    self._start_relay(request)
+                    wait = 0
                 if (wait is not None and self._policy and
                         attempt <= self._policy.retries_for(kind) and self._policy.fits(wait)
                         and (not self._ledger or self._ledger.retries_left() > 0)):
@@ -175,6 +199,14 @@ class _BoundedGemini(Gemini):
                 if self._ledger:
                     self._ledger.failed(ordinal, attempt, kind, code, elapsed)
                 raise
+
+    def _start_relay(self, request):
+        """Gemini 4 did not start in time: this call and the rest go to RELAY_MODEL."""
+        logger.warning('ADK agent relay from=%s to=%s', request.model or self.model, RELAY_MODEL)
+        self._relay = request.model = RELAY_MODEL
+        self._usage['relayModel'] = RELAY_MODEL  # Read by finish; never persisted (safe_usage).
+        if self._ledger is not None and hasattr(self._ledger, 'meta'):
+            self._ledger.meta = (RELAY_MODEL, *self._ledger.meta[1:])
 
     def _unresolved(self, *kinds):
         """A call that ends failed stays unresolved if an attempt of it may have

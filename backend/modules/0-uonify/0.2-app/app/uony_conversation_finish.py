@@ -42,8 +42,12 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
             # traducidos por model_catalog), y «por voz» solo si el turno vino de la voz.
             from .model_catalog import live_id
             from .model_naming import display_name
-            agent_model=live_id(agent_model)
+            relay=(usage or {}).get('relayModel')
+            chosen=display_name(live_id(agent_model))
+            agent_model=relay if isinstance(relay,str) and relay else live_id(agent_model)
             reason=('El agente de Uony respondió por voz con el modelo rápido.' if voice
+                    else f'El agente de Uony respondió con {display_name(agent_model)} porque '
+                         f'{chosen} no empezó a responder a tiempo.' if relay
                     else f'El agente de Uony respondió con {display_name(agent_model)}.')
             c.execute('''UPDATE uony_requests SET model=%s,effort=%s,selection_reason=%s
                 WHERE user_id=%s AND request_id=%s''',(agent_model,agent_effort,reason,user['id'],job['request_id']))
