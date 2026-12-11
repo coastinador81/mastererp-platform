@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useState}from'react';
 import'./style.css';
-import{DetailBackLink,DetailLink}from'../../../../app-shell/src/CommerceDetailLinks.jsx';
-import{detailHref,listHref}from'../../../../app-shell/src/detailRoutes.mjs';
+import{DetailBackLink,DetailLink,useCommerceHref}from'../../../../app-shell/src/CommerceDetailLinks.jsx';
+import{detailHref}from'../../../../app-shell/src/detailRoutes.mjs';
 import{detailFromHash}from'../../../2.3-ecommerce/src/operationView.mjs';
 import{money}from'../../../2.3-ecommerce/2.3.1-orders/src/orderView.js';
 import StatusBadge from'../../../../shared/status-badge/StatusBadge.jsx';
@@ -22,8 +22,9 @@ function QueueRow({entry,index}){
 }
 
 function NextStep({entry,write,busy,start,complete}){
+  const hrefFor=useCommerceHref();
   if(entry.stage==='READY'){
-    const step=readyStep(entry),href=step.detail?detailHref(step.route,entry.order.id):listHref(step.route);
+    const step=readyStep(entry),href=hrefFor(step.route,step.detail?entry.order.id:undefined);
     return <section className="ops-detail-card preparation-summary"><header><h2>{step.title}</h2></header><p>{step.description}</p>{step.route?<a className="primary" href={href}>{step.label}</a>:null}</section>;
   }
   if(!write)return null;

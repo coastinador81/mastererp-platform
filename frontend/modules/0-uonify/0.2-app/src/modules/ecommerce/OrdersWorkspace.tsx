@@ -9,7 +9,10 @@ import { RailIcon } from '../erp/components/RailIcon';
 import { useFinanceDrawer } from '../erp/hooks/useFinanceDrawer';
 import { Icon } from '@/shared/ui';
 import { canOpenOperationsRoute } from '../../../../../2.3-ecommerce/src/access.mjs';
-import { catalog, operations } from '../../../../../2.3-ecommerce/src/navigation.mjs';
+import { catalog, operations, workspaceHref } from '../../../../../2.3-ecommerce/src/navigation.mjs';
+import { CommerceNavigation } from '../../../../../../app-shell/src/CommerceDetailLinks.jsx';
+import BcvRateBadge from '../../../../../2.3-ecommerce/src/BcvRateBadge.jsx';
+import { isVenezuelanCompany } from '../../../../../2.3-ecommerce/src/bcv-rate.mjs';
 import { ErpConnectionCard } from '../erp/components/ErpConnectionCard';
 import { useMastererp } from '../erp/hooks/useMastererp';
 import Summary from '../../../../../2.3-ecommerce/src/EcommerceSummary.jsx';
@@ -25,6 +28,7 @@ import '../erp/styles/index.css';
 import './orders-workspace.css';
 import { ECOMMERCE_ROOT as ROOT, ecommerceSections, ecommerceSectionPath, isCatalogSection } from './navigation';
 import { StoresWorkspace } from './StoresWorkspace';
+import { InventoryWorkspace } from './InventoryWorkspace';
 
 import { workspaceCache } from './workspaceCache';
 
@@ -32,7 +36,7 @@ const CatalogWorkspace = lazy(() => import('./CatalogWorkspace').then(module => 
 const BASE = ecommerceSectionPath('orders');
 const preview = import.meta.env.DEV && USE_MOCKS && import.meta.env.VITE_ECOMMERCE_PREVIEW === 'true';
 const sections: Readonly<Record<string, string>> = ecommerceSections;
-const screens = { preparacion: Preparation, rutas: Routes, nodos: Nodes };
+const screens = { preparacion: Preparation, rutas: Routes, nodos: Nodes, inventario: InventoryWorkspace };
 const DRAWER = 'ecommerce-drawer';
 const storeRoutes = new Set(['payments', 'delivery']);
 const groups = [
@@ -100,7 +104,9 @@ export function OrdersWorkspace() {
       const scopedOptions = { ...options, headers };
       const reading = !options.method || options.method === 'GET';
       try {
-        if (account && reading) return await cache.read(url, scopedOptions, () => request(url, scopedOptions));
+        if (account && reading && options.cache !== 'no-store' && options.cache !== 'reload') {
+          return await cache.read(url, scopedOptions, () => request(url, scopedOptions));
+        }
         const result = await request(url, scopedOptions);
         if (!reading) cache.invalidate();
         return result;
@@ -122,6 +128,8 @@ export function OrdersWorkspace() {
     <>
       <TopbarCenter>
         {status === 'connected' && <span className="live-product-channel">{USE_MOCKS ? 'Vista local · Pedidos de prueba' : 'Datos reales de Ecommerce'}</span>}
+        <BcvRateBadge key={JSON.stringify([account, tenant, company])} runtime={runtime}
+          enabled={Boolean(ready && isVenezuelanCompany(runtime.companyProfile))} />
       </TopbarCenter>
       <section
         ref={workbenchRef}
@@ -187,11 +195,17 @@ export function OrdersWorkspace() {
             <div className="ecommerce-orders-workspace ecommerce-app" onClick={event => {
               if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
               const href = event.target instanceof Element ? event.target.closest('a')?.getAttribute('href') : null;
+              if (href?.startsWith(ROOT + '/')) {
+                event.preventDefault();
+                void navigate(href);
+                return;
+              }
               const match = href?.match(/^#\/([a-z]+)(?:\/([^/]+)\/view)?$/);
               if (!match || !sections[match[1]]) return;
               event.preventDefault();
               void navigate(ROOT + '/' + sections[match[1]] + (match[2] ? '/' + match[2] : ''));
             }}>
+              <CommerceNavigation href={workspaceHref}>
               {!checked || status === 'checking' ? (
                 <p className="product-pim-loading" role="status">Cargando operaciones…</p>
               ) : !allowed ? (
@@ -222,6 +236,7 @@ export function OrdersWorkspace() {
               {ready && storeSection && <StoresWorkspace key={JSON.stringify([tenant, company])}
                 runtime={runtime} section={storeSection} />}
               {ready && Screen && <Screen key={JSON.stringify([tenant, company, recordId])} runtime={runtime} recordId={recordId} />}
+              </CommerceNavigation>
             </div>
           ) : (
             <div className="product-chat-anchor"><ConversationDock /></div>

@@ -16,7 +16,7 @@ const call = (r, p, o = {}) =>
       ...(o.headers || {}),
     },
   });
-export default function Nodes({ runtime }) {
+export default function Nodes({ runtime, recordId }) {
   const [items, setItems] = useState([]),
     [selected, setSelected] = useState(null),
     [usage, setUsage] = useState({}),
@@ -34,7 +34,7 @@ export default function Nodes({ runtime }) {
       const canReadOrders=runtime.permissions.includes("operations.orders.read"),canReadPreparation=runtime.permissions.includes("operations.preparation.read"),canReadRoutes=runtime.permissions.includes("operations.routes.read");
       const [orders,preparations,routes]=await Promise.all([canReadOrders?collectCursorPages((cursor,limit)=>call(runtime,`/v1/companies/${runtime.company}/orders?limit=${limit}${cursor?`&cursor=${encodeURIComponent(cursor)}`:""}`)):[],canReadPreparation?collectOffsetPages((offset,limit)=>call(runtime,`/v1/companies/${runtime.company}/preparations?limit=${limit}&offset=${offset}`)):[],canReadRoutes?collectOffsetPages((offset,limit)=>call(runtime,`/v1/companies/${runtime.company}/routes?limit=${limit}&offset=${offset}`)):[]]);
       setUsage(operationalOrdersByNode({orders,preparations,routes,today:localDateKey()}));
-      const requested = detailFromHash("nodes");
+      const requested = recordId ?? detailFromHash("nodes");
       setItems(rows);
       setSelected((current) => rows.find((x) => x.id === (requested || current?.id)) || rows[0] || null);
       setError("");
@@ -43,10 +43,10 @@ export default function Nodes({ runtime }) {
     } finally {
       setLoading(false);
     }
-  }, [runtime,showArchived]);
+  }, [runtime,showArchived,recordId]);
   useEffect(() => {
     if (runtime.company) load();
-  }, [runtime.company,showArchived]);
+  }, [runtime.company,showArchived,recordId]);
   async function save(e) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);

@@ -16,7 +16,7 @@ docker image inspect "$postgres_image" >/dev/null
 docker volume inspect "$dependency_volume" >/dev/null
 test -f "$migrations_dir/001_identity.sql"
 test -f "$migrations_dir/156_cognito_auth_identities.sql"
-for test_file in test_auth_entrar.py test_mastererp_connection.py test_cognito_login.py test_cognito_email.py test_erp_recovery.py test_security_cookies.py test_identity_link_history.py; do
+for test_file in test_auth_entrar.py test_mastererp_connection.py test_cognito_login.py test_cognito_email.py test_erp_recovery.py test_security_cookies.py test_identity_link_history.py test_ecommerce_routes.py; do
   test -f "$backend_dir/tests/$test_file"
 done
 
@@ -118,4 +118,4 @@ docker run --rm --pull=never --platform linux/amd64 \
   -m pytest -p no:cacheprovider -q --tb=short \
   tests/test_auth_entrar.py tests/test_mastererp_connection.py \
   tests/test_cognito_login.py tests/test_erp_recovery.py tests/test_security_cookies.py \
-  tests/test_identity_link_history.py tests/test_cognito_email.py
+  tests/test_identity_link_history.py tests/test_cognito_email.py tests/test_ecommerce_routes.py

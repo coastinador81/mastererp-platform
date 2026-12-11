@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router';
 import { ecommerceSections, isCatalogSection } from './navigation';
+import { recordRoutes } from '../../../../../2.3-ecommerce/src/navigation.mjs';
 
 export const workspaceRoutes: RouteObject[] = [{
   id: 'ecommerce',
@@ -12,7 +13,7 @@ export const workspaceRoutes: RouteObject[] = [{
       .map(([, path]) => ({ path: path + '/nuevo/alta', element: null })),
     ...Object.entries(ecommerceSections).map(([key, path]) => ({
       path: key === 'orders' ? path + '/:orderId?'
-        : key === 'preparation' || key === 'routes' || isCatalogSection(key) ? path + '/:recordId?' : path,
+        : recordRoutes.includes(key) ? path + '/:recordId?' : path,
       element: null,
     })),
   ],

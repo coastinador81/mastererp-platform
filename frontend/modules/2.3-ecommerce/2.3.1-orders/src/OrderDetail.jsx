@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import EcommerceHelp from '../../src/EcommerceHelp.jsx';
 import { MODULES } from '../../../../shared/module-launcher/module-launcher.mjs';
-import { detailHref, listHref } from '../../../../app-shell/src/detailRoutes.mjs';
+import { useCommerceHref } from '../../../../app-shell/src/CommerceDetailLinks.jsx';
 import { FLOW, NEXT, dateTime, eventReasonLabel, handoffFor, money, operationalHistory, paymentMethodLabel, paymentStatusLabel, statusLabel } from './orderView.js';
 import FinanceIcon from '../../../2.2-finance/src/FinanceIcon.jsx';
 import StatusBadge from '../../../../shared/status-badge/StatusBadge.jsx';
@@ -49,6 +49,7 @@ function Progress({ status }) {
 }
 
 function OrderHistory({ history = [], attempts = [], returns = [], payment = {}, refundRequired = false }) {
+  const detailHref = useCommerceHref();
   const events=operationalHistory(history,attempts,returns);
   const returnLabels={REQUESTED:'Solicitada',AUTHORIZED:'Autorizada',REJECTED:'Rechazada',RECEIVED:'Recibida',COMPLETED:'Completada'};
   return <OrderAccordion className="od-history" title="Historial del pedido" description="Cronología consolidada de Pedidos, Finanzas, Preparación, Rutas y Devoluciones">
@@ -58,6 +59,7 @@ function OrderHistory({ history = [], attempts = [], returns = [], payment = {},
 }
 
 function DeliveryAttempts({ order, companyProfile, attempts = [] }) {
+  const detailHref = useCommerceHref();
   if (!attempts.length) return null;
   return <OrderAccordion className="od-deliveries" title="Intentos de entrega" description="Evidencia registrada por Rutas">
     <ol>{attempts.map((attempt, index) => {
@@ -143,6 +145,7 @@ function FailedDeliveryReceipt({order, submit}) {
 }
 
 export default function OrderDetail({ runtime, order, companyProfile, writable, transition, addNote, correctAddress, completePickup, canCorrectAddress, requestReturn, decideReturn, receiveReturn, permissions, nodes, close, nodeName, canOpenCustomer }) {
+  const detailHref = useCommerceHref();
   const delivery = order.delivery_snapshot || {}, customer = order.customer_snapshot || {}, payment = order.payment_snapshot || {};
   const isPickup=order.delivery_method_snapshot?.type==='PICKUP',paymentReady=['VALIDATED','PENDING_COLLECTION'].includes(payment.status),refundRequired=order.status==='CANCELLED'&&!payment.refunded_at&&payment.status!=='REFUNDED'&&(['VALIDATED','PAID'].includes(payment.status)||Boolean(payment.paid_at)),next=(NEXT[order.status]||[]).filter(value=>value!=='CANCELLED'&&(!isPickup||value!=='OUT_FOR_DELIVERY')&&(value!=='CONFIRMED'||paymentReady)),handoff=handoffFor(order),address=delivery.address||delivery.address_line_1||'';
   const failedDelivery=order.status==='READY'&&(
@@ -151,7 +154,7 @@ export default function OrderDetail({ runtime, order, companyProfile, writable, 
   const canReceiveFailedDelivery=writable&&!order.route_ref&&permissions.includes('catalog.inventory.returns.receive');
   const returnStarted=(order.failed_delivery_return||[]).some(line=>Number(line.sellable)+Number(line.damaged)+Number(line.lost)>0);
   const showHandoff=handoff&&!returnStarted;
-  const handoffHref=handoff?.route==='routes'&&order.route_ref?detailHref('routes',order.route_ref):handoff?.detail?detailHref(handoff.route,order.id):handoff?listHref(handoff.route):'';
+  const handoffHref=handoff?.route==='routes'&&order.route_ref?detailHref('routes',order.route_ref):handoff?.detail?detailHref(handoff.route,order.id):handoff?detailHref(handoff.route):'';
   const units=order.items.reduce((sum,item)=>sum+Number(item.quantity||0),0),initials=(customer.name||'C').split(/\s+/).slice(0,2).map(value=>value[0]).join('').toUpperCase();
   const financeUrl=MODULES.find(module=>module.id==='finance')?.href,customerUrl=canOpenCustomer&&financeUrl&&order.customer_id?`${financeUrl}#/modulos/finanzas/administracion/clientes/${encodeURIComponent(order.customer_id)}`:'',paymentReviewUrl=financeUrl?`${financeUrl}#/modulos/finanzas/administracion/cobros/${encodeURIComponent(order.id)}`:'';
   return <div className="figma-order-detail">

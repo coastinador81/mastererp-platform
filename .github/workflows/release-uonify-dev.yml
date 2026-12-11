@@ -12,9 +12,13 @@ on:
       - '!frontend/modules/2.3-ecommerce/2.3.2-stores/storefront/**'
       - 'frontend/modules/2.10-transport/**'
       - 'frontend/shared/**'
+      - 'frontend/app-shell/src/CommerceDetailLinks*'
+      - 'frontend/app-shell/src/detailRoutes.mjs'
       - 'scripts/catalog_change_set.py'
       - 'scripts/deploy_catalog_dev.sh'
       - '.github/workflows/release-uonify-dev.yml'
+      - '.github/workflows/publish-ecommerce-dev.yml'
+      - '.github/actions/publish-frontend/**'
       - '.github/workflows/uonify-*-ci.yml'
       - '!**/*.md'
   workflow_dispatch:

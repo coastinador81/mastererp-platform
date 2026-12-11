@@ -1,7 +1,8 @@
 # Ecommerce en Espacios
 
 Uonify monta Resumen, Pedidos, Preparación, Rutas, Nodos, Configuración de tienda
-y Entrega por tienda con los componentes que usa Ecommerce. El espacio resuelve el tenant y la empresa desde la sesión
+y Entrega por tienda, además de Inventario, con los componentes canónicos de cada
+dominio. El espacio resuelve el tenant y la empresa desde la sesión
 y entrega a cada pantalla los permisos del contexto de MasterERP.
 
 Las consultas y las acciones pasan por el backend de Uonify. El adaptador
@@ -23,7 +24,24 @@ Catálogo reutiliza Productos, Categorías, Atributos, Marcas y Proveedores.
 El puente usa los permisos de Catálogo y la sesión activa. La consulta de
 stock sigue asociada a la empresa elegida. Las imágenes usan la carga
 temporal del bucket de Ecommerce y requieren su CORS para Uonify.
-La entrada por subdominio sigue disponible hasta verificar la paridad completa.
+Inventario permite consultar existencias por nodo y ajustar el stock físico con
+permiso de escritura, versión, motivo e idempotencia. Reutiliza la pantalla de
+Inventario; cancelar o cambiar de nodo descarta las lecturas pendientes. Actualizar
+invalida la caché antes de consultar. La API vuelve a comprobar empresa y permisos.
+
+`2.3-ecommerce/src/navigation.mjs` contiene el mapa compartido de las trece
+secciones y sus rutas de detalle. Los enlaces de pedidos, preparación, nodos e inventario
+abren rutas del espacio, también en otra pestaña. El contexto de navegación conserva
+los enlaces históricos para consumidores que todavía no usan el shell de Uonify.
+
+La tasa BCV se muestra únicamente con metadatos canónicos VE/VES. Consulta la API
+existente sin reutilizar la caché general de treinta minutos. Salas Correia PT/EUR
+no solicita esa tasa.
+
+La versión nueva de `ecom-dev.uonify.com` es una entrada de compatibilidad que
+redirige a este espacio. Conserva secciones y fichas conocidas; descarta parámetros
+OAuth, tokens y selección de tenant. Su publicación espera a que el mismo commit
+termine de publicarse en Uonify. La tienda pública conserva su aplicación propia.
 
 Las pantallas de Ecommerce reutilizan respuestas de lectura durante treinta minutos
 al volver a abrirlas. La caché es de memoria y conserva solo el contexto activo

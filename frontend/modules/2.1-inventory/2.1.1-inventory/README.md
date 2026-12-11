@@ -1,5 +1,15 @@
 # Inventario
 
+## Consumo desde Uonify Ecommerce
+
+`/espacio/ecommerce/inventario` y su ficha por producto reutilizan `Inventory.jsx`.
+La API sigue siendo la canónica: lectura por nodo y ajuste PUT de stock con
+versión, motivo e Idempotency-Key. El espacio aplica permisos de lectura/escritura
+y el backend vuelve a validar tenant, empresa y módulo. Los cambios de nodo
+cancelan la lectura anterior; Actualizar descarta la caché del consumidor.
+Los enlaces de detalle se inyectan desde el shell sin cambiar los contratos de
+Inventario ni duplicar su pantalla.
+
 Objetivo específico: Consultar y controlar existencias; reglas de movimientos pendientes de contrato.
 
 Responsabilidad: Inventario, dentro de Inventario.

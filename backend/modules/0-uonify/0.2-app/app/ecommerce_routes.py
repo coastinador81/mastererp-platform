@@ -18,7 +18,7 @@ from .mastererp_types import ErpError
 FILTERS = frozenset(('limit', 'sort', 'status', 'q', 'payment', 'node_id', 'date_from',
                      'date_to', 'after', 'after_id', 'cursor'))
 MESSAGES = {
-    'erp_reconnect': 'Vuelve a conectar tu cuenta de MasterERP.',
+    'erp_reconnect': 'Vuelve a iniciar sesión para renovar tu acceso a MasterERP.',
     'erp_not_linked': 'Tu cuenta aún no tiene acceso a MasterERP.',
     'erp_selection_required': 'Selecciona un espacio y una empresa.',
     'erp_changed': 'La empresa activa cambió. Actualiza la página.',
@@ -66,7 +66,7 @@ OPERATIONS = {
         rf'|orders/bulk-transitions|orders/{ID}/(?:notes|transitions|address-corrections|pickup-completion'
         rf'|returns(?:/{ID}/(?:decision|receipt))?|preparation/(?:start|complete))'
     ),
-    'PUT': rf'nodes/{ID}|routes/{ID}/driver',
+    'PUT': rf'nodes/{ID}(?:/inventory/{ID}/stock)?|routes/{ID}/driver',
     'PATCH': rf'orders/{ID}/preparation/items/{ID}',
     'DELETE': rf'nodes/{ID}',
 }
@@ -118,22 +118,28 @@ def routes(settings, database):
         store_operation = re.fullmatch(STORE_OPERATIONS.get(request.method, r'(?!)'), operation) is not None
         if uuid_text(company) is None or not (store_operation or re.fullmatch(OPERATIONS[request.method], operation)):
             raise HTTPException(405 if operation == "orders" else 404)
-        catalog_inventory = request.method == 'GET' and re.fullmatch(rf'nodes/{ID}/inventory', operation)
+        catalog_inventory = bool(re.fullmatch(rf'nodes/{ID}/inventory(?:/{ID}/stock)?', operation))
+        inventory_permission = ('catalog.inventory.read' if request.method == 'GET' else 'catalog.inventory.write') if catalog_inventory else None
         module = 'digital_sales.ecommerce' if store_operation else (
             'erp.catalog' if catalog_inventory else 'erp.finance' if operation == 'finance/configuration' else 'erp.operations')
         return await forward_request(request, company, '/v1/companies/' + company + '/' + operation,
-                                     module, store_operation=store_operation)
+                                     module, store_operation=store_operation,
+                                     required_permission=inventory_permission,
+                                     catalog_nodes=request.method == 'GET' and operation == 'nodes')
 
     @router.api_route('/v1/{operation:path}', methods=list(CATALOG_OPERATIONS))
     async def catalog_operation(request: Request, operation: str):
         company = request.headers.get('x-ecommerce-company-id', '')
-        if not re.fullmatch(CATALOG_OPERATIONS[request.method], operation):
+        exchange_rate = request.method == 'GET' and operation == 'exchange-rates/current'
+        if not exchange_rate and not re.fullmatch(CATALOG_OPERATIONS[request.method], operation):
             raise HTTPException(404)
         if uuid_text(company) is None:
             raise HTTPException(400, detail='Selecciona una empresa.')
-        return await forward_request(request, company, '/v1/' + operation, 'erp.catalog')
+        return await forward_request(request, company, '/v1/' + operation,
+                                     'digital_sales.ecommerce' if exchange_rate else 'erp.catalog')
 
-    async def forward_request(request, company, path, module, *, store_operation=False):
+    async def forward_request(request, company, path, module, *, store_operation=False,
+                              required_permission=None, catalog_nodes=False):
         if request.method != 'GET':
             require_origin(request, settings.origin)
         body = None
@@ -146,9 +152,10 @@ def routes(settings, database):
                 if len(body) > 256 * 1024:
                     raise HTTPException(413)
             body = bytes(body)
-        return await run_in_threadpool(forward, request, company, path, module, body, store_operation)
+        return await run_in_threadpool(forward, request, company, path, module, body, store_operation,
+                                      required_permission, catalog_nodes)
 
-    def forward(request, company, path, module, body, store_operation):
+    def forward(request, company, path, module, body, store_operation, required_permission, catalog_nodes):
         with database.connect() as connection:
             user = entitled(connection, request)
         try:
@@ -156,9 +163,14 @@ def routes(settings, database):
             if credential.company_id != company or credential.tenant_id != request.headers.get('x-tenant-id'):
                 raise ErpError('erp_changed')
             context = spaces(config, credential, credential.tenant_id)['context']
+            if (catalog_nodes and module not in context['modules'] and 'erp.catalog' in context['modules']
+                    and {'catalog.inventory.read', 'operations.nodes.read'}.issubset(context['permissions'])):
+                module = 'erp.catalog'
             if ('digital_sales.ecommerce' not in context['modules']
                     or module not in context['modules']
                     or not any(item['id'] == company for item in context['companies'])):
+                raise ErpError('erp_denied')
+            if required_permission and required_permission not in context['permissions']:
                 raise ErpError('erp_denied')
             if store_operation:
                 permission = 'digital_sales.ecommerce.read' if request.method == 'GET' else 'digital_sales.ecommerce.write'

@@ -70,7 +70,7 @@ def selectable_companies(context):
         ECOMMERCE_MODULE in context['modules'] and 'erp.catalog' in context['modules']
         and any(permission in context['permissions'] for permission in (
             'catalog.products.read', 'catalog.categories.read', 'catalog.attributes.read',
-            'catalog.brands.read', 'catalog.suppliers.read',
+            'catalog.brands.read', 'catalog.suppliers.read', 'catalog.inventory.read',
         ))
     )
     if (FINANCE_MODULE in context['modules'] or can_read_orders(context)

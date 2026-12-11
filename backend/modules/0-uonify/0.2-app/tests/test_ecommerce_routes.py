@@ -1,9 +1,93 @@
+import json
+from contextlib import nullcontext
+from unittest.mock import Mock
 from uuid import uuid4
+import httpx
+import pytest
 
 from conftest import client_for
 from test_mastererp_connection import BASE, COMPANY, OTHER_COMPANY, TENANT, connect, ready
 from test_mastererp_connection import erp  # noqa: F401
-from app import ecommerce_routes
+from app import ecommerce_routes, mastererp_api
+
+
+@pytest.fixture(autouse=True)
+def canonical_directory(erp, monkeypatch):
+    # The proxy and directory use separate clients; both must stay off the network.
+    monkeypatch.setattr(mastererp_api, 'http_client',
+                        lambda: httpx.Client(transport=httpx.MockTransport(erp.handle)))
+
+
+def test_inventory_reads_and_stock_adjustment_keep_permissions_scope_and_idempotency(environment, erp, monkeypatch):
+    config, google, db = environment
+    erp.contexts[TENANT] = (['digital_sales.ecommerce', 'erp.catalog'], [{'id': COMPANY, 'name': 'Stock'}])
+    erp.permissions = ['catalog.inventory.read', 'operations.nodes.read']
+    upstream = Mock()
+    upstream.request.return_value = httpx.Response(200, json={'items': []})
+    monkeypatch.setattr(ecommerce_routes, 'http_client', lambda: nullcontext(upstream))
+    headers = {'X-Tenant-Id': TENANT, 'Idempotency-Key': 'inventory-adjustment-test'}
+    node, product = str(uuid4()), str(uuid4())
+    base = f'/api/ecommerce/v1/companies/{COMPANY}'
+    stock = base + f'/nodes/{node}/inventory/{product}/stock'
+    with client_for(config, google) as client:
+        ready(client, google, db)
+        connect(client, erp)
+        assert client.get(base + '/nodes', headers=headers).status_code == 200
+        assert client.get(base + f'/nodes/{node}/inventory', headers=headers).status_code == 200
+        upstream.request.reset_mock()
+        assert client.put(stock, headers=headers, json={'stock': 4}).status_code == 403
+        assert client.post(stock, headers=headers, json={}).status_code == 404
+        assert client.get(base.replace(COMPANY, OTHER_COMPANY) + '/nodes', headers=headers).status_code == 409
+        erp.permissions.remove('operations.nodes.read')
+        assert client.get(base + '/nodes', headers=headers).status_code == 403
+        upstream.request.assert_not_called()
+        erp.permissions.extend(['operations.nodes.read', 'catalog.inventory.write'])
+        upstream.request.return_value = httpx.Response(409, json={'error': {'code': 'version_conflict'}})
+        body = {'stock': 4, 'version': 1, 'reason': 'Conteo de prueba'}
+        assert client.put(stock, headers={**headers, 'Origin': 'https://other.example'}, json=body).status_code == 403
+        upstream.request.assert_not_called()
+        response = client.put(stock, headers=headers, json=body)
+        assert response.status_code == 409 and response.json()['error']['code'] == 'version_conflict'
+        args, options = upstream.request.call_args
+        assert args[0] == 'PUT' and args[1].endswith(f'/nodes/{node}/inventory/{product}/stock')
+        assert options['headers']['Idempotency-Key'] == headers['Idempotency-Key']
+        assert json.loads(options['content']) == body
+
+
+def test_exchange_rate_is_read_only_and_requires_the_current_ecommerce_company(environment, erp, monkeypatch):
+    config, google, db = environment
+    erp.contexts[TENANT] = (['digital_sales.ecommerce'], [{'id': COMPANY, 'name': 'Ecommerce'}])
+    erp.permissions = ['operations.orders.read']
+    upstream = Mock()
+    upstream.request.return_value = httpx.Response(200, json={'rate': '440', 'source': 'bcv.today'})
+    monkeypatch.setattr(ecommerce_routes, 'http_client', lambda: nullcontext(upstream))
+    path = '/api/ecommerce/v1/exchange-rates/current'
+    headers = {'X-Tenant-Id': TENANT, 'X-Ecommerce-Company-Id': COMPANY}
+    with client_for(config, google) as client:
+        ready(client, google, db)
+        connect(client, erp)
+        assert client.get(path, headers={**headers, 'X-Ecommerce-Company-Id': OTHER_COMPANY}).status_code == 409
+        assert client.post(path, headers=headers, json={}).status_code == 404
+        upstream.request.assert_not_called()
+        response = client.get(path, headers=headers)
+        assert response.status_code == 200 and response.json()['rate'] == '440'
+        assert response.headers['cache-control'] == 'no-store'
+        assert upstream.request.call_args.args[1].endswith('/v1/exchange-rates/current')
+
+
+def test_company_metadata_for_currency_badge_is_filtered_from_the_canonical_context(environment, erp):
+    config, google, db = environment
+    erp.contexts[TENANT] = (['digital_sales.ecommerce'], [{
+        'id': COMPANY, 'name': 'Venezuela', 'country_code': 've', 'base_currency_code': 'ves',
+        'private_field': 'not-for-browser',
+    }])
+    erp.permissions = ['operations.orders.read']
+    with client_for(config, google) as client:
+        ready(client, google, db)
+        connect(client, erp)
+        assert client.get(BASE).json()['connection']['companies'] == [{
+            'id': COMPANY, 'name': 'Venezuela', 'country_code': 'VE', 'base_currency_code': 'VES',
+        }]
 
 
 def test_orders_read_requires_current_context_and_permission(environment, erp, monkeypatch):

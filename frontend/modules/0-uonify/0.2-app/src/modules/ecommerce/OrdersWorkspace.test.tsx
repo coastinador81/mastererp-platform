@@ -70,6 +70,15 @@ test('sin lectura de pedidos no llama a la API', async () => {
   expect(get).not.toHaveBeenCalled();
 });
 
+test('un enlace directo a un nodo selecciona la ficha solicitada', async () => {
+  vi.spyOn(api,'get').mockResolvedValue({items:[
+    {id:'first',name:'Nodo primero',status:'ACTIVE',configuration:{},location:{}},
+    {id:'second',name:'Nodo solicitado',status:'ACTIVE',configuration:{},location:{}},
+  ]} as never);
+  show('/espacio/ecommerce/nodos/second',['operations.nodes.read']);
+  expect(await screen.findByRole('heading',{name:'Nodo solicitado'})).toBeVisible();
+});
+
 
 test('una sesión sin vínculo válido no ofrece otro inicio de sesión ni consulta pedidos', async () => {
   const get = vi.spyOn(api, 'get');
@@ -157,4 +166,22 @@ test('abre una categoría del catálogo y vuelve a su directorio dentro del espa
   await user.click(screen.getByRole('link', { name: /Volver a categorías/i }));
   expect(await screen.findByRole('link', { name: 'Bebidas' })).toHaveAttribute('href', '/espacio/ecommerce/catalogo/categorias/bebidas');
   expect(get).toHaveBeenCalledWith(expect.stringContaining('/v1/catalog/categories/bebidas'), expect.anything());
+});
+
+test('los enlaces del pedido a Rutas sirven también al abrir otra pestaña', async () => {
+  const user = userEvent.setup();
+  const route = 'ruta-operativa';
+  vi.spyOn(api, 'get').mockImplementation(async path => (path.endsWith('/pedido') ? {
+    id: 'pedido', number: 'ORD-RUTA', status: 'OUT_FOR_DELIVERY', route_ref: route,
+    items: [], created_at: at, updated_at: at, total: 1, currency: 'EUR',
+    delivery_attempts: [{route_id: route, status: 'FAILED', updated_at: at}],
+  } : {items: []}) as never);
+  show(list + '/pedido');
+  expect(await screen.findByRole('heading', {name: 'Pedido ORD-RUTA'})).toBeVisible();
+  expect(screen.getByRole('link', {name: 'Ver rutas', exact: true})).toHaveAttribute('href', '/espacio/ecommerce/rutas/' + route);
+  await user.click(screen.getByText('Historial del pedido'));
+  await user.click(screen.getByText('Intentos de entrega'));
+  const routes = screen.getAllByRole('link', {name: /Ruta #/});
+  expect(routes).toHaveLength(2);
+  routes.forEach(link => expect(link).toHaveAttribute('href', '/espacio/ecommerce/rutas/' + route));
 });

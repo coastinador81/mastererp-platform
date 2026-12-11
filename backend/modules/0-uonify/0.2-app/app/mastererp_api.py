@@ -308,6 +308,9 @@ def _company_names(values):
         currency = source.get('base_currency_code')
         if isinstance(currency, str) and len(currency) == 3 and currency.isascii() and currency.isalpha():
             company['base_currency_code'] = currency.upper()
+        country = source.get('country_code')
+        if isinstance(country, str) and len(country) == 2 and country.isascii() and country.isalpha():
+            company['country_code'] = country.upper()
     return companies
 
 
