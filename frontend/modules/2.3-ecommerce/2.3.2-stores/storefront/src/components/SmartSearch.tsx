@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useBrand } from '../brand';
+import { storeCopy as t } from '../storefront-copy';
 
 type SmartSearchProps = {
   value: string;
@@ -21,7 +22,12 @@ export function SmartSearch({ value, onChangeText, onSearch, placeholder = 'Busc
       {outline ? <Pressable accessibilityRole="button" accessibilityLabel="Pesquisar" onPress={onSearch}>
         <Ionicons name="search-outline" size={14} color="#fff" />
       </Pressable> : <Ionicons name="search-outline" size={home ? 18 : 20} color={home ? brand.primaryDark : '#69726e'} />}
-      <TextInput value={value} onChangeText={onChangeText} onSubmitEditing={onSearch} returnKeyType="search" placeholder={placeholder} placeholderTextColor={outline ? '#e8edf9' : '#6B7280'} style={[styles.input, home && styles.homeInput, outline && styles.outlineInput]} accessibilityLabel={outline ? placeholder : 'Buscar productos o ingredientes'} />
+      <TextInput value={value} onChangeText={onChangeText} onSubmitEditing={onSearch} returnKeyType="search" placeholder={placeholder} placeholderTextColor={outline ? '#e8edf9' : '#6B7280'} style={[styles.input, home && styles.homeInput, outline && styles.outlineInput]} accessibilityLabel={outline ? placeholder : t('Pesquisar produtos ou marcas', 'Buscar productos o ingredientes')} />
+      {outline && value.length > 0 ? <Pressable accessibilityRole="button"
+        accessibilityLabel={t('Limpar pesquisa', 'Limpiar búsqueda')} hitSlop={8}
+        onPress={() => onChangeText('')}>
+        <Ionicons name="close" size={14} color="#fff" />
+      </Pressable> : null}
       {home ? <Pressable style={[styles.voiceButton, { backgroundColor: brand.primarySoft }]} onPress={() => onChangeText('')} accessibilityLabel="Limpiar búsqueda"><Ionicons name="mic-outline" size={17} color={brand.primaryDark} /></Pressable> : null}
       {home && onSearch ? <Pressable style={[styles.searchButton, { backgroundColor: brand.primary }]} onPress={onSearch} accessibilityLabel="Buscar"><Text style={styles.searchButtonText}>Buscar</Text></Pressable> : null}
     </View>

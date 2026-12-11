@@ -201,6 +201,18 @@ export function clipMediaUrl(jobId: string, download = false, title?: string): s
   return apiUrl(`/uony/estudio/clips/${encodeURIComponent(jobId)}/media${download ? `?download=1${named}` : ''}`);
 }
 
+/** Piezas que el cliente borró de su Biblioteca (boceto v3, 11-12-2026), por su cotización. */
+export async function hiddenEstudioPieces(signal?: AbortSignal): Promise<string[]> {
+  const data = await api.get<{ quoteIds?: unknown } | null>('/uony/estudio/pieces/hidden', { signal });
+  const ids = data && Array.isArray(data.quoteIds) ? data.quoteIds : [];
+  return ids.filter((id): id is string => typeof id === 'string');
+}
+
+/** Borra una pieza: sale de la Biblioteca, ya no se puede reutilizar y sus archivos se borran de su Google Cloud. */
+export async function deleteEstudioPiece(quoteId: string, signal?: AbortSignal): Promise<void> {
+  await api.delete(`/uony/estudio/pieces/${encodeURIComponent(quoteId)}`, { signal });
+}
+
 /** Código de error card-safe del backend (409 `creative_input_not_owned`, 400 `not_authorizable`/`not_confirmable`, etc.). */
 export function estudioClipErrorCode(error: unknown): string | null {
   if (error instanceof ApiError) {

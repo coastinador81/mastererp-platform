@@ -79,6 +79,14 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
         # Montaje de las piezas listas (11-12): tarjeta «Para montar», sin coste; arranca con el clic «Montar».
         text_video=text_video or context.montage.commit(c,settings=worker.settings,user=user,
                                                         request_id=job['request_id'])
+        # Proyectos con escenas (11-12): guarda el proyecto o sus cambios y enlaza la pieza del turno a su escena.
+        projects=getattr(context,'estudio_projects',None)
+        if projects is not None:
+            kind=('video' if context.text_video.prepared or context.shot_video.prepared else
+                  'imagen' if context.text_image.prepared else 'voz' if context.voiceover.prepared else
+                  'musica' if context.music.prepared else None)
+            card=text_video.card if text_video and kind else None
+            projects.commit(c,user,piece_kind=kind,quote_id=card.get('quoteId') if isinstance(card,dict) else None)
         # A model-produced create/update is only a proposal. A separate
         # owner-bound typed decision may apply it after customer review.
         proposal=prepare_product_proposal(c,user,body.threadId,body.requestId,context.pending)

@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Dialog } from '@/shared/ui';
 import {
-  ESTUDIO_ELEMENT_LABELS, ESTUDIO_ELEMENT_MAX_PHOTOS, estudioElementThumbUrl, estudioPhotoCount, httpEstudioElementsClient,
-  type EstudioElement, type EstudioElementsClient, type EstudioPhotoProblem,
+  ESTUDIO_ELEMENT_LABELS, ESTUDIO_ELEMENT_MAX_PHOTOS, ESTUDIO_ELEMENT_NAME_MAX, ESTUDIO_ELEMENT_TYPES, estudioElementServerError,
+  estudioElementThumbUrl, estudioPhotoCount, httpEstudioElementsClient,
+  type EstudioElement, type EstudioElementType, type EstudioElementsClient, type EstudioPhotoProblem,
 } from '../../api/estudioElements';
 import { useEstudioElementPhoto } from '../../hooks/estudioElementPhoto';
 import type { GoogleCloudReturn } from '../../hooks/googleCloudReturn';
@@ -32,18 +33,66 @@ function StripPhoto({ elementId, index, cloudReturns }: { elementId: string; ind
 }
 
 /**
- * Ficha de un elemento, solo para verlo: su nombre, su tipo y sus fotos (de 1 a 3), una grande cada vez. No edita ni
- * borra, así que no lleva pie: se cierra con la X, con Escape o fuera. Se monta al abrirse y se desmonta al cerrarse:
+ * Ficha de un elemento: su nombre, su tipo y sus fotos (de 1 a 3), una grande cada vez. Boceto v3 (11-12-2026): su pie
+ * permite editar el nombre y el tipo, y borrarlo tras confirmarlo. Se cierra con la X, con Escape o fuera. Se monta al abrirse y se desmonta al cerrarse:
  * al cerrar no queda ninguna foto en memoria. Si falta Google Cloud, `onConnect` cierra la ficha y lleva a la tarjeta
  * de Google de la conversación (con la ficha abierta, la conversación no se puede usar).
  */
-export function EstudioElementViewer({ element, client = httpEstudioElementsClient, cloud = NO_CLOUD, onConnect, onClose }: {
+export function EstudioElementViewer({ element, client = httpEstudioElementsClient, cloud = NO_CLOUD, onConnect, onClose, onChanged }: {
   element: EstudioElement;
   client?: EstudioElementsClient;
   cloud?: GoogleCloudReturn;
   onConnect?: () => void;
   onClose: () => void;
+  /** Tras editar o borrar: la lista se vuelve a leer. */
+  onChanged?: () => void;
 }) {
+  const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view');
+  const [name, setName] = useState(element.name);
+  const [type, setType] = useState<EstudioElementType>(element.type);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const canEdit = !!client.update;
+  const canDelete = !!client.remove;
+  const save = () => {
+    const clean = name.trim();
+    if (!clean) { setError('Escribe un nombre.'); return; }
+    if (!client.update) return;
+    setBusy(true); setError(null);
+    client.update(element.id, { name: clean, type })
+      .then(() => { setBusy(false); setMode('view'); onChanged?.(); })
+      .catch(failure => { setBusy(false); setError(estudioElementServerError(failure).message); });
+  };
+  const remove = () => {
+    if (!client.remove) return;
+    setBusy(true); setError(null);
+    client.remove(element.id)
+      .then(() => { onChanged?.(); onClose(); })
+      .catch(failure => { setBusy(false); setError(estudioElementServerError(failure).message); });
+  };
+  const footer = !canEdit && !canDelete ? undefined : mode === 'edit' ? (
+    <div className="estudio-element-footer">
+      {error ? <p className="estudio-element-footer-error" role="alert">{error}</p> : null}
+      <div className="estudio-element-footer-end">
+        <button type="button" className="estudio-secondary" onClick={() => { setMode('view'); setName(element.name); setType(element.type); setError(null); }} disabled={busy}>Cancelar</button>
+        <button type="button" className="primary-action" onClick={save} disabled={busy}>{busy ? 'Guardando…' : 'Guardar cambios'}</button>
+      </div>
+    </div>
+  ) : mode === 'delete' ? (
+    <div className="estudio-element-footer">
+      <p className="estudio-element-footer-note"><strong>¿Borrar «{element.name}»?</strong> Las piezas que ya creaste con él no cambian.</p>
+      {error ? <p className="estudio-element-footer-error" role="alert">{error}</p> : null}
+      <div className="estudio-element-footer-end">
+        <button type="button" className="estudio-secondary" onClick={() => { setMode('view'); setError(null); }} disabled={busy}>Cancelar</button>
+        <button type="button" className="estudio-danger" onClick={remove} disabled={busy}>{busy ? 'Borrando…' : 'Borrar'}</button>
+      </div>
+    </div>
+  ) : (
+    <div className="estudio-element-footer">
+      {canDelete ? <button type="button" className="estudio-secondary" onClick={() => setMode('delete')}>Borrar</button> : null}
+      {canEdit ? <div className="estudio-element-footer-end"><button type="button" className="estudio-secondary" onClick={() => setMode('edit')}>Editar</button></div> : null}
+    </div>
+  );
   const count = Math.min(element.photoCount, ESTUDIO_ELEMENT_MAX_PHOTOS);
   const [position, setPosition] = useState(0);
   const photo = useEstudioElementPhoto(client, element.id, count > 0 ? position : null, cloud.returns);
@@ -74,8 +123,22 @@ export function EstudioElementViewer({ element, client = httpEstudioElementsClie
   }
 
   return (
-    <Dialog open onClose={onClose} title={element.name} size="lg" className="estudio-element-viewer"
+    <Dialog open onClose={onClose} title={element.name} size="lg" className="estudio-element-viewer" footer={footer}
       description={`${ESTUDIO_ELEMENT_LABELS[element.type].one} · ${estudioPhotoCount(element.photoCount)}`}>
+      {mode === 'edit' ? (
+        <div className="estudio-element-edit">
+          <label>Nombre
+            <input value={name} maxLength={ESTUDIO_ELEMENT_NAME_MAX} onChange={event => setName(event.target.value)} />
+          </label>
+          <div className="estudio-element-types" role="group" aria-label="Tipo">
+            {ESTUDIO_ELEMENT_TYPES.map(option => (
+              <button key={option} type="button" aria-pressed={option === type} onClick={() => setType(option)}>
+                {ESTUDIO_ELEMENT_LABELS[option].one}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {count > 0 ? <div className="estudio-element-photo" ref={zone} tabIndex={-1}>{shown}</div> : null}
       {count > 1 ? (
         <ul className="estudio-element-strip" aria-label={`Fotos de ${element.name}`}>

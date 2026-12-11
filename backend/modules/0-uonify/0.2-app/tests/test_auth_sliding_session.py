@@ -61,3 +61,23 @@ def test_una_sesion_caducada_o_cerrada_no_se_revive(environment):
         assert client.post('/api/auth/logout').status_code == 200
         client.cookies.set(SESSION_COOKIE, token)
         assert client.get('/api/auth/session').json() == {'authenticated': False}
+
+
+def test_cerrar_solo_este_navegador_conserva_los_demas(environment):
+    config, provider, db = environment
+    with client_for(config, provider) as other, client_for(config, provider) as here:
+        login(other, provider)
+        login(here, provider)
+        assert here.post('/api/auth/logout', json={'scope': 'this'}).status_code == 200
+        assert here.get('/api/auth/session').json() == {'authenticated': False}
+        assert other.get('/api/auth/session').json()['authenticated']
+
+
+def test_cerrar_en_todos_los_navegadores(environment):
+    config, provider, db = environment
+    with client_for(config, provider) as other, client_for(config, provider) as here:
+        login(other, provider)
+        login(here, provider)
+        assert here.post('/api/auth/logout', json={'scope': 'all'}).status_code == 200
+        assert other.get('/api/auth/session').json() == {'authenticated': False}
+        assert here.post('/api/auth/logout', json={'scope': 'otro'}).status_code == 400

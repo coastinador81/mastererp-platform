@@ -7,9 +7,9 @@ export function storeCurrency(catalog: StorefrontCatalog | null | undefined) {
   return /^[A-Z]{3}$/.test(value) ? value : 'USD';
 }
 
-export function formatStoreMoney(value: number, currency: string) {
+export function formatStoreMoney(value: number, currency: string, locale?: string) {
   const normalized = /^[A-Z]{3}$/.test(currency) ? currency : 'USD';
-  return new Intl.NumberFormat(localeByCurrency[normalized] || 'es', {
+  return new Intl.NumberFormat(locale || localeByCurrency[normalized] || 'es', {
     style: 'currency', currency: normalized,
   }).format(Number(value || 0));
 }

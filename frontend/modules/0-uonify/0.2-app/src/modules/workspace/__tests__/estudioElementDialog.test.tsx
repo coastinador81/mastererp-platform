@@ -57,7 +57,7 @@ it('la vista enseña las pestañas con su contador, las tarjetas con tipo y foto
   expect(within(panel).getByText('@Ana')).toBeInTheDocument();
   expect(within(panel).getByText('Personaje · 3 fotos')).toBeInTheDocument();
   expect(within(panel).getByText('Producto u objeto · 2 fotos')).toBeInTheDocument();
-  expect(screen.queryByText(/piezas|con voz/)).not.toBeInTheDocument();
+  expect(within(panel).queryByText(/piezas|con voz/)).not.toBeInTheDocument();
   const user = userEvent.setup();
   await user.click(screen.getByRole('tab', { name: 'Lugares 1' }));
   expect(within(screen.getByRole('tabpanel')).queryByText('Ana')).not.toBeInTheDocument();
@@ -151,7 +151,7 @@ it('en la pantalla principal, la tarjeta de la Biblioteca abre el mismo diálogo
   render(<MemoryRouter initialEntries={['/espacio/estudio']}><EstudioView elementsClient={client} /></MemoryRouter>);
   const card = await screen.findByRole('region', { name: 'Elementos' });
   expect(await within(card).findByText('Ana')).toBeInTheDocument();
-  expect(screen.getByText('0 vídeos · 3 elementos')).toBeInTheDocument();
+  expect(screen.getByText('0 piezas · 3 elementos')).toBeInTheDocument();
   await userEvent.setup().click(within(card).getByRole('button', { name: 'Nuevo' }));
   expect(screen.getAllByRole('dialog')[0]).toHaveAccessibleName('Nuevo elemento');
 });

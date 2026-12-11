@@ -365,3 +365,56 @@ def test_errores_no_encadenan_la_causa():
             elements_routes._fallar(400, 'upload_rejected', 'No se pudo subir una de las fotos.')
     except HTTPException as error:
         assert error.__cause__ is None and error.__suppress_context__ is True
+
+
+ID_A = '22222222-2222-4222-8222-222222222222'
+
+
+def test_borrar_elemento_propio(monkeypatch, base):
+    base.input(id=PREVIO, sha256='a' * 64)
+    base.elemento(id=ID_A, name='Zapato', fotos=[PREVIO])
+    app, gcs = montar(monkeypatch, base)
+    r = cliente(app).delete(f'{RUTA}/{ID_A}', headers={'Origin': ORIGIN})
+    assert r.status_code == 200 and r.json() == {'id': ID_A, 'deleted': True}
+    assert not base.elements and not base.refs
+    assert base.owned, 'la foto sigue siendo del cliente'
+
+
+def test_no_se_borra_el_elemento_de_otro(monkeypatch, base):
+    base.elemento(id=ID_A, name='Ajeno', user_id=OTRO)
+    app, gcs = montar(monkeypatch, base)
+    r = cliente(app).delete(f'{RUTA}/{ID_A}', headers={'Origin': ORIGIN})
+    assert r.status_code == 404 and len(base.elements) == 1
+
+
+def test_borrar_desde_otro_origen_403(monkeypatch, base):
+    base.elemento(id=ID_A, name='Zapato')
+    app, gcs = montar(monkeypatch, base)
+    r = cliente(app).delete(f'{RUTA}/{ID_A}', headers={'Origin': 'https://malo.example'})
+    assert r.status_code == 403 and len(base.elements) == 1
+
+
+def test_renombrar_y_cambiar_tipo(monkeypatch, base):
+    base.input(id=PREVIO, sha256='a' * 64)
+    base.elemento(id=ID_A, name='Zapato', fotos=[PREVIO])
+    app, gcs = montar(monkeypatch, base)
+    r = cliente(app).patch(f'{RUTA}/{ID_A}', json={'name': ' Bota ', 'type': 'character'},
+                           headers={'Origin': ORIGIN})
+    assert r.status_code == 200
+    assert r.json() == {'element': {'id': ID_A, 'type': 'character', 'name': 'Bota', 'photoCount': 1}}
+
+
+def test_renombrar_a_un_nombre_ocupado_409(monkeypatch, base):
+    base.elemento(id=ID_A, name='Zapato')
+    base.elemento(id='33333333-3333-4333-8333-333333333333', name='Bota')
+    app, gcs = montar(monkeypatch, base)
+    r = cliente(app).patch(f'{RUTA}/{ID_A}', json={'name': 'bota'}, headers={'Origin': ORIGIN})
+    assert r.status_code == 409 and base.elements[0]['name'] == 'Zapato'
+
+
+@pytest.mark.parametrize('cuerpo', [{}, {'type': 'style'}, {'name': ''}, {'name': 'x', 'otro': 1}])
+def test_edicion_no_valida_422(monkeypatch, base, cuerpo):
+    base.elemento(id=ID_A, name='Zapato')
+    app, gcs = montar(monkeypatch, base)
+    r = cliente(app).patch(f'{RUTA}/{ID_A}', json=cuerpo, headers={'Origin': ORIGIN})
+    assert r.status_code == 422 and base.elements[0]['name'] == 'Zapato'

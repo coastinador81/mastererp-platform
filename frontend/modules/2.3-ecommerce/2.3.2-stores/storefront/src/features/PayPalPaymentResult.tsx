@@ -2,6 +2,8 @@ import {useLocalSearchParams, useRouter} from 'expo-router';
 import {useEffect, useRef, useState} from 'react';
 import {Pressable, Text, View} from 'react-native';
 import {clearCheckoutKey, loadPayPalStatus} from '../api';
+import {OrderSuccess} from '../components/OrderSuccess';
+import {colors} from '../theme';
 import {Screen} from '../components/Screen';
 import {useStore} from '../store/StoreProvider';
 import {useBrand} from '../brand';
@@ -35,6 +37,7 @@ export function PayPalPaymentResult() {
     return () => {active = false; if (timer) clearTimeout(timer);};
   }, [authenticated, sessionLoading, orderId, cancelled, retry]);
   const paid = status?.payment_status === 'PAID';
+  if (paid && status && orderId) return <Screen background={colors.canvas}><OrderSuccess id={orderId} number={status.order_number} paid payment="PayPal" /></Screen>;
   const title = paid ? 'Pago confirmado' : error ? 'No pudimos verificar el pago' : status?.payment_status === 'FAILED' ? 'Pago rechazado' : 'Pago pendiente de confirmación';
   return <Screen><View style={{maxWidth: 560, alignSelf: 'center', padding: 32, gap: 20}}>
     <Text accessibilityRole="header" style={{fontSize: 26, fontWeight: '800'}}>{title}</Text>

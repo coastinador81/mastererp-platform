@@ -20,7 +20,7 @@ const saveError = (reason: unknown) => {
   return 'No pudimos guardar la dirección. Inténtalo nuevamente en unos minutos.';
 };
 
-export function AddressManager({ onBack }: { onBack: () => void }) {
+export function AddressManager({ onBack, embedded = false }: { onBack: () => void; embedded?: boolean }) {
   const brand=useBrand();
   const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
   const [draft, setDraft] = useState<Draft>(EMPTY);
@@ -85,6 +85,7 @@ export function AddressManager({ onBack }: { onBack: () => void }) {
     const custom = !PRESETS.includes(draft.label);
     return <View style={styles.section}>
       <Header title={editing ? 'Editar dirección' : 'Nueva dirección'} onBack={close} />
+      <View style={styles.formCard}>
       <Text style={styles.sectionTitle}>Detalles de la dirección</Text>
       <Field label="Dirección" value={draft.address} onChangeText={value => set('address', value)} placeholder="Calle, avenida, urbanización…" />{suggestions.length ? <View style={styles.suggestions}>{suggestions.map(item => <Pressable key={`${item.lat}:${item.lon}`} style={styles.suggestion} onPress={() => chooseSuggestion(item)}><Ionicons name="location-outline" size={16} color={brand.primaryDark} /><Text style={styles.suggestionText} numberOfLines={2}>{item.display_name}</Text></Pressable>)}</View> : null}
       <Field label="Zona de entrega" value={draft.zone} onChangeText={value => set('zone', value)} placeholder="Ej. Paz Castillo, Miranda" />
@@ -98,20 +99,21 @@ export function AddressManager({ onBack }: { onBack: () => void }) {
       <View style={styles.chips}>{[...PRESETS, 'Otro'].map(option => {
         const active = option === 'Otro' ? custom : draft.label === option;
         return <Pressable key={option} style={[styles.chip,active&&{backgroundColor:brand.primary}]} onPress={() => set('label', option === 'Otro' ? (custom ? draft.label : '') : option)} accessibilityRole="button" accessibilityState={{ selected: active }}>
-          <Text style={[styles.chipText, active && styles.chipTextActive]}>{option}</Text>{option === 'Otro' && active ? <Ionicons name="pencil" size={13} color={colors.surface} /> : null}
+          <Text style={[styles.chipText, active && { color: brand.onPrimary }]}>{option}</Text>{option === 'Otro' && active ? <Ionicons name="pencil" size={13} color={colors.surface} /> : null}
         </Pressable>;
       })}</View>
       {custom ? <Field label="Otro" value={draft.label} onChangeText={value => set('label', value.slice(0, 60))} placeholder="Ej: Casa de Luis" /> : null}
       {message ? <Text style={[styles.message,{color:brand.primaryDark}]} accessibilityLiveRegion="polite">{message}</Text> : null}
-      <Pressable style={[styles.primary,{backgroundColor:brand.primary},saving&&styles.disabled]} onPress={() => void save()} disabled={saving}><Text style={styles.primaryText}>{saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Guardar dirección'}</Text></Pressable>
+      <Pressable style={[styles.primary,{backgroundColor:brand.primary},saving&&styles.disabled]} onPress={() => void save()} disabled={saving}><Text style={[styles.primaryText,{color:brand.onPrimary}]}>{saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Guardar dirección'}</Text></Pressable>
+      </View>
     </View>;
   }
 
   const main = addresses.find(item => item.default), others = addresses.filter(item => item !== main);
-  const row = (item: CustomerAddress) => <View key={item.id}>
+  const row = (item: CustomerAddress) => <View key={item.id} style={styles.addressCard}>
     <View style={styles.row}>
       <Pressable style={styles.rowMain} onPress={() => open(item)} accessibilityRole="button" accessibilityLabel={`Editar ${item.label}`}>
-        <Ionicons name="location-outline" size={22} color={colors.ink} />
+        <Ionicons name="location-outline" size={22} color={brand.primary} />
         <View style={styles.copy}>
           {!item.default ? <Text style={styles.rowLabel}>{item.label}</Text> : null}
           <Text style={styles.rowTitle}>{[item.address, item.unit].filter(Boolean).join(', ')}</Text>
@@ -129,13 +131,13 @@ export function AddressManager({ onBack }: { onBack: () => void }) {
   </View>;
 
   return <View style={styles.section}>
-    <Header title="Mis direcciones" onBack={onBack} />
+    {!embedded && <Header title="Mis direcciones" onBack={onBack} />}
     {loading ? <Text style={styles.help}>Cargando direcciones…</Text> : !addresses.length ? <View style={styles.empty}><Ionicons name="location-outline" size={34} color={colors.muted} /><Text style={styles.rowTitle}>Aún no tienes direcciones</Text><Text style={styles.help}>Agrega una para seleccionarla durante la compra.</Text></View> : <>
       {main ? <><Text style={styles.sectionTitle}>Dirección de entrega</Text>{row(main)}</> : null}
       {others.length ? <><Text style={[styles.sectionTitle, styles.spaced]}>Otras direcciones</Text>{others.map(row)}</> : null}
     </>}
     {message ? <Text style={[styles.message,{color:brand.primaryDark}]} accessibilityLiveRegion="polite">{message}</Text> : null}
-    <Pressable style={[styles.primary,{backgroundColor:brand.primary}]} onPress={() => open(null)}><Text style={styles.primaryText}>Agregar dirección</Text></Pressable>
+    <Pressable style={[styles.primary,{backgroundColor:brand.primary}]} onPress={() => open(null)}><Text style={[styles.primaryText,{color:brand.onPrimary}]}>Agregar dirección</Text></Pressable>
   </View>;
 }
 
@@ -153,15 +155,17 @@ function Field(props: React.ComponentProps<typeof TextInput> & { label: string }
 
 const styles = StyleSheet.create({
   section: { gap: spacing.md },
+  formCard: { gap: spacing.md, padding: 16, borderRadius: 18, backgroundColor: colors.surface },
+  addressCard: { padding: 14, borderRadius: 18, backgroundColor: colors.surface },
   header: { minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 56 }, backButton: { position: 'absolute', left: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line }, headerTitle: { color: colors.ink, fontSize: 16, fontWeight: '900', textAlign: 'center' },
-  sectionTitle: { marginTop: spacing.sm, color: colors.ink, fontSize: 18, fontWeight: '900' }, spaced: { marginTop: spacing.lg },
+  sectionTitle: { marginTop: spacing.sm, color: colors.ink, fontSize: 16, fontWeight: '800' }, spaced: { marginTop: spacing.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm }, rowMain: { flex: 1, minHeight: 56, flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingVertical: 6 }, copy: { flex: 1, gap: 2 },
   rowLabel: { color: colors.muted, fontSize: 11, fontWeight: '800' }, rowTitle: { color: colors.ink, fontSize: 15, lineHeight: 21 }, help: { color: colors.muted, fontSize: 12, lineHeight: 17 },
-  more: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20 },
+  more: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 20 },
   menu: { marginLeft: 38, marginBottom: spacing.sm, paddingVertical: 4, borderWidth: 1, borderColor: colors.line, borderRadius: radii.md, backgroundColor: colors.surface }, menuItem: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md }, menuText: { color: colors.ink, fontSize: 14 },
-  empty: { alignItems: 'center', gap: 6, paddingVertical: spacing.xl },
+  empty: { alignItems: 'center', gap: 10, padding: 24, borderRadius: 18, backgroundColor: colors.surface },
   fieldLabel: { marginBottom: 6, color: colors.text, fontSize: 12, fontWeight: '700' }, input: { minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1, borderColor: colors.line, borderRadius: radii.md, backgroundColor: colors.surface, color: colors.ink }, multiline: { minHeight: 88, textAlignVertical: 'top' },
   helperRow: { marginTop: -8, flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }, chip: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, borderRadius: radii.md, backgroundColor: colors.canvas }, chipActive: { backgroundColor: colors.ink }, chipText: { color: colors.ink, fontWeight: '700' }, chipTextActive: { color: colors.surface },
-  primary: { marginTop: spacing.md, minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 26, backgroundColor: colors.primary }, primaryText: { color: colors.surface, fontWeight: '900' }, disabled: { opacity: 0.6 }, message: { color: colors.primaryDark, fontWeight: '800', textAlign: 'center' }, suggestions: { marginTop: -spacing.sm, borderWidth: 1, borderColor: colors.line, borderRadius: radii.md, backgroundColor: colors.surface, overflow: 'hidden' }, suggestion: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.line }, suggestionText: { flex: 1, color: colors.ink, fontSize: 11, lineHeight: 16 },
+  primary: { marginTop: spacing.md, minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary }, primaryText: { color: colors.surface, fontWeight: '900' }, disabled: { opacity: 0.6 }, message: { color: colors.primaryDark, fontWeight: '800', textAlign: 'center' }, suggestions: { marginTop: -spacing.sm, borderWidth: 1, borderColor: colors.line, borderRadius: radii.md, backgroundColor: colors.surface, overflow: 'hidden' }, suggestion: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.line }, suggestionText: { flex: 1, color: colors.ink, fontSize: 11, lineHeight: 16 },
 });

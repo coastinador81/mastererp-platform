@@ -53,9 +53,38 @@ export function estudioVideoDetail(card: EstudioCard, withResolution = false): s
     .filter(Boolean).join(' · ');
 }
 
-/** Búsqueda de la Biblioteca por nombre, sin distinguir mayúsculas ni tildes. */
+/** Tipo de pieza, por la tarjeta «Para crear» que la pidió (o por lo que ya sirvió su Google Cloud). */
+export type EstudioPieceKind = 'video' | 'image' | 'voice' | 'music';
+
+export function estudioPieceKind(card: EstudioCard, served?: EstudioCard | null): EstudioPieceKind {
+  const item = card.items?.[0]?.title?.toLowerCase() ?? '';
+  if (item === 'imagen' || served?.mediaKind === 'image') return 'image';
+  if (item.startsWith('voz')) return 'voice';
+  if (item.startsWith('música') || item.startsWith('musica')) return 'music';
+  return 'video';
+}
+
+/** Filtros de la Biblioteca (boceto v3). */
+export type EstudioLibraryFilter = 'all' | 'video' | 'image' | 'audio';
+export const ESTUDIO_LIBRARY_FILTERS: readonly { id: EstudioLibraryFilter; label: string }[] = [
+  { id: 'all', label: 'Todos' }, { id: 'video', label: 'Vídeos' }, { id: 'image', label: 'Imágenes' }, { id: 'audio', label: 'Voz y música' },
+];
+
+export function estudioFilterMatches(kind: EstudioPieceKind, filter: EstudioLibraryFilter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'audio') return kind === 'voice' || kind === 'music';
+  return kind === filter;
+}
+
+/**
+ * Búsqueda de la Biblioteca por nombre o producto, sin distinguir mayúsculas ni tildes: el título, la escena y los
+ * elementos que la tarjeta cita (personas, productos y lugares).
+ */
 export function estudioMatches(card: EstudioCard, query: string): boolean {
   const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
-  const wanted = fold(query);
-  return !wanted || fold(card.title).includes(wanted);
+  const wanted = fold(query).replace(/^@/, '');
+  if (!wanted) return true;
+  const texts = [card.title, ...(card.scenes ?? []).flatMap(scene => [scene.title, scene.subtitle ?? '',
+    ...(scene.tags ?? []).map(tag => tag.label)])];
+  return texts.some(text => fold(text).replace(/@/g, '').includes(wanted));
 }

@@ -143,3 +143,97 @@ def test_download_uses_the_readable_name(monkeypatch):
     res = client.get('/api/uony/estudio/clips/job-1/media?download=1')
     assert res.headers['content-disposition'] == (
         'attachment; filename="animacion-kheledautomatic-atardecer_2026-12-11.mp4"')
+
+
+QUOTE = '9a0e1c42-1111-4222-8333-444455556666'
+ASSET = '7b1d2e33-1111-4222-8333-444455556666'
+
+
+class _PieceConn:
+    def __init__(self, store):
+        self.store = store
+
+    def execute(self, sql, params=()):
+        text = ' '.join(sql.split())
+        self.store['sql'].append(text)
+        if 'FROM creative_execution_quotes' in text:
+            return _Rows({'id': QUOTE, 'expires_at': None, 'quote_snapshot': {}} if params[1] == QUOTE else None)
+        if 'FROM creative_assets WHERE' in text:
+            return _Rows({'current_revision': 3})
+        if 'SELECT r.role' in text:
+            return _Rows({'role': 'generated_video'})
+        if text.startswith('INSERT INTO creative_estudio_hidden_pieces'):
+            self.store['hidden'].add(params[1])
+            return _Rows(None)
+        if 'SELECT quote_id FROM creative_estudio_hidden_pieces' in text:
+            return _RowsAll([{'quote_id': q} for q in sorted(self.store['hidden'])])
+        if text.startswith('CREATE TABLE'):
+            return _Rows(None)
+        return _Conn().execute(sql, params)
+
+
+class _RowsAll(_Rows):
+    def fetchall(self):
+        return self.row
+
+
+class _PieceDb:
+    def __init__(self):
+        self.store = {'sql': [], 'hidden': set()}
+
+    @contextmanager
+    def connect(self):
+        yield _PieceConn(self.store)
+
+
+def _piece_client(monkeypatch, status='ready', adopted=True):
+    db = _PieceDb()
+    calls = {'revoked': [], 'deleted': []}
+    monkeypatch.setattr(route, 'require_user', lambda c, r: {'id': 'u1', 'google_subject': 'g1'})
+    monkeypatch.setattr(route, 'require_origin', lambda request, origin: None)
+    monkeypatch.setattr(route, 'quote_job_status', lambda c, user, row, now: {
+        'quoteId': QUOTE, 'status': status, 'jobId': 'job-1'})
+
+    def resolve(c, user_id, job_id):
+        if not adopted:
+            raise route.ClipsOnlyDriveDeliveryStoreError('sin pieza')
+        return AdoptedClip(receipt=RECEIPT, asset_id=ASSET)
+
+    monkeypatch.setattr(route, 'clips_only_resolve_adopted_clip', resolve)
+    monkeypatch.setattr(route, 'revoke_creative_asset', lambda c, user, asset_id, *, expected_revision, reason:
+                        calls['revoked'].append((str(asset_id), expected_revision)) or True)
+    monkeypatch.setattr(route, 'delete_piece_files', lambda http, token, receipt, *, job_id, role:
+                        calls['deleted'].append((token, receipt.name, job_id, role)) or 2)
+    app = FastAPI()
+    app.include_router(route.routes(SimpleNamespace(encryption_key=KEY, origin='https://x'), db,
+                                    SimpleNamespace(refresh=lambda refresh: 'tok')))
+    return TestClient(app), db, calls
+
+
+def test_deleting_a_piece_hides_it_revokes_it_and_removes_its_files(monkeypatch):
+    client, db, calls = _piece_client(monkeypatch)
+    res = client.delete(f'/api/uony/estudio/pieces/{QUOTE}')
+    assert res.status_code == 200
+    assert res.json() == {'quoteId': QUOTE, 'deleted': True, 'cloudFilesDeleted': 2}
+    assert calls['revoked'] == [(ASSET, 3)]
+    assert calls['deleted'] == [('tok', RECEIPT.name, 'job-1', 'generated_video')]
+    assert client.get('/api/uony/estudio/pieces/hidden').json() == {'quoteIds': [QUOTE]}
+
+
+def test_a_piece_that_never_got_saved_is_only_hidden(monkeypatch):
+    client, db, calls = _piece_client(monkeypatch, status='generated_delivery_failed', adopted=False)
+    assert client.delete(f'/api/uony/estudio/pieces/{QUOTE}').json()['cloudFilesDeleted'] == 0
+    assert not calls['revoked'] and not calls['deleted'] and db.store['hidden'] == {QUOTE}
+
+
+def test_a_piece_being_created_is_not_deleted(monkeypatch):
+    client, db, calls = _piece_client(monkeypatch, status='creating')
+    res = client.delete(f'/api/uony/estudio/pieces/{QUOTE}')
+    assert res.status_code == 409 and res.json()['detail']['error'] == 'piece_busy'
+    assert not db.store['hidden'] and not calls['revoked']
+
+
+def test_someone_elses_piece_is_not_found(monkeypatch):
+    client, db, calls = _piece_client(monkeypatch)
+    res = client.delete('/api/uony/estudio/pieces/11111111-2222-4333-8444-555555555555')
+    assert res.status_code == 404 and not db.store['hidden']
