@@ -1,3 +1,4 @@
+from math import isfinite
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -21,6 +22,10 @@ def _claims(event: dict[str, Any]) -> dict[str, Any]:
 
 
 def _validate_product_attributes(payload: dict[str, Any]) -> None:
+    if "price" in payload:
+        price = payload["price"]
+        if type(price) not in (int, float) or not isfinite(price) or price <= 0:
+            raise HttpError(400, "Price must be a positive finite number", code="invalid_request")
     attributes = payload.get("attributes")
     if attributes is None:
         return
