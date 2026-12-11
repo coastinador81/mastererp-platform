@@ -22,6 +22,8 @@ from .creative_estudio_shot_video import (DECLARATION as SHOT_VIDEO_DECLARATION,
                                           TOOL_NAME as SHOT_VIDEO_TOOL, ShotVideoTools)
 from .creative_audio_tools import (MUSIC_DECLARATION, MUSIC_PENDING, MUSIC_TOOL, VOICE_DECLARATION, VOICE_PENDING,
                                    VOICE_TOOL, MusicTools, VoiceoverTools)
+from .creative_estudio_montage_tool import (DECLARATION as MONTAGE_DECLARATION, PENDING_REPLY as MONTAGE_PENDING,
+                                            TOOL_NAME as MONTAGE_TOOL, MontageTools)
 from .products import find, fail
 from .product_guide import DECLARATION as GUIDE_DECLARATION
 from .incident_guide import IncidentTools, DECLARATIONS as INCIDENT_DECLARATIONS
@@ -42,6 +44,7 @@ ESTUDIO_PIECES={
     VOICE_TOOL:('voiceover',VOICE_PENDING,'voiceover_pending','Presenta primero la voz en off preparada.'),
     MUSIC_TOOL:('music',MUSIC_PENDING,'music_pending','Presenta primero la música preparada.'),
     SHOT_VIDEO_TOOL:('shot_video',SHOT_VIDEO_PENDING,'shot_pending','Presenta primero el vídeo del plano preparado.'),
+    MONTAGE_TOOL:('montage',MONTAGE_PENDING,'montage_pending','Presenta primero el montaje preparado.'),
 }
 
 DECLARATIONS=[
@@ -75,7 +78,7 @@ def form_requested(user_text):
 
 
 class BusinessTools(ProductTools):
-    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,ESTUDIO_PHOTOS_DECLARATION,SHOT_VIDEO_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
+    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,TEXT_IMAGE_DECLARATION,VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,ESTUDIO_PHOTOS_DECLARATION,SHOT_VIDEO_DECLARATION,MONTAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
 
     def __init__(self,status,database,user,active,request_id,incidents=None,materials=None,thread_id=None,user_text=''):
         super().__init__(status,database,user,active)
@@ -105,6 +108,7 @@ class BusinessTools(ProductTools):
         self.voiceover=VoiceoverTools(thread_id)
         self.music=MusicTools(thread_id)
         self.shot_video=ShotVideoTools(thread_id)  # Vídeo de un plano desde su imagen (10-12).
+        self.montage=MontageTools(thread_id)  # Montaje de las piezas listas, sin coste (11-12).
         # Piloto automático (10-12): Uony lee en qué punto están las piezas del hilo. Solo lectura.
         self.estudio_progress=EstudioProgressTools(database,user,thread_id)
         self.estudio_photos=EstudioPhotosTools(database,user)  # Fotos del cliente como referencia (11-12).
