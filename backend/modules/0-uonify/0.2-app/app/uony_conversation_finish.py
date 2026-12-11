@@ -24,6 +24,7 @@ from .uony_erp_focus import validate_erp_result
 from .uony_read_intent import counted
 from .uony_semantic_worker import validate_drive_result
 from .uony_voice_truth import accurate_voice_reply
+from .uony_listing_text import clean_listing
 
 
 def finish(worker, job, body, context, reply, usage, agent_model=None, agent_effort=None, *, voice_model,
@@ -160,7 +161,7 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
             followup=worker.requirements.get_for(c,user,form['context']['sku'])['evaluation'].get('connectionActions',[])
             actions=list({action['provider']:action for action in actions+followup}.values())
         drive=getattr(context,'drive_read',None)
-        reply=accurate_voice_reply(reply,status['liveVoice'])
+        reply=accurate_voice_reply(clean_listing(reply),status['liveVoice'])
         estudio_card=text_video.card if text_video else None
         c.execute("""UPDATE uony_requests SET status='success',reply=%s,usage=%s,
             product_changes=%s,connection_actions=%s,conversation_form=%s,

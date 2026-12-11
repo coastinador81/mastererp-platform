@@ -21,6 +21,7 @@ of AI-17 (provisional_text, read by the browser while the job runs).
 import time
 
 from .uony_form_guard import requests_missing_form
+from .uony_listing_text import clean_listing
 from .uony_stream_transport import MAX_VISIBLE_CHARS
 from .uony_voice_truth import mentions_voice_feature
 
@@ -117,7 +118,7 @@ class ProvisionalText:
             self.blocked = True
             self.queue.stream_clear(self.job)
         else:
-            self.queue.stream_partial(self.job, prefix)
+            self.queue.stream_partial(self.job, clean_listing(prefix))
 
     def clear(self):
         self.blocked = False
