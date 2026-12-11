@@ -312,7 +312,7 @@ def veo_request(project: str, model: str, prompt: str,
         'sampleCount': 1,
         'durationSeconds': duration_seconds if duration_seconds is not None else (8 if media else 4),
         'resolution': VERIFIED_VIDEO_RESOLUTION, 'aspectRatio': aspect_ratio,
-        'generateAudio': True, 'personGeneration': 'disallow'}
+        'generateAudio': True, 'personGeneration': 'allow_adult'}
     if output_uri is not None:
         parameters['storageUri'] = output_uri
     return VideoRequest(endpoint, model,
