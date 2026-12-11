@@ -17,3 +17,10 @@
 .amz-listing-severity { display: inline-block; min-width: 48px; margin-right: 8px; font-weight: 500; }
 .amz-listing-result small { color: var(--muted); }
 @media (max-width: 640px) { .amz-listing-grid { grid-template-columns: 1fr; } .amz-listing-row { flex-direction: column; align-items: stretch; } }
+/* Datos de proveedor (pedidos, envíos e informes): tabla regular de 14 px como el estándar. */
+.amz-ops-tabs { display: flex; gap: 8px; margin: 12px 0; border-bottom: 1px solid var(--line); }
+.amz-ops-tabs button[aria-selected=true] { color: var(--blue-dark); border-bottom: 2px solid var(--blue-dark); border-radius: 0; }
+.amz-ops-scroll { overflow-x: auto; max-height: 320px; }
+.amz-ops-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; font-weight: 400; color: #667085; }
+.amz-ops-table th { background: #F4F7FB; color: #374151; font-weight: 500; text-align: left; padding: 8px; border-bottom: 1px solid #E8EDF3; white-space: nowrap; }
+.amz-ops-table td { padding: 8px; border-bottom: 1px solid #E8EDF3; vertical-align: top; }
