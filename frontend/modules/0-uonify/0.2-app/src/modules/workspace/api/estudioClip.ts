@@ -185,8 +185,10 @@ export async function clipPreview(jobId: string, signal?: AbortSignal): Promise<
 export interface ClipCloud { mimeType: string; fileName: string; folderUrl: string; driveFileId: string | null }
 
 /** 6) GET /api/uony/estudio/clips/{jobId}/cloud — tipo, carpeta de su consola de Cloud y, si ya la guardó, su Drive. */
-export async function clipCloud(jobId: string, signal?: AbortSignal): Promise<ClipCloud> {
-  const c = await api.get<Partial<ClipCloud> | null>(`/uony/estudio/clips/${encodeURIComponent(jobId)}/cloud`, { signal });
+export async function clipCloud(jobId: string, signal?: AbortSignal, title?: string): Promise<ClipCloud> {
+  // El título da nombre legible a la pieza en su carpeta de tipo del Cloud (video/, imagen/, voz/, musica/).
+  const query = title?.trim() ? `?title=${encodeURIComponent(title.trim().slice(0, 120))}` : '';
+  const c = await api.get<Partial<ClipCloud> | null>(`/uony/estudio/clips/${encodeURIComponent(jobId)}/cloud${query}`, { signal });
   if (!c || !text(c.mimeType) || !text(c.fileName) || typeof c.folderUrl !== 'string'
     || !c.folderUrl.startsWith('https://console.cloud.google.com/')) throw bad(c);
   const drive = typeof c.driveFileId === 'string' && /^[A-Za-z0-9_-]{10,128}$/.test(c.driveFileId) ? c.driveFileId : null;
@@ -194,8 +196,9 @@ export async function clipCloud(jobId: string, signal?: AbortSignal): Promise<Cl
 }
 
 /** URL de la pieza servida desde el bucket del cliente (misma sesión). `download`: la baja como archivo. */
-export function clipMediaUrl(jobId: string, download = false): string {
-  return apiUrl(`/uony/estudio/clips/${encodeURIComponent(jobId)}/media${download ? '?download=1' : ''}`);
+export function clipMediaUrl(jobId: string, download = false, title?: string): string {
+  const named = download && title?.trim() ? `&title=${encodeURIComponent(title.trim().slice(0, 120))}` : '';
+  return apiUrl(`/uony/estudio/clips/${encodeURIComponent(jobId)}/media${download ? `?download=1${named}` : ''}`);
 }
 
 /** Código de error card-safe del backend (409 `creative_input_not_owned`, 400 `not_authorizable`/`not_confirmable`, etc.). */
@@ -219,7 +222,7 @@ export interface EstudioClipClient {
   quoteJob(threadId: string, quoteId: string, signal?: AbortSignal): Promise<ClipQuoteJob>;
   preview(jobId: string, signal?: AbortSignal): Promise<ClipPreview>;
   /** La pieza en su Google Cloud. Opcional: sin él (maquetas, pruebas antiguas) se sigue el camino de Drive. */
-  cloud?(jobId: string, signal?: AbortSignal): Promise<ClipCloud>;
+  cloud?(jobId: string, signal?: AbortSignal, title?: string): Promise<ClipCloud>;
 }
 
 /** Cliente REAL (rutas HTTP del contrato v1). */

@@ -25,7 +25,7 @@ describe('pieza desde el Google Cloud del cliente', () => {
     const { result } = renderHook(() => useChatClip({ plan, quoteId: QUOTE, client: c }));
     await waitFor(() => expect(result.current.phase).toBe('ready'));
     expect(result.current.card?.mediaUrl).toBe('/api/uony/estudio/clips/job-1/media');
-    expect(result.current.card?.downloadUrl).toBe('/api/uony/estudio/clips/job-1/media?download=1');
+    expect(result.current.card?.downloadUrl).toBe('/api/uony/estudio/clips/job-1/media?download=1&title=Reloj');
     expect(result.current.card?.cloudFolderUrl).toContain('console.cloud.google.com');
     expect(result.current.card?.mediaKind).toBe('video');
     expect(c.preview).not.toHaveBeenCalled();
