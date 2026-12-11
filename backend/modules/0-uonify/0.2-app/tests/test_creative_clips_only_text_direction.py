@@ -9,7 +9,7 @@ import pytest
 from app.creative_batch_pricing import batch_pricing_readiness
 from app.creative_clips_only_text_direction import (
     _AUDIO_RULE, _CAMERA_PHRASES, _LIMITS, ClipsOnlyTextDirectionError,
-    TextVideoBrief, _asks_for_people, compile_clips_only_text_batch,
+    TextVideoBrief, _asks_for_minors, compile_clips_only_text_batch,
     parse_text_video_brief, text_video_card_summary)
 from app.creative_google_request_loader import google_request_from_snapshot
 from app.creative_planning import AUDITED_PROJECT
@@ -45,11 +45,11 @@ def test_text_brief_compiles_one_audited_text_to_video_request():
     # 8 s, 720p, 16:9, con sonido y sin personas; sin storageUri (lo pone el despacho) ni entradas.
     assert request.body['parameters'] == {
         'sampleCount': 1, 'durationSeconds': 8, 'resolution': '720p', 'aspectRatio': '16:9',
-        'generateAudio': True, 'personGeneration': 'disallow'}
+        'generateAudio': True, 'personGeneration': 'allow_adult'}
     assert request.input_manifest == ()
     assert set(request.body['instances'][0]) == {'prompt'}
     assert directed.voiceovers == () and directed.execution_authorized is False
-    assert directed.skill_version == 'clips-only-text/1'
+    assert directed.skill_version == 'clips-only-text/2'
     assert len(directed.skill_source_sha256) == 64 and len(directed.strategy_sha256) == 64
 
 
@@ -65,7 +65,7 @@ def test_prompt_is_english_template_with_limits_and_never_the_card_text():
         assert part in prompt
     for limit in _LIMITS:
         assert limit in prompt
-    assert 'No people' in prompt and 'No on-screen text' in prompt
+    assert 'Any person shown is an adult' in prompt and 'No on-screen text' in prompt
     assert BRIEF['titleEs'] not in prompt and BRIEF['summaryEs'] not in prompt
     assert len(prompt) <= 4000
 
@@ -206,55 +206,46 @@ def test_card_texts_are_measured_in_utf16_units_like_the_interface(field, limit)
     assert caught.value.fields == {field: 'too_long'}
 
 
-# --- M2: sin personas por ahora. La plantilla las prohíbe y la petición va con personGeneration='disallow'.
+# --- 11-12-2026: personas adultas sí (manos, muñeca, personajes); niños y menores no. personGeneration='allow_adult'.
 @pytest.mark.parametrize('field, text', [
-    ('scene', 'A woman walks her dog on a sunny beach'),
-    ('action', 'Two hands knead bread dough on a wooden table'),
-    ('action', 'Someone picks up the cup and drinks'),
-    ('ending', "A woman’s hand takes the bottle from the shelf"),
-    ('cameraDetail', 'Over the shoulder of a man who reads'),
+    ('scene', 'A girl walks her dog on a sunny beach'),
     ('style', 'Warm home video look, children playing'),
-    ('sound', 'A crowd cheers in the distance'),
-    ('scene', 'There are no people. Hands hold a cup.'),
-    ('scene', 'With no wind, a man flies a kite on the hill'),
+    ('ending', "A boy’s hand takes the bottle from the shelf"),
+    ('cameraDetail', 'Over the shoulder of a teenager who reads'),
+    ('scene', 'There are no adults. A baby holds a cup.'),
+    ('scene', 'With no wind, a kid flies a kite on the hill'),
 ])
-def test_a_brief_that_asks_for_people_fails_closed_naming_only_the_field(field, text):
+def test_a_brief_that_asks_for_minors_fails_closed_naming_only_the_field(field, text):
     with pytest.raises(ClipsOnlyTextDirectionError) as caught:
         _compile(**{field: text})
-    assert caught.value.fields == {field: 'people'}
+    assert caught.value.fields == {field: 'minors'}
     assert text not in str(caught.value)
 
 
-def test_every_field_with_people_is_named_and_the_spanish_card_text_is_not_checked():
+def test_every_field_with_minors_is_named_and_the_spanish_card_text_is_not_checked():
     with pytest.raises(ClipsOnlyTextDirectionError) as caught:
-        _compile(scene='A man on a red bicycle', action='A girl waves at the camera from the street')
-    assert caught.value.fields == {'action': 'people', 'scene': 'people'}
-    # En español van las categorías del producto («perfume de mujer»): el resumen no se contrasta.
-    assert _compile(summaryEs='Tu perfume de mujer sobre mármol blanco, con luz suave.').batch.requests
+        _compile(scene='A boy on a red bicycle', action='A girl waves at the camera from the street')
+    assert caught.value.fields == {'action': 'minors', 'scene': 'minors'}
+    assert _compile(summaryEs='Un reloj para niños sobre mármol blanco, con luz suave.').batch.requests
 
 
 @pytest.mark.parametrize('text', [
-    'An empty beach at sunset with no people',
-    'An empty street without any people or cars',
-    'An empty park with no animals or people',
-    'No people, faces or hands appear; neither people nor hands are visible',
-    "A women's perfume bottle on white marble",
-    "A men’s leather watch and a kids' backpack on a wooden bench",
-    'Close-up of the watch face as the second hand sweeps past the hour hand',
-    "The hands of the clock spin and the watch's face glints",
-    'A jar of face cream and a tube of hand cream next to hand towels',
-    'A hand-painted vase, a hands-free speaker and second-hand books',
-    'The phone lies face down on the table',
-    'Handmade soap, a snowman and a people-free beach',
+    'A woman walks her dog on a sunny beach',
+    'Two hands knead bread dough on a wooden table',
+    'Close-up of a man’s wrist wearing the watch as he adjusts his cuff',
+    'A crowd of adults cheers in the distance',
+    'An empty park with no children or animals',
+    "A kids' backpack and a girls' dress on a wooden bench",
+    'A baby-blue vase on white marble',
 ])
-def test_naming_a_listed_word_without_asking_for_a_person_is_accepted(text):
-    assert _asks_for_people(text) is False
+def test_adults_and_body_parts_are_accepted(text):
+    assert _asks_for_minors(text) is False
     assert _compile(scene=text).batch.requests[0].mode == 'text_to_video'
 
 
-def test_the_base_brief_does_not_ask_for_people():
+def test_the_base_brief_does_not_ask_for_minors():
     for field in ('scene', 'action', 'style', 'sound', 'ending'):
-        assert _asks_for_people(BRIEF[field]) is False
+        assert _asks_for_minors(BRIEF[field]) is False
 
 
 def test_only_the_audited_project_can_compile():

@@ -51,7 +51,7 @@ _BRIEF_INVALID = {'error': 'brief_invalid',
 class ClipsOnlyTextQuoteError(Exception):
     """Fallo card-safe de la cotización: `detail` = {'error', 'message'}, sin trazas ni datos internos.
 
-    En brief_invalid lleva además `fields`, {campo: motivo} sin valores (por ejemplo, {'scene': 'people'}),
+    En brief_invalid lleva además `fields`, {campo: motivo} sin valores (por ejemplo, {'scene': 'minors'}),
     para que el modelo corrija el brief. Es para el modelo: al navegador solo va `message`."""
 
     def __init__(self, detail: dict) -> None:

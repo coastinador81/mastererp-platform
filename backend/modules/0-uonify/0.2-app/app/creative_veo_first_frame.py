@@ -90,7 +90,7 @@ def veo_first_frame_request(project: str, model: str, prompt: str,
         'sampleCount': 1,
         'durationSeconds': duration_seconds if duration_seconds is not None else 8,
         'resolution': VERIFIED_VIDEO_RESOLUTION, 'aspectRatio': aspect_ratio,
-        'generateAudio': True, 'personGeneration': 'disallow'}
+        'generateAudio': True, 'personGeneration': 'allow_adult'}
     if output_uri is not None:
         parameters['storageUri'] = output_uri
     endpoint = (f'https://{veo_endpoint_host(location)}/v1/projects/{project}'
