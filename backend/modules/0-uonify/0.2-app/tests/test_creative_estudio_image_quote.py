@@ -218,3 +218,20 @@ def test_the_client_quality_picks_the_model_and_shows_on_the_card(monkeypatch, q
 def test_an_unknown_quality_is_refused():
     with pytest.raises(Exception):
         compile_estudio_text_image({**BRIEF, 'quality': 'maxima'}, project=AUDITED_PROJECT)
+
+
+def test_elements_enter_as_named_references_in_the_prompt():
+    from app.creative_image_references import ImageGcsReference
+    refs = tuple(ImageGcsReference(f'gs://cliente-bucket/x/{n}.jpg', 'image/jpeg', 100, f'{n:064x}', n) for n in (1, 2))
+    directed = compile_estudio_text_image(
+        {**BRIEF, 'elements': ['@KheledAutomatic']}, project=AUDITED_PROJECT, references=refs,
+        reference_notes=('Reference images 1-2: product "KheledAutomatic".',))
+    prompt = str(directed.request.body)
+    assert 'Reference images 1-2: product "KheledAutomatic".' in prompt
+    assert 'exactly like its reference images' in prompt
+    assert len(directed.request.input_manifest) == 2
+
+
+def test_elements_without_photos_are_refused():
+    with pytest.raises(EstudioImageError):
+        compile_estudio_text_image({**BRIEF, 'elements': ['@Nadie']}, project=AUDITED_PROJECT)

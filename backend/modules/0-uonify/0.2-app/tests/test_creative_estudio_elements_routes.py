@@ -176,7 +176,13 @@ def test_peticion_invalida_422_sin_conexion(monkeypatch, base, tipo, nombre, n_f
 
 def test_nombre_de_120_caracteres_vale(monkeypatch, base):
     app, gcs = montar(monkeypatch, base)
-    assert crear(cliente(app), tipo='style', nombre='n' * 120).status_code == 201
+    assert crear(cliente(app), tipo='place', nombre='n' * 120).status_code == 201
+
+
+def test_estilo_ya_no_se_crea(monkeypatch, base):
+    # 11-12-2026 (dueño): Estilo retirado; la luz, el ángulo y la cámara van en la indicación de cada plano.
+    app, gcs = montar(monkeypatch, base)
+    assert crear(cliente(app), tipo='style', nombre='Noche').status_code == 422
 
 
 def test_cuerpo_json_422(monkeypatch, base):

@@ -53,7 +53,8 @@ it('la vista enseña las pestañas con su contador, las tarjetas con tipo y foto
   expect(screen.getByRole('heading', { level: 2, name: 'Elementos' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Todos 3' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByRole('tab', { name: 'Personajes 1' })).toBeInTheDocument();
-  expect(screen.getByRole('tab', { name: 'Estilos 0' })).toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: /Estilos/ })).not.toBeInTheDocument();
+  expect(within(panel).getByText('@Ana')).toBeInTheDocument();
   expect(within(panel).getByText('Personaje · 3 fotos')).toBeInTheDocument();
   expect(within(panel).getByText('Producto u objeto · 2 fotos')).toBeInTheDocument();
   expect(screen.queryByText(/piezas|con voz/)).not.toBeInTheDocument();
@@ -61,9 +62,6 @@ it('la vista enseña las pestañas con su contador, las tarjetas con tipo y foto
   await user.click(screen.getByRole('tab', { name: 'Lugares 1' }));
   expect(within(screen.getByRole('tabpanel')).queryByText('Ana')).not.toBeInTheDocument();
   expect(within(screen.getByRole('tabpanel')).getByText('Salón')).toBeInTheDocument();
-  await user.keyboard('{ArrowRight}');
-  expect(screen.getByRole('tab', { name: 'Estilos 0' })).toHaveFocus();
-  expect(screen.getByText('No tienes estilos todavía.')).toBeInTheDocument();
   // La tarjeta de la Biblioteca enseña hasta cuatro y lleva a la vista.
   const card = within(screen.getByRole('complementary', { name: 'Biblioteca' })).getByRole('region', { name: 'Elementos' });
   expect(within(card).getByRole('link', { name: 'Ver todos' })).toHaveAttribute('href', '/espacio/estudio/elementos');
@@ -138,7 +136,7 @@ it('enseña en llano el error del servidor junto al campo o arriba, y deja reint
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: 'Nuevo elemento' }));
   const dialog = screen.getAllByRole('dialog')[0];
-  await user.click(within(dialog).getByRole('button', { name: 'Estilo' }));
+  await user.click(within(dialog).getByRole('button', { name: 'Lugar' }));
   await user.type(within(dialog).getByLabelText('Nombre'), 'Luz cálida');
   await user.upload(fileInput(), [photo()]);
   await user.click(within(dialog).getByRole('button', { name: 'Guardar elemento' }));

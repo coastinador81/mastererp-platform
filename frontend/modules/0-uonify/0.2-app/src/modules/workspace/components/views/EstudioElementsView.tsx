@@ -4,7 +4,7 @@ import { Plus, Users } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import type { EstudioClipClient } from '../../api/estudioClip';
 import {
-  ESTUDIO_ELEMENT_LABELS, ESTUDIO_ELEMENT_TYPES, estudioPhotoCount, httpEstudioElementsClient,
+  ESTUDIO_ELEMENT_LABELS, ESTUDIO_ELEMENT_TYPES, estudioElementHandle, estudioPhotoCount, httpEstudioElementsClient,
   type EstudioElement, type EstudioElementType, type EstudioElementsClient,
 } from '../../api/estudioElements';
 import { setChatPanel } from '../../hooks/actions';
@@ -122,7 +122,8 @@ export function EstudioElementsPanel({ state, tab, onTab, onNew, onOpen, cloudRe
               <EstudioElementCover element={element} cloudReturns={cloudReturns} />
               {/* El espacio separa nombre y tipo al leer el botón en voz alta; en pantalla no ocupa. */}
               <strong>{element.name}</strong>{' '}
-              <small>{ESTUDIO_ELEMENT_LABELS[element.type].one} · {estudioPhotoCount(element.photoCount)}</small>
+              <small>{ESTUDIO_ELEMENT_LABELS[element.type].one} · {estudioPhotoCount(element.photoCount)}</small>{' '}
+              <small className="estudio-element-handle">{estudioElementHandle(element.name)}</small>
             </button>
           </li>
         ))}
@@ -136,7 +137,7 @@ export function EstudioElementsPanel({ state, tab, onTab, onNew, onOpen, cloudRe
         <span className="estudio-stage-icon" aria-hidden="true"><Users size={22} strokeWidth={1.6} /></span>
         <div className="estudio-stage-titles">
           <h2 id="estudio-elements-title">Elementos</h2>
-          <p>Personajes, productos, lugares y estilos para usar en cualquier pieza y que salgan siempre iguales.</p>
+          <p>Personajes, productos u objetos y lugares con tus fotos. Cítalos en el chat con @ y salen siempre iguales.</p>
         </div>
         <button type="button" className="estudio-elements-new" onClick={onNew}>
           <Plus size={16} strokeWidth={1.8} aria-hidden="true" /> Nuevo elemento

@@ -65,6 +65,7 @@ ADK_ALLOWED_TOOLS = frozenset({
     'prepare_montage',  # Montaje de las piezas listas (11-12): tarjeta «Para montar» en finish(), sin coste.
     'get_estudio_progress',  # Piloto automático (10-12): lectura de las piezas del hilo.
     'list_estudio_photos',  # Fotos del cliente como referencia (11-12): solo lectura.
+    'list_estudio_elements',  # Elementos del Estudio (@nombre) como referencia (11-12): solo lectura.
     'request_drive_scope', 'list_drive_folders', 'list_drive_files', 'get_drive_item',
     'count_drive_folders', 'read_drive_document',
     'get_finance_context', 'list_finance_documents', 'get_finance_document',  # ERP: GET, nunca en voz (C5).

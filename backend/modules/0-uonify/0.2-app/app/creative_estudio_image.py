@@ -89,6 +89,8 @@ class TextImageBrief(StrictBody):
     quality: Literal['alta', 'media', 'baja'] = 'media'
     # 11-12 («como en Flow»): números de las fotos del cliente (list_estudio_photos) que hacen de referencia.
     referencePhotos: list[int] = Field(default_factory=list, max_length=14)
+    # 11-12 (dueño): Elementos del Estudio citados con @ (personaje, producto u objeto, lugar); sus fotos son la referencia.
+    elements: list[str] = Field(default_factory=list, max_length=6)
     titleEs: str = Field(min_length=3, max_length=_CARD_TEXT_MAX['titleEs'])
     summaryEs: str = Field(min_length=8, max_length=_CARD_TEXT_MAX['summaryEs'])
 
@@ -97,6 +99,14 @@ class TextImageBrief(StrictBody):
     @classmethod
     def plain_text(cls, value):
         return _clean_text(value) if isinstance(value, str) else value
+
+    @field_validator('elements')
+    @classmethod
+    def element_handles(cls, value: list[str]) -> list[str]:
+        cleaned = [str(item).strip() for item in value]
+        if any(not 1 <= len(item) <= 121 or not item.isprintable() for item in cleaned):
+            raise _BriefRule('invalid')
+        return cleaned
 
     @field_validator('referencePhotos')
     @classmethod
@@ -146,10 +156,16 @@ _REFERENCE_RULE = ('The reference images show the real product: keep it exactly 
                    'composition described.')
 
 
-def _prompt(brief: TextImageBrief, with_references: bool = False) -> str:
+_KIND_EN = {'Personaje': 'character', 'Producto u objeto': 'product', 'Lugar': 'place'}
+_ELEMENTS_RULE = ('Each named element must look exactly like its reference images (same face and body for a character, '
+                  'same product with every detail and printed text, same place).')
+
+
+def _prompt(brief: TextImageBrief, with_references: bool = False, reference_notes: tuple = ()) -> str:
     return ' '.join((
         _OPENING,
         *((_REFERENCE_RULE,) if with_references else ()),
+        *((_ELEMENTS_RULE, *reference_notes) if reference_notes else ()),
         f'Subject: {_sentence(brief.subject)}',
         f'Setting: {_sentence(brief.setting)}',
         f'Composition: {_sentence(brief.composition)} Format: {_ASPECT_WORDS[brief.aspectRatio]}.',
@@ -173,14 +189,16 @@ def image_model(quality: str = IMAGE_QUALITY) -> str:
 
 
 def compile_estudio_text_image(brief: TextImageBrief | dict, *, project: str,
-                               references: tuple = ()) -> DirectedEstudioMedia:
+                               references: tuple = (), reference_notes: tuple = ()) -> DirectedEstudioMedia:
     """Dirección «imagen desde texto»: 1 imagen a 1K con el modelo del alias `imagen.rapida`, sin entradas."""
     parsed = parse_text_image_brief(brief)
     if project != AUDITED_PROJECT:
         raise EstudioImageError('El proyecto Google no coincide con la capacidad auditada.')
-    if len(references) != len(parsed.referencePhotos):
+    wanted = bool(parsed.referencePhotos or parsed.elements)
+    if (wanted != bool(references) or len(references) > 14
+            or (not parsed.elements and len(references) != len(parsed.referencePhotos))):
         raise EstudioImageError('Las fotos de referencia no corresponden al brief.')
-    prompt = _prompt(parsed, bool(references))
+    prompt = _prompt(parsed, bool(references), tuple(reference_notes))
     try:
         if references:
             request = image_reference_request(project, image_model(parsed.quality), prompt, tuple(references),
@@ -223,20 +241,41 @@ def quote_estudio_text_image(c, *, settings, user: dict, thread_id: str, brief,
     """Cotiza la imagen en el hilo Estudio dedicado y devuelve su tarjeta «Para crear» (sin proyectar). Con
     referencePhotos, las fotos propias del cliente entran como referencias (manifiesto de inputs propios)."""
     photos: tuple = ()
+    notes: list[str] = []
     try:
-        numbers = parse_text_image_brief(brief).referencePhotos
+        parsed_brief = parse_text_image_brief(brief)
+        numbers, handles = parsed_brief.referencePhotos, parsed_brief.elements
     except EstudioMediaError:
-        numbers = []   # el error de brief lo da quote_estudio_media con sus campos
+        numbers, handles = [], []   # el error de brief lo da quote_estudio_media con sus campos
+    if handles:
+        from .creative_estudio_photos import elements_by_handle
+        try:
+            elements = elements_by_handle(c, user, handles)
+        except ValueError:
+            raise EstudioMediaQuoteError({**_BRIEF_INVALID, 'message': 'No encuentro ese elemento o no tiene fotos.',
+                                          'fields': {'elements': 'invalid'}}) from None
+        for element in elements:
+            first = len(photos) + 1
+            photos += element.photos
+            last = len(photos)
+            span = f'{first}' if first == last else f'{first}-{last}'
+            notes.append(f'Reference image{"s" if first != last else ""} {span}: '
+                         f'{_KIND_EN.get(element.kind, "element")} "{element.handle[1:]}".')
     if numbers:
         from .creative_estudio_photos import photos_by_number
         try:
-            photos = photos_by_number(c, user, numbers)
+            photos += photos_by_number(c, user, numbers)
         except ValueError:
             raise EstudioMediaQuoteError({**_BRIEF_INVALID, 'fields': {'referencePhotos': 'invalid'}}) from None
+    if len(photos) > 14:
+        raise EstudioMediaQuoteError({**_BRIEF_INVALID, 'message': 'Son demasiadas fotos de referencia (máximo 14).',
+                                      'fields': {'elements': 'too_many'}})
     references = tuple(photo.reference for photo in photos)
+    reference_notes = tuple(notes)
 
     def compile_(parsed, *, project):
-        return compile_estudio_text_image(parsed, project=project, references=references)
+        return compile_estudio_text_image(parsed, project=project, references=references,
+                                          reference_notes=reference_notes)
 
     return quote_estudio_media(
         c, settings=settings, user=user, thread_id=thread_id, brief=brief, parse=parse_text_image_brief,
