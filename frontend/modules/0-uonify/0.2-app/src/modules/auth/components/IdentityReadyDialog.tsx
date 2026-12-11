@@ -15,7 +15,7 @@ export function IdentityReadyDialog() {
   const { ref, onKeyDown } = useNativeDialog(open, dismissProfile);
   const logout = async () => {
     setBusy(true);
-    try { await signOut(); } finally { setBusy(false); }
+    try { await signOut('this'); } finally { setBusy(false); }
   };
   return (
     <dialog ref={ref} className="uon-identity-ready" aria-labelledby="uon-identity-title" onKeyDown={onKeyDown}>

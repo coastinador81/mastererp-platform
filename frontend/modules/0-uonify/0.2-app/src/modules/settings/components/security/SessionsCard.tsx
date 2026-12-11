@@ -28,7 +28,7 @@ export function SessionsCard() {
     onSuccess: () => {
       toast.success('Sesiones cerradas en todos tus dispositivos');
       // Esta también se ha cerrado: se sale de Uonify.
-      void signOut();
+      void signOut('this');
     },
     onError: reason => toast.error('No se han podido cerrar las sesiones', { description: errorMessage(reason) }),
   });
