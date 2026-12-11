@@ -355,7 +355,8 @@ class ConversationWorker:
                 self.queue.provider_return(job)
                 self.finish(job,body,context,reply,usage,
                     agent_model=agent_model_for(handoff,selected) if job['engine']==ADK else None,
-                    agent_effort=AGENT_EFFORT if job['engine']==ADK else None)
+                    agent_effort=AGENT_EFFORT if job['engine']==ADK else None,
+                    voice=bool(handoff))
         except LeaseLost:
             return
         except EngineUnavailable:
@@ -390,7 +391,8 @@ class ConversationWorker:
                           provider_started,uncertain_if_started=True)
             except LeaseLost:return
 
-    def finish(self, job, body, context, reply, usage, agent_model=None, agent_effort=None):
+    def finish(self, job, body, context, reply, usage, agent_model=None, agent_effort=None,
+               voice=False):
         """Aplica lo preparado y guarda la respuesta del turno (uony_conversation_finish)."""
         finish_turn(self, job, body, context, reply, usage, agent_model, agent_effort,
-                    voice_model=VOICE_AGENT_MODEL)
+                    voice_model=VOICE_AGENT_MODEL, voice=voice)
