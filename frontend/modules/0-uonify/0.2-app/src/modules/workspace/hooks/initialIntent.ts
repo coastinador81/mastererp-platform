@@ -148,7 +148,12 @@ export function useInitialIntent(account: string | null, onboardingEntry = false
         composer.setStatus('');
       }
       const local = readPendingPrompt();
-      if (local && local !== delivery.text && !useComposerStore.getState().draft.trim()) composer.setDraft(local);
+      // Una petición escrita antes de volver a entrar (sesión caducada) se devuelve al cuadro UNA vez y se retira:
+      // si no, reaparecía cada vez que el cuadro se vaciaba, también tras enviar otro mensaje (visto 11-12 en ai-dev).
+      if (local && local !== delivery.text && !useComposerStore.getState().draft.trim()) {
+        composer.setDraft(local);
+        acknowledgePendingPrompt(local);
+      }
       if (!pending && tracked.current.has(request) && !completed.current.has(`active:${request}`) && threads.some(thread => thread.id === delivery.threadId)) {
         completed.current.add(`active:${request}`);
         if (!activeThreadId) useWorkspaceStore.getState().setActiveThread(delivery.threadId);
