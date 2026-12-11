@@ -107,7 +107,7 @@ def resolve_context(token, current, spaces):
     return 'connected', found[0], companies[0]['id'] if len(companies) == 1 else None
 
 
-def routes(settings, database, identity_link_callback=None):
+def routes(settings, database):
     router = APIRouter()
     config = load_mastererp_config()
     cipher = Fernet(settings.encryption_key)
@@ -174,8 +174,6 @@ def routes(settings, database, identity_link_callback=None):
             user = require_user(connection, request)
             body = {'connection': store.public_status(connection, user, listing), 'available': True,
                     'accessAllowed': allowed}
-            if settings.login_provider != 'cognito_google' and allowed and str(user['id']) in settings.identity_linking_user_ids:
-                body['connection']['identityLinkingAvailable'] = True
         return {**body, 'listingError': error} if error else body
 
     @router.post(BASE + '/start')
@@ -305,8 +303,6 @@ def routes(settings, database, identity_link_callback=None):
 
     @router.get('/api/auth/mastererp/callback')
     def callback(request: Request):
-        if identity_link_callback and request.query_params.get('state', '').startswith('identity_link_native_'):
-            return identity_link_callback(request, 'native')
         state, browser = request.query_params.get('state', ''), request.cookies.get(COOKIE, '')
         if len(state) > 256 or len(browser) > 256 or not browser:
             return finish(request, 'invalid_state')

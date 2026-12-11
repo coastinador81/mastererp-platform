@@ -2,9 +2,6 @@ import { api, ApiError } from '@/shared/api/client';
 import type { FinanceCollection, Page, Space } from './finance';
 import { MastererpError } from './errors';
 
-/** Origen de la pantalla de acceso de MasterERP (Hosted UI de Cognito de DEV): la ventana solo se abre ahí. */
-export const MASTERERP_LOGIN_ORIGIN = 'https://mastererp-dev-uonify-277352717693.auth.us-west-1.amazoncognito.com';
-
 /**
  * La cuenta del ERP la custodia el servidor de Uonify, como Drive (Consultor Google, C4): la
  * web nunca ve tokens de MasterERP ni ids internos. En la vista local responde la simulación
@@ -78,20 +75,6 @@ export const liveStatus = async (signal?: AbortSignal) => unwrap(await guarded((
 
 export const liveSelect = async (tenantId: string, companyId?: string) =>
   unwrap(await guarded(() => api.post<StatusBody>('/connections/erp/selection', companyId ? { tenantId, companyId } : { tenantId })));
-
-export const liveDisconnect = () => guarded(() => api.delete<unknown>('/connections/erp'));
-
-/**
- * Acceso a MasterERP en esta misma pestaña, sin ventana emergente: el servidor prepara el intento
- * ligado a la sesión y, al terminar, vuelve a /espacio?service=erp&erp=<resultado>. Solo se sale
- * hacia la pantalla de acceso de MasterERP; cualquier otro destino se rechaza.
- */
-export async function liveStart(service?: 'ecommerce'): Promise<string> {
-  const body = await guarded(() => api.post<{ authUrl?: unknown }>('/connections/erp/start', { popup: false, ...(service ? { service } : {}) }));
-  const url = URL.canParse(String(body.authUrl)) ? new URL(String(body.authUrl)) : null;
-  if (!url || url.origin !== MASTERERP_LOGIN_ORIGIN || url.username || url.password) throw new MastererpError(503, 'erp_unavailable');
-  return url.href;
-}
 
 export async function liveList<T>(collection: FinanceCollection, options: { after?: string; limit?: number; q?: string; signal?: AbortSignal } = {}): Promise<Page<T>> {
   const body = await guarded(() => api.get<{ items?: T[]; nextCursor?: string | null }>(`/erp/${KINDS[collection]}`, {

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { Space, SpaceContext } from '../api/finance';
 import { MastererpError } from '../api/errors';
-import { liveDisconnect, liveSelect, liveStatus, type LiveStatus } from '../api/live';
+import { liveSelect, liveStatus, type LiveStatus } from '../api/live';
 
 export type MastererpStatus = 'idle' | 'checking' | 'disconnected' | 'connected' | 'no-access' | 'error';
 
@@ -18,7 +18,6 @@ interface MastererpState {
   check: () => Promise<void>;
   selectTenant: (tenant: string) => Promise<void>;
   selectCompany: (company: string) => void;
-  disconnect: () => void;
 }
 
 const MODULE = 'erp.finance';
@@ -85,11 +84,6 @@ export const useMastererp = create<MastererpState>((set, get) => ({
     if (!context?.companies.some(item => item.id === company)) return;
     set({ status: 'checking', message: 'Validando espacio y permisos…', company: '' });
     void liveSelect(tenant, company).then(live => set(fromLive(live)), error => set(failure(error)));
-  },
-  disconnect: () => {
-    // El servidor revoca en Cognito y borra la conexión; aquí solo se olvida el estado.
-    void liveDisconnect().catch(() => undefined);
-    set({ status: 'disconnected', message: null, ...EMPTY });
   },
 }));
 

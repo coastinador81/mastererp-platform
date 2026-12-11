@@ -1,17 +1,16 @@
 # Aplicación Uonify
 
-## Recuperación de acceso y login unificado — preparado
+## Acceso central y contexto — activo en DEV
 
-Ecommerce distingue renovación, falta de membresía y errores temporales; permite
-recuperar acceso y volver a su espacio. El botón Google admite únicamente la ruta
-exacta de autorización del Cognito DEV configurado. Ver el contrato operativo en
-`backend/modules/0-uonify/0.2-app/LOGIN_COGNITO.md` de Platform. Cambio local sin
-validación funcional ni publicación; el login federado sigue desactivado por defecto.
+«Continuar con Google» e «Iniciar con correo» usan Cognito a través del backend.
+Ecommerce distingue renovación, falta de membresía y errores temporales. Para
+renovar abre el acceso central y conserva el destino. «Espacio y empresa» solo
+selecciona el contexto autorizado por la API; ya no ofrece vincular o desconectar
+MasterERP. Se retiran los clientes sin consumidores de esos controles antiguos.
 
-La tarjeta de vinculación explícita solo se monta si el backend admite al usuario
-en su lista piloto. Exige verificar Google y la cuenta nativa y confirmar después;
-un resultado incierto ofrece reconciliación del mismo intento. Su cobertura está
-en `src/modules/erp/__tests__/IdentityLinkCard.test.tsx`, pendiente de ejecución.
+Contrato y evidencia: `backend/modules/0-uonify/0.2-app/LOGIN_COGNITO.md` de Platform.
+Las pruebas relevantes son `ConnectionRecovery.test.tsx`, `RealData.test.tsx`,
+`OrdersWorkspace.test.tsx` y las de entrada y cierre de sesión en `modules/auth`.
 
 Carpeta `0.2-app` de la capa frontend. Antes de trabajar aquí, leer el [README de `0-uonify`](../README.md): sus Reglas comunes valen también para esta carpeta y aquí no se repiten.
 
@@ -184,6 +183,6 @@ La librería no se edita: para cambiar de versión no entra otro fichero de más
 - `edge/test_gate.mjs` llegó con una línea cambiada y sin partir: se parte en el siguiente cambio de `edge/` (excepción de 500 líneas, arriba).
 - Confirmar con el dueño que el nombre y el correo de `src/modules/settings/mocks/store.ts:28` son ficticios; si no lo son, se sustituyen por datos de `example.test` en un cambio propio. Los datos simulados usan siempre dominios reservados (`example.test`).
 - Los 5 `README.md` internos de `src/` y los 5 `.md` de `public/` del árbol aprobado no se subieron: decide el dueño si entran.
-- Acceso: hoy se entra con Google directo y sesión en cookie del backend; el contrato del equipo pide Cognito (`docs/FRONTEND_ARCHITECTURE.md:17` y `:23`). Sigue como excepción D6 (Reglas comunes, sección 3).
+- Acceso: DEV usa Cognito para Google y correo con una sesión en cookie del backend; contrato y estado comprobado en `backend/modules/0-uonify/0.2-app/LOGIN_COGNITO.md`.
 - El lanzador del equipo enlaza su «Chat principal» a `https://dev.uonify.com/` (`frontend/shared/module-launcher/module-launcher.mjs:3` y `2.2-finance/src/UonifyChatLink.jsx:5`): qué ve ese usuario al llegar a la puerta de DEV lo decide el dueño con el arquitecto.
 - La fecha de vigor de los textos legales (`FECHA_VIGOR`, `src/modules/public-site/components/legal/legalData.ts`) es la del día en que se publica la web con el apartado 3.2 del Estudio y el 8.3 de las Condiciones: la decisión del dueño del 02-12-2026, solo su clic en «Crear» crea y gasta (ver «Reglas de la web»). Es global y re-data todos los textos legales (decisión de Legal del 03-12-2026). Con ella sube la versión de consentimiento `terms` en la web (`src/modules/auth/model/legal.ts`) y en el servidor (`backend/modules/0-uonify/0.2-app/app/onboarding.py`, `DOCUMENTS`). Las tres versiones del paso «Condiciones» tienen que ser idénticas en los dos sitios o el alta da 409, y lo comprueba `src/modules/auth/__tests__/consentVersionsContract.test.ts`. `privacy` se queda en la del 09-11-2026. Publicar y borrar siguen con la regla del 22-10-2026 (el botón, o un «sí» claro mientras la tarjeta está a la vista, según el apartado 8.3). Por eso la tarjeta «Para publicar» (`src/modules/workspace/components/ConversationEstudioCard.tsx:203`) conserva su «o contesta «sí»».

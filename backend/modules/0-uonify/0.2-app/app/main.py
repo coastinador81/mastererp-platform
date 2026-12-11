@@ -32,7 +32,6 @@ from .google_drive_oauth import routes as drive_oauth_routes
 from .google_drive_routes import routes as drive_routes
 from .google_cloud_routes import routes as cloud_routes
 from .mastererp_oauth import routes as erp_connection_routes
-from .identity_link_routes import routes as identity_link_routes
 from .erp_routes import routes as erp_routes
 from .ecommerce_routes import routes as ecommerce_routes
 from .amazon_provider import AmazonProvider
@@ -167,11 +166,9 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     app.include_router(drive_router)
     app.include_router(drive_routes(settings, database, drive))
     app.include_router(cloud_router)
-    # ERP · Finanzas: conexión como Drive (incluye /api/auth/mastererp/callback) y sus pantallas.
+    # Contexto ERP y pantallas; el acceso central se registra con auth.routes.
     login_google = provider or GoogleProvider(settings)
-    linking_router, linking_callback = identity_link_routes(settings, database, login_google)
-    app.include_router(linking_router)
-    app.include_router(erp_connection_routes(settings, database, linking_callback))
+    app.include_router(erp_connection_routes(settings, database))
     app.include_router(erp_routes(settings, database))
     app.include_router(ecommerce_routes(settings, database))
     app.include_router(google_setup_routes(settings, database, cloud))
@@ -188,7 +185,7 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     # Logística Vendor: etiquetas y estados abiertos; ASN, confirmaciones y envíos solo con amazon-vendor-publish-enabled.
     app.include_router(amazon_vendor_logistics_routes(settings, database, amazon))
     app.include_router(incident_routes(settings, database, amazon, incidents=incidents))
-    app.include_router(routes(settings, database, login_google, cloud_callback, drive_callback, linking_callback))
+    app.include_router(routes(settings, database, login_google, cloud_callback, drive_callback))
     app.include_router(onboarding_routes(settings, database))
     app.include_router(onboarding_setup_routes(settings, database))
     app.include_router(onboarding_first_intent_routes(settings, database))

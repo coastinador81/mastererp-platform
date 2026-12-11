@@ -1,24 +1,19 @@
 # Aplicación Uonify
 
-## Login unificado preparado — 10 de diciembre de 2026
+## Login central activo — 11 de diciembre de 2026
 
-Estado operativo del piloto: imagen Platform `0fb814b0` desplegada en DEV, con CI
-backend/web y publicación `48682901356` correctas. Pasaron 70 pruebas locales de
-autenticación. La vinculación usa el socket del firmador, sin credenciales AWS
-en Docker; la lectura real de Cognito confirmó el usuario nativo de la conexión
-existente. La lista privada admite una sola cuenta. Sigue el login Google directo:
-falta la doble verificación y confirmación por la persona. El login federado global
-no está activado. Database 155 ya está aplicada y fijada. Este estado operativo
-actualiza los pasos de publicación pendientes del documento de diseño enlazado.
+Google y correo entran por el mismo cliente Cognito. La migración 156 está
+aplicada en DEV y el selector privado `login-provider` contiene `cognito_google`.
+La identidad canónica se conserva por emisor y subject, nunca por coincidencia
+de correo. Ver [contrato y operación](LOGIN_COGNITO.md) para evidencia y pruebas.
 
-Ver [contrato y operación de la migración](LOGIN_COGNITO.md). Desactivado por
-defecto; conserva cuentas y rechaza vínculos incompatibles, sin unir por email.
-El incremento de vinculación explícita depende de Database 155 y del paquete real
-actualizado en `migrations.lock`. Exige doble prueba reciente,
-confirmación y admisión por lista privada; no activa el login federado global.
-La prueba OAuth real, el vínculo y la activación posterior requieren al operador.
+El flujo de vinculación del piloto se retira del código y del registro de rutas.
+Se conserva su historial SQL y el bloqueo de baja para operaciones inciertas;
+no se borran migraciones, identidades ni permisos. La retirada pasó 52 pruebas
+locales de backend y 17 del frontend, además de TypeScript, lint y contrato.
+Este cambio de código no modifica por sí solo los servicios desplegados.
 
-## Google One Tap — 10 de diciembre de 2026
+## Google One Tap — compatibilidad del modo Google anterior
 
 El aviso de Google arriba a la derecha, en la app y en la web pública. El
 frontend sirve `/one-tap.js`; la web pública lo carga desde la app

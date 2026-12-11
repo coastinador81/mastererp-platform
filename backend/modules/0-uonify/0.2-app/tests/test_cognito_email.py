@@ -112,5 +112,5 @@ def test_old_connection_controls_cannot_disconnect_the_central_login(environment
         email_login(client,erp)
         assert client.post('/api/connections/erp/start',json={}).status_code==409
         assert client.delete('/api/connections/erp').status_code==409
-        assert client.get('/api/connections/erp/identity-link').status_code==403
+        assert client.get('/api/connections/erp/identity-link').status_code==404
         assert client.get('/api/auth/session').json()['authenticated']
