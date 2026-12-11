@@ -29,6 +29,7 @@ from .google import GoogleProvider
 from .google_cloud_provider import GoogleCloudProvider
 from .google_drive_provider import GoogleDriveProvider
 from .google_drive_oauth import routes as drive_oauth_routes
+from .social_routes import routes as social_routes
 from .google_drive_routes import routes as drive_routes
 from .google_cloud_routes import routes as cloud_routes
 from .mastererp_oauth import routes as erp_connection_routes
@@ -165,6 +166,8 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     drive_router, drive_callback = drive_oauth_routes(settings, database, drive)
     app.include_router(drive_router)
     app.include_router(drive_routes(settings, database, drive))
+    # Nexus · redes sociales (157): conectar cada red y publicar vídeos de Estudio con el clic del cliente.
+    app.include_router(social_routes(settings, database, drive))
     app.include_router(cloud_router)
     # Contexto ERP y pantallas; el acceso central se registra con auth.routes.
     login_google = provider or GoogleProvider(settings)

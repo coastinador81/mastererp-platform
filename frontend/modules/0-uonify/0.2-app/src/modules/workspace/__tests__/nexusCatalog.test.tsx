@@ -46,7 +46,7 @@ it('muestra el catálogo por plataforma, incluidos envíos y pagos; un conector 
   for (const connector of ['CTT Expresso', 'DHL Express', 'DPD', 'MRW', 'GLS', 'Stripe', 'PayPal']) expect(screen.getByRole('button', { name: `Conectar ${connector}` })).toBeInTheDocument();
   for (const method of ['Klarna', 'MB WAY', 'Payshop']) expect(screen.queryByRole('button', { name: `Conectar ${method}` })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^(Activar|Ver solicitud de) / })).not.toBeInTheDocument();
-  expect(screen.getAllByRole('button', { name: /^Conectar / })).toHaveLength(35);
+  expect(screen.getAllByRole('button', { name: /^Conectar / })).toHaveLength(40);
   fireEvent.click(screen.getByRole('button', { name: 'Conectar WhatsApp Business' }));
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByText('Qué podrá hacer Uony')).toBeInTheDocument();
@@ -57,7 +57,7 @@ it('muestra el catálogo por plataforma, incluidos envíos y pagos; un conector 
   expect(within(dialog).getByRole('status')).toHaveTextContent('WhatsApp Business todavía no se puede conectar desde tu cuenta. Falta que Uonify termine de prepararlo; no tienes que hacer nada. Vuelve a intentarlo más adelante.');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
   // Al abrir otro conector no arrastra la explicación del anterior.
-  fireEvent.click(screen.getByRole('button', { name: 'Conectar Instagram' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Conectar Messenger' }));
   expect(within(screen.getByRole('dialog')).queryByRole('status')).not.toBeInTheDocument();
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cerrar' }));
   expect(screen.queryByText(/Activación solicitada|Solicitud registrada/)).not.toBeInTheDocument();

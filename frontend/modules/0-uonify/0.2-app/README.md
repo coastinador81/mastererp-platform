@@ -36,6 +36,7 @@ Copia exacta del árbol aprobado del que sale el dist publicado: React 19, TypeS
 
 - Configuración: `package.json`, `package-lock.json`, `index.html`, `vite.config.ts`, `tsconfig.json`, `tsconfig.app.json`, `tsconfig.node.json` y `eslint.config.js`.
 - `src/`: 1448 ficheros (741 `.ts`, 583 `.tsx`, 122 `.css` y 2 `.json`); los 5 `README.md` internos del árbol local no se subieron. `scripts/`: `check-lines.mjs`, `check-live-contract.mjs`, `prerender.mjs` y `export-uony-mark.mjs`.
+- NEXUS · redes sociales (11-12-2026, `src/modules/social`): YouTube, TikTok, Instagram, Facebook, Threads, LinkedIn y X se conectan de verdad por OAuth en una ventana de la red (`/api/connections/social`). Mientras la red no apruebe la app de Uonify, su ficha dice «En revisión por la red» y no ofrece conectar. `useSocialNetworks` y `socialApi.publish` son el contrato que usa el menú «Publicar» de Estudio; publicar es siempre un clic del cliente.
 - NEXUS reutiliza un único catálogo y patrón de tarjetas. Sus secciones «Métodos de envío» y «Métodos de pago» muestran proveedores externos y registran solicitudes de activación; no acreditan todavía adaptadores, credenciales ni transacciones reales.
 - El Admin admite el dominio corporativo y excepciones externas nominativas; no abre dominios
   completos. El backend sigue autorizando únicamente filas activas de `admin_users` y exige

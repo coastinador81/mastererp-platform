@@ -7,6 +7,7 @@ import { GoogleCloudConnection } from '@/modules/cloud';
 import { DriveConnectionSettings } from '@/modules/drive';
 import { AmazonConnectionSettings, AmazonVendorConnectionSettings, clearAmazonIntent, useAmazonConnection, useAmazonIntent, useAmazonVendorConnection } from '@/modules/amazon';
 import { BlenderConnectionSettings, useBlenderConnection } from '@/modules/blender';
+import { SOCIAL_NETWORK_IDS, SocialConnectionSettings, useSocialNetworks, type SocialNetworkId } from '@/modules/social';
 import { Dialog } from '@/shared/ui';
 import { useServiceStatus } from '../hooks/serviceStatus';
 import { NEXUS_APP_DETAILS, NEXUS_APPS, NEXUS_CONNECTOR_ICONS, NEXUS_CONNECTORS, NEXUS_PLATFORMS, type NexusApp, type NexusConnector } from '../../../../../0.3-nexus/src/model/nexusCatalog';
@@ -33,6 +34,8 @@ export function LiveNexus() {
   const amazon = useAmazonConnection(account);
   const vendor = useAmazonVendorConnection(account);
   const blender = useBlenderConnection(account);
+  const social = useSocialNetworks();
+  const isSocial = (id: string): id is SocialNetworkId => (SOCIAL_NETWORK_IDS as readonly string[]).includes(id);
   const amazonIntent = useAmazonIntent(value => value.pending);
   const cache = useQueryClient();
   const [filter, setFilter] = useState<'all' | 'connected'>('all');
@@ -52,9 +55,9 @@ export function LiveNexus() {
     setBlenderPair(null); setSelected(blenderApp);
   };
   // Seller y Vendor tienen consulta propia: mientras carga o falla, su fila lo dice y no ofrece conectar a ciegas.
-  const own = (id: string) => id === 'amazon' ? amazon : id === 'amazon-vendor' ? vendor : null;
+  const own = (id: string) => id === 'amazon' ? amazon : id === 'amazon-vendor' ? vendor : isSocial(id) ? social : null;
   // Si su última comprobación falla, el estado de antes ya no vale: ni «Conectado» ni cuenta entre las conectadas.
-  const status = (id: string) => own(id)?.isError ? undefined : id === 'cloud' ? state.data?.googleCloud : id === 'drive' ? state.data?.drive : id === 'amazon' ? amazon.data?.connection?.status : id === 'amazon-vendor' ? vendor.data?.connection?.status : id === 'blender' ? blender.data?.status : undefined;
+  const status = (id: string) => own(id)?.isError ? undefined : id === 'cloud' ? state.data?.googleCloud : id === 'drive' ? state.data?.drive : id === 'amazon' ? amazon.data?.connection?.status : id === 'amazon-vendor' ? vendor.data?.connection?.status : id === 'blender' ? blender.data?.status : isSocial(id) ? social.data?.networks?.find(item => item.id === id)?.status : undefined;
   const connected = (id: string) => status(id) === 'connected';
   const total = NEXUS_APPS.filter(app => connected(app.id)).length;
   const query = search.trim().toLocaleLowerCase('es');
@@ -69,6 +72,7 @@ export function LiveNexus() {
     void amazon.refetch();
     void vendor.refetch();
     void blender.refetch();
+    void social.refetch();
     // Al conectar o cambiar de proyecto, el chat necesita su catálogo actual.
     void cache.invalidateQueries({ queryKey: ['uony-options', account] });
   };
@@ -85,6 +89,7 @@ export function LiveNexus() {
           {connected(app.id) && <small className="nxs-connected"><Check size={12} /> Conectado</small>}
           {status(app.id) === 'reauthorize' && <small>Requiere autorización</small>}
           {status(app.id) === 'offline' && <small>Equipo sin conexión</small>}
+          {status(app.id) === 'app_pending' && <small>En revisión por la red</small>}
           {checking && <small>Comprobando conexión…</small>}
           {failed && <small>No se pudo comprobar</small>}
         </span>
@@ -107,7 +112,7 @@ export function LiveNexus() {
     ? <span className="nxs-dialog-title"><ConnectorLogo connector={connector} />{connector.name}</span>
     : selected && <span className="nxs-dialog-title"><span className={`nxs-logo nxs-logo-${selected.id}`}><img src={`/assets/brands/${selected.icon}`} alt="" /></span>{selected.name}</span>;
   const selectedDetails = selected ? NEXUS_APP_DETAILS[selected.id] : undefined;
-  const fetching = state.isFetching || amazon.isFetching || vendor.isFetching || blender.isFetching;
+  const fetching = state.isFetching || amazon.isFetching || vendor.isFetching || blender.isFetching || social.isFetching;
   return <section className="nxs-page">
     <header className="nxs-header">
       <div><p className="nxs-eyebrow">TUS HERRAMIENTAS, CONECTADAS</p><h1>Nexus</h1><p>Todo lo que necesitas, en tu espacio Uonify.</p></div>
@@ -136,7 +141,7 @@ export function LiveNexus() {
       {connector?.id === 'payments-stripe' || connector?.id === 'payments-paypal' ? <PaymentProviderEntry name={connector.name} canManage={canManageConnections} />
         : connector ? <NexusConnectorPanel key={connector.id} name={connector.name} details={connector} />
         : selected && selectedDetails ? <NexusConnectorPanel key={selected.id} name={selected.name} details={selectedDetails} />
-        : selected?.id === 'cloud' ? <GoogleCloudConnection account={account} /> : selected?.id === 'drive' ? <DriveConnectionSettings account={account} /> : selected?.id === 'amazon' ? <AmazonConnectionSettings account={account} intentId={amazonIntent?.id} onIntentHandled={handleIntent} /> : selected?.id === 'amazon-vendor' ? <AmazonVendorConnectionSettings account={account} /> : selected?.id === 'blender' ? <BlenderConnectionSettings key={account} account={account} pairId={blenderPair} onPairHandled={handleBlenderPair} /> : null}
+        : selected?.id === 'cloud' ? <GoogleCloudConnection account={account} /> : selected?.id === 'drive' ? <DriveConnectionSettings account={account} /> : selected?.id === 'amazon' ? <AmazonConnectionSettings account={account} intentId={amazonIntent?.id} onIntentHandled={handleIntent} /> : selected?.id === 'amazon-vendor' ? <AmazonVendorConnectionSettings account={account} /> : selected && isSocial(selected.id) ? <SocialConnectionSettings key={selected.id} network={selected.id} /> : selected?.id === 'blender' ? <BlenderConnectionSettings key={account} account={account} pairId={blenderPair} onPairHandled={handleBlenderPair} /> : null}
     </Dialog>
   </section>;
 }
