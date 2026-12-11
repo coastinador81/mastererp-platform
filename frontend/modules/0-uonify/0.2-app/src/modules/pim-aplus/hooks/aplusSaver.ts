@@ -101,7 +101,7 @@ export async function saveAplus(rt: AplusRuntime, operation: SaveOperation): Pro
   } catch (error) {
     console.warn('❌ Error:', errorBody(error));
     const data = errorBody(error);
-    toast.error(data.error || FAILURE[operation], {
+    toast.error(data.message || data.error || FAILURE[operation], {
       id: config.toastId,
       description: data.details ? JSON.stringify(data.details).substring(0, 200) : undefined,
     });

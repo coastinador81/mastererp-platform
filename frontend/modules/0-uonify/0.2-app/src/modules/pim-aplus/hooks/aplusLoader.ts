@@ -112,7 +112,7 @@ export async function loadAplusContent(rt: AplusRuntime): Promise<void> {
     }
   } catch (error) {
     console.warn('Error loading A+ content:', error);
-    toast.error(errorBody(error).error || 'Error al cargar A+ Content', { id: LOAD_TOAST_ID });
+    toast.error(errorBody(error).message || errorBody(error).error || 'Error al cargar A+ Content', { id: LOAD_TOAST_ID });
   } finally {
     set({ loading: false });
   }
