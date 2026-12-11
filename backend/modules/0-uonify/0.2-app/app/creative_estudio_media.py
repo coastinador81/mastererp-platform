@@ -17,7 +17,8 @@ from uuid import UUID, uuid4
 
 from .creative_clips_only_binding import ClipsOnlyBindingError
 from .creative_clips_only_draft import ClipsOnlyDraftError
-from .creative_clips_only_input_gate import ClipsOnlyInputGateError, issue_clips_only_quote
+from .creative_clips_only_input_gate import (ClipsOnlyInputGateError, clips_only_build_manifest_from_assets,
+                                            issue_clips_only_quote)
 from .creative_clips_only_plan_bootstrap import (ClipsOnlyCloudNotReadyError,
                                                  ClipsOnlyPlanBootstrapError,
                                                  clips_only_ensure_plan_anchor,
@@ -80,7 +81,8 @@ def directed_media(kind: str, *, director_version: str, director_source_sha256: 
                    strategy: dict, limits: MediaLimits) -> DirectedEstudioMedia:
     if kind not in MEDIA or not isinstance(limits, MediaLimits) or limits.kind != kind:
         raise EstudioMediaError('La pieza dirigida no es válida.')
-    if getattr(request, 'input_manifest', ()) not in ((), None):
+    # 11-12: solo la imagen admite entradas (las fotos de referencia del cliente); voz y música, ninguna.
+    if getattr(request, 'input_manifest', ()) not in ((), None) and kind != 'image':
         raise EstudioMediaError('Esta pieza no admite entradas.')
     return DirectedEstudioMedia(kind, director_version, director_source_sha256, brief, request,
                                 fingerprint(request).sha256, canonical_sha256(strategy), limits)
@@ -171,7 +173,7 @@ class EstudioMediaQuoteError(Exception):
 
 def quote_estudio_media(c, *, settings, user: dict, thread_id: str, brief, parse, compile_, card,
                         cloud_not_ready: dict, brief_invalid: dict, now: datetime | None = None,
-                        issue_request_id: UUID | None = None) -> dict:
+                        issue_request_id: UUID | None = None, asset_ids: tuple = ()) -> dict:
     """Cotiza UNA pieza en el hilo Estudio dedicado y devuelve su tarjeta «Para crear» (sin proyectar).
 
     `parse(brief)` valida (lanza EstudioMediaError con fields); `compile_(parsed, project=...)` devuelve la
@@ -203,7 +205,9 @@ def quote_estudio_media(c, *, settings, user: dict, thread_id: str, brief, parse
             directed = compile_(parsed, project=anchor.project_id)
             draft = media_draft(directed)
             operations = media_operations(draft, directed)
-            manifest: list = []
+            # 11-12: las fotos propias del cliente que hacen de referencia (solo la imagen las usa).
+            manifest: list = (clips_only_build_manifest_from_assets(c, owner_id=str(user['id']),
+                                                                    asset_ids=asset_ids) if asset_ids else [])
             binding = media_binding(
                 draft, operations, plan_id=anchor.plan_id, plan_revision=anchor.plan_revision,
                 source_plan_sha256=anchor.source_plan_sha256,
