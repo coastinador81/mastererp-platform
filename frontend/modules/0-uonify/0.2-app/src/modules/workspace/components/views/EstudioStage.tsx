@@ -5,7 +5,7 @@ import { drivePreviewUrl, driveFileViewUrl } from '../../model/estudioCard';
 import { estudioVideoDetail, type EstudioLibraryEntry } from '../../model/estudioLibrary';
 import { CHAT_CLIP_DRIVE_NOTE } from '../ConversationClipCard';
 import { ConversationEstudioCard } from '../ConversationEstudioCard';
-import { EstudioDeliveryCard } from '../EstudioDeliveryCard';
+import { DELIVERY_FAILED_TEXT, EstudioDeliveryCard } from '../EstudioDeliveryCard';
 import { estudioPhaseLabel, type EstudioClipView } from './EstudioLibraryItem';
 import '../../styles/conversation-estudio-cards.css';
 
@@ -73,7 +73,7 @@ export function EstudioStage({ entry, view }: { entry: EstudioLibraryEntry; view
   } else if (view?.phase === 'creating' && view.card) {
     body = <ConversationEstudioCard card={view.card} active={false} />;
   } else if (view && (view.phase === 'delivering' || view.phase === 'deliveryFailed')) {
-    body = <EstudioDeliveryCard eyebrow={label ?? 'Guardándose en tu Google Cloud'} text={view.message ?? undefined} onRecheck={view.recheck} />;
+    body = <EstudioDeliveryCard eyebrow={label ?? 'Guardándose en tu Google Cloud'} text={view.message ?? (view.phase === 'deliveryFailed' ? DELIVERY_FAILED_TEXT : undefined)} onRecheck={view.recheck} />;
   } else {
     body = <p className="estudio-library-note" role="status">Comprobando tu vídeo…</p>;
   }

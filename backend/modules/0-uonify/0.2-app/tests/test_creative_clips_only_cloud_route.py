@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app import creative_clips_only_cloud_route as route
+from app import creative_estudio_cloud_files as route_files
 from app.creative_clips_only_drive_delivery_store import AdoptedClip
 from app.creative_storage_contracts import StorageReceipt
 from app.google_cloud_provider import SCOPE
@@ -47,7 +48,12 @@ class _Upstream:
         self.closed = True
 
 
-def _client(monkeypatch, delivered=None, upstream_status=200):
+def _no_filing(*args, **kwargs):
+    raise route_files.CloudFilesError('sin red en la prueba')
+
+
+def _client(monkeypatch, delivered=None, upstream_status=200, filing=_no_filing):
+    monkeypatch.setattr(route, 'ensure_organized_copy', filing)
     monkeypatch.setattr(route, 'require_user', lambda c, r: {'id': 'u1', 'google_subject': 'g1'})
     monkeypatch.setattr(route, 'clips_only_resolve_adopted_clip',
                         lambda c, user_id, job_id: AdoptedClip(receipt=RECEIPT, asset_id='as1'))
@@ -104,3 +110,36 @@ def test_media_asks_to_reconnect_when_google_refuses(monkeypatch):
     client, _ = _client(monkeypatch, upstream_status=403)
     res = client.get('/api/uony/estudio/clips/job-1/media')
     assert res.status_code == 409 and res.json()['detail']['error'] == 'cloud_not_ready'
+
+
+def _filed(calls):
+    def filing(http, token, receipt, *, job_id, role, title):
+        calls.append({'token': token, 'job': job_id, 'title': title, 'receipt': receipt})
+        return 'video/animacion-kheledautomatic-atardecer_2026-12-11.mp4'
+    return filing
+
+
+def test_cloud_info_opens_the_type_folder_with_a_readable_name(monkeypatch):
+    calls = []
+    client, _ = _client(monkeypatch, filing=_filed(calls))
+    body = client.get('/api/uony/estudio/clips/job-1/cloud',
+                      params={'title': 'Animación @KheledAutomatic atardecer'}).json()
+    assert body['folderUrl'] == ('https://console.cloud.google.com/storage/browser/'
+                                 'cliente-bucket/video?project=proyecto-cliente')
+    assert body['fileName'] == 'animacion-kheledautomatic-atardecer_2026-12-11.mp4'
+    assert calls[0]['title'] == 'Animación @KheledAutomatic atardecer' and calls[0]['token'] == 'tok'
+
+
+def test_the_filing_is_done_once_per_piece(monkeypatch):
+    calls = []
+    client, _ = _client(monkeypatch, filing=_filed(calls))
+    client.get('/api/uony/estudio/clips/job-1/cloud')
+    client.get('/api/uony/estudio/clips/job-1/cloud')
+    assert len(calls) == 1
+
+
+def test_download_uses_the_readable_name(monkeypatch):
+    client, _ = _client(monkeypatch, filing=_filed([]))
+    res = client.get('/api/uony/estudio/clips/job-1/media?download=1')
+    assert res.headers['content-disposition'] == (
+        'attachment; filename="animacion-kheledautomatic-atardecer_2026-12-11.mp4"')

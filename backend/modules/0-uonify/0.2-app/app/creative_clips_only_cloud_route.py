@@ -13,6 +13,7 @@ lo que pidió. Sin lock de base de datos durante la red.
 """
 from __future__ import annotations
 
+import logging
 import re
 import threading
 import time
@@ -30,12 +31,14 @@ from .creative_clips_only_drive_delivery_store import (
 from .creative_clips_only_live_provider import ClipsOnlyIdentity
 from .creative_clips_only_token_provider import (ClipsOnlyTokenError,
                                                  clips_only_token_provider)
+from .creative_estudio_cloud_files import ensure_organized_copy
 from .google_cloud_provider import SCOPE, CloudError
 from .onboarding import require_user
 
 _RANGE = re.compile(r'bytes=\d*-\d*\Z')
 _CHUNK = 256 * 1024
 _TOKEN_TTL_SECONDS = 40 * 60
+_LOG = logging.getLogger(__name__)
 _EXTRA_MIMES = {'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mp4': 'm4a', 'image/webp': 'webp'}
 
 
@@ -46,6 +49,10 @@ def media_file_name(job_id: str, mime_type: str) -> str:
     kind = ('video' if mime_type.startswith('video/') else
             'imagen' if mime_type.startswith('image/') else 'audio')
     return f'uonify-{kind}-{safe}.{ext}'
+
+
+def _clean_title(title: str | None) -> str | None:
+    return title.strip()[:120] if isinstance(title, str) and title.strip() else None
 
 
 def cloud_folder_url(bucket: str, name: str, project_id: str | None) -> str:
@@ -97,6 +104,31 @@ def routes(settings, database, cloud):
             tokens[owner_id] = (now + _TOKEN_TTL_SECONDS, token)
         return token
 
+    organized: dict[tuple[str, str, str], str] = {}
+
+    def _role(c, owner_id: str, asset_id: str) -> str | None:
+        row = c.execute(
+            '''SELECT r.role FROM creative_asset_revisions r JOIN creative_assets a
+                 ON a.user_id=r.user_id AND a.id=r.asset_id AND a.current_revision=r.revision
+               WHERE r.user_id=%s AND r.asset_id=%s''', (owner_id, asset_id)).fetchone()
+        return row.get('role') if row else None
+
+    def _organized(owner_id: str, job_id: str, adopted, role, token: str, title: str | None) -> str | None:
+        """Copia ordenada (video/, imagen/, voz/, musica/, montaje/) con nombre legible; None si falla."""
+        key = (owner_id, job_id, adopted.receipt.sha256)
+        with lock:
+            if key in organized:
+                return organized[key]
+        try:
+            name = ensure_organized_copy(requests, token, adopted.receipt, job_id=job_id, role=role,
+                                         title=_clean_title(title))
+        except Exception as error:  # noqa: BLE001 — archivar es un extra: nunca tumba la vista ni la descarga.
+            _LOG.warning('estudio_cloud_files_failed job=%s reason=%s', job_id, error)
+            return None
+        with lock:
+            organized[key] = name
+        return name
+
     def _resolve(request: Request, job_id: str):
         with database.connect() as c:
             owner = require_user(c, request)
@@ -108,23 +140,25 @@ def routes(settings, database, cloud):
                 raise HTTPException(404, detail={
                     'error': 'clip_not_ready', 'message': 'Tu pieza aún no está lista.'}) from None
             state = clips_only_get_delivery(c, user_id=owner_id, job_id=job_id)
+            role = _role(c, owner_id, adopted.asset_id)
             token = _token(owner_id, owner, row)
-        return owner_id, row, adopted, state, token
+        return owner_id, row, adopted, state, token, role
 
     @router.get('/clips/{job_id}/cloud')
-    def cloud_info(job_id: str, request: Request):
-        _, row, adopted, state, _ = _resolve(request, job_id)
+    def cloud_info(job_id: str, request: Request, title: str | None = None):
+        owner_id, row, adopted, state, token, role = _resolve(request, job_id)
         receipt = adopted.receipt
+        name = _organized(owner_id, job_id, adopted, role, token, title)
         return {
             'mimeType': receipt.mime_type,
-            'fileName': media_file_name(job_id, receipt.mime_type),
-            'folderUrl': cloud_folder_url(receipt.bucket, receipt.name, row.get('project_id')),
+            'fileName': name.rsplit('/', 1)[-1] if name else media_file_name(job_id, receipt.mime_type),
+            'folderUrl': cloud_folder_url(receipt.bucket, name or receipt.name, row.get('project_id')),
             'driveFileId': state.delivered_file_id if state else None,
         }
 
     @router.get('/clips/{job_id}/media')
-    def media(job_id: str, request: Request, download: int = 0):
-        owner_id, _, adopted, _, token = _resolve(request, job_id)
+    def media(job_id: str, request: Request, download: int = 0, title: str | None = None):
+        owner_id, _, adopted, _, token, role = _resolve(request, job_id)
         receipt = adopted.receipt
         url = (f'https://storage.googleapis.com/storage/v1/b/{quote(receipt.bucket, safe="")}'
                f'/o/{quote(receipt.name, safe="")}')
@@ -145,7 +179,8 @@ def routes(settings, database, cloud):
             upstream.close()
             raise HTTPException(502, detail={
                 'error': 'media_unavailable', 'message': 'No se pudo leer tu pieza de tu Google Cloud ahora.'})
-        name = media_file_name(job_id, receipt.mime_type)
+        filed = _organized(owner_id, job_id, adopted, role, token, title) if download else None
+        name = filed.rsplit('/', 1)[-1] if filed else media_file_name(job_id, receipt.mime_type)
         out = {
             'Content-Type': receipt.mime_type,
             'Accept-Ranges': 'bytes',

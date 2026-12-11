@@ -2,6 +2,10 @@ import { Icon } from '@/shared/ui';
 import '../styles/conversation-estudio-cards.css';
 
 // Literal aprobado por el dueño (29-10-2026) para la entrega en curso o pendiente.
+/** Entrega fallida (11-12-2026): la pieza se creó, pero no se pudo copiar a su Google Cloud. Honesto: no promete que
+ *  se esté guardando. NUNCA «sin coste» (se generó y se cobró). */
+export const DELIVERY_FAILED_TEXT = 'Tu pieza se creó, pero no pudimos guardarla en tu Google Cloud. Pulsa «Comprobar de nuevo»; si sigue igual, pídesela a Uony otra vez.';
+export const DELIVERY_FAILED_LABEL = 'No se pudo guardar';
 const DELIVERY_TEXT = 'Tu pieza está hecha. Estamos terminando de guardarla en tu Google Cloud; no tienes que hacer nada. Vuelve a comprobarlo en un momento.';
 
 /** Tarjeta HONESTA de entrega al Drive de un vídeo YA creado y COBRADO (salió de EstudioClipFlow para reutilizarla en

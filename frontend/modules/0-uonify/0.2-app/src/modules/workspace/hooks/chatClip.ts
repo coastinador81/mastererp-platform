@@ -101,10 +101,10 @@ export function useChatClip({ plan, quoteId, client = httpEstudioClipClient }: U
   // se sigue el camino de antes (Drive) para no dejar al cliente sin su pieza.
   const fetchPreview = useCallback((jobId: string, ctrl: AbortController) => {
     if (!client.cloud) { fetchDrive(jobId, ctrl); return; }
-    client.cloud(jobId, ctrl.signal)
+    client.cloud(jobId, ctrl.signal, plan.title)
       .then(c => {
         if (!live(ctrl)) return;
-        setCloud({ mediaUrl: clipMediaUrl(jobId), downloadUrl: clipMediaUrl(jobId, true), cloudFolderUrl: c.folderUrl, mediaKind: mediaKindOf(c.mimeType) });
+        setCloud({ mediaUrl: clipMediaUrl(jobId), downloadUrl: clipMediaUrl(jobId, true, plan.title), cloudFolderUrl: c.folderUrl, mediaKind: mediaKindOf(c.mimeType) });
         setFileId(c.driveFileId);
         setMessage(null);
         setPhase('ready');
@@ -118,7 +118,7 @@ export function useChatClip({ plan, quoteId, client = httpEstudioClipClient }: U
         }
         fetchDrive(jobId, ctrl);
       });
-  }, [client, fetchDrive]);
+  }, [client, fetchDrive, plan.title]);
 
   // Lee el estado por la cotización y lo sigue hasta un estado final (bucle local, como el clip de la foto, para no
   // auto-referenciar un useCallback). Con `failure` (primera lectura tras un clic fallido), si no hay nada en marcha

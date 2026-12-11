@@ -22,7 +22,7 @@ export interface EstudioClipView {
 export function estudioPhaseLabel(phase: ChatClipPhase): string | null {
   if (phase === 'creating') return 'Creándose';
   if (phase === 'delivering') return 'Guardándose en tu Google Cloud';
-  if (phase === 'deliveryFailed') return 'Guardado pendiente';
+  if (phase === 'deliveryFailed') return 'No se pudo guardar';
   return null;
 }
 

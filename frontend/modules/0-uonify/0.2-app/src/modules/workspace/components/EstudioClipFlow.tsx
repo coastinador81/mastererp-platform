@@ -4,7 +4,7 @@ import type { ClipLatest, EstudioClipClient } from '../api/estudioClip';
 import { sendPrompt } from '../hooks/conversation';
 import { useEstudioClip, type ClipParams } from '../hooks/estudioClip';
 import { ConversationEstudioCard } from './ConversationEstudioCard';
-import { EstudioDeliveryCard } from './EstudioDeliveryCard';
+import { DELIVERY_FAILED_LABEL, DELIVERY_FAILED_TEXT, EstudioDeliveryCard } from './EstudioDeliveryCard';
 import '../styles/conversation-estudio-cards.css';
 
 // Icono de nube para la tarjeta de reconexión (no está en el set de serie; se registra una vez al cargar).
@@ -82,7 +82,7 @@ export function EstudioClipFlow({ threadId, asset, resume, params, client, onCha
     return <EstudioDeliveryCard eyebrow="Guardándose en tu Google Cloud" onRecheck={recheck} onChangePhoto={onChangePhoto} />;
   }
   if (phase === 'deliveryFailed') {
-    return <EstudioDeliveryCard eyebrow="Guardado pendiente" onRecheck={recheck} onChangePhoto={onChangePhoto} />;
+    return <EstudioDeliveryCard eyebrow={DELIVERY_FAILED_LABEL} text={DELIVERY_FAILED_TEXT} onRecheck={recheck} onChangePhoto={onChangePhoto} />;
   }
 
   if (!card) return null;

@@ -4,7 +4,7 @@ import { CHAT_CLIP_NOT_CHARGED, CHAT_CLIP_UNKNOWN, useChatClip } from '../hooks/
 import type { EstudioCard } from '../model/estudioCard';
 import { ConversationEstudioCard, type EstudioResultState } from './ConversationEstudioCard';
 import { EstudioClipNotice } from './EstudioClipNotice';
-import { EstudioDeliveryCard } from './EstudioDeliveryCard';
+import { DELIVERY_FAILED_LABEL, DELIVERY_FAILED_TEXT, EstudioDeliveryCard } from './EstudioDeliveryCard';
 import '../styles/conversation-estudio-cards.css';
 
 // Textos de los estados de esta tarjeta, pendientes del visto bueno del dueño. Los rótulos «No creada · sin coste» y
@@ -50,7 +50,7 @@ export function ConversationClipCard({ card, quoteId, active, last, client }: { 
   if (phase === 'delivering') {
     return <EstudioDeliveryCard eyebrow={message ? 'Guardado pendiente' : 'Guardándose en tu Google Cloud'} text={message ?? undefined} onRecheck={recheck} secondary={!live} />;
   }
-  if (phase === 'deliveryFailed') return <EstudioDeliveryCard eyebrow="Guardado pendiente" onRecheck={recheck} secondary={!live} />;
+  if (phase === 'deliveryFailed') return <EstudioDeliveryCard eyebrow={DELIVERY_FAILED_LABEL} text={DELIVERY_FAILED_TEXT} onRecheck={recheck} secondary={!live} />;
 
   const change = live ? <button type="button" className="estudio-secondary" onClick={focusComposer}>Cambiar</button> : null;
   if (phase === 'noVideo') return <EstudioClipNotice eyebrow="Sin vídeo" title={card.title} text={CHAT_CLIP_NO_VIDEO}>{change}</EstudioClipNotice>;
