@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import clsx from 'clsx';
+import { Mic, Music } from 'lucide-react';
 import { Icon } from '@/shared/ui';
 import type { EstudioClipClient } from '../../api/estudioClip';
 import { useChatClip } from '../../hooks/chatClip';
 import type { ChatClipPhase } from '../../model/chatClip';
 import type { EstudioCard } from '../../model/estudioCard';
-import { estudioVideoDetail, inEstudioLibrary, type EstudioLibraryEntry } from '../../model/estudioLibrary';
+import { estudioPieceKind, estudioVideoDetail, inEstudioLibrary, type EstudioLibraryEntry } from '../../model/estudioLibrary';
 
 /** Lo que la pantalla sabe de un vídeo: su fase, su tarjeta (creándose o lista) y cómo volver a comprobarlo. */
 export interface EstudioClipView {
@@ -44,12 +45,15 @@ export function EstudioLibraryItem({ entry, client, selected, hidden = false, on
   useEffect(() => { onState(entry.key, { phase, card, message, recheck, saveToDrive, drive }); }, [entry.key, phase, card, message, recheck, saveToDrive, drive, onState]);
   if (hidden || !inEstudioLibrary(phase)) return null;
   const label = estudioPhaseLabel(phase);
-  const detail = [estudioVideoDetail(entry.plan), label].filter(Boolean).join(' · ');
+  const kind = estudioPieceKind(entry.plan, card);
+  const kindLabel = { video: 'Vídeo', image: 'Imagen', voice: 'Voz en off', music: 'Música' }[kind];
+  const detail = [kindLabel, estudioVideoDetail(entry.plan), label].filter(Boolean).join(' · ');
   return (
     <li>
       <button type="button" className={clsx('estudio-library-item', selected && 'is-selected')}
         aria-current={selected ? 'true' : undefined} onClick={() => onSelect(entry.key)}>
-        <span className="estudio-library-icon" aria-hidden="true"><Icon name="video" size={18} /></span>
+        <span className="estudio-library-icon" aria-hidden="true">{kind === 'video' ? <Icon name="video" size={18} /> : kind === 'image' ? <Icon name="image" size={18} />
+          : kind === 'voice' ? <Mic size={18} strokeWidth={1.7} /> : <Music size={18} strokeWidth={1.7} />}</span>
         <span className="estudio-library-text">
           <strong>{entry.plan.title}</strong>
           {detail ? <small>{detail}</small> : null}

@@ -66,16 +66,16 @@ it('«Nuevo proyecto» abre una conversación nueva con Uony sin salir del Estud
   const { client, forbidden } = fakeClient({ [Q1]: 'ready', [Q2]: 'ready' });
   mount(client);
   const library = screen.getByRole('complementary', { name: 'Biblioteca' });
-  await waitFor(() => expect(within(library).getByText('2 vídeos')).toBeInTheDocument());
+  await waitFor(() => expect(within(library).getByText('2 piezas')).toBeInTheDocument());
   const user = userEvent.setup();
   await user.type(within(library).getByRole('searchbox', { name: 'Buscar en la Biblioteca' }), 'zapatilla');
   expect(within(library).queryByText('Taza al amanecer')).not.toBeInTheDocument();
   expect(within(library).getByText('Zapatilla girando')).toBeInTheDocument();
   // El contador cuenta todos los vídeos, no solo los que coinciden.
-  expect(within(library).getByText('2 vídeos')).toBeInTheDocument();
+  expect(within(library).getByText('2 piezas')).toBeInTheDocument();
   await user.clear(within(library).getByRole('searchbox', { name: 'Buscar en la Biblioteca' }));
   await user.type(within(library).getByRole('searchbox', { name: 'Buscar en la Biblioteca' }), 'bicicleta');
-  expect(within(library).getByText('Ningún vídeo se llama así.')).toBeInTheDocument();
+  expect(within(library).getByText('Ninguna pieza se llama así.')).toBeInTheDocument();
   await user.click(within(library).getByRole('button', { name: 'Nuevo proyecto' }));
   expect(useWorkspaceStore.getState().activeThreadId).toBeNull();
   expect(forbidden).not.toHaveBeenCalled();
@@ -90,7 +90,7 @@ it('enseña los vídeos creados, abre el más reciente listo y no pinta los que 
   const { client, forbidden } = fakeClient({ [Q1]: 'ready', [Q2]: 'queued', [Q3]: 'quoted' });
   mount(client);
   const library = screen.getByRole('complementary', { name: 'Biblioteca' });
-  await waitFor(() => expect(within(library).getByText('2 vídeos')).toBeInTheDocument());
+  await waitFor(() => expect(within(library).getByText('2 piezas')).toBeInTheDocument());
   expect(within(library).queryByText('Sin crear todavía')).not.toBeInTheDocument();
   expect(within(library).getByText('Creándose', { exact: false })).toBeInTheDocument();
   // Al entrar se ve el terminado (no el más reciente, que aún se está creando).
@@ -98,9 +98,11 @@ it('enseña los vídeos creados, abre el más reciente listo y no pinta los que 
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Reproducir «Taza al amanecer»' }));
   expect(document.querySelector('iframe')?.getAttribute('src')).toContain(FILE);
-  await user.click(within(library).getByRole('button', { name: /Zapatilla girando/ }));
+  await user.click(within(library).getByRole('button', { name: /^Zapatilla girando/ }));
   expect(screen.getByRole('heading', { level: 2, name: 'Zapatilla girando' })).toBeInTheDocument();
-  expect(within(library).getByRole('button', { name: /Zapatilla girando/ })).toHaveAttribute('aria-current', 'true');
+  expect(within(library).getByRole('button', { name: /^Zapatilla girando/ })).toHaveAttribute('aria-current', 'true');
+  // Boceto v3: lo que se está creando sale arriba con su avance.
+  expect(within(library).getByRole('button', { name: /^Creando/ })).toHaveTextContent('Zapatilla girando · te aviso al terminar');
   expect(forbidden).not.toHaveBeenCalled();
 });
 
@@ -110,7 +112,7 @@ it('sin vídeos, invita a pedírselo a Uony en el chat', async () => {
   mount(client);
   expect(await screen.findByRole('heading', { name: 'Aquí verás tus vídeos' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Pedírselo a Uony' })).toBeInTheDocument();
-  expect(screen.getByText('0 vídeos')).toBeInTheDocument();
+  expect(screen.getByText('0 piezas')).toBeInTheDocument();
   // Sin vídeos no hay nada que buscar.
   expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
 });
