@@ -391,3 +391,22 @@ Verificación en DEV pendiente de despliegue. Abrir listado y ficha directamente
 volver al listado y repetir con una empresa con Finanzas y otra sin Finanzas. Comprobar que
 un rol de solo lectura pueda consultar, que un rol sin `operations.orders.read` sea rechazado
 y que al cambiar de empresa una ficha anterior no muestre datos del contexto previo.
+
+
+## Acceso manual a MasterERP sin activación de Uony
+
+Los adaptadores mastererp_oauth, erp_routes y ecommerce_routes exigen la sesión
+normal de require_user, incluida la guarda de baja pendiente; dejan de usar la
+guarda de suscripción de google_drive_oauth. Credenciales del ERP, pertenencia,
+contexto de empresa, permisos, origen, idempotencia y listas de rutas admitidas
+siguen comprobándose en sus capas existentes. El estado accessAllowed de la
+conexión significa sesión admisible para consultar MasterERP; no acceso concedido
+a todos los datos ni activación de IA. No se cambian identidades ni onboarding.
+
+workspace_access y las guardas de texto/voz de Uony no cambian: el chat y las
+operaciones de IA conservan su acceso y configuración propios. Las conexiones
+de Google conservan también sus requisitos; no se altera su facturación.
+Pruebas preparadas en test_erp_recovery, test_erp_routes y
+test_mastererp_connection; repetir además test_ecommerce_routes para validar
+rechazos por permisos, empresa ajena y origen. No se ha aplicado SQL, ejecutado
+estas pruebas ni desplegado esta revisión. No requiere migración.

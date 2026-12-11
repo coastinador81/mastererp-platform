@@ -41,7 +41,7 @@ describe('reglas de recarga (workspace-clean-home)', () => {
     expect(state.threads).toEqual([]);
   });
 
-  it('recargar dentro de un servicio vuelve al lienzo; ?service= abre ese servicio', () => {
+  it('recargar conserva el módulo manual; ?service= abre ese servicio', () => {
     expect(entryRedirect('/espacio', '')).toBeNull();
     expect(entryRedirect('/espacio/ecommerce', '')).toBe('/espacio/ecommerce/resumen');
     expect(entryRedirect('/espacio/ecommerce/resumen', '')).toBeNull();
@@ -54,8 +54,8 @@ describe('reglas de recarga (workspace-clean-home)', () => {
     expect(entryRedirect('/espacio/ecommerce/entrega-por-tienda', '')).toBeNull();
     expect(entryRedirect('/espacio/ecommerce/pedidos/pedido-123', '')).toBeNull();
     expect(entryRedirect('/espacio/ecommerce/no-existe', '')).toBe('/espacio');
-    expect(entryRedirect('/espacio/erp', '')).toBe('/espacio');
-    expect(entryRedirect('/espacio/producto/UON-KIT-01/gpsr', '')).toBe('/espacio');
+    expect(entryRedirect('/espacio/erp', '')).toBeNull();
+    expect(entryRedirect('/espacio/producto/UON-KIT-01/gpsr', '')).toBeNull();
     expect(entryRedirect('/espacio', '?service=producto')).toBe('/espacio/producto');
     expect(entryRedirect('/espacio/erp', '?service=nexus')).toBe('/espacio/nexus');
     expect(entryRedirect('/espacio', '?service=otro')).toBe('/espacio');

@@ -125,3 +125,11 @@ it('la pestaña «GPSR por marca» monta el editor de marcas de la Configuració
   expect(await screen.findByRole('button', { name: 'Añadir marca' })).toBeInTheDocument();
   expect(screen.getByText('Datos de seguridad por marca')).toBeInTheDocument();
 });
+
+it('el lanzador permite abrir Ecommerce mientras se prepara Uony', () => {
+  const navigate = vi.fn(); workspaceRefs.navigate = navigate;
+  setUi({ servicesOpen: true });
+  render(<MemoryRouter><ServicesMenu trigger={{ current: null }} preparing /></MemoryRouter>);
+  fireEvent.click(screen.getByRole('button', { name: 'Ecommerce' }));
+  expect(navigate).toHaveBeenCalledWith('/espacio/ecommerce/resumen', undefined);
+});

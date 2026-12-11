@@ -1,3 +1,4 @@
+import { ConversationAccess } from '../ConversationAccess';
 import { ProjectContext } from '../navigation/Projects';
 import { USE_MOCKS } from '@/shared/api/config';
 import { useEffect, useId, useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
@@ -34,6 +35,10 @@ let handledFocusTick = 0;
  * sola fila. Enter envía; Mayúsculas+Enter añade una línea.
  */
 export function Composer() {
+  return <ConversationAccess><ReadyComposer /></ConversationAccess>;
+}
+
+function ReadyComposer() {
   const draftText = useComposerStore(state => state.draft);
   const globalStatus = useComposerStore(state => state.status);
   const statusThreadId = useComposerStore(state => state.statusThreadId);
