@@ -12,6 +12,8 @@ body{margin:0;background:var(--mastererp-canvas,#F7F8FA)}
 html::-webkit-scrollbar,body::-webkit-scrollbar,#root ::-webkit-scrollbar{width:6px;height:6px}
 html::-webkit-scrollbar-track,body::-webkit-scrollbar-track,#root ::-webkit-scrollbar-track{background:#ffffffb3;border-radius:3px}
 html::-webkit-scrollbar-thumb,body::-webkit-scrollbar-thumb,#root ::-webkit-scrollbar-thumb{background:var(--storefront-scroll-thumb,var(--mastererp-accent));border-radius:3px}
+/* Shorten the visible vertical indicator while preserving its drag target. */
+html::-webkit-scrollbar-thumb:vertical,body::-webkit-scrollbar-thumb:vertical,#root ::-webkit-scrollbar-thumb:vertical{border-top:10px solid transparent;border-bottom:10px solid transparent;background-clip:padding-box;min-height:28px}
 /* Chromium/Safari use the 6px rules above. Standard scrollbar properties
    override those rules there, so reserve them for browsers without that API. */
 @supports not selector(::-webkit-scrollbar){html,body,#root,#root *{scrollbar-width:thin;scrollbar-color:var(--storefront-scroll-thumb,var(--mastererp-accent)) #ffffffb3}}
