@@ -57,9 +57,9 @@ def test_por_defecto_y_guardado(monkeypatch):
     import app.creative_estudio_estimate as estimate
     monkeypatch.setattr(estimate, 'next_piece_estimate_eur', lambda kind, quality, seconds: f'{kind}-{seconds}')
     assert client.get('/api/uony/estudio/next-piece').json() == {
-        'kind': 'video', 'aspect': '16:9', 'quality': 'media', 'duration': 8, 'durations': [4, 6, 8],
+        'kind': 'video', 'aspect': '16:9', 'quality': 'media', 'duration': 8, 'count': 1, 'durations': [4, 6, 8],
         'estimateEur': 'video-8'}
-    saved = {'kind': 'image', 'aspect': '9:16', 'quality': 'alta', 'duration': 6}
+    saved = {'kind': 'image', 'aspect': '9:16', 'quality': 'alta', 'duration': 6, 'count': 3}
     view = {**saved, 'durations': [4, 6, 8], 'estimateEur': 'image-6'}
     assert client.put('/api/uony/estudio/next-piece', json=saved).json() == view
     assert client.get('/api/uony/estudio/next-piece').json() == view
@@ -69,6 +69,7 @@ def test_por_defecto_y_guardado(monkeypatch):
     assert client.put('/api/uony/estudio/next-piece', json={**saved, 'duration': 5}).status_code == 422
     assert client.put('/api/uony/estudio/next-piece', json={**saved, 'model': 'veo'}).status_code == 422
     assert client.put('/api/uony/estudio/next-piece', json={**saved, 'aspect': '4:3'}).status_code == 422
+    assert client.put('/api/uony/estudio/next-piece', json={**saved, 'count': 5}).status_code == 422
 
 
 def test_mandan_en_imagen_y_video_y_no_tocan_lo_demas():

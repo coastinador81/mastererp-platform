@@ -1,6 +1,8 @@
+import { useEffect } from 'react';
 import type { EstudioClipClient } from '../api/estudioClip';
 import { focusComposer } from '../hooks/actions';
 import { CHAT_CLIP_NOT_CHARGED, CHAT_CLIP_UNKNOWN, useChatClip } from '../hooks/chatClip';
+import type { ChatClipPhase } from '../model/chatClip';
 import type { EstudioCard } from '../model/estudioCard';
 import { ConversationEstudioCard, type EstudioResultState } from './ConversationEstudioCard';
 import { EstudioClipNotice } from './EstudioClipNotice';
@@ -38,12 +40,25 @@ const RESULT: EstudioResultState = {
  * el «Cambiar» de los avisos y «Comprobar de nuevo» como botón sólido) sigue la regla del resto de tarjetas del
  * Estudio: solo en el último mensaje (un solo botón sólido por vista).
  */
-export function ConversationClipCard({ card, quoteId, active, last, client }: { card: EstudioCard; quoteId: string; active: boolean; last: boolean; client?: EstudioClipClient }) {
+/** Versión dentro de «Crear las N» (ConversationClipVersions): su «Crear» lo da el grupo, que sube `createTick`. */
+export interface ClipCardGroup { createTick: number; onPhase: (quoteId: string, phase: ChatClipPhase) => void }
+
+export function ConversationClipCard({ card, quoteId, active, last, client, group }: { card: EstudioCard; quoteId: string; active: boolean; last: boolean; client?: EstudioClipClient; group?: ClipCardGroup }) {
   const { phase, card: progress, message, hasJob, create, recheck, saveToDrive, drive } = useChatClip({ plan: card, quoteId, client });
+  const onPhase = group?.onPhase;
+  const createTick = group?.createTick ?? 0;
+  useEffect(() => { onPhase?.(quoteId, phase); }, [onPhase, quoteId, phase]);
+  // «Crear las N»: cada versión que sigue «Para crear» se autoriza con ese mismo clic del cliente.
+  useEffect(() => {
+    if (createTick > 0 && phase === 'plan') create();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al pulsar «Crear las N».
+  }, [createTick]);
   // Fuera de «Crear», como el resto de tarjetas del Estudio: acciones solo en el último mensaje.
   const live = active && last;
 
   if (phase === 'checking' || phase === 'plan' || phase === 'authorizing') {
+    // En un grupo de versiones, «Crear» y «Cambiar» están una sola vez, debajo de todas.
+    if (group) return <ConversationEstudioCard card={card} active={false} />;
     return <ConversationEstudioCard card={card} active={active} handlers={{ onCreate: create }} planState={{ busy: phase !== 'plan' }} />;
   }
   // Caducada: la nota pide el precio de nuevo y no queda «Crear» (ConversationEstudioCard, `planState.note`).

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import {
-  DEFAULT_NEXT_PIECE, getEstudioNextPiece, nextPieceLabel, saveEstudioNextPiece, type EstudioNextPiece,
+  DEFAULT_NEXT_PIECE, getEstudioNextPiece, nextPieceLabel, saveEstudioNextPiece, totalEur, type EstudioNextPiece,
 } from '../../api/estudioNextPiece';
 import '../../styles/estudio-next-piece.css';
 
@@ -13,6 +13,8 @@ const QUALITIES: { id: EstudioNextPiece['quality']; label: string; detail: strin
   { id: 'media', label: 'Media', detail: 'Equilibrada' },
   { id: 'baja', label: 'Baja', detail: 'Rápida y económica' },
 ];
+// Versiones de la misma pieza, como en el boceto: cada una es una pieza propia y se paga aparte.
+const COUNTS: { id: 1 | 2 | 3 | 4; label: string }[] = [1, 2, 3, 4].map(n => ({ id: n as 1 | 2 | 3 | 4, label: `x${n}` }));
 
 function Choice<T extends string | number>({ label, options, value, onChange }: {
   label: string; options: { id: T; label: string; detail?: string }[]; value: T; onChange: (value: T) => void;
@@ -70,6 +72,8 @@ export function EstudioNextPiece() {
     });
   };
 
+  const count = value.count ?? 1;
+
   return (
     <div className="estudio-next" ref={wrapper}>
       <button type="button" className="estudio-next-chip" aria-expanded={open} aria-controls={panelId}
@@ -88,8 +92,13 @@ export function EstudioNextPiece() {
               value={value.duration} onChange={duration => change({ duration })} />
           ) : null}
           <Choice label="Calidad" options={QUALITIES} value={value.quality} onChange={quality => change({ quality })} />
+          <Choice label="Versiones" options={COUNTS} value={count} onChange={next => change({ count: next })} />
           <p className="estudio-next-note">
-            {value.estimateEur ? <strong className="estudio-next-price">Como máximo ≈ {value.estimateEur.replace('.', ',')} € por pieza. </strong> : null}
+            {value.estimateEur ? (
+              <strong className="estudio-next-price">
+                Como máximo ≈ {value.estimateEur.replace('.', ',')} € por pieza{count > 1 ? ` (≈ ${totalEur(value.estimateEur, count)} € las ${count} versiones)` : ''}.{' '}
+              </strong>
+            ) : null}
             {value.kind === 'video'
               ? `Cada plano dura hasta ${Math.max(...value.durations)} s. Para un vídeo más largo, Uony une varios planos en el montaje. `
               : 'Uony preparará una imagen, no un vídeo. '}El precio exacto te lo da Uony en la tarjeta antes de crear; lo paga tu proyecto de Google.

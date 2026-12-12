@@ -33,7 +33,7 @@ import type { ChatMessage } from '../model/workspaceState';
 import { chatClipQuoteId } from '../model/chatClip';
 import { estudioClipThreadId } from '../api/estudioClip';
 import { ConversationEstudioCard } from './ConversationEstudioCard';
-import { ConversationClipCard } from './ConversationClipCard';
+import { ConversationClipVersions } from './ConversationClipVersions';
 import { ConversationMontageCard, montageIdOf } from './ConversationMontageCard';
 import { ConversationRecovery } from './ConversationRecovery';
 import { ConversationFollowUpCards } from './ConversationFollowUpCards';
@@ -289,7 +289,7 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
             ? <ConversationMontageCard key={montageOf(estudio)!} card={estudio} montageId={montageOf(estudio)!}
               active={index === lastMontageIndex || index === thread.messages.length - 1} />
             : estudio && (clipQuote
-            ? <ConversationClipCard key={clipQuote} card={estudio} quoteId={clipQuote} active={index === lastClipIndex}
+            ? <ConversationClipVersions key={clipQuote} card={estudio} quoteId={clipQuote} active={index === lastClipIndex}
               last={index === thread.messages.length - 1} />
             : <ConversationEstudioCard card={estudio} active={index === thread.messages.length - 1} />)}
         </div>
