@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 
-from .creative_estudio_photos import client_photos
+from .creative_estudio_photos import client_photos, mark_photos_seen
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +37,11 @@ def attach_photos(connection, user, history, photos_tool, photo_ids) -> int:
     if not rows:
         logger.warning('Uony photo ids without owned images user_id=%s count=%s', user['id'], len(ids))
         return 0
+    try:  # 12-12: la foto vuelta a adjuntar cuenta como reciente y tiene número (si no, «sin número»).
+        with connection.transaction():  # savepoint: si falla, la transacción del turno sigue sana
+            mark_photos_seen(connection, user, [row['id'] for row in rows])
+    except Exception:  # Sin poder apuntarlo, la foto se ve igual; solo puede quedar sin número.
+        logger.warning('Uony photo seen not saved user_id=%s', user['id'])
     numbers = {photo.asset_id: photo.number for photo in client_photos(connection, user)}
     labels = [f"nº {numbers[str(row['id'])]}" if str(row['id']) in numbers else 'sin número' for row in rows]
     parts = history[-1].setdefault('parts', [])

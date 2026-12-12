@@ -14,9 +14,18 @@ class _Conn:
     """creative_owned_inputs falso: la consulta por ids y la lista numerada del Estudio."""
 
     def __init__(self, rows):
-        self.rows = rows
+        self.rows, self.seen = rows, []
 
-    def execute(self, sql, params):
+    def transaction(self):
+        from contextlib import nullcontext
+        return nullcontext()
+
+    def execute(self, sql, params=()):
+        if 'creative_estudio_photo_seen(user_id, input_id) VALUES' in sql:
+            self.seen.append(params[1])
+            return None
+        if 'creative_owned_inputs' not in sql:
+            return None
         if 'id = ANY' in sql:
             rows = [r for r in self.rows if r['id'] in params[1]]
         else:
@@ -51,7 +60,10 @@ def test_the_attached_photos_reach_gemini_as_images_with_their_number():
 def test_an_old_photo_uploaded_again_is_seen_too():
     """Re-subir una foto ya subida devuelve el id existente (dedupe por contenido), aunque sea antigua."""
     history = _history()
-    assert attach_photos(_Conn([_row(1), _row(2)]), USER, history, _Tool(), [_id(1)]) == 1
+    conn = _Conn([_row(1), _row(2)])
+    assert attach_photos(conn, USER, history, _Tool(), [_id(1)]) == 1
+    # 12-12: queda apuntada como vuelta a adjuntar, para que cuente como reciente y tenga número.
+    assert conn.seen == [_id(1)]
 
 
 def test_nothing_is_added_without_ids_pilot_or_own_photo():

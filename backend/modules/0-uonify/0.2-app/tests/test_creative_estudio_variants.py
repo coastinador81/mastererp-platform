@@ -93,3 +93,30 @@ def test_estudio_reads_can_run_together_in_one_model_response():
     from app.creative_estudio_photos import ELEMENTS_TOOL_NAME, TOOL_NAME
     from app.uony_adk_agent import LIVE_TEXT_TOOLS, PARALLEL_READ_TOOLS
     assert {TOOL_NAME, ELEMENTS_TOOL_NAME} <= PARALLEL_READ_TOOLS <= LIVE_TEXT_TOOLS
+
+
+def test_a_long_scene_is_shortened_by_words_instead_of_refusing_the_image():
+    """12-12 (prueba real): «otra imagen con esa misma descripción» daba una escena larguísima; el rechazo dejaba el
+    turno sin respuesta. Los campos de la escena se acortan por palabras; los de la tarjeta siguen estrictos."""
+    from app.creative_estudio_image import parse_text_image_brief
+    from test_creative_estudio_image_quote import BRIEF
+    long = 'A silver automatic watch with a white guilloche dial ' * 20
+    brief = parse_text_image_brief({**BRIEF, 'subject': long, 'lighting': long})
+    assert len(brief.subject) <= 400 and len(brief.lighting) <= 300
+    assert long.startswith(brief.subject) and not brief.subject.endswith(' ')
+
+
+def test_one_estudio_read_returns_photos_and_elements():
+    from app import creative_estudio_photos as photos
+    tool = photos.EstudioPhotosTools(type('D', (), {'connect': lambda _s: __import__('contextlib').nullcontext(None)})(),
+                                     {'id': 'u'})
+    tool.enabled = True
+    original = (photos.list_elements, photos.list_photos_result)
+    try:
+        photos.list_elements = lambda c, user: [{'name': '@Reloj', 'photos': 2}]
+        photos.list_photos_result = lambda c, user: {'photos': [{'number': 1, 'uploadedAt': ''}], 'note': ''}
+        for name in (photos.TOOL_NAME, photos.ELEMENTS_TOOL_NAME):
+            result = tool.call({}, name)
+            assert result['photos'][0]['number'] == 1 and result['elements'][0]['name'] == '@Reloj'
+    finally:
+        photos.list_elements, photos.list_photos_result = original
