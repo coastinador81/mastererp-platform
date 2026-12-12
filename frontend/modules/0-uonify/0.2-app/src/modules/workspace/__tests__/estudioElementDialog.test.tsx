@@ -102,7 +102,7 @@ it('el diálogo valida en el cliente antes de enviar nada', async () => {
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:foto-2');
   // Personaje: aviso de que, de momento, solo inventados.
   await user.click(within(dialog).getByRole('button', { name: 'Personaje' }));
-  expect(within(dialog).getByText('De momento, solo personajes inventados: para una persona real hará falta su permiso.')).toBeInTheDocument();
+  expect(within(dialog).getByText('Para usar a una persona real necesitas su permiso. Solo personas adultas.')).toBeInTheDocument();
   expect(client.create).not.toHaveBeenCalled();
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

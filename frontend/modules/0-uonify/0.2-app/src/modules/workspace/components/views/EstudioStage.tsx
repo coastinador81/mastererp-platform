@@ -5,7 +5,8 @@ import { Icon } from '@/shared/ui';
 import { estudioClipErrorCode } from '../../api/estudioClip';
 import { drivePreviewUrl, driveFileViewUrl } from '../../model/estudioCard';
 import { estudioVideoDetail, type EstudioLibraryEntry } from '../../model/estudioLibrary';
-import { CHAT_CLIP_DRIVE_NOTE } from '../ConversationClipCard';
+import { CHAT_CLIP_DRIVE_NOTE, CHAT_CLIP_STALLED } from '../ConversationClipCard';
+import { EstudioClipNotice } from '../EstudioClipNotice';
 import { ConversationEstudioCard } from '../ConversationEstudioCard';
 import { DELIVERY_FAILED_TEXT, EstudioDeliveryCard } from '../EstudioDeliveryCard';
 import { estudioPhaseLabel, type EstudioClipView } from './EstudioLibraryItem';
@@ -98,6 +99,8 @@ export function EstudioStage({ entry, view, onDelete, onClose }: {
     );
   } else if (view?.phase === 'creating' && view.card) {
     body = <ConversationEstudioCard card={view.card} active={false} />;
+  } else if (view?.phase === 'stalled') {
+    body = <EstudioClipNotice eyebrow="No terminó" text={CHAT_CLIP_STALLED} />;
   } else if (view && (view.phase === 'delivering' || view.phase === 'deliveryFailed')) {
     body = <EstudioDeliveryCard eyebrow={label ?? 'Guardándose en tu Google Cloud'} text={view.message ?? (view.phase === 'deliveryFailed' ? DELIVERY_FAILED_TEXT : undefined)} onRecheck={view.recheck} />;
   } else {

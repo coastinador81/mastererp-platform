@@ -110,9 +110,31 @@ it('sin vídeos, invita a pedírselo a Uony en el chat', async () => {
   useWorkspaceStore.setState({ threads: [thread('t1', [plan('t1', Q1, 'Sin crear')])] });
   const { client } = fakeClient({ [Q1]: 'quoted' });
   mount(client);
-  expect(await screen.findByRole('heading', { name: 'Aquí verás tus vídeos' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Aquí verás tus piezas' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Pedírselo a Uony' })).toBeInTheDocument();
   expect(screen.getByText('0 piezas')).toBeInTheDocument();
   // Sin vídeos no hay nada que buscar.
   expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+});
+
+it('boceto v3: el filtro sin piezas dice qué falta, la pieza atascada no promete aviso y la Biblioteca se pliega', async () => {
+  useWorkspaceStore.setState({ threads: [
+    thread('t1', [plan('t1', Q1, 'Taza al amanecer')]),
+    thread('t2', [plan('t2', Q2, 'Reloj atascado')]),
+  ] });
+  const { client } = fakeClient({ [Q1]: 'ready', [Q2]: 'stalled' });
+  mount(client);
+  const library = screen.getByRole('complementary', { name: 'Biblioteca' });
+  await waitFor(() => expect(within(library).getByText('2 piezas')).toBeInTheDocument());
+  // Atascada: sale en la lista como «No terminó» y nunca en la tarjeta «Creando».
+  expect(within(library).getByText('No terminó', { exact: false })).toBeInTheDocument();
+  expect(within(library).queryByRole('button', { name: /^Creando/ })).not.toBeInTheDocument();
+  const user = userEvent.setup();
+  await user.selectOptions(within(library).getByRole('combobox', { name: 'Filtros' }), 'audio');
+  expect(screen.getByRole('heading', { level: 2, name: 'Aún no tienes voz ni música.' })).toBeInTheDocument();
+  expect(screen.queryByText('Aquí verás tus piezas')).not.toBeInTheDocument();
+  await user.click(within(library).getByRole('button', { name: 'Ocultar la Biblioteca' }));
+  expect(screen.queryByRole('complementary', { name: 'Biblioteca' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Mostrar la Biblioteca' }));
+  expect(screen.getByRole('complementary', { name: 'Biblioteca' })).toBeInTheDocument();
 });

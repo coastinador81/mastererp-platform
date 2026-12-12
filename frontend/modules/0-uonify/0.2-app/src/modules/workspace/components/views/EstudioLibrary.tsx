@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { USE_MOCKS } from '@/shared/api/config';
-import { Plus, Upload } from 'lucide-react';
+import { MessageSquare, PanelLeftClose, Plus, Search, Upload } from 'lucide-react';
 import { useSession } from '@/modules/auth';
 import { deleteEstudioPiece, hiddenEstudioPieces, type EstudioClipClient } from '../../api/estudioClip';
 import { newConversation, setChatPanel } from '../../hooks/actions';
@@ -77,7 +77,7 @@ export function useEstudioLibrary(): EstudioLibraryState {
  * Columna Biblioteca del Estudio (boceto v3): «Nuevo proyecto», la búsqueda, la tarjeta «Elementos» (paso 4.1) y los
  * vídeos. La comparten la pantalla principal y la vista de Elementos.
  */
-export function EstudioLibrary({ library, elements, client, selectedKey, elementsActive = false, onSelect, onNewElement }: {
+export function EstudioLibrary({ library, elements, client, selectedKey, elementsActive = false, onSelect, onNewElement, onCollapse }: {
   library: EstudioLibraryState;
   elements: EstudioElementsState;
   client?: EstudioClipClient;
@@ -85,6 +85,8 @@ export function EstudioLibrary({ library, elements, client, selectedKey, element
   elementsActive?: boolean;
   onSelect: (key: string) => void;
   onNewElement: () => void;
+  /** Icono de panel junto al título (boceto v3): oculta la Biblioteca para dar todo el ancho a la pieza. */
+  onCollapse?: () => void;
 }) {
   const { entries, created, shown, checking, query, setQuery, filter, setFilter, onState } = library;
   const pieces = created.length === 1 ? '1 pieza' : `${created.length} piezas`;
@@ -93,8 +95,25 @@ export function EstudioLibrary({ library, elements, client, selectedKey, element
   const visible = new Set(shown.map(entry => entry.key));
   return (
     <aside className="estudio-library" aria-labelledby="estudio-library-title">
-      <p className="module-eyebrow">{checking && !created.length ? 'Tus piezas' : count}</p>
-      <h2 id="estudio-library-title">Biblioteca</h2>
+      <div className="estudio-library-head">
+        <div>
+          <p className="module-eyebrow">{checking && !created.length ? 'Tus piezas' : count}</p>
+          <h2 id="estudio-library-title">Biblioteca</h2>
+        </div>
+        {/* Boceto v3: chat y panel junto al título. */}
+        <div className="estudio-library-tools">
+          <button type="button" className="estudio-icon-button" aria-label="Hablar con Uony" title="Hablar con Uony"
+            onClick={() => setChatPanel(true)}>
+            <MessageSquare size={17} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+          {onCollapse ? (
+            <button type="button" className="estudio-icon-button" aria-label="Ocultar la Biblioteca" title="Ocultar la Biblioteca"
+              onClick={onCollapse}>
+              <PanelLeftClose size={17} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+      </div>
       <div className="estudio-library-actions">
         <button type="button" className="estudio-secondary estudio-library-new" onClick={askUonyInEstudio}>
           <Plus size={15} strokeWidth={1.9} aria-hidden="true" /> Nuevo proyecto
@@ -107,16 +126,18 @@ export function EstudioLibrary({ library, elements, client, selectedKey, element
       {created.length ? (
         <>
           <label className="sr-only" htmlFor="estudio-search">Buscar en la Biblioteca</label>
-          <input id="estudio-search" className="estudio-library-search" type="search" placeholder="Buscar por nombre o producto"
-            value={query} onChange={event => setQuery(event.target.value)} />
-          <div className="estudio-library-filters" role="group" aria-label="Filtros">
+          <span className="estudio-library-search-box">
+            <Search size={17} strokeWidth={1.8} aria-hidden="true" />
+            <input id="estudio-search" className="estudio-library-search" type="search" placeholder="Buscar por nombre o producto"
+              value={query} onChange={event => setQuery(event.target.value)} />
+          </span>
+          {/* Boceto v3: una fila compacta «Filtros · Todos»; el valor abre la lista de tipos. */}
+          <label className="estudio-library-filters">
             <span>Filtros</span>
-            {ESTUDIO_LIBRARY_FILTERS.map(option => (
-              <button key={option.id} type="button" aria-pressed={option.id === filter} onClick={() => setFilter(option.id)}>
-                {option.label}
-              </button>
-            ))}
-          </div>
+            <select value={filter} onChange={event => setFilter(event.target.value as EstudioLibraryFilter)}>
+              {ESTUDIO_LIBRARY_FILTERS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </label>
         </>
       ) : null}
       <EstudioElementsCard state={elements} active={elementsActive} onNew={onNewElement} />
@@ -143,7 +164,16 @@ export function EstudioLibrary({ library, elements, client, selectedKey, element
       </ul>
       {checking && !created.length ? <p className="estudio-library-note" role="status">Buscando tus piezas…</p> : null}
       {created.length && !shown.length ? <p className="estudio-library-note" role="status">
-        {query.trim() ? 'Ninguna pieza se llama así.' : 'No tienes piezas de este tipo todavía.'}</p> : null}
+        {estudioEmptyTitle(filter, query)}</p> : null}
     </aside>
   );
+}
+
+/** Texto de la Biblioteca vacía con un filtro o una búsqueda (boceto v3): dice qué falta, nunca «vídeos» a secas. */
+export function estudioEmptyTitle(filter: EstudioLibraryFilter, query: string): string {
+  if (query.trim()) return 'Ninguna pieza se llama así.';
+  if (filter === 'video') return 'Aún no tienes vídeos.';
+  if (filter === 'image') return 'Aún no tienes imágenes.';
+  if (filter === 'audio') return 'Aún no tienes voz ni música.';
+  return 'Aún no tienes piezas.';
 }
