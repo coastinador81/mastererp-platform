@@ -241,7 +241,7 @@ def _veo_maximum(request: VideoRequest,
             or parameters.get("resolution") != "720p"):
         raise GoogleMaximumUnavailable("La variante Veo no tiene un máximo cerrado.")
     seconds = parameters.get("durationSeconds")
-    if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds not in (4, 8):
+    if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds not in (4, 6, 8):
         raise GoogleMaximumUnavailable("La duración Veo no tiene tarifa cerrada.")
     rate = _priced(rates.veo_audio_720p_per_second_usd.get(request.model), "La variante Veo")
     return Decimal(seconds) * rate, {
