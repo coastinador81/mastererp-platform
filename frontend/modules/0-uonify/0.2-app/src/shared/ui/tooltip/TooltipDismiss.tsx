@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { installAutoTooltip } from './autoTooltip';
 
 /**
  * Escape oculta los tooltips [data-tooltip] (`:root[data-tooltips-hidden]`)
@@ -23,8 +24,15 @@ export function installTooltipDismiss(root: HTMLElement = document.documentEleme
   };
 }
 
-/** Engancha installTooltipDismiss mientras está montado (uno en AppProviders). */
+/**
+ * Engancha installTooltipDismiss y los tooltips automáticos de los botones de
+ * icono (autoTooltip.ts) mientras está montado (uno en AppProviders).
+ */
 export function TooltipDismiss() {
-  useEffect(() => installTooltipDismiss(), []);
+  useEffect(() => {
+    const releaseDismiss = installTooltipDismiss();
+    const releaseAuto = installAutoTooltip();
+    return () => { releaseAuto(); releaseDismiss(); };
+  }, []);
   return null;
 }

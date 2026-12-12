@@ -97,6 +97,7 @@ export type {
 
 // Tooltips [data-tooltip]
 export { TooltipDismiss, installTooltipDismiss } from './tooltip/TooltipDismiss';
+export { installAutoTooltip, tooltipTextFor } from './tooltip/autoTooltip';
 
 export { VoiceTalkButton } from './components/VoiceTalkButton';
 export { VoiceAudioControls } from './components/VoiceAudioControls';
