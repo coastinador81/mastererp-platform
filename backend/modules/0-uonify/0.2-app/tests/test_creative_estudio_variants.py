@@ -87,3 +87,9 @@ def test_versions_are_saved_once_and_read_in_order():
     save_variants(c, user, quote, variants)
     assert load_variants(c, user, quote) == variants
     assert load_variants(c, str(uuid4()), quote) == []
+
+
+def test_estudio_reads_can_run_together_in_one_model_response():
+    from app.creative_estudio_photos import ELEMENTS_TOOL_NAME, TOOL_NAME
+    from app.uony_adk_agent import LIVE_TEXT_TOOLS, PARALLEL_READ_TOOLS
+    assert {TOOL_NAME, ELEMENTS_TOOL_NAME} <= PARALLEL_READ_TOOLS <= LIVE_TEXT_TOOLS
