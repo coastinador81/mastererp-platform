@@ -3,6 +3,7 @@ import { useComposerStore } from '../../hooks/composerStore';
 import { useDismissOnPointerDown } from '../../hooks/useDismiss';
 import { FILE_UPLOADS_READY, MAX_ATTACHMENT_BYTES } from '../../model/composerOptions';
 import { moreMenuPosition, toBox } from '../../model/placement';
+import { DOCUMENT_ACCEPT, PHOTO_ACCEPT } from '../../hooks/composerDocuments';
 
 const MORE_LABEL = FILE_UPLOADS_READY ? 'Añadir archivos y más' : 'Más opciones';
 
@@ -107,8 +108,8 @@ export function MoreMenu({ formRef, draftRef, buttonRef, menuId }: MoreMenuProps
         <button type="button" role="menuitem" data-more-action="image" onClick={() => run('image')}>Crear una imagen</button>
       </div>
       {FILE_UPLOADS_READY && <>
-        <input ref={photos} type="file" accept="image/*" multiple hidden onChange={addFiles} />
-        <input ref={files} type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xlsx,.xls,image/*" multiple hidden onChange={addFiles} />
+        <input ref={photos} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={addFiles} />
+        <input ref={files} type="file" accept={`${DOCUMENT_ACCEPT},${PHOTO_ACCEPT}`} multiple hidden onChange={addFiles} />
       </>}
     </>
   );

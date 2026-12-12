@@ -84,13 +84,15 @@ describe('compositor del espacio', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('«+»: mientras Uony no recibe archivos solo ofrece crear una imagen, que empieza la frase', () => {
-    // Decisión del dueño (22-10-2026, «Ocultar hasta que funcione»): sin fotos ni archivos.
+  it('«+»: ofrece fotos, archivos (PDF, Excel, Word…) y crear una imagen, que empieza la frase', () => {
+    // 11-12-2026: Uony ya recibe fotos (Estudio) y documentos (Drive), así que el «+» los ofrece.
     renderWorkspace();
-    fireEvent.click(within(composer()).getByRole('button', { name: 'Más opciones' }));
+    fireEvent.click(within(composer()).getByRole('button', { name: 'Añadir archivos y más' }));
     const menu = screen.getByRole('menu', { name: 'Añadir al mensaje' });
-    expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Crear una imagen']);
-    expect(composer().querySelector('input[type="file"]')).toBeNull();
+    expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Añadir fotos', 'Añadir archivos', 'Crear una imagen']);
+    const inputs = Array.from(composer().querySelectorAll<HTMLInputElement>('input[type="file"]')).map(input => input.accept);
+    expect(inputs[1]).toContain('.pdf');
+    expect(inputs[1]).toContain('.xlsx');
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Crear una imagen' }));
     expect(screen.getByLabelText('Escribe a Uony')).toHaveValue('Crea una imagen de ');
     expect(useComposerStore.getState().status).toBe('');

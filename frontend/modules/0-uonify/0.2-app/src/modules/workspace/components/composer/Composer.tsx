@@ -5,7 +5,9 @@ import { useEffect, useId, useLayoutEffect, useRef, type FormEvent, type Keyboar
 import { toggleNavDrawer } from '../../hooks/actions';
 import { useComposerStore, visibleComposerStatus } from '../../hooks/composerStore';
 import { sendPrompt } from '../../hooks/conversation';
-import { onlyPhotos, photosNote, uploadComposerPhotos } from '../../hooks/composerPhotos';
+import { uploadComposerPhotos } from '../../hooks/composerPhotos';
+import { attachmentsNote, documentType, isPhoto, uploadComposerDocuments } from '../../hooks/composerDocuments';
+import { errorMessage } from '@/shared/api/client';
 import { useRegisterRef, useUiStore, workspaceRefs } from '../../hooks/uiStore';
 import { useSpeech } from '../../hooks/useSpeech';
 import { toggleMicrophone, toggleSpeaker } from '../../hooks/voiceSession';
@@ -147,23 +149,30 @@ function ReadyComposer() {
     // La transcripción provisional no es un borrador ni una orden para la ruta de texto.
     if (useLiveTranscriptPreview.getState().previews.some(item => item.role === 'user'
       && item.threadId === thread?.id && item.account === account && item.epoch === epoch)) return;
-    // 11-12 («como en Flow»): las FOTOS se suben al Estudio y Uony las usa como referencia del producto. Otros
-    // archivos aún no se pueden enviar.
+    // 11-12: las FOTOS se suben al Estudio y Uony las usa como referencia del producto («como en Flow»); PDF,
+    // Excel, Word, CSV y texto van a la carpeta Uonify del Drive del cliente y Uony los lee desde ahí.
     if (state.attachments.length) {
-      if (!onlyPhotos(state.attachments)) {
-        state.setStatus('Por ahora solo puedo recibir fotos (PNG, JPG o WEBP). Quita los demás archivos.');
+      const photos = state.attachments.filter(isPhoto);
+      const documents = state.attachments.filter(file => !isPhoto(file));
+      const unknown = documents.find(file => !documentType(file));
+      if (unknown) {
+        state.setStatus(`No puedo leer ${unknown.name}. Usa fotos (PNG, JPG, WEBP), PDF, Excel (.xlsx), Word (.docx), CSV o texto.`);
         return;
       }
-      const files = [...state.attachments];
       const typed = state.draft.trim();
-      state.setStatus(files.length === 1 ? 'Subiendo tu foto…' : `Subiendo tus ${files.length} fotos…`);
-      void requirePrompt(photosNote(typed, files.length), () => {
-        uploadComposerPhotos(thread?.id ?? 'nuevo', files).then(count => {
+      const count = state.attachments.length;
+      state.setStatus(count === 1 ? 'Subiendo tu archivo…' : `Subiendo tus ${count} archivos…`);
+      void requirePrompt(attachmentsNote(typed, photos.length, documents.map(file => file.name)), () => {
+        (async () => {
+          const sent = photos.length ? await uploadComposerPhotos(thread?.id ?? 'nuevo', photos) : 0;
+          const names = documents.length ? await uploadComposerDocuments(documents) : [];
           useComposerStore.setState({ attachments: [] });
           state.setStatus('');
-          sendPrompt(photosNote(typed, count));
-        }).catch(() => {
-          state.setStatus('No se pudieron subir las fotos. Revisa tu conexión con Google Cloud e inténtalo de nuevo.');
+          sendPrompt(attachmentsNote(typed, sent, names));
+        })().catch(error => {
+          state.setStatus(documents.length
+            ? errorMessage(error, 'No se pudieron subir los archivos. Revisa que tu Google Drive esté conectado en Nexus e inténtalo de nuevo.')
+            : 'No se pudieron subir las fotos. Revisa tu conexión con Google Cloud e inténtalo de nuevo.');
         });
       });
       return;
