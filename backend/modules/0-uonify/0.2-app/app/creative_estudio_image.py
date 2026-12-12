@@ -77,6 +77,9 @@ class _BriefRule(ValueError):
         self.reason = reason
 
 
+_SCENE_MAX = {'subject': 400, 'setting': 400, 'composition': 300, 'lighting': 300, 'style': 300}
+
+
 class TextImageBrief(StrictBody):
     """Lo que Uony entiende de la imagen que pide el cliente. Los campos de la escena van EN INGLÉS (para el
     modelo de imagen, se quedan en el servidor); `titleEs` y `summaryEs`, EN ESPAÑOL (para la tarjeta)."""
@@ -98,8 +101,18 @@ class TextImageBrief(StrictBody):
     @field_validator('subject', 'setting', 'composition', 'lighting', 'style', 'titleEs', 'summaryEs',
                      mode='before')
     @classmethod
-    def plain_text(cls, value):
-        return _clean_text(value) if isinstance(value, str) else value
+    def plain_text(cls, value, info):
+        if not isinstance(value, str):
+            return value
+        text = _clean_text(value)
+        # 12-12: una escena larga (p. ej. «con esa misma descripción») se acorta por palabras en vez de rechazar el
+        # brief: el rechazo obligaba a Uony a repetir la llamada y el turno se quedaba sin respuesta. Solo los campos
+        # de la escena (en inglés, para el modelo); los de la tarjeta siguen con su tope estricto.
+        limit = _SCENE_MAX.get(info.field_name)
+        if limit and len(text) > limit:
+            cut = text[:limit]
+            text = (cut.rsplit(' ', 1)[0] if ' ' in cut else cut).rstrip(' ,;:')
+        return text
 
     @field_validator('elements')
     @classmethod
