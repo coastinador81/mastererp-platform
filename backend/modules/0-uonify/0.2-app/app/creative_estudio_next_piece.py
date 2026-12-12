@@ -32,9 +32,33 @@ class NextPiece(BaseModel):
     kind: Literal['image', 'video'] = 'video'
     aspect: Literal['16:9', '9:16'] = '16:9'
     quality: Literal['alta', 'media', 'baja'] = 'media'
+    # 12-12 (dueño): segundos de cada plano, hasta el máximo del modelo de esa calidad. El vídeo completo no tiene
+    # límite: se une con más planos en el montaje.
+    duration: Literal[4, 6, 8] = 8
 
 
 DEFAULT = NextPiece()
+
+
+def video_durations(quality: str) -> list[int]:
+    """Las duraciones de plano que admite el modelo de vídeo de esa calidad (Veo 3.1 y Fast: 4, 6 u 8 s)."""
+    from .creative_google_capabilities import ModelId
+    from .creative_video_contracts import VERIFIED_VIDEO_DURATIONS
+    by_model = {ModelId.VEO_31.value: (4, 6, 8), ModelId.VEO_31_FAST.value: (4, 6, 8)}
+    try:
+        from .creative_clips_only_text_direction import text_video_model
+        model = text_video_model(quality)
+    except Exception:  # Sin catálogo legible: las verificadas para los dos Veo.
+        model = None
+    return sorted(set(by_model.get(model, VERIFIED_VIDEO_DURATIONS)) & set(VERIFIED_VIDEO_DURATIONS))
+
+
+def _view(value: NextPiece) -> dict:
+    durations = video_durations(value.quality)
+    data = value.model_dump()
+    if data['duration'] not in durations:
+        data['duration'] = max(durations)
+    return {**data, 'durations': durations}
 
 
 def _table(c) -> None:
@@ -57,12 +81,18 @@ def load_next_piece(c, user_id) -> NextPiece | None:
 
 
 def apply_next_piece(tool_name: str, args: dict, settings: NextPiece | None, *, image_tool: str,
-                     video_tool: str) -> dict:
-    """Pone la proporción y la calidad elegidas en la llamada a la herramienta de imagen o de vídeo desde texto.
-    El resto de herramientas y los argumentos que no son un objeto quedan como estaban."""
-    if settings is None or not isinstance(args, dict) or tool_name not in (image_tool, video_tool):
+                     video_tool: str, shot_tool: str | None = None) -> dict:
+    """Pone lo elegido en la llamada: proporción y calidad en la imagen; además los segundos en el vídeo desde
+    texto; proporción y segundos en el vídeo de un plano. El resto de herramientas quedan como estaban."""
+    if settings is None or not isinstance(args, dict):
         return args
-    return {**args, 'aspectRatio': settings.aspect, 'quality': settings.quality}
+    if tool_name == image_tool:
+        return {**args, 'aspectRatio': settings.aspect, 'quality': settings.quality}
+    if tool_name == video_tool:
+        return {**args, 'aspectRatio': settings.aspect, 'quality': settings.quality, 'durationSeconds': settings.duration}
+    if shot_tool and tool_name == shot_tool:
+        return {**args, 'aspectRatio': settings.aspect, 'durationSeconds': settings.duration}
+    return args
 
 
 KIND_MISMATCH = {'error': 'next_piece_kind',
@@ -86,7 +116,7 @@ def routes(settings, database):
         with database.connect() as c:
             user = require_user(c, request)
             saved = load_next_piece(c, user['id'])
-        return (saved or DEFAULT).model_dump()
+        return _view(saved or DEFAULT)
 
     @router.put('/next-piece')
     def put_next_piece(body: NextPiece, request: Request):
@@ -97,6 +127,6 @@ def routes(settings, database):
             c.execute('''INSERT INTO creative_estudio_next_piece(user_id, settings) VALUES (%s, %s::jsonb)
                          ON CONFLICT (user_id) DO UPDATE SET settings=excluded.settings, updated_at=now()''',
                       (str(user['id']), json.dumps(body.model_dump())))
-        return body.model_dump()
+        return _view(body)
 
     return router

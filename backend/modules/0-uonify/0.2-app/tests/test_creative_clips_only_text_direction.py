@@ -14,6 +14,7 @@ from app.creative_clips_only_text_direction import (
 from app.creative_google_request_loader import google_request_from_snapshot
 from app.creative_planning import AUDITED_PROJECT
 from app.creative_request_fingerprint import fingerprint, request_snapshot_json
+from app.creative_pricing import veo_rate_estimate
 
 
 BRIEF = {
@@ -49,7 +50,7 @@ def test_text_brief_compiles_one_audited_text_to_video_request():
     assert request.input_manifest == ()
     assert set(request.body['instances'][0]) == {'prompt'}
     assert directed.voiceovers == () and directed.execution_authorized is False
-    assert directed.skill_version == 'clips-only-text/2'
+    assert directed.skill_version == 'clips-only-text/3'
     assert len(directed.skill_source_sha256) == 64 and len(directed.strategy_sha256) == 64
 
 
@@ -141,7 +142,7 @@ def test_empty_camera_detail_counts_as_not_given():
 
 @pytest.mark.parametrize('changes', [
     {'aspectRatio': '1:1'},
-    {'durationSeconds': 6},                          # 8 s fijo: no hay campo
+    {'durationSeconds': 5},                          # solo 4, 6 u 8 s
     {'camera': 'drone'},
     {'scene': 'short'},
     {'action': 'x' * 641},
@@ -257,3 +258,15 @@ def test_parsed_brief_is_accepted_as_is():
     assert parse_text_video_brief(parsed) is parsed
     assert compile_clips_only_text_batch(parsed, project=AUDITED_PROJECT).strategy_sha256 == \
         _compile().strategy_sha256
+
+
+@pytest.mark.parametrize('seconds', [4, 6, 8])
+def test_the_client_picks_4_6_or_8_seconds_per_shot(seconds):
+    directed = compile_clips_only_text_batch({**BRIEF, 'durationSeconds': seconds, 'aspectRatio': '9:16'},
+                                             project=AUDITED_PROJECT)
+    request = directed.batch.requests[0]
+    assert request.body['parameters']['durationSeconds'] == seconds
+    assert request.body['parameters']['aspectRatio'] == '9:16'
+    assert directed.batch.requested_seconds == seconds
+    assert request.body['instances'][0]['prompt'].startswith(f'A single continuous {seconds}-second shot')
+    assert veo_rate_estimate(request).seconds == seconds

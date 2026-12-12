@@ -65,12 +65,13 @@ QUALITY_LABELS = {'alta': 'Calidad alta', 'media': 'Calidad media', 'baja': 'Cal
 
 
 def _text_plan_card(thread_id: str, title: str, summary: str, aspect_ratio: str,
-                    quote_id, max_eur, quality: str = 'media') -> dict:
+                    quote_id, max_eur, quality: str = 'media',
+                    seconds: int = TEXT_VIDEO_DURATION_SECONDS) -> dict:
     """`estudioCard` kind='plan' card-safe, con la forma de la del clip de la foto y la escena en español."""
     return {
         'kind': 'plan', 'threadId': thread_id, 'title': title,
         'meta': {'format': 'Vídeo de calidad' if quality == 'alta' else 'Vídeo rápido', 'scenes': 1,
-                 'durationSec': TEXT_VIDEO_DURATION_SECONDS, 'aspect': aspect_ratio,
+                 'durationSec': seconds, 'aspect': aspect_ratio,
                  'resolution': TEXT_VIDEO_RESOLUTION, 'engineLabel': 'Vídeo con IA de Google'},
         # La calidad va en el subtítulo: la 148 no admite claves nuevas en meta.
         'scenes': [{'index': 1, 'title': summary, 'subtitle': QUALITY_LABELS[quality]}],
@@ -136,4 +137,4 @@ def quote_clips_only_text_video(c, *, settings, user: dict, thread_id: str, brie
     max_eur = _max_eur(readiness.max_total_usd) if readiness.complete else None
     card = text_video_card_summary(parsed)
     return _text_plan_card(thread_id, card.title, card.summary, parsed.aspectRatio,
-                           quote_id, max_eur, parsed.quality)
+                           quote_id, max_eur, parsed.quality, parsed.durationSeconds)

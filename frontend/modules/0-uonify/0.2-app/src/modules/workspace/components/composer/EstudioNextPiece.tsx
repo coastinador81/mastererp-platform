@@ -14,13 +14,13 @@ const QUALITIES: { id: EstudioNextPiece['quality']; label: string; detail: strin
   { id: 'baja', label: 'Baja', detail: 'Rápida y económica' },
 ];
 
-function Choice<T extends string>({ label, options, value, onChange }: {
+function Choice<T extends string | number>({ label, options, value, onChange }: {
   label: string; options: { id: T; label: string; detail?: string }[]; value: T; onChange: (value: T) => void;
 }) {
   return (
     <div className="estudio-next-row" role="group" aria-label={label}>
       {options.map(option => (
-        <button key={option.id} type="button" aria-pressed={option.id === value} onClick={() => onChange(option.id)}>
+        <button key={String(option.id)} type="button" aria-pressed={option.id === value} onClick={() => onChange(option.id)}>
           <span>{option.label}</span>
           {option.detail ? <small>{option.detail}</small> : null}
         </button>
@@ -83,9 +83,15 @@ export function EstudioNextPiece() {
           <p className="estudio-next-title">Ajustes de la próxima pieza</p>
           <Choice label="Tipo" options={KINDS} value={value.kind} onChange={kind => change({ kind })} />
           <Choice label="Proporción" options={ASPECTS} value={value.aspect} onChange={aspect => change({ aspect })} />
+          {value.kind === 'video' ? (
+            <Choice label="Duración del plano" options={value.durations.map(d => ({ id: d, label: `${d} s` }))}
+              value={value.duration} onChange={duration => change({ duration })} />
+          ) : null}
           <Choice label="Calidad" options={QUALITIES} value={value.quality} onChange={quality => change({ quality })} />
           <p className="estudio-next-note">
-            {value.kind === 'video' ? 'Vídeo de 8 s en 720p. ' : 'Uony preparará una imagen, no un vídeo. '}Uony te enseña el precio máximo antes de crear; lo paga tu proyecto de Google.
+            {value.kind === 'video'
+              ? `Cada plano dura hasta ${Math.max(...value.durations)} s. Para un vídeo más largo, Uony une varios planos en el montaje. `
+              : 'Uony preparará una imagen, no un vídeo. '}Uony te enseña el precio máximo antes de crear; lo paga tu proyecto de Google.
           </p>
           {error ? <p className="estudio-next-error" role="alert">{error}</p> : null}
         </section>

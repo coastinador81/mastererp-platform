@@ -56,14 +56,14 @@ from .onboarding import StrictBody
 # Motor del catálogo como STRING (`.value`), igual que el director de la foto: `veo_request` interpola el modelo
 # en el endpoint y un miembro Enum se formatearía como su repr en Python 3.12+.
 _TEXT_MODEL = ModelId.VEO_31_FAST.value
-# 8 s y 720p, como el clip de la foto: el binding clips-only solo admite 8 s/720p (creative_clips_only_binding).
+# 720p fijo; la duración del plano la elige el cliente entre las del modelo (4, 6 u 8 s, 12-12), 8 por defecto.
 TEXT_VIDEO_DURATION_SECONDS = 8
+TEXT_VIDEO_DURATIONS = (4, 6, 8)
 TEXT_VIDEO_RESOLUTION = VERIFIED_VIDEO_RESOLUTION
 _SHOT_UNIT = 'shot-01'
 
 # --- Plantilla de la instrucción para Veo (inglés, SOLO servidor). Cambiarla cambia la identidad del director.
-_OPENING = (f'A single continuous {TEXT_VIDEO_DURATION_SECONDS}-second shot with no cuts or '
-            'transitions.')
+_OPENING = 'A single continuous {seconds}-second shot with no cuts or transitions.'
 _CAMERA_PHRASES = {
     'hold': 'static, locked-off camera; the frame stays still',
     'follow': 'the camera smoothly tracks the main subject and keeps it in frame',
@@ -80,16 +80,15 @@ _LIMITS = (
     'Preserve physical cause, contact and consequence.',
 )
 # Propósito fijo del plano (registro de la dirección; la instrucción usa los campos del brief).
-_PURPOSE = (f'Self-contained {TEXT_VIDEO_DURATION_SECONDS}-second text-to-video clip that shows '
-            'the client brief.')
+_PURPOSE = 'Self-contained {seconds}-second text-to-video clip that shows the client brief.'
 
 # Identidad del director (F4 del director de la foto): versión + plantilla. Si cambia una sola frase de la
 # plantilla, cambia `skill_source_sha256`, que la cotización persiste en su snapshot de ejecución.
 _DIRECTOR = 'clips_only_text_director'
-_DIRECTOR_VERSION = 'clips-only-text/2'
+_DIRECTOR_VERSION = 'clips-only-text/3'
 _DIRECTOR_SOURCE_SHA256 = canonical_sha256({
     'director': _DIRECTOR, 'version': _DIRECTOR_VERSION, 'schemaVersion': 1,
-    'model': _TEXT_MODEL, 'durationSeconds': TEXT_VIDEO_DURATION_SECONDS,
+    'model': _TEXT_MODEL, 'durationSeconds': list(TEXT_VIDEO_DURATIONS),
     'resolution': TEXT_VIDEO_RESOLUTION, 'opening': _OPENING,
     'cameraPhrases': _CAMERA_PHRASES, 'audioRule': _AUDIO_RULE,
     'limits': list(_LIMITS), 'purpose': _PURPOSE,
@@ -179,7 +178,7 @@ class TextVideoBrief(StrictBody):
 
     Los campos de la escena (qué se ve, qué pasa, la cámara, el estilo, el sonido y cómo acaba) van EN INGLÉS:
     son para Google y se quedan en el servidor. `titleEs` y `summaryEs` van EN ESPAÑOL: son para la tarjeta.
-    Horizontal (16:9) o vertical (9:16); 8 s y 720p son fijos (sin campo). Sin menores en los campos en inglés, y los textos
+    Horizontal (16:9) o vertical (9:16); 4, 6 u 8 s (8 por defecto); 720p fijo (sin campo). Sin menores en los campos en inglés, y los textos
     de la tarjeta caben en la interfaz."""
     scene: str = Field(min_length=8, max_length=320)            # qué se ve: sujeto, lugar y encuadre
     action: str = Field(min_length=8, max_length=640)           # qué pasa
@@ -192,6 +191,8 @@ class TextVideoBrief(StrictBody):
     aspectRatio: Literal['16:9', '9:16'] = '16:9'
     # 11-12: calidad que elige el cliente (nunca un modelo). alta = Veo 3.1; media y baja = Veo 3.1 Fast.
     quality: Literal['alta', 'media', 'baja'] = 'media'
+    # 12-12 (dueño): la duración del plano, hasta el máximo del modelo; un vídeo más largo se monta con varios.
+    durationSeconds: Literal[4, 6, 8] = TEXT_VIDEO_DURATION_SECONDS
     titleEs: str = Field(min_length=3, max_length=_CARD_TEXT_MAX['titleEs'])      # título corto de la tarjeta
     summaryEs: str = Field(min_length=8, max_length=_CARD_TEXT_MAX['summaryEs'])  # la escena, para la tarjeta
 
@@ -271,7 +272,7 @@ def _text_shot(brief: TextVideoBrief) -> ShotDirection:
     """El plano único tipado (ShotDirection, esquema estricto): sin voz, sin texto generado y continuo."""
     try:
         return ShotDirection(
-            unitId=_SHOT_UNIT, purpose=_PURPOSE, framing=brief.scene, action=brief.action,
+            unitId=_SHOT_UNIT, purpose=_PURPOSE.format(seconds=brief.durationSeconds), framing=brief.scene, action=brief.action,
             camera=brief.camera, endState=brief.ending, transition='continuous',
             spokenAudioMode='none', sound=brief.sound, overlayText=[])
     except ValueError:
@@ -284,7 +285,7 @@ def _text_prompt(direction: ShotDirection, brief: TextVideoBrief) -> str:
     if brief.cameraDetail:
         camera = f'{camera}; {brief.cameraDetail}'
     return ' '.join((
-        _OPENING,
+        _OPENING.format(seconds=brief.durationSeconds),
         f'Scene: {_sentence(direction.framing)}',
         f'Action: {_sentence(direction.action)}',
         f'Camera: {_sentence(camera)}',
@@ -304,17 +305,17 @@ def text_video_model(quality: str = 'media') -> str:
     return model if model in _TEXT_MODELS else _TEXT_MODEL
 
 
-def _assemble_text_batch(request: VideoRequest, *, project: str) -> VideoBatch:
+def _assemble_text_batch(request: VideoRequest, *, project: str, seconds: int) -> VideoBatch:
     """VideoBatch de 1 plano. Misma canonicalización que `prepare_video_batch` (y que el director de la
     foto), para que `batch_sha256` y las huellas cuadren aguas abajo. `prepare_video_batch` no sirve: parte
     el texto en planos de 4 s. El subtotal queda sin fijar: el precio autoritativo es el de la cotización."""
     hashes = (fingerprint(request).sha256,)
     canonical = json.dumps({'project': project, 'model': request.model,
-                            'requestedSeconds': TEXT_VIDEO_DURATION_SECONDS,
+                            'requestedSeconds': seconds,
                             'requestHashes': hashes},
                            sort_keys=True, separators=(',', ':'))
     return VideoBatch(
-        project, request.model, TEXT_VIDEO_DURATION_SECONDS, TEXT_VIDEO_DURATION_SECONDS, 0,
+        project, request.model, seconds, seconds, 0,
         (request,), hashes, sha256(canonical.encode()).hexdigest(), None)
 
 
@@ -325,7 +326,7 @@ def _direction_strategy_sha256(brief: TextVideoBrief, direction: ShotDirection, 
         'kind': 'clips_only_text_video',
         'directorVersion': _DIRECTOR_VERSION,
         'aspectRatio': brief.aspectRatio,
-        'durationSeconds': TEXT_VIDEO_DURATION_SECONDS,
+        'durationSeconds': brief.durationSeconds,
         'brief': brief.model_dump(mode='json'),
         'direction': direction.model_dump(mode='json'),
         'prompt': prompt,
@@ -342,19 +343,19 @@ def compile_clips_only_text_batch(brief: TextVideoBrief | dict, *, project: str)
     if project != AUDITED_PROJECT:
         raise ClipsOnlyTextDirectionError('El proyecto Google no coincide con la capacidad auditada.')
     if (parsed.aspectRatio not in VERIFIED_VIDEO_ASPECTS
-            or TEXT_VIDEO_DURATION_SECONDS not in VERIFIED_VIDEO_DURATIONS):  # invariantes de config
+            or parsed.durationSeconds not in VERIFIED_VIDEO_DURATIONS):  # invariantes de config
         raise ClipsOnlyTextDirectionError('Proporción o duración de vídeo no verificadas.')
     direction = _text_shot(parsed)
     prompt = _text_prompt(direction, parsed)
     try:
         request = veo_request(project, text_video_model(parsed.quality), prompt, None, output_uri=None,
                               aspect_ratio=parsed.aspectRatio,
-                              duration_seconds=TEXT_VIDEO_DURATION_SECONDS)
+                              duration_seconds=parsed.durationSeconds)
     except ValueError as exc:
         raise ClipsOnlyTextDirectionError('La petición de vídeo no es válida.') from exc
     if request.mode != 'text_to_video' or request.input_manifest:  # invariante: sin foto ni entradas
         raise ClipsOnlyTextDirectionError('El vídeo desde texto no admite entradas.')
-    batch = _assemble_text_batch(request, project=project)
+    batch = _assemble_text_batch(request, project=project, seconds=parsed.durationSeconds)
     strategy_sha256 = _direction_strategy_sha256(parsed, direction, prompt)
     return DirectedVideoBatch(
         _DIRECTOR_VERSION, _DIRECTOR_SOURCE_SHA256, (direction,), batch,
