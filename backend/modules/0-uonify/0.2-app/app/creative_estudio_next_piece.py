@@ -58,7 +58,9 @@ def _view(value: NextPiece) -> dict:
     data = value.model_dump()
     if data['duration'] not in durations:
         data['duration'] = max(durations)
-    return {**data, 'durations': durations}
+    from .creative_estudio_estimate import next_piece_estimate_eur
+    estimate = next_piece_estimate_eur(data['kind'], data['quality'], data['duration'])
+    return {**data, 'durations': durations, 'estimateEur': estimate}
 
 
 def _table(c) -> None:

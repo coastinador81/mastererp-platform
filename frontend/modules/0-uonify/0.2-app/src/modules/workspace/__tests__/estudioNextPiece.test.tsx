@@ -8,7 +8,7 @@ vi.mock('@/shared/api/client', () => ({ api: { get: (...a: unknown[]) => get(...
 import { EstudioNextPiece } from '../components/composer/EstudioNextPiece';
 import { nextPieceLabel } from '../api/estudioNextPiece';
 
-const SAVED = { kind: 'video', aspect: '16:9', quality: 'media', duration: 8, durations: [4, 6, 8] };
+const SAVED = { kind: 'video', aspect: '16:9', quality: 'media', duration: 8, durations: [4, 6, 8], estimateEur: '0.82' };
 
 describe('ajustes de la próxima pieza', () => {
   beforeEach(() => { get.mockReset(); put.mockReset(); });
@@ -26,6 +26,7 @@ describe('ajustes de la próxima pieza', () => {
     fireEvent.click(chip);
     const panel = screen.getByRole('dialog', { name: 'Ajustes de la próxima pieza' });
     expect(panel.textContent).not.toMatch(/veo|gemini|banana/i);
+    expect(panel.textContent).toContain('Como máximo ≈ 0,82 € por pieza');
     fireEvent.click(screen.getByRole('button', { name: '9:16' }));
     await waitFor(() => expect(put).toHaveBeenCalledWith('/uony/estudio/next-piece', { kind: 'video', aspect: '9:16', quality: 'media', duration: 8 }));
     fireEvent.click(screen.getByRole('button', { name: '4 s' }));

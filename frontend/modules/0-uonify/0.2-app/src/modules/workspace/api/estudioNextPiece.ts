@@ -14,6 +14,8 @@ export interface EstudioNextPiece {
   duration: number;
   /** Las duraciones que admite el modelo de esa calidad (Veo: 4, 6 u 8 s). */
   durations: number[];
+  /** Máximo aproximado en euros de una pieza así («0.62»), de la misma tabla que la tarjeta; null sin precio. */
+  estimateEur?: string | null;
 }
 
 export const DEFAULT_NEXT_PIECE: EstudioNextPiece = { kind: 'video', aspect: '16:9', quality: 'media', duration: 8, durations: [4, 6, 8] };

@@ -89,9 +89,10 @@ export function EstudioNextPiece() {
           ) : null}
           <Choice label="Calidad" options={QUALITIES} value={value.quality} onChange={quality => change({ quality })} />
           <p className="estudio-next-note">
+            {value.estimateEur ? <strong className="estudio-next-price">Como máximo ≈ {value.estimateEur.replace('.', ',')} € por pieza. </strong> : null}
             {value.kind === 'video'
               ? `Cada plano dura hasta ${Math.max(...value.durations)} s. Para un vídeo más largo, Uony une varios planos en el montaje. `
-              : 'Uony preparará una imagen, no un vídeo. '}Uony te enseña el precio máximo antes de crear; lo paga tu proyecto de Google.
+              : 'Uony preparará una imagen, no un vídeo. '}El precio exacto te lo da Uony en la tarjeta antes de crear; lo paga tu proyecto de Google.
           </p>
           {error ? <p className="estudio-next-error" role="alert">{error}</p> : null}
         </section>
