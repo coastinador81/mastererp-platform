@@ -11,8 +11,8 @@ import { ESTUDIO_UPLOAD_ACCEPT, ESTUDIO_UPLOAD_MAX_MB } from '../../api/estudioU
 
 interface Photo { key: number; file: File; url: string }
 
-/** Aviso de 4.1: las personas reales necesitan su permiso y aún no se pueden guardar. */
-export const ESTUDIO_CHARACTER_NOTE = 'De momento, solo personajes inventados: para una persona real hará falta su permiso.';
+/** Aviso del boceto v3 (personas adultas habilitadas, 11-12-2026): una persona real necesita su permiso. */
+export const ESTUDIO_CHARACTER_NOTE = 'Para usar a una persona real necesitas su permiso. Solo personas adultas.';
 
 /**
  * Diálogo «Nuevo elemento» (boceto v3, paso 4.1): tipo, nombre y de 1 a 3 fotos subidas desde el equipo. «Desde

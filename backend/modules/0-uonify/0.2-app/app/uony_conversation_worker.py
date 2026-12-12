@@ -67,7 +67,7 @@ ADK_ALLOWED_TOOLS = frozenset({
     'list_estudio_photos',  # Fotos del cliente como referencia (11-12): solo lectura.
     'list_estudio_elements',  # Elementos del Estudio (@nombre) como referencia (11-12): solo lectura.
     # Proyectos con escenas (11-12): validan o leen; guardan en finish() bajo el lease, sin coste.
-    'save_estudio_project', 'edit_estudio_scene', 'get_estudio_projects', 'use_estudio_scene',
+    'save_estudio_project', 'edit_estudio_scene', 'get_estudio_projects',
     'set_ai_model',  # Cambiar la IA desde el chat (11-12): solo guarda la preferencia del selector.
     'request_drive_scope', 'list_drive_folders', 'list_drive_files', 'get_drive_item',
     'count_drive_folders', 'read_drive_document',

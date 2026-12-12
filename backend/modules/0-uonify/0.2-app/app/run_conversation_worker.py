@@ -19,6 +19,12 @@ from .product_reasoning import ProductReasoning
 from .amazon_incidents_service import AmazonIncidents
 from .amazon_provider import AmazonProvider
 
+# 11-12 (hilo «Uony tan rápido como Gemini»): medido en ai-dev, una petición esperaba de
+# mediana 0,7 s (hasta 1,1 s) a que el ejecutor despertara de su pausa de 1 s. Ahora mira
+# la cola cada IDLE_POLL_SECONDS; la recuperación de trabajos caídos sigue a su ritmo de 1 s.
+IDLE_POLL_SECONDS = 0.15
+RECOVER_EVERY_SECONDS = 1.0
+
 
 def main():
     logging.basicConfig(level=logging.INFO,format='%(asctime)s %(message)s')
@@ -38,6 +44,7 @@ def main():
     monitor=WorkerMonitor(database,worker_id,enabled_engines(settings),
                           policy=worker.queue.recovery_policy)
     purged_at=0.0
+    recovered_at=0.0
     with monitor.running():
         while not stop.is_set():
             try:
@@ -51,8 +58,12 @@ def main():
                         worker.run(job)
                     finally:
                         monitor.state('idle')
-                elif not worker.queue.recover_many():
-                    stop.wait(1)
+                elif time.monotonic()-recovered_at<RECOVER_EVERY_SECONDS:
+                    stop.wait(IDLE_POLL_SECONDS)
+                else:
+                    recovered_at=time.monotonic()
+                    if not worker.queue.recover_many():
+                        stop.wait(IDLE_POLL_SECONDS)
             except Exception as exc:
                 logging.error('Conversation worker failure: %s',type(exc).__name__)
                 stop.wait(3)

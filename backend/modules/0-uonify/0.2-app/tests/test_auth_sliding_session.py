@@ -81,3 +81,12 @@ def test_cerrar_en_todos_los_navegadores(environment):
         assert here.post('/api/auth/logout', json={'scope': 'all'}).status_code == 200
         assert other.get('/api/auth/session').json() == {'authenticated': False}
         assert here.post('/api/auth/logout', json={'scope': 'otro'}).status_code == 400
+
+
+def test_un_cierre_sin_indicar_donde_no_cierra_los_demas_navegadores(environment):
+    config, provider, db = environment
+    with client_for(config, provider) as other, client_for(config, provider) as here:
+        login(other, provider)
+        login(here, provider)
+        assert here.post('/api/auth/logout').status_code == 200
+        assert other.get('/api/auth/session').json()['authenticated']

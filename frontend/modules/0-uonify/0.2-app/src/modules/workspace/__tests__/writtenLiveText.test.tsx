@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { api } from '@/shared/api/client';
 import { ConversationMessages } from '../components/ConversationMessages';
 import { settleDurableRequest, showDurableProgress } from '../hooks/durableDelivery';
-import { LIVE_TEXT_POLL_MS, watchDurableRequest } from '../hooks/durableRequestWatcher';
+import { EAGER_POLL_WINDOW_MS, LIVE_TEXT_POLL_MS, watchDurableRequest } from '../hooks/durableRequestWatcher';
 import { useLiveTranscriptPreview } from '../hooks/liveTranscriptPreview';
 import { resetWorkspaceStore, useWorkspaceStore } from '../hooks/workspaceStore';
 import { setUi, useUiStore } from '../hooks/uiStore';
@@ -78,11 +78,12 @@ it('una herramienta retira el texto y solo se pinta el de la petición en curso'
   expect(view.container.querySelector('.is-writing')).toBeNull();
 });
 
-it(`mientras Uony consulta a Google o escribe se lee cada ${LIVE_TEXT_POLL_MS} ms; en espera, cada segundo`, async () => {
+it(`los primeros segundos y mientras Uony consulta a Google o escribe se lee cada ${LIVE_TEXT_POLL_MS} ms; en espera larga, cada segundo`, async () => {
   vi.useFakeTimers();
   const reads: number[] = [];
+  const queued: DurableRequest = { requestId: 'r1', threadId: 'basic', status: 'queued', progress: { stage: 'queued', seq: 1 } };
   const replies: DurableRequest[] = [
-    { requestId: 'r1', threadId: 'basic', status: 'queued', progress: { stage: 'queued', seq: 1 } },
+    queued,
     running('Tu carpeta', 1),
     { requestId: 'r1', threadId: 'basic', status: 'success', response: { reply: 'Tu carpeta.', model: 'gemini-3.5-flash', effort: 'medium' } },
   ];
@@ -91,11 +92,28 @@ it(`mientras Uony consulta a Google o escribe se lee cada ${LIVE_TEXT_POLL_MS} m
   watchDurableRequest({ account: ACCOUNT, epoch: 0, requestId: 'r1', threadId: 'basic', valid: () => true, settled });
   await vi.advanceTimersByTimeAsync(0);
   expect(reads).toHaveLength(1);
-  await vi.advanceTimersByTimeAsync(999);
+  await vi.advanceTimersByTimeAsync(LIVE_TEXT_POLL_MS - 1);
   expect(reads).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(1);
   expect(reads).toHaveLength(2);
   await vi.advanceTimersByTimeAsync(LIVE_TEXT_POLL_MS);
   expect(reads).toHaveLength(3);
   expect(settled).toHaveBeenCalledOnce();
+});
+
+it('una petición que sigue en espera pasado el margen inicial se lee cada segundo', async () => {
+  vi.useFakeTimers();
+  const reads: number[] = [];
+  const queued: DurableRequest = { requestId: 'r9', threadId: 'basic', status: 'queued', progress: { stage: 'queued', seq: 1 } };
+  vi.spyOn(api, 'get').mockImplementation(async () => { reads.push(Date.now()); return queued; });
+  let alive = true;
+  watchDurableRequest({ account: ACCOUNT, epoch: 0, requestId: 'r9', threadId: 'basic', valid: () => alive, settled: vi.fn() });
+  await vi.advanceTimersByTimeAsync(EAGER_POLL_WINDOW_MS + LIVE_TEXT_POLL_MS);
+  const before = reads.length;
+  await vi.advanceTimersByTimeAsync(999);
+  expect(reads.length).toBeLessThanOrEqual(before + 1);
+  await vi.advanceTimersByTimeAsync(1001);
+  expect(reads.length).toBeGreaterThanOrEqual(before + 1);
+  alive = false;
+  await vi.advanceTimersByTimeAsync(1000);
 });

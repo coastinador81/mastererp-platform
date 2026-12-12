@@ -12,6 +12,8 @@ import '../styles/conversation-estudio-cards.css';
 export const CHAT_CLIP_EXPIRED = 'Este precio ha caducado. Pídeme el precio de nuevo para poder crearlo.';
 export const CHAT_CLIP_NO_VIDEO = 'Google terminó sin crear el vídeo; a veces lo frena su filtro de contenido. No hay nada que ver ni que guardar en tu Drive, y Google puede cobrarlo en tu proyecto. Si quieres, cuéntame otra versión.';
 export const CHAT_CLIP_FAILED = 'No se pudo crear esta vez y no se te ha cobrado nada. Si quieres, pídemelo de nuevo.';
+// Pieza atascada (11-12-2026): no se afirma si hubo coste, porque no se sabe.
+export const CHAT_CLIP_STALLED = 'Esta pieza lleva horas sin terminar y ya no terminará. Puedes borrarla y pedírmela de nuevo.';
 export const CHAT_CLIP_STUCK = 'No he podido ponerlo en marcha y no se te ha cobrado nada. Si quieres, pídemelo de nuevo.';
 // Texto exacto del dueño (02-12-2026) para la tarjeta del vídeo terminado.
 export const CHAT_CLIP_DRIVE_NOTE = 'Drive puede tardar unos minutos en dejar el vídeo listo para verse.';
@@ -55,6 +57,7 @@ export function ConversationClipCard({ card, quoteId, active, last, client }: { 
   const change = live ? <button type="button" className="estudio-secondary" onClick={focusComposer}>Cambiar</button> : null;
   if (phase === 'noVideo') return <EstudioClipNotice eyebrow="Sin vídeo" title={card.title} text={CHAT_CLIP_NO_VIDEO}>{change}</EstudioClipNotice>;
   if (phase === 'failed') return <EstudioClipNotice eyebrow="No creada · sin coste" title={card.title} text={CHAT_CLIP_FAILED}>{change}</EstudioClipNotice>;
+  if (phase === 'stalled') return <EstudioClipNotice eyebrow="No terminó" title={card.title} text={CHAT_CLIP_STALLED}>{change}</EstudioClipNotice>;
   if (phase === 'stuck') return <EstudioClipNotice eyebrow="Sin confirmar · sin coste" title={card.title} text={CHAT_CLIP_STUCK}>{change}</EstudioClipNotice>;
 
   // `error` (o una fase sin su tarjeta): no se pudo comprobar o falló el clic. Volver a comprobar no crea ni cobra; si

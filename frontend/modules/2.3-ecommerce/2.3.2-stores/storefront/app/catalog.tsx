@@ -114,8 +114,8 @@ export default function CatalogPage() {
     const description = previewLayout.categoryDescriptions?.[category];
     return <ComposedStoreFrame layout={previewLayout}>
       <View style={{backgroundColor: '#fff', padding: 22, alignItems: 'center', gap: 16, borderBottomLeftRadius: 16, borderBottomRightRadius: 16}}>
-        <Text accessibilityRole="header" style={{color: previewLayout.colors.background, fontSize: 36, fontWeight: '900', textAlign: 'center'}}>{title.toLocaleUpperCase('pt-PT')}</Text>
-        <View style={{width: 32, height: 4, borderRadius: 4, backgroundColor: previewLayout.colors.background}} />
+        <Text accessibilityRole="header" style={{color: theme.primary, fontSize: 36, fontWeight: '900', textAlign: 'center'}}>{title.toLocaleUpperCase('pt-PT')}</Text>
+        <View style={{width: 32, height: 4, borderRadius: 4, backgroundColor: theme.primary}} />
       </View>
       <View style={{paddingHorizontal: 16, paddingTop: 20, gap: 16}}>
         {description && <Text style={{color: '#fff', fontSize: 14, lineHeight: 19}}>{description}</Text>}
@@ -153,7 +153,7 @@ export default function CatalogPage() {
   }
 
   return <Screen>
-    {previewLayout ? <View style={[styles.intro, {backgroundColor: previewLayout.colors.background, padding: 22, borderRadius: 18}]}><Text accessibilityRole="header" style={[styles.title, {color: "#fff"}]}>{rootCategories.find(item => item.slug === mainCategory)?.name || (query ? "Pesquisa" : "Catálogo")}</Text></View> :
+    {previewLayout ? <View style={[styles.intro, {backgroundColor: theme.primary, padding: 22, borderRadius: 18}]}><Text accessibilityRole="header" style={[styles.title, {color: theme.onPrimary}]}>{rootCategories.find(item => item.slug === mainCategory)?.name || (query ? "Pesquisa" : "Catálogo")}</Text></View> :
     <View style={styles.intro}><Text style={[styles.eyebrow,{color:theme.primaryDark}]}>CATÁLOGO</Text><Text style={styles.title}>Encuentra lo que necesitas</Text><Text style={styles.subtitle}>Productos disponibles en esta tienda.</Text></View>}
     <View style={styles.searchRow}><SmartSearch value={query} onChangeText={changeQuery} placeholder="Buscar productos o marcas" /><Pressable style={[styles.filterButton,filtersOpen&&{backgroundColor:theme.primary}]} onPress={() => setFiltersOpen(open => !open)} accessibilityLabel="Abrir filtros"><Ionicons name="options-outline" size={21} color={filtersOpen ? colors.surface : colors.ink} />{activeFilterCount ? <View style={[styles.filterBadge,{backgroundColor:theme.secondary}]}><Text style={styles.filterBadgeText}>{activeFilterCount}</Text></View> : null}</Pressable></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>

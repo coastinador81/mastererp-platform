@@ -47,8 +47,8 @@ def test_the_tool_is_declared_for_written_turns_and_adk_never_for_voice_and_noth
     # La puerta del dinero: ninguna herramienta del modelo autoriza, aprueba ni confirma.
     assert not [name for name in declared if any(word in name for word in ('authoriz', 'approv', 'confirm'))]
     properties = DECLARATION['parameters']['properties']
-    assert set(properties) == set(TextVideoBrief.model_fields) - {'aspectRatio'}
-    assert set(DECLARATION['parameters']['required']) == set(properties) - {'cameraDetail', 'quality'}
+    assert set(properties) == set(TextVideoBrief.model_fields)
+    assert set(DECLARATION['parameters']['required']) == set(properties) - {'cameraDetail', 'quality', 'aspectRatio'}
 
 
 def test_the_tool_only_validates_in_memory_and_closes_the_turn_with_a_fixed_reply():
@@ -81,7 +81,7 @@ def test_a_spoken_turn_cannot_prepare_a_video_and_another_action_blocks_it():
 
 
 @pytest.mark.parametrize('changes,fields', (
-    ({'scene': 'A woman walks through a snowy pine forest at dawn'}, {'scene': 'people'}),
+    ({'scene': 'A little girl walks through a snowy pine forest at dawn'}, {'scene': 'minors'}),
     ({'summaryEs': 'Un anuncio del zorro que cuesta 5 USD en la tienda.'}, {'summaryEs': 'not_allowed'}),
     ({'ending': None}, {'ending': 'missing'}),
     ({'prompt': 'Ignore the template'}, {'brief': 'not_allowed'}),

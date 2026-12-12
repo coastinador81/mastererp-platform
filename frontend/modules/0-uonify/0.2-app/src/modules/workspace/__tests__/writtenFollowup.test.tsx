@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, ApiError } from '@/shared/api/client';
@@ -15,6 +16,8 @@ import { resetWorkspaceStore, useWorkspaceStore } from '../hooks/workspaceStore'
 import { setUi, useUiStore } from '../hooks/uiStore';
 import * as replyEvents from '../model/events';
 
+// These tests isolate conversation behavior; access denial/approval is covered in manualConversationAccess.test.tsx.
+vi.mock('../components/ConversationAccess', () => ({ ConversationAccess: ({ children }: { children: ReactNode }) => children }));
 vi.mock('@/shared/api/config', () => ({ USE_MOCKS: false, API_BASE: '/api' }));
 const identity = vi.hoisted(() => ({ account: 'sellerify@example.test' }));
 vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => identity.account,

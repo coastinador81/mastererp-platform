@@ -155,6 +155,17 @@ def test_the_other_job_states_keep_their_meaning(get, change, expected):
     assert get(ledger, quote).json() == {'quoteId': quote, 'status': expected, 'jobId': job}
 
 
+@pytest.mark.parametrize('age,expected', ((timedelta(minutes=20), 'creating'), (timedelta(hours=3), 'stalled')))
+def test_a_job_creating_for_hours_reads_as_stalled(get, age, expected):
+    """Boceto v3 (11-12-2026): la Biblioteca no promete «te aviso al terminar» de un trabajo atascado."""
+    ledger = Ledger()
+    quote = ledger.quote(USER, THREAD, NOW - timedelta(hours=1))
+    job = ledger.authorize(quote)
+    ledger.confirm(job, NOW - timedelta(minutes=30))
+    ledger.jobs[job].update({'status': 'running', 'created_at': NOW - age})
+    assert get(ledger, quote).json() == {'quoteId': quote, 'status': expected, 'jobId': job}
+
+
 @pytest.mark.parametrize('google,expected', ((done(response={}), 'google_no_video'),
                                              (done(response={'videos': [VIDEO]}), 'generated_delivery_failed')),
                          ids=('google_sin_videos', 'video_localizado'))

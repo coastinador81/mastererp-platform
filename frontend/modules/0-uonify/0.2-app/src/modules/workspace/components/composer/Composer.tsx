@@ -1,3 +1,4 @@
+import { ConversationAccess } from '../ConversationAccess';
 import { ProjectContext } from '../navigation/Projects';
 import { USE_MOCKS } from '@/shared/api/config';
 import { useEffect, useId, useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
@@ -18,6 +19,7 @@ import { Attachments, MoreButton, MoreMenu } from './MoreMenu';
 import { UsagePanel, UsageTrigger } from './Usage';
 import { ContextUsage } from './ContextUsage';
 import { useElementMentions } from './ElementMentions';
+import { EstudioNextPiece } from './EstudioNextPiece';
 import { submitPendingFirstIntent } from '../../hooks/initialIntent';
 import { acknowledgePendingPrompt } from '@/modules/auth';
 import { activeThreadOf, useWorkspaceStore } from '../../hooks/workspaceStore';
@@ -34,6 +36,10 @@ let handledFocusTick = 0;
  * sola fila. Enter envía; Mayúsculas+Enter añade una línea.
  */
 export function Composer() {
+  return <ConversationAccess><ReadyComposer /></ConversationAccess>;
+}
+
+function ReadyComposer() {
   const draftText = useComposerStore(state => state.draft);
   const globalStatus = useComposerStore(state => state.status);
   const statusThreadId = useComposerStore(state => state.statusThreadId);
@@ -207,6 +213,7 @@ export function Composer() {
       />
       {mentions.menu}
       <Attachments />
+      {inEstudio && !USE_MOCKS ? <EstudioNextPiece /> : null}
       <div className="composer-bottom">
         <MoreButton buttonRef={moreButton} menuId={moreMenuId} />
         <div className="composer-navigation">

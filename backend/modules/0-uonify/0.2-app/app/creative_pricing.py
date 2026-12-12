@@ -88,7 +88,7 @@ def veo_rate_estimate(request: VideoRequest) -> MediaRateEstimate:
         raise ValueError('Solo se auditó el texto de 8 s con Veo 3.1 y Veo 3.1 Fast.')
     expected = {'sampleCount': 1, 'durationSeconds': expected_seconds,
                 'resolution': '720p', 'aspectRatio': '16:9',
-                'generateAudio': True, 'personGeneration': 'disallow'}
+                'generateAudio': True, 'personGeneration': 'allow_adult'}
     # A3: storageUri (destino GCS privado de la salida) es variable por petición y
     # no forma parte de los parámetros creativos auditados; se excluye de la
     # comparación de tarifa para que una petición durable se cotice igual que la

@@ -2,14 +2,14 @@ import { storefrontConfig } from '@/config';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { assistantConfigured, sendAssistantMessage } from '../api';
 import { formatStoreMoney, storeCurrency } from '../money';
 import { presentationLabel } from '../standalone-presentations';
-import { cartLineKey, cartLinePrice, saleAvailability, type Product } from '../types';
+import { cartLineKey, cartLinePrice, saleAvailability, type Product, type StorefrontCatalog } from '../types';
 import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
-import { isExplicitRecipeIntent, isProductCatalogIntent, prepareAssistantCatalogQuery, searchCatalogProducts } from '../smart-search';
+import { catalogOfferProducts, isConversationalFollowUpIntent, isExplicitProductSearchIntent, isExplicitRecipeIntent, isGeneralStoreHelpIntent, isProductCatalogIntent, isPromotionsIntent, prepareAssistantCatalogQuery, searchCatalogProducts } from '../smart-search';
 import { ProductImage } from './ProductImage';
 import { useReducedMotion } from './useReducedMotion';
 import { bottomNavHeight, motion } from '../theme';
@@ -77,7 +77,8 @@ type AssistantActionKind =
   | 'checkout_confirm'
   | 'checkout_cancel'
   | 'clear_cart'
-  | 'start_checkout';
+  | 'start_checkout'
+  | 'open_offers';
 
 type AssistantAction = {
   id: string;
@@ -92,32 +93,39 @@ function shortProductLabel(name: string, max = 24) {
   return name.length > max ? `${name.slice(0, max - 1)}…` : name;
 }
 
+function friendlyPickupLabel(catalog: StorefrontCatalog | null, nodeId: string | null | undefined) {
+  const raw = catalog?.store.nodes.find(node => node.id === nodeId)?.name
+    || catalog?.store.name
+    || 'esta tienda';
+  return raw.replace(/^nodo\s+/i, '').trim() || 'tu tienda';
+}
+
+function welcomeActions(): AssistantAction[] {
+  return [
+    { id: 'cat', label: 'Buscar en el catálogo', kind: 'show_categories' },
+    { id: 'rec', label: 'Ideas de recetas', kind: 'send_prompt', prompt: 'Dame ideas de recetas rápidas con productos de la tienda' },
+  ];
+}
+
 function afterCatalogActions(): AssistantAction[] {
   return [
-    { id: 'pick', label: 'Elegir cuáles agregar', kind: 'open_picker' },
-    { id: 'add-stock', label: 'Agregar con stock', kind: 'add_available' },
-    { id: 'more', label: 'Buscar más productos', kind: 'show_categories' },
+    { id: 'add-stock', label: 'Agregar al carrito', kind: 'add_available', primary: true },
     { id: 'cart', label: 'Ver carrito', kind: 'cart' },
-    { id: 'buy', label: 'Comprar ahora', kind: 'checkout', primary: true },
-    { id: 'shop', label: 'Seguir en la tienda', kind: 'continue_shopping' },
+    { id: 'pay', label: 'Pagar', kind: 'start_checkout' },
   ];
 }
 
 function afterCartAddActions(): AssistantAction[] {
   return [
-    { id: 'yes-more', label: 'Sí, agregar más', kind: 'show_categories' },
-    { id: 'pick-more', label: 'Elegir de la lista', kind: 'open_picker' },
-    { id: 'no-buy', label: 'No, comprar ahora', kind: 'checkout', primary: true },
-    { id: 'cart', label: 'Ver carrito', kind: 'cart' },
-    { id: 'shop', label: 'Seguir comprando', kind: 'continue_shopping' },
+    { id: 'more', label: 'Seguir buscando', kind: 'show_categories' },
+    { id: 'pay', label: 'Ir a pagar', kind: 'start_checkout', primary: true },
   ];
 }
 
 function cartReviewActions(): AssistantAction[] {
   return [
-    { id: 'buy', label: 'Comprar ahora', kind: 'start_checkout', primary: true },
-    { id: 'more', label: 'Agregar más productos', kind: 'show_categories' },
-    { id: 'cart', label: 'Abrir carrito', kind: 'cart' },
+    { id: 'pay', label: 'Pagar', kind: 'start_checkout', primary: true },
+    { id: 'more', label: 'Seguir comprando', kind: 'show_categories' },
     { id: 'clear', label: 'Vaciar carrito', kind: 'clear_cart' },
   ];
 }
@@ -148,7 +156,7 @@ function confirmOrderActions(): AssistantAction[] {
   ];
 }
 
-export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }: { expanded: boolean; onExpandedChange: (expanded: boolean) => void; promptRequest?: { id: number; prompt: string } }) {
+export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest, dockWithProduct = false }: { expanded: boolean; onExpandedChange: (expanded: boolean) => void; promptRequest?: { id: number; prompt: string }; dockWithProduct?: boolean }) {
   const router = useRouter();
   const { width, height: windowHeight } = useWindowDimensions();
   const { catalog, selectedNode, add, cart, setQuantity, clearCart } = useStore();
@@ -178,7 +186,9 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   const feedback = useCartFeedback();
   const [progress] = useState(() => new Animated.Value(0));
   const expandedWidth = Math.min(400, Math.max(0, width - 20));
-  const expandedHeight = Math.max(0, Math.min(EXPANDED_HEIGHT_DESKTOP, windowHeight - bottomNavHeight - 16));
+  const expandedHeight = dockWithProduct
+    ? Math.max(240, Math.min(Math.round(windowHeight * 0.38), windowHeight - bottomNavHeight - 24))
+    : Math.max(0, Math.min(EXPANDED_HEIGHT_DESKTOP, windowHeight - bottomNavHeight - 16));
   const productById = useMemo(() => new Map((catalog?.products ?? []).map(product => [product.id, product])), [catalog?.products]);
   const currency = storeCurrency(catalog);
   const cartTotal = useMemo(
@@ -291,6 +301,10 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
       case 'continue_shopping':
         onExpandedChange(false);
         return;
+      case 'open_offers':
+        onExpandedChange(false);
+        router.push('/offers');
+        return;
       case 'start_checkout':
         if (!cart.length) {
           pushAssistant('Agrega productos antes de comprar.', { actions: afterCatalogActions() });
@@ -351,25 +365,6 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
     });
   };
 
-  const addSuggestedProducts = () => {
-    const ids = lastProductIds.current;
-    if (!ids.length) {
-      pushAssistant('Busca productos o pide una receta y usa «Agregar productos» para meterlos al carrito.');
-      touch();
-      return;
-    }
-    const added = addProductsById(ids, lastQuantities.current);
-    if (added) {
-      pulseCartFromAssistant();
-      feedback.showToast(`Agregado${added === 1 ? '' : 's'} al carrito (${added})`);
-      setCartPanelOpen(true);
-      promptAfterCartAdd(added);
-    } else {
-      feedback.showToast('No hay stock para esos productos.', 'error');
-    }
-    touch();
-  };
-
   const addProductsById = (ids: string[], quantities?: Map<string, number>) => {
     let added = 0;
     ids.forEach(id => {
@@ -397,12 +392,11 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
     return added;
   };
 
-  const stickyQuickActions: AssistantAction[] = [
-    { id: 'sticky-cat', label: 'Buscar productos', kind: 'show_categories' },
-    { id: 'sticky-cart', label: 'Ver carrito', kind: 'cart' },
-    { id: 'sticky-buy', label: 'Comprar ahora', kind: 'checkout', primary: true },
-    { id: 'sticky-rec', label: 'Recetas', kind: 'send_prompt', prompt: 'Dame ideas de recetas rápidas' },
-  ];
+  const openProductPage = (productId: string) => {
+    touch();
+    onExpandedChange(true);
+    router.push({ pathname: '/product/[id]', params: { id: productId } });
+  };
 
   const handleLocalCartCommand = (normalized: string): boolean => {
     const q = normalizeText(normalized);
@@ -426,16 +420,33 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
       return true;
     }
 
+    if (/quita|saca|elimina|remover/.test(q) && /carrito|producto|uno|ultimo|último/.test(q)) {
+      const line = cart[cart.length - 1];
+      if (!line) {
+        pushAssistant('Tu carrito está vacío.');
+        return true;
+      }
+      const nextQty = line.quantity > 1 ? line.quantity - 1 : 0;
+      setQuantity(cartLineKey(line), nextQty);
+      pushAssistant(
+        nextQty < 1 ? `Quité ${line.product.name} del carrito.` : `Dejé ${line.product.name} en ${nextQty}.`,
+        { actions: cartReviewActions() },
+      );
+      setCartPanelOpen(true);
+      return true;
+    }
+
     const removeMatch = q.match(/(?:quita|sacar|saca|elimina|remover)\s+(.+)/);
     if (removeMatch) {
-      const needle = removeMatch[1].trim();
+      const needle = removeMatch[1].trim().replace(/(del carrito|en el carrito)$/i, '').trim();
       const line = cart.find(item => normalizeText(item.product.name).includes(needle) || normalizeText(item.product.brand_ref || '').includes(needle));
       if (!line) {
         pushAssistant('No encontré ese producto en tu carrito.');
         return true;
       }
       setQuantity(cartLineKey(line), 0);
-      pushAssistant(`Quité ${line.product.name} del carrito.`, { showCart: true });
+      pushAssistant(`Quité ${line.product.name} del carrito.`, { actions: cartReviewActions() });
+      setCartPanelOpen(true);
       return true;
     }
 
@@ -587,7 +598,51 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
       return;
     }
 
-    const wantsCatalogProducts = isProductCatalogIntent(normalized);
+    const wantsCatalogProducts = isExplicitProductSearchIntent(normalized);
+    const skipLocalCatalog = isGeneralStoreHelpIntent(normalized) || isConversationalFollowUpIntent(normalized);
+    const pickupLabel = friendlyPickupLabel(catalog, selectedNode);
+
+    const respondPromotions = () => {
+      const offers = catalogOfferProducts(catalog?.products ?? []);
+      const stocked = offers.filter(product => saleAvailability(product) > 0);
+      const showcase = (stocked.length ? stocked : offers).slice(0, 8);
+      lastProductIds.current = showcase.map(product => product.id);
+      lastQuantities.current = new Map();
+      if (!offers.length) {
+        setMessages(current => [...current, {
+          id: createId(),
+          role: 'assistant',
+          text: `Por ahora no hay promociones activas en ${pickupLabel}. Cuando la tienda publique ofertas, las verás en la sección «Ofertas» del menú.\n\nSi buscas algo concreto, dime el producto o elige una categoría.`,
+          actions: [
+            { id: 'cat', label: 'Buscar productos', kind: 'show_categories' },
+            { id: 'rec', label: 'Ideas de recetas', kind: 'send_prompt', prompt: 'Dame ideas de recetas rápidas' },
+          ],
+        }]);
+        touch();
+        return;
+      }
+      const count = offers.length;
+      const stockNote = stocked.length < offers.length
+        ? '\n\nAlgunas ofertas pueden estar agotadas en tu zona; las que tienen stock las puedes agregar desde aquí.'
+        : '';
+      setMessages(current => [...current, {
+        id: createId(),
+        role: 'assistant',
+        text: `Sí, hay ${count} ${count === 1 ? 'producto en promoción' : 'productos en promoción'} para ${pickupLabel}. El precio que ves ya incluye el descuento.${stockNote}\n\nTe muestro algunas; también puedes abrir la sección Ofertas.`,
+        productIds: showcase.map(product => product.id),
+        actions: [
+          { id: 'offers', label: 'Ver todas las ofertas', kind: 'open_offers', primary: true },
+          { id: 'cat', label: 'Seguir buscando', kind: 'show_categories' },
+        ],
+      }]);
+      touch();
+    };
+
+    if (isPromotionsIntent(normalized) && catalog?.products?.length) {
+      respondPromotions();
+      return;
+    }
+
     const localCatalogHits = () => searchCatalogProducts(
       catalog?.products ?? [],
       catalog?.categories ?? [],
@@ -603,11 +658,11 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
       setMessages(current => [...current, {
         id: createId(),
         role: 'assistant',
-        text: `No hay «${term}» en el catálogo de esta tienda ahora mismo.\n\nPuedes buscar otra categoría o pedir una receta con el botón de abajo.`,
+        text: `No encontré «${term}» en el catálogo de ${pickupLabel}.\n\nPrueba otra palabra, elige una categoría o, si lo que buscas es otra cosa (ofertas, pago o entrega), pregúntame directamente.`,
         actions: [
-          { id: 'more', label: 'Buscar otra categoría', kind: 'show_categories' },
-          { id: 'shop', label: 'Seguir en la tienda', kind: 'continue_shopping' },
-          { id: 'rec', label: 'Quiero una receta', kind: 'send_prompt', prompt: 'Dame ideas de recetas rápidas' },
+          { id: 'more', label: 'Ver categorías', kind: 'show_categories' },
+          { id: 'promo', label: '¿Hay promociones?', kind: 'send_prompt', prompt: '¿Tienen promociones?' },
+          { id: 'rec', label: 'Ideas de recetas', kind: 'send_prompt', prompt: 'Dame ideas de recetas rápidas' },
         ],
       }]);
       touch();
@@ -635,15 +690,14 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
       setMessages(current => [...current, {
         id: createId(),
         role: 'assistant',
-        text: `${prefix}${stockNote}\n\n¿Qué quieres hacer? Toca un botón:`,
+        text: `${prefix}${stockNote}\n\nToca la tarjeta para ver el producto como en el catálogo, usa + para agregar o quitar, o elige una acción:`,
         productIds: sortedIds,
-        showAddAll: sortedIds.length > 1,
         actions: afterCatalogActions(),
       }]);
       touch();
     };
 
-    if (!isExplicitRecipeIntent(normalized) && catalog?.products?.length) {
+    if (!isExplicitRecipeIntent(normalized) && catalog?.products?.length && wantsCatalogProducts) {
       const localHits = localCatalogHits();
       if (localHits.length) {
         respondWithCatalog(
@@ -652,7 +706,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         );
         return;
       }
-      if (wantsCatalogProducts) {
+      if (!assistantConfigured && wantsCatalogProducts) {
         respondNoCatalog(normalized);
         return;
       }
@@ -675,18 +729,12 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
           ? 'El asistente conversacional no está disponible ahora. Estos productos del catálogo coinciden con tu búsqueda:'
           : `No hay «${prepareAssistantCatalogQuery(normalized)}» en el catálogo de esta tienda ahora mismo.`,
         productIds: matches.map(product => product.id),
-        showAddAll: matches.length > 1,
         actions: matches.length ? afterCatalogActions() : [
           { id: 'more', label: 'Buscar otra categoría', kind: 'show_categories' },
           { id: 'shop', label: 'Seguir en la tienda', kind: 'continue_shopping' },
         ],
       }]);
       touch();
-      return;
-    }
-
-    if (wantsCatalogProducts) {
-      respondNoCatalog(normalized);
       return;
     }
 
@@ -723,10 +771,6 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         const catalogIds = matchPageCatalog(normalized);
         if (catalogIds.length) {
           respondWithCatalog(catalogIds, 'Estas opciones salen del catálogo de la tienda:');
-          return;
-        }
-        if (wantsCatalogProducts) {
-          respondNoCatalog(normalized);
           return;
         }
       }
@@ -766,7 +810,6 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         role: 'assistant',
         text: replyText,
         productIds,
-        showAddAll: productIds.length > 1,
         showCheckout: result.accion === 'checkout',
         actions: productIds.length ? afterCatalogActions() : (cart.length ? cartReviewActions() : undefined),
       }]);
@@ -783,7 +826,6 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
           role: 'assistant',
           text: 'El asistente tardó en responder, pero estos productos del catálogo de la tienda coinciden con tu búsqueda:',
           productIds: fallbackIds,
-          showAddAll: fallbackIds.length > 1,
           actions: fallbackIds.length ? afterCatalogActions() : undefined,
         }]);
       } else if (isProductCatalogIntent(normalized)) {
@@ -859,18 +901,11 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   };
 
   const suggestions = [
-    ...(assistantConfigured && isSalas ? [
-      { label: 'Receita rápida', prompt: 'Sugere uma receita rápida com produtos da loja.' },
-      { label: 'Ver carrinho', prompt: 'Ver carrito' },
-      { label: 'Finalizar compra', prompt: 'Quiero pagar' },
-    ] : assistantConfigured ? [
-      { label: 'Arepas de queso', prompt: 'Quiero hacer arepas de queso' },
-      { label: 'Receta rápida', prompt: 'Dame una receta rápida con pollo' },
-      { label: 'Buscar harina', prompt: 'Busca harina de maíz en el catálogo' },
-      { label: 'Ver carrito', prompt: 'Ver carrito' },
-      { label: 'Quiero pagar', prompt: 'Quiero pagar' },
+    ...(assistantConfigured ? [
+      { label: isSalas ? 'Buscar produtos' : 'Buscar harina', prompt: isSalas ? 'Busca produtos no catálogo' : 'Busca harina de maíz' },
+      { label: isSalas ? 'Receitas' : 'Receta rápida', prompt: isSalas ? 'Sugere uma receita rápida' : 'Dame una receta rápida' },
+      { label: isSalas ? 'Carrinho' : 'Mi carrito', prompt: 'Ver carrito' },
     ] : []),
-    ...(catalog?.categories.slice(0, 2).map(category => ({ label: category.name, prompt: isSalas ? `Procura produtos de ${category.name}` : `Busca productos de ${category.name}` })) ?? []),
   ];
 
   return <Animated.View ref={panelRef} pointerEvents={expanded ? 'auto' : 'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'} style={[styles.root, styles.rootOpen, { width: expandedWidth, height: expandedHeight, borderColor: brand.primarySoft, shadowColor: brand.primaryDark, opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [reducedMotion ? 0 : 24, 0] }) }] }]} accessibilityLabel={assistantTitle}>
@@ -901,15 +936,15 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
           <View style={styles.welcomeIcon}><Ionicons name="sparkles-outline" size={30} color={brand.primaryDark} /></View>
           <Text accessibilityRole="header" style={[styles.welcomeTitle, { color: brand.primaryDark }]}>{isSalas ? 'Como posso ajudar?' : '¿Cómo puedo ayudarte?'}</Text>
           <Text style={styles.emptyPrompt}>{isSalas
-            ? assistantConfigured ? 'Posso sugerir receitas, procurar produtos e ajudar-te a fazer compras.' : 'O assistente está indisponível. Podes procurar produtos no catálogo.'
-            : assistantConfigured ? 'Puedo sugerirte recetas, buscar productos y ayudarte con tu compra.' : 'El asistente no está conectado. Puedes buscar productos del catálogo.'}</Text>
-          <AssistantActionButtons actions={afterCatalogActions()} brand={brand} onPress={action => runAssistantAction(action, { id: 'welcome', role: 'assistant', text: '' })} />
+            ? assistantConfigured ? 'Escreve ou escolhe uma opção. Procuro no catálogo, sugiro receitas e ajudo-te a pagar.' : 'O assistente está indisponível. Podes procurar produtos no catálogo.'
+            : assistantConfigured ? 'Escribe o elige una opción. Busco en el catálogo, armo recetas y te ayudo a pagar desde aquí.' : 'El asistente no está conectado. Aun así puedes buscar productos en el catálogo.'}</Text>
+          <AssistantActionButtons actions={welcomeActions()} brand={brand} onPress={action => runAssistantAction(action, { id: 'welcome', role: 'assistant', text: '' })} />
         </View> : null}
         {messages.map(message => <View key={message.id} style={[styles.message, message.role === 'user' ? styles.userMessage : styles.assistantMessage, message.role === 'user' && { backgroundColor: brand.primary }]}>
           <Text style={[styles.messageText, message.role === 'user' && { color: brand.onPrimary }]}>{message.text}</Text>
           {message.productIds?.map(id => {
             const product = productById.get(id);
-            return product ? <AssistantProduct key={`${message.id}:${id}`} product={product} onAdd={() => { add(product); touch(); }} onOpen={() => { touch(); router.push({ pathname: '/product/[id]', params: { id } }); }} onBuy={() => { touch(); if (saleAvailability(product) > 0) { add(product, 1); pulseCartFromAssistant(); feedback.showToast('Agregado al carrito'); setCartPanelOpen(true); promptAfterCartAdd(1); } else router.push({ pathname: '/product/[id]', params: { id } }); }} /> : null;
+            return product ? <AssistantProduct key={`${message.id}:${id}`} product={product} onOpen={() => openProductPage(id)} onAdded={() => { pulseCartFromAssistant(); setCartPanelOpen(true); promptAfterCartAdd(1); }} /> : null;
           })}
           {openPickerMessageId === message.id && message.productIds?.length ? <View style={styles.pickerRow}>
             <Text style={styles.pickerHint}>Toca para agregar al carrito:</Text>
@@ -929,12 +964,6 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
             })}
           </View> : null}
           {message.actions?.length ? <AssistantActionButtons actions={message.actions} brand={brand} onPress={action => runAssistantAction(action, message)} /> : null}
-          {message.showAddAll && message.productIds?.length ? <Pressable style={[styles.actionChip, { borderColor: brand.primary, alignSelf: 'flex-start' }]} onPress={() => { const added = addProductsById(message.productIds || []); if (added) promptAfterCartAdd(added); else pushAssistant('No hay stock. Elige otros con los botones.', { actions: afterCartAddActions() }); touch(); }} accessibilityRole="button">
-            <Text style={[styles.actionChipText, { color: brand.primaryDark }]}>Agregar productos</Text>
-          </Pressable> : null}
-          {message.showCart ? <Pressable style={[styles.actionChip, { borderColor: brand.primary }]} onPress={() => { pushAssistant(cartSummaryText(), { showCheckout: cart.length > 0 }); touch(); }} accessibilityRole="button">
-            <Text style={[styles.actionChipText, { color: brand.primaryDark }]}>Actualizar resumen</Text>
-          </Pressable> : null}
           {message.showCheckout ? <AssistantActionButtons actions={deliveryActions()} brand={brand} onPress={action => runAssistantAction(action, message)} /> : null}
         </View>)}
         {sending ? <View style={[styles.message, styles.assistantMessage, styles.processing]}><ActivityIndicator size="small" color={brand.primaryDark} /><Text style={styles.pending} accessibilityLiveRegion="polite">{isSalas ? 'A preparar uma resposta…' : 'Estoy preparando una respuesta…'}</Text></View> : null}
@@ -949,18 +978,13 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
     </View>
 
     {expanded ? <View style={styles.cartActions}>
-      <View ref={addProductsBtnRef} collapsable={false}>
-        <Pressable style={[styles.cartActionBtn, { borderColor: brand.primary }]} onPress={addSuggestedProducts} accessibilityRole="button" accessibilityLabel="Agregar productos sugeridos al carrito">
-          <Ionicons name="bag-add-outline" size={15} color={brand.primaryDark} />
-          <Text style={[styles.cartActionText, { color: brand.primaryDark }]}>Agregar productos</Text>
-        </Pressable>
-      </View>
-      <Pressable style={[styles.cartActionBtn, cart.length > 0 && styles.cartActionBtnActive]} onPress={() => { touch(); if (!cart.length) { pushAssistant(cartSummaryText()); return; } setCartPanelOpen(open => !open); }} accessibilityRole="button" accessibilityLabel={cart.length ? `Carrito, ${cart.length} productos` : 'Carrito vacío'}>
+      <View ref={addProductsBtnRef} collapsable={false} />
+      <Pressable style={[styles.cartActionBtn, cartPanelOpen && styles.cartActionBtnActive]} onPress={() => { touch(); if (!cart.length) { pushAssistant(cartSummaryText(), { actions: cartReviewActions() }); return; } setCartPanelOpen(open => !open); }} accessibilityRole="button" accessibilityLabel={cart.length ? `Carrito, ${cart.length} productos` : 'Carrito vacío'}>
         <Ionicons name="cart-outline" size={15} color={brand.primaryDark} />
         <Text style={[styles.cartActionText, { color: brand.primaryDark }]}>Carrito{cart.length ? ` (${cart.length})` : ''}</Text>
       </Pressable>
-      <Pressable style={[styles.cartActionBtn, styles.cartActionBuy, { backgroundColor: cart.length ? brand.primary : '#e6e9e5', borderColor: cart.length ? brand.primary : '#d7e4cd' }]} disabled={!cart.length} onPress={() => { touch(); onExpandedChange(false); router.push('/checkout'); }} accessibilityRole="button" accessibilityLabel="Comprar, ir al pago">
-        <Text style={[styles.cartActionBuyText, { color: brand.primaryDark }]}>Comprar</Text>
+      <Pressable style={[styles.cartActionBtn, styles.cartActionBuy, cart.length ? { backgroundColor: brand.primary, borderColor: brand.primary } : null]} disabled={!cart.length} onPress={() => { touch(); setCheckout({ paso: 'entrega' }); pushAssistant('¿Cómo quieres recibir tu pedido?', { actions: deliveryActions() }); }} accessibilityRole="button" accessibilityLabel="Pagar con el asistente">
+        <Text style={[styles.cartActionBuyText, { color: cart.length ? brand.onPrimary : brand.primaryDark }]}>Pagar</Text>
       </Pressable>
     </View> : null}
 
@@ -971,14 +995,23 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
         return <View key={key} style={styles.cartPanelLine}>
           <Text style={styles.cartPanelName} numberOfLines={1}>{line.product.name}</Text>
           <View style={styles.cartPanelQty}>
-            <Pressable style={styles.cartPanelQtyBtn} onPress={() => { setQuantity(key, line.quantity - 1); touch(); }} accessibilityRole="button" accessibilityLabel={`Quitar ${line.product.name}`}>
+            <Pressable
+              style={[styles.cartPanelQtyBtn, line.quantity <= 1 && styles.disabled]}
+              disabled={line.quantity <= 1}
+              onPress={() => { if (line.quantity > 1) { setQuantity(key, line.quantity - 1); touch(); } }}
+              accessibilityRole="button"
+              accessibilityLabel={`Quitar una unidad de ${line.product.name}`}
+            >
               <Ionicons name="remove" size={14} color={brand.primaryDark} />
             </Pressable>
             <Text style={styles.cartPanelQtyVal}>{line.quantity}</Text>
-            <Pressable style={styles.cartPanelQtyBtn} onPress={() => { add(line.product, 1, line.variant); touch(); }} accessibilityRole="button" accessibilityLabel={`Agregar ${line.product.name}`}>
+            <Pressable style={styles.cartPanelQtyBtn} disabled={saleAvailability(line.product, line.variant) <= line.quantity} onPress={() => { if (saleAvailability(line.product, line.variant) > line.quantity) add(line.product, 1, line.variant); touch(); }} accessibilityRole="button" accessibilityLabel={`Agregar ${line.product.name}`}>
               <Ionicons name="add" size={14} color={brand.primaryDark} />
             </Pressable>
           </View>
+          <Pressable style={styles.cartPanelTrash} onPress={() => { setQuantity(key, 0); touch(); }} accessibilityRole="button" accessibilityLabel={`Eliminar ${line.product.name} del carrito`}>
+            <Ionicons name="trash-outline" size={15} color="#9a4d42" />
+          </Pressable>
           <Text style={styles.cartPanelPrice}>{formatStoreMoney(lineTotal, currency)}</Text>
         </View>;
       })}
@@ -988,11 +1021,6 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
           <Text style={[styles.cartPanelLink, { color: brand.primaryDark }]}>Ver carrito completo</Text>
         </Pressable>
       </View>
-    </View> : null}
-
-    {expanded ? <View style={styles.stickyActions}>
-      <Text style={styles.stickyLabel}>Acciones rápidas</Text>
-      <AssistantActionButtons actions={stickyQuickActions} brand={brand} onPress={action => runAssistantAction(action, { id: 'sticky', role: 'assistant', text: '', productIds: lastProductIds.current })} />
     </View> : null}
 
     <View style={styles.composer}>
@@ -1031,70 +1059,79 @@ function AssistantActionButtons({ actions, brand, onPress }: { actions: Assistan
       accessibilityRole="button"
       accessibilityLabel={action.label}
     >
-      <Text style={[styles.actionChipText, { color: brand.primaryDark }]}>{action.label}</Text>
+      <Text style={[styles.actionChipText, { color: action.primary ? brand.onPrimary : brand.primaryDark }]}>{action.label}</Text>
     </Pressable>)}
   </View>;
 }
 
-function AssistantProduct({ product, onAdd, onOpen, onBuy }: { product: Product; onAdd: () => void; onOpen: () => void; onBuy: () => void }) {
+function AssistantProduct({ product, onOpen, onAdded }: { product: Product; onOpen: () => void; onAdded?: () => void }) {
   const { catalog, cart, setQuantity, add } = useStore();
   const brand = useBrand();
   const feedback = useCartFeedback();
   const imageRef = useRef<ComponentRef<typeof View>>(null);
-  const addLock = useRef(false);
-  const [adding, setAdding] = useState(false);
   const available = saleAvailability(product) > 0;
   const price = cartLinePrice({ product });
   const image = product.image_url;
   const presentation = presentationLabel(product);
-  const line = cart.find(item => item.product.id === product.id && !item.variant);
+  const line = cart.find(item => cartLineKey(item) === cartLineKey({ product }));
   const qty = line?.quantity || 0;
-  const addOne = (event: GestureResponderEvent) => {
+  const changeQty = (event: GestureResponderEvent, next: number) => {
     event.stopPropagation();
-    const key = cartLineKey({ product });
-    if (!available) {
-      feedback.showToast('Agotado por ahora. No se puede agregar al carrito.', 'error');
+    if (next > qty && !available) {
+      feedback.showToast('Sin stock en tu zona ahora.', 'error');
       return;
     }
-    if (addLock.current || !feedback.claimAdd(key)) return;
-    addLock.current = true;
-    setAdding(true);
-    imageRef.current?.measureInWindow((x, y, width, height) => feedback.animateToCart({ x, y, width, height }, image || undefined));
-    try {
-      onAdd();
-      feedback.showToast('Agregado al carrito');
-      setTimeout(() => { feedback.releaseAdd(key); addLock.current = false; setAdding(false); }, 560);
-    } catch {
-      feedback.releaseAdd(key);
-      addLock.current = false;
-      setAdding(false);
-      feedback.showToast('No se pudo agregar el producto. Inténtalo de nuevo.', 'error');
+    if (next > qty) {
+      const key = cartLineKey({ product });
+      imageRef.current?.measureInWindow((x, y, width, height) => feedback.animateToCart({ x, y, width, height }, image || undefined));
+      add(product, next - qty);
+      feedback.showToast('Actualizado en el carrito');
+      onAdded?.();
+    } else if (next >= 1) {
+      setQuantity(cartLineKey({ product }), next);
+      feedback.showToast('Cantidad actualizada');
     }
   };
-  return <View style={styles.product}>
-    <Pressable style={styles.productOpen} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Ver ${product.name}`}>
+  const addOne = (event: GestureResponderEvent) => changeQty(event, qty + 1);
+  const removeOne = (event: GestureResponderEvent) => {
+    if (qty <= 1) return;
+    changeQty(event, qty - 1);
+  };
+  const removeFromCart = (event: GestureResponderEvent) => {
+    event.stopPropagation();
+    if (qty < 1) return;
+    setQuantity(cartLineKey({ product }), 0);
+    feedback.showToast('Quitado del carrito');
+  };
+  return <View style={styles.productCard}>
+    <Pressable style={styles.productOpen} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Ver producto ${product.name}`}>
       <View ref={imageRef} style={styles.productImage}><ProductImage uri={image} style={styles.image} iconSize={20} /></View>
       <View style={styles.productCopy}>
         {product.brand_ref ? <Text style={[styles.productBrand, { color: brand.primaryDark }]} numberOfLines={1}>{product.brand_ref}</Text> : null}
         <Text style={styles.productName} numberOfLines={2}>{product.name}</Text>
         {presentation ? <Text style={styles.productPresentation} numberOfLines={1}>{presentation}</Text> : null}
-        <Text style={styles.productMeta}>{available ? `${formatStoreMoney(price, storeCurrency(catalog))} · Disponible` : 'Sin stock'}</Text>
+        <Text style={styles.productMeta}>{available ? `${formatStoreMoney(price, storeCurrency(catalog))} · En stock` : 'Agotado en tu zona'}</Text>
+        <Text style={[styles.productFichaLink, { color: brand.primaryDark }]}>Ver producto →</Text>
       </View>
     </Pressable>
-    <Pressable style={[styles.buyLink, { borderColor: brand.primary }]} onPress={(event) => { event.stopPropagation(); onBuy(); }} accessibilityRole="button" accessibilityLabel={available ? `Comprar ${product.name}` : `Ver ficha de ${product.name}`}>
-      <Text style={[styles.buyLinkText, { color: brand.primaryDark }]}>{available ? 'Comprar' : 'Ver ficha'}</Text>
-    </Pressable>
-    {qty > 0 ? <View style={styles.qtyBox}>
-      <Pressable style={styles.qtyButton} onPress={() => setQuantity(cartLineKey({ product }), qty - 1)} accessibilityRole="button" accessibilityLabel="Quitar una unidad">
-        <Ionicons name="remove" size={16} color={brand.primaryDark} />
-      </Pressable>
-      <Text style={styles.qtyValue}>{qty}</Text>
-      <Pressable style={styles.qtyButton} disabled={!available} onPress={() => add(product, 1)} accessibilityRole="button" accessibilityLabel="Agregar una unidad">
-        <Ionicons name="add" size={16} color={brand.primaryDark} />
-      </Pressable>
-    </View> : <Pressable style={[styles.add, { backgroundColor: available ? brand.primary : '#e6e9e5' }, (adding || !available) && styles.disabled]} disabled={!available || adding} onPress={addOne} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${product.name} al carrito` : `${product.name} agotado`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
-      {adding ? <ActivityIndicator size="small" color={brand.primaryDark} /> : <Ionicons name="add" size={20} color={available ? brand.primaryDark : '#6b7280'} />}
+  <View style={styles.productActions}>
+    {qty > 0 || available ? <View style={styles.productQtyRow}>
+      <View style={styles.qtyBox}>
+        <Pressable style={[styles.qtyButton, qty <= 1 && styles.disabled]} disabled={qty <= 1} onPress={removeOne} accessibilityRole="button" accessibilityLabel="Quitar una unidad">
+          <Ionicons name="remove" size={16} color={brand.primaryDark} />
+        </Pressable>
+        <Text style={styles.qtyValue}>{qty}</Text>
+        <Pressable style={[styles.qtyButton, !available && qty < 1 && styles.disabled]} disabled={!available && qty < 1} onPress={addOne} accessibilityRole="button" accessibilityLabel="Agregar una unidad">
+          <Ionicons name="add" size={16} color={brand.primaryDark} />
+        </Pressable>
+      </View>
+      {qty > 0 ? <Pressable style={styles.productTrash} onPress={removeFromCart} accessibilityRole="button" accessibilityLabel={`Eliminar ${product.name} del carrito`}>
+        <Ionicons name="trash-outline" size={17} color="#9a4d42" />
+      </Pressable> : null}
+    </View> : <Pressable style={[styles.viewOnlyBtn, { borderColor: brand.primary }]} onPress={(event) => { event.stopPropagation(); onOpen(); }} accessibilityRole="button" accessibilityLabel={`Ver producto ${product.name}`}>
+      <Text style={[styles.viewOnlyText, { color: brand.primaryDark }]}>Ver producto</Text>
     </Pressable>}
+  </View>
   </View>;
 }
 
@@ -1112,6 +1149,7 @@ const styles = StyleSheet.create({
   cartPanelQty: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#d7e4cd', borderRadius: 8, overflow: 'hidden' },
   cartPanelQtyBtn: { width: 26, height: 28, alignItems: 'center', justifyContent: 'center' },
   cartPanelQtyVal: { minWidth: 16, textAlign: 'center', fontSize: 11, fontWeight: '800', color: '#24382b' },
+  cartPanelTrash: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   cartPanelPrice: { width: 58, textAlign: 'right', fontSize: 10, fontWeight: '800', color: '#52635a' },
   cartPanelFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 2 },
   cartPanelTotal: { fontSize: 10, fontWeight: '900', color: '#24382b' },
@@ -1156,12 +1194,14 @@ const styles = StyleSheet.create({
   pickerHint: { fontSize: 10, fontWeight: '700', color: '#52635a' },
   pickerChip: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center', paddingHorizontal: 10, borderWidth: 1, borderRadius: 999, backgroundColor: '#fbfdf8' },
   pickerChipText: { fontSize: 10, fontWeight: '800' },
-  stickyActions: { marginTop: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#e8efe0' },
-  stickyLabel: { fontSize: 9, fontWeight: '800', color: '#6a776d', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.4 },
-  product: { minHeight: 58, marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  buyLink: { minHeight: 30, paddingHorizontal: 10, justifyContent: 'center', borderWidth: 1, borderRadius: 999, backgroundColor: '#fff' },
-  buyLinkText: { fontSize: 9, fontWeight: '900' },
-  productOpen: { minWidth: 0, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  productCard: { marginTop: 8, padding: 8, gap: 8, borderWidth: 1, borderColor: '#e2ebd8', borderRadius: 12, backgroundColor: '#fff' },
+  productActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
+  productQtyRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  productTrash: { width: 34, height: 38, alignItems: 'center', justifyContent: 'center' },
+  productOpen: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  productFichaLink: { marginTop: 4, fontSize: 10, fontWeight: '800' },
+  viewOnlyBtn: { minHeight: 34, paddingHorizontal: 12, justifyContent: 'center', borderWidth: 1, borderRadius: 10, backgroundColor: '#fbfdf8' },
+  viewOnlyText: { fontSize: 10, fontWeight: '900' },
   productImage: { width: 48, height: 48, flexShrink: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 10, backgroundColor: '#EAF1F7' },
   image: { width: '100%', height: '100%' },
   productCopy: { minWidth: 0, flex: 1 },

@@ -100,3 +100,18 @@ def test_unique_constraint_race_is_a_typed_conflict_and_rolls_back(environment, 
                        original['refresh_encrypted'], original['scope'], 'connected', None, None)
     assert rejected.value.code == 'erp_changed'
     assert row(db)['refresh_encrypted'] == original['refresh_encrypted']
+
+def test_manual_erp_connection_does_not_require_google_billing_or_uony_activation(environment, erp):
+    from conftest import login
+    config, google, db = environment
+    with client_for(config, google) as client:
+        assert client.get(BASE).status_code == 401
+        login(client, google)
+        assert client.get('/api/billing/workspace-access').json()['status'] == 'onboarding_required'
+        connect(client, erp)
+        result = client.get(BASE)
+        assert result.status_code == 200
+        assert result.json()['accessAllowed'] is True
+        assert result.json()['connection']['status'] == 'connected'
+        # Reading module access must never complete Uony onboarding or grant a period.
+        assert client.get('/api/billing/workspace-access').json()['status'] == 'onboarding_required'

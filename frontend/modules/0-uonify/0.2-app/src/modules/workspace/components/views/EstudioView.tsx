@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PanelLeftOpen } from 'lucide-react';
 import { useLocation } from 'react-router';
 import type { EstudioClipClient } from '../../api/estudioClip';
 import { httpEstudioElementsClient, type EstudioElementsClient } from '../../api/estudioElements';
@@ -6,7 +7,7 @@ import { useEstudioElements } from '../../hooks/estudioElements';
 import { serviceIcon } from '../../model/services';
 import { EstudioElementDialog } from './EstudioElementDialog';
 import type { EstudioNavigationState } from './EstudioElementsView';
-import { EstudioLibrary, askUonyInEstudio, useEstudioLibrary } from './EstudioLibrary';
+import { EstudioLibrary, askUonyInEstudio, estudioEmptyTitle, useEstudioLibrary } from './EstudioLibrary';
 import { EstudioStage } from './EstudioStage';
 import '../../styles/estudio-view.css';
 import '../../styles/estudio-elements.css';
@@ -37,7 +38,10 @@ export function EstudioView({ client, elementsClient = httpEstudioElementsClient
   const [creating, setCreating] = useState(false);
   // X de la pieza (boceto v3): el centro queda libre hasta que el cliente elija otra.
   const [closed, setClosed] = useState(false);
-  const { shown, views, checking } = library;
+  // Icono de panel (boceto v3): la Biblioteca se oculta y la pieza ocupa el ancho; el mismo icono la devuelve.
+  const [libraryHidden, setLibraryHidden] = useState(false);
+  const { shown, created, views, checking, filter, query } = library;
+  const filteredOut = created.length > 0 && shown.length === 0;
 
   // Al entrar se ve el vídeo terminado más reciente; después, el que elija el cliente.
   const selected = closed ? undefined : shown.find(entry => entry.key === chosen)
@@ -47,11 +51,31 @@ export function EstudioView({ client, elementsClient = httpEstudioElementsClient
   return (
     <div className="estudio-view">
       <h1 className="sr-only">Estudio</h1>
-      <EstudioLibrary library={library} elements={elements} client={client} selectedKey={selected?.key}
-        onSelect={choose} onNewElement={() => setCreating(true)} />
+      {libraryHidden ? (
+        <aside className="estudio-library is-collapsed" aria-label="Biblioteca oculta">
+          <button type="button" className="estudio-icon-button" aria-label="Mostrar la Biblioteca" title="Mostrar la Biblioteca"
+            onClick={() => setLibraryHidden(false)}>
+            <PanelLeftOpen size={17} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        </aside>
+      ) : (
+        <EstudioLibrary library={library} elements={elements} client={client} selectedKey={selected?.key}
+          onSelect={choose} onNewElement={() => setCreating(true)} onCollapse={() => setLibraryHidden(true)} />
+      )}
       {selected ? (
         <EstudioStage key={selected.key} entry={selected} view={views[selected.key]}
           onDelete={async () => { await library.remove(selected); setChosen(null); }} onClose={() => setClosed(true)} />
+      ) : filteredOut ? (
+        <section className="module-empty" aria-labelledby="estudio-filtered-title">
+          <img src={serviceIcon('estudio')} alt="" />
+          <h2 id="estudio-filtered-title">{estudioEmptyTitle(filter, query)}</h2>
+          <p>{query.trim() ? 'Prueba con otro nombre o con el de tu producto.' : 'Pídesela a Uony aquí al lado; con contárselo por escrito basta.'}</p>
+          {query.trim() ? null : (
+            <div className="module-actions">
+              <button type="button" className="primary-action" onClick={askUonyInEstudio}>Pedírselo a Uony</button>
+            </div>
+          )}
+        </section>
       ) : closed && shown.length ? (
         <section className="module-empty" aria-labelledby="estudio-closed-title">
           <img src={serviceIcon('estudio')} alt="" />
@@ -61,8 +85,8 @@ export function EstudioView({ client, elementsClient = httpEstudioElementsClient
       ) : (
         <section className="module-empty" aria-labelledby="estudio-empty-title">
           <img src={serviceIcon('estudio')} alt="" />
-          <h2 id="estudio-empty-title">{checking ? 'Buscando tus vídeos' : 'Aquí verás tus vídeos'}</h2>
-          {checking ? null : <p>Pídele un vídeo a Uony aquí al lado; con contárselo por escrito basta.</p>}
+          <h2 id="estudio-empty-title">{checking ? 'Buscando tus piezas' : 'Aquí verás tus piezas'}</h2>
+          {checking ? null : <p>Pídele a Uony un vídeo, una imagen, una voz en off o música aquí al lado; con contárselo por escrito basta.</p>}
           {checking ? null : (
             <div className="module-actions">
               <button type="button" className="primary-action" onClick={askUonyInEstudio}>Pedírselo a Uony</button>

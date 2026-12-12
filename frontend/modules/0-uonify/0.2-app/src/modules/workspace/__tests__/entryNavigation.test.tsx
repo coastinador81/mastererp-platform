@@ -19,10 +19,10 @@ vi.mock('../components/Topbar', () => ({ Topbar: () => {
   return <button onClick={() => void navigate('/espacio/nexus')}>Abrir Nexus</button>;
 } }));
 
-it('permite volver a Nexus después de que una recarga haya redirigido al chat', async () => {
+it('conserva Nexus al recargar y permite volver a abrirlo desde el lanzador', async () => {
   render(<MemoryRouter initialEntries={['/espacio/nexus']}><WorkspaceLayout /></MemoryRouter>);
   const open = await screen.findByRole('button', { name: 'Abrir Nexus' });
-  expect(screen.queryByRole('heading', { name: 'Nexus abierto' })).not.toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Nexus abierto' })).toBeInTheDocument();
   fireEvent.click(open);
   expect(await screen.findByRole('heading', { name: 'Nexus abierto' })).toBeInTheDocument();
   window.history.replaceState({}, '', '/');

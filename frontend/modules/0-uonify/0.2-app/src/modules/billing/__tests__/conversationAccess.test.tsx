@@ -46,3 +46,11 @@ it('una actualización de acceso no cierra la confirmación hasta que el cliente
   await userEvent.click(screen.getByRole('button', { name: 'Continuar con Uony' }));
   expect(await screen.findByText('Servicio privado')).toBeVisible();
 });
+
+it('el acceso manual no consulta ni exige la suscripción de Uony', () => {
+  let calls = 0;
+  server.use(http.get('/api/billing/workspace-access', () => { calls += 1; return HttpResponse.json({ status: 'subscription_required' }); }));
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><WorkspaceAccessGate manual><p>Módulo con permisos propios</p></WorkspaceAccessGate></MemoryRouter></QueryClientProvider>);
+  expect(screen.getByText('Módulo con permisos propios')).toBeVisible();
+  expect(calls).toBe(0);
+});

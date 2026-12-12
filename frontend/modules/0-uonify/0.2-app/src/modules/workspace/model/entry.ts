@@ -1,12 +1,12 @@
 import { ECOMMERCE_ROOT, isEcommerceScreen } from '../../ecommerce/navigation';
 import { workspacePageOf } from './pages';
-import { isServiceId, servicePath, WORKSPACE_PATH } from './services';
+import { isServiceId, parseWorkspacePath, servicePath, WORKSPACE_PATH } from './services';
 
 /**
  * Reglas de recarga del espacio (CONTINUIDAD-DESARROLLO-UONIFY.md, sección 4, y
  * restauración de app-shell.js): recargar o entrar directamente en el espacio
- * vuelve SIEMPRE al lienzo limpio, como una entrada nueva, aunque la URL fuera la
- * de un servicio o una ficha. Excepción: `?service=<id>` abre ese servicio (enlace
+ * conserva las rutas de módulos para no convertir una consulta manual en una
+ * entrada al onboarding de Uony. El chat no restaura un hilo por la URL. Además, `?service=<id>` abre ese servicio (enlace
  * profundo del PROTO `index.html?view=espacio&service=…`, aquí /espacio?service=…).
  * Configuración, facturación y Ecommerce conservan su URL al entrar o recargar.
  *
@@ -23,6 +23,7 @@ export function entryRedirect(pathname: string, search: string): string | null {
   if (workspacePageOf(clean)) return null;
   if (clean === ECOMMERCE_ROOT) return servicePath('ecommerce');
   if (isEcommerceScreen(clean)) return null;
+  if (!clean.startsWith(`${ECOMMERCE_ROOT}/`) && parseWorkspacePath(clean).service) return null;
   return WORKSPACE_PATH;
 }
 

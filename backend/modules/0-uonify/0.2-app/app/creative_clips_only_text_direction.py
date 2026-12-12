@@ -4,7 +4,8 @@ Paso 2 del vídeo desde texto (dueño, 28-11-2026): el cliente escribe en el cha
 sin foto, como en Google Flow. Uony entiende qué se ve, qué pasa, la cámara, el estilo, el sonido y cómo
 acaba, y rellena `TextVideoBrief`. Con eso, este módulo compone EN EL SERVIDOR:
   * la instrucción para Veo EN INGLÉS (el idioma de los prompts de Veo: ficha vertex-veo §3.2 y U13), con su
-    plantilla y sus límites: sin personas, sin texto en pantalla, sin marcas ajenas y sin testimonios;
+    plantilla y sus límites: personas solo adultas y nunca reales conocidas, sin texto en pantalla, sin marcas
+    ajenas y sin testimonios;
   * el resumen EN ESPAÑOL para la tarjeta (`text_video_card_summary`).
 
 D-PROTECCIÓN (regla 1): la instrucción en inglés, la plantilla y los límites no salen del servidor, ni al
@@ -12,16 +13,16 @@ navegador ni al modelo. Al navegador solo va el resumen en español, que además
 ids ni nombres de modelo, sin hashes, sin gs:// y sin enlaces).
 
 Dos límites se comprueban ya en el brief, y no solo en la plantilla:
-  * sin personas por ahora (M2): un campo en inglés que pide que se vean personas o partes del cuerpo se
-    rechaza antes de cotizar. Si no, la tarjeta prometería lo que la instrucción niega, y Veo podría
-    bloquearlo y cobrarlo. El texto de la herramienta del chat (paso 5) tiene que decirlo;
+  * personas solo adultas (11-12-2026, dueño: se habilitan personas y partes del cuerpo; antes M2 las
+    prohibía): un campo en inglés que pide que se vean niños o menores se rechaza antes de cotizar. Si no, la
+    tarjeta prometería lo que la instrucción niega, y Veo (personGeneration='allow_adult') lo bloquearía;
   * los textos de la tarjeta se miden como la interfaz, en unidades UTF-16 (M1): si uno no cabe, la
     interfaz descarta la tarjeta entera sin avisar.
 Cada fallo dice qué campo falla y por qué, sin su valor (`ClipsOnlyTextDirectionError.fields`), para que
 Uony corrija el brief.
 
 Petición: `veo_request` SIN imagen (texto a vídeo), Veo 3.1 Fast, 8 s, 720p, 16:9 y con sonido. Los fija
-`veo_request`, igual que personGeneration='disallow', que no se toca. El storageUri lo pone el despacho
+`veo_request`, igual que personGeneration='allow_adult' (solo adultos). El storageUri lo pone el despacho
 (reserva §6), como en el clip de la foto. `strategy_sha256` = hash canónico de ESTA dirección (brief, plano,
 instrucción, proporción y duración), igual que el director de la foto: nunca un StrategyBinding sintético.
 
@@ -71,7 +72,7 @@ _CAMERA_PHRASES = {
 }
 _AUDIO_RULE = 'No speech, voice-over, dialogue, singing or lyrics.'
 _LIMITS = (
-    'No people, human figures, faces, hands or body parts appear at any moment.',
+    'Any person shown is an adult; no children or minors, and no real, famous or identifiable people.',
     'No on-screen text, captions, subtitles, titles, numbers, logos or watermarks.',
     'Do not show, imitate or name any real brand, trademark, branded packaging or copyrighted character.',
     'No testimonials, reviews, endorsements, ratings, prices, discounts or claims about results.',
@@ -85,7 +86,7 @@ _PURPOSE = (f'Self-contained {TEXT_VIDEO_DURATION_SECONDS}-second text-to-video 
 # Identidad del director (F4 del director de la foto): versión + plantilla. Si cambia una sola frase de la
 # plantilla, cambia `skill_source_sha256`, que la cotización persiste en su snapshot de ejecución.
 _DIRECTOR = 'clips_only_text_director'
-_DIRECTOR_VERSION = 'clips-only-text/1'
+_DIRECTOR_VERSION = 'clips-only-text/2'
 _DIRECTOR_SOURCE_SHA256 = canonical_sha256({
     'director': _DIRECTOR, 'version': _DIRECTOR_VERSION, 'schemaVersion': 1,
     'model': _TEXT_MODEL, 'durationSeconds': TEXT_VIDEO_DURATION_SECONDS,
@@ -105,22 +106,16 @@ _MODEL_LABELS = frozenset(label.lower() for label in map(model_label, (item.valu
 # interfaz descarta la tarjeta entera sin avisar. `max_length` de pydantic cuenta puntos de código: no basta.
 _CARD_TEXT_MAX = {'titleEs': 80, 'summaryEs': 120}
 
-# --- Sin personas por ahora (M2). Lista CORTA y por palabra entera, en los campos en inglés: corta lo evidente
-# («a woman walks…», «two hands knead…»); lo que se escape lo sigue frenando la plantilla. No cuenta lo que
-# nombra una palabra de la lista sin pedir que se vea una persona: la negación («no people, faces or hands»),
-# la categoría de producto («women's perfume»), las palabras compuestas («hand-painted»), las piezas del reloj
-# («watch face», «the second hand»), «face down» y los productos de cuidado («hand cream»).
-_PEOPLE_WORDS = frozenset((
-    'person', 'persons', 'people', 'human', 'humans', 'man', 'men', 'woman', 'women', 'boy', 'boys',
-    'girl', 'girls', 'child', 'children', 'kid', 'kids', 'baby', 'babies', 'someone', 'somebody',
-    'crowd', 'crowds', 'face', 'faces', 'hand', 'hands', 'finger', 'fingers'))
+# --- Personas solo adultas (11-12-2026). Lista CORTA y por palabra entera, en los campos en inglés: corta lo
+# evidente («a girl waves…», «children playing»); lo que se escape lo frena la plantilla y personGeneration.
+# No cuenta lo que nombra una palabra de la lista sin pedir que se vea un menor: la negación («no children»),
+# la categoría de producto («kids' shoes») y las palabras compuestas («baby-blue»).
+_MINOR_WORDS = frozenset((
+    'boy', 'boys', 'girl', 'girls', 'child', 'children', 'kid', 'kids', 'baby', 'babies', 'toddler',
+    'toddlers', 'teen', 'teens', 'teenager', 'teenagers', 'schoolboy', 'schoolgirl', 'infant', 'infants'))
 _PRODUCT_CATEGORIES = frozenset(("men's", "women's", "children's", "kids'", "boys'", "girls'", "babies'"))
 _NEGATIONS = frozenset(('no', 'not', 'without', 'neither', 'nor'))
 _NEGATION_LINKS = frozenset(('a', 'an', 'any', 'single', 'other', 'visible', 'or', ','))  # siguen negando
-_TIMEPIECES = frozenset(('watch', 'clock'))
-_WATCH_PARTS = _TIMEPIECES | {'hour', 'minute', 'second', 'seconds'}
-_CARE_PRODUCTS = frozenset(('cream', 'serum', 'mask', 'wash', 'soap', 'lotion', 'balm', 'oil', 'scrub',
-                            'mist', 'sanitizer', 'sanitiser', 'towel'))
 _WORDS = re.compile(r"[a-z]+(?:[-'][a-z]+)*'?|[,.;:!?]")
 _TYPOGRAPHIC = str.maketrans({'\u2018': "'", '\u2019': "'", '\u2010': '-', '\u2011': '-'})
 # Motivo por campo que se devuelve al modelo: conjunto cerrado, nunca el valor.
@@ -160,21 +155,8 @@ def _clean_text(value: str) -> str:
     return text
 
 
-def _names_an_object(words: list[str], index: int, base: str) -> bool:
-    """«face» y «hand» que no son de una persona: piezas del reloj, «face down/up» y productos de cuidado."""
-    if base not in ('face', 'faces', 'hand', 'hands'):
-        return False
-    before = words[index - 1].removesuffix("'s") if index else ''
-    after = words[index + 1:index + 4]
-    return (before in _WATCH_PARTS
-            or (after[:1] == ['of'] and not _TIMEPIECES.isdisjoint(after[1:3]))   # «the hands of the clock»
-            or (base in ('face', 'faces') and after[:1] in (['down'], ['up']))
-            or (base in ('face', 'hand') and bool(after)
-                and (after[0] in _CARE_PRODUCTS or after[0][:-1] in _CARE_PRODUCTS)))
-
-
-def _asks_for_people(text: str) -> bool:
-    """True si el texto, en inglés, pide que se vea una persona o una parte de su cuerpo (M2)."""
+def _asks_for_minors(text: str) -> bool:
+    """True si el texto, en inglés, pide que se vea un niño o un menor (solo se admiten personas adultas)."""
     words = _WORDS.findall(text.lower().translate(_TYPOGRAPHIC))
     negated = False
     for index, word in enumerate(words):
@@ -182,8 +164,7 @@ def _asks_for_people(text: str) -> bool:
             negated = True
             continue
         base = word[:-2] if word.endswith("'s") else word.rstrip("'")   # «a woman's hand»: sí es una persona
-        person = (base in _PEOPLE_WORDS and word not in _PRODUCT_CATEGORIES
-                  and not _names_an_object(words, index, base))
+        person = base in _MINOR_WORDS and word not in _PRODUCT_CATEGORIES
         listed = words[index + 1:index + 2] in (['or'], ['nor'])     # «no animals or people»
         if negated and (person or word in _NEGATION_LINKS or listed):
             continue                                       # la negación cubre la lista entera
@@ -198,7 +179,7 @@ class TextVideoBrief(StrictBody):
 
     Los campos de la escena (qué se ve, qué pasa, la cámara, el estilo, el sonido y cómo acaba) van EN INGLÉS:
     son para Google y se quedan en el servidor. `titleEs` y `summaryEs` van EN ESPAÑOL: son para la tarjeta.
-    Solo 16:9 por ahora; 8 s y 720p son fijos (sin campo). Sin personas en los campos en inglés, y los textos
+    Horizontal (16:9) o vertical (9:16); 8 s y 720p son fijos (sin campo). Sin menores en los campos en inglés, y los textos
     de la tarjeta caben en la interfaz."""
     scene: str = Field(min_length=8, max_length=320)            # qué se ve: sujeto, lugar y encuadre
     action: str = Field(min_length=8, max_length=640)           # qué pasa
@@ -207,7 +188,8 @@ class TextVideoBrief(StrictBody):
     style: str = Field(min_length=8, max_length=240)            # estilo visual, luz y color
     sound: str = Field(min_length=8, max_length=240)            # sonido ambiente, efectos o música
     ending: str = Field(min_length=8, max_length=420)           # cómo acaba
-    aspectRatio: Literal['16:9'] = '16:9'
+    # 16:9 o 9:16 (boceto v3, 11-12-2026: «Ajustes de la próxima pieza»); los dos están verificados en Veo.
+    aspectRatio: Literal['16:9', '9:16'] = '16:9'
     # 11-12: calidad que elige el cliente (nunca un modelo). alta = Veo 3.1; media y baja = Veo 3.1 Fast.
     quality: Literal['alta', 'media', 'baja'] = 'media'
     titleEs: str = Field(min_length=3, max_length=_CARD_TEXT_MAX['titleEs'])      # título corto de la tarjeta
@@ -234,9 +216,9 @@ class TextVideoBrief(StrictBody):
 
     @field_validator('scene', 'action', 'cameraDetail', 'style', 'sound', 'ending')
     @classmethod
-    def no_people(cls, value: str | None) -> str | None:
-        if value is not None and _asks_for_people(value):
-            raise _BriefRule('people')
+    def adults_only(cls, value: str | None) -> str | None:
+        if value is not None and _asks_for_minors(value):
+            raise _BriefRule('minors')
         return value
 
 
@@ -261,7 +243,7 @@ def _failures(exc: ValidationError) -> dict[str, str]:
 
 
 def parse_text_video_brief(brief: TextVideoBrief | dict) -> TextVideoBrief:
-    """Valida el brief con el esquema estricto (campos extra, longitudes, texto llano, tarjeta y personas).
+    """Valida el brief con el esquema estricto (campos extra, longitudes, texto llano, tarjeta y menores).
     Fail-closed. El error dice qué campos fallan y por qué, sin eco de los valores (puede acabar en un log)."""
     if isinstance(brief, TextVideoBrief):
         return brief

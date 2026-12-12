@@ -9,7 +9,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import mastererp_store as store
 from .erp_routes import NO_STORE, STATUS
-from .google_drive_oauth import entitled
+from .onboarding import require_user as entitled
 from .mastererp_api import TIMEOUT, http_client, read_orders, spaces, uuid_text
 from .mastererp_config import load_mastererp_config
 from .security import require_origin

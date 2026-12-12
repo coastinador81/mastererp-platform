@@ -8,16 +8,16 @@ import { billingApi } from '../api/billingApi';
 import { CheckoutDialog } from './checkout/CheckoutDialog';
 
 /**
- * No monta servicios ni sus efectos hasta que el servidor permite el acceso. Sus pantallas
+ * Comprueba el acceso de Uony para conversar; los módulos manuales autorizan por sus APIs. Sus pantallas
  * (espera, error, baja pendiente y pago) llevan el pie global, que nunca se oculta; la
  * activación trae el suyo y el espacio, el de su columna.
  */
-export function WorkspaceAccessGate({ children }: { children: ReactNode }) {
+export function WorkspaceAccessGate({ children, manual = false }: { children: ReactNode; manual?: boolean }) {
   const session = useSession();
-  return <AccessForAccount key={session.user?.email ?? ''} session={session}>{children}</AccessForAccount>;
+  return <AccessForAccount key={session.user?.email ?? ''} session={session} manual={manual}>{children}</AccessForAccount>;
 }
 
-function AccessForAccount({ children, session }: { children: ReactNode; session: ReturnType<typeof useSession> }) {
+function AccessForAccount({ children, session, manual }: { children: ReactNode; session: ReturnType<typeof useSession>; manual: boolean }) {
   const { status, user, accountDeletionPending } = session;
   const [activationOpen, setActivationOpen] = useState(false);
   const transitionOpen = useAccessTransition();
@@ -29,7 +29,7 @@ function AccessForAccount({ children, session }: { children: ReactNode; session:
       if (!USE_MOCKS && ['onboarding_required', 'subscription_required', 'checkout_required'].includes(result.status)) setActivationOpen(true);
       return result;
     },
-    enabled: status === 'ready' && !accountDeletionPending,
+    enabled: !manual && status === 'ready' && !accountDeletionPending,
     staleTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
@@ -44,6 +44,8 @@ function AccessForAccount({ children, session }: { children: ReactNode; session:
     <AccountDeletionControl account={user.email} />
     <Button onClick={() => void signOut()}>Cerrar sesión</Button>
   </main></SiteFooterFrame>;
+  // Manual modules keep their own server-side entitlements; Uony billing is separate.
+  if (manual && user && (status === 'ready' || status === 'onboarding')) return children;
   if (status !== 'ready' || (!activationOpen && (access.isPending || access.isFetching))) return <SiteFooterFrame><Spinner label="Preparando tu espacio…" /></SiteFooterFrame>;
   if (!activationOpen && (access.isError || !access.data || !['allowed', 'checkout_required', 'onboarding_required', 'subscription_required'].includes(access.data.status))) {
     return <SiteFooterFrame><main className="bil-access">

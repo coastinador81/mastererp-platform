@@ -3,7 +3,7 @@ import { completeLoginIfNeeded, isAuthenticated } from '../auth';
 import { loadCatalog } from '../api';
 import { readCatalogCache, writeCatalogCache } from '../catalog-cache.mjs';
 import { storefrontScope } from '../config';
-import {cartLineKey, type CartLine, type Product, type ProductVariant, type StorefrontCatalog} from '../types';
+import { cartLineKey, mergeCartLines, resolveCartVariant, type CartLine, type Product, type ProductVariant, type StorefrontCatalog } from '../types';
 
 type StoreState = {
   catalog: StorefrontCatalog | null;
@@ -31,7 +31,7 @@ const cachedCatalog = () => typeof localStorage === 'undefined'
   : readCatalogCache(localStorage, storefrontScope()) as StorefrontCatalog | null;
 function initialCart(): CartLine[] {
   if (typeof sessionStorage === 'undefined') return [];
-  try { return JSON.parse(sessionStorage.getItem(cartKey()) || '[]'); }
+  try { return mergeCartLines(JSON.parse(sessionStorage.getItem(cartKey()) || '[]') as CartLine[]); }
   catch { sessionStorage.removeItem(cartKey()); return []; }
 }
 const friendlyCatalogError = (reason: unknown, fallback = 'No se pudo abrir la tienda.') => {
@@ -125,11 +125,18 @@ export function StoreProvider({ children }: PropsWithChildren) {
   const value = useMemo<StoreState>(() => ({
     catalog, cart, authenticated, loading, sessionLoading, sessionError, error, selectedNode,
     add: (product, quantity = 1, variant) => setCart(lines => {
-      const key = cartLineKey({product, variant});
-      const found = lines.find(line => cartLineKey(line) === key);
-      return found
-        ? lines.map(line => cartLineKey(line) === key ? { ...line, quantity: line.quantity + quantity } : line)
-        : [...lines, { product, quantity, variant }];
+      const resolvedVariant = resolveCartVariant(product, variant);
+      const key = cartLineKey({ product, variant: resolvedVariant });
+      const updated = (() => {
+        const index = lines.findIndex(line => cartLineKey(line) === key);
+        if (index >= 0) {
+          return lines.map((line, i) => i === index
+            ? { ...line, product, quantity: line.quantity + quantity, variant: line.variant ?? resolvedVariant }
+            : line);
+        }
+        return [...lines, { product, quantity, variant: resolvedVariant }];
+      })();
+      return mergeCartLines(updated);
     }),
     setQuantity: (id, quantity) => setCart(lines => quantity < 1
       ? lines.filter(line => cartLineKey(line) !== id)

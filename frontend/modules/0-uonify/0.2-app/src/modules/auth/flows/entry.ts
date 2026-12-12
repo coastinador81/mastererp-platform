@@ -3,6 +3,7 @@ import { ensureSession } from '../state/session';
 import { openSignInDialog } from './access';
 import { captureFocus } from './focus';
 import { HOME_PATH, navigation } from './navigation';
+import { openPendingModule } from './moduleEntry';
 import { showProfile } from './profile';
 import { hideWorkspaceTransition } from './transition';
 import { transitionToWorkspace } from './workspace';
@@ -40,6 +41,7 @@ export async function openSignIn(options: OpenSignInOptions = {}): Promise<void>
   }
   const session = await ensureSession();
   if (!session.authenticated) openSignInDialog({ prompt: text });
+  else if (openPendingModule()) hideWorkspaceTransition();
   else if (!session.profileReady) showProfile();
   else if (!navigation.onWorkspace()) await transitionToWorkspace();
 }

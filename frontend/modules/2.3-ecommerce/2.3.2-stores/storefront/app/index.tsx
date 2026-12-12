@@ -13,6 +13,8 @@ import { AppLoading } from '@/components/AppLoading';
 import { useStore } from '@/store/StoreProvider';
 import { spacing } from '@/theme';
 import { uniqueProductPresentations } from '@/presentation-groups';
+import { storefrontConfig } from '@/config';
+import { storefrontFeatures } from '@/storefront-features.mjs';
 import { useBrand } from '@/brand';
 import { populatedRootCategories, productsInCategory } from '@/catalog-groups';
 
@@ -96,7 +98,7 @@ export default function HomePage() {
         <View style={[styles.bannerCopy, { backgroundColor: brand.primary }]}>
           <Text style={[styles.bannerTitle, { color: brand.onPrimary }]} numberOfLines={2}>{banner.title}</Text>
           <Text style={[styles.bannerDetail, { color: brand.onPrimary }]} numberOfLines={2}>{banner.detail}</Text>
-          <View style={[styles.bannerAction, { backgroundColor: brand.secondary }]}><Text style={[styles.bannerActionText, { color: '#003B71' }]}>{banner.action}</Text><Ionicons name="arrow-forward" size={15} color="#003B71" /></View>
+          <View style={[styles.bannerAction, { backgroundColor: brand.secondary }]}><Text style={[styles.bannerActionText, { color: brand.onSecondary }]}>{banner.action}</Text><Ionicons name="arrow-forward" size={15} color={brand.onSecondary} /></View>
         </View>
         <Text style={styles.bannerIndex}>{index + 1}/{banners.length}</Text>
       </Pressable>)}
@@ -108,7 +110,7 @@ export default function HomePage() {
     <View style={styles.searchBox}><SmartSearch value={query} onChangeText={setQuery} onSearch={search} placeholder={`Buscar en ${storeName}…`} /></View>
 
     <View style={styles.storyRow} accessibilityLabel="Accesos rápidos">
-      {storyItems.map(item => <StoryShortcut key={item.key} item={item} />)}
+      {storyItems.filter(item => !item.prompt || storefrontFeatures(storefrontConfig.domain).assistantEnabled).map(item => <StoryShortcut key={item.key} item={item} />)}
     </View>
 
     {secondaryProducts.length ? <>
