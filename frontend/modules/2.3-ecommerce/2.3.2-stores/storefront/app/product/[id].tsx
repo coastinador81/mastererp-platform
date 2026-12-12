@@ -403,7 +403,7 @@ const styles = StyleSheet.create({
     zIndex: 110,
     elevation: 110,
     ...Platform.select({
-      web: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0 },
+      web: { position: 'fixed' as ViewStyle['position'], top: 0, left: 0, right: 0, bottom: 0 },
       default: {},
     }),
   },
