@@ -256,7 +256,7 @@ class ConversationWorker:
                         context.montage.enable(self.settings,user)  # Montaje: solo por escrito.
                         context.estudio_progress.enable(self.settings,user)  # Piloto automático: lectura.
                         context.estudio_photos.enable(self.settings,user)  # Fotos del cliente: lectura.
-                        attach_photos(c,user,history,context.estudio_photos)  # Uony ve las fotos del «+».
+                        attach_photos(c,user,history,context.estudio_photos,body.photoIds)  # Uony ve las fotos del «+».
                         context.estudio_projects.enable(self.settings,user)  # Proyectos con escenas.
                     # A written Drive order reaches the agent, which asks the server
                     # for its scope (request_drive_scope); no regex answers it and
