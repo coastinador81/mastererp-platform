@@ -33,11 +33,12 @@ from .creative_clips_only_pricing import ClipsOnlyPricingError, clips_only_table
 from .creative_clips_only_quote_orchestration import (ClipsOnlyPlanAnchorError,
                                                       clips_only_build_text_quote_inputs)
 # Mismos mensajes y mismo paso a € que la ruta de la foto: una sola fuente para lo que ve el cliente.
+from .model_naming import display_name
 from .creative_clips_only_quote_route import _PILOT_ONLY, _QUOTE_FAILED, _max_eur
 from .creative_clips_only_text_direction import (TEXT_VIDEO_DURATION_SECONDS,
                                                  TEXT_VIDEO_RESOLUTION,
                                                  ClipsOnlyTextDirectionError,
-                                                 compile_clips_only_text_batch,
+                                                 compile_clips_only_text_batch, text_video_model,
                                                  parse_text_video_brief,
                                                  text_video_card_summary)
 
@@ -66,15 +67,16 @@ QUALITY_LABELS = {'alta': 'Calidad alta', 'media': 'Calidad media', 'baja': 'Cal
 
 def _text_plan_card(thread_id: str, title: str, summary: str, aspect_ratio: str,
                     quote_id, max_eur, quality: str = 'media',
-                    seconds: int = TEXT_VIDEO_DURATION_SECONDS) -> dict:
+                    seconds: int = TEXT_VIDEO_DURATION_SECONDS, model: str | None = None) -> dict:
     """`estudioCard` kind='plan' card-safe, con la forma de la del clip de la foto y la escena en español."""
     return {
         'kind': 'plan', 'threadId': thread_id, 'title': title,
-        'meta': {'format': 'Vídeo de calidad' if quality == 'alta' else 'Vídeo rápido', 'scenes': 1,
+        'meta': {'format': ('Vídeo de calidad' if (model or '').startswith('veo-3.1-generate') or (not model and quality == 'alta')
+                            else 'Vídeo rápido'), 'scenes': 1,
                  'durationSec': seconds, 'aspect': aspect_ratio,
                  'resolution': TEXT_VIDEO_RESOLUTION, 'engineLabel': 'Vídeo con IA de Google'},
         # La calidad va en el subtítulo: la 148 no admite claves nuevas en meta.
-        'scenes': [{'index': 1, 'title': summary, 'subtitle': QUALITY_LABELS[quality]}],
+        'scenes': [{'index': 1, 'title': summary, 'subtitle': display_name(model) if model else QUALITY_LABELS[quality]}],
         'items': [{'index': 1, 'title': 'Clip', 'state': 'enCola'}],
         'maxEur': max_eur,
         'payer': 'customer_google_project',
@@ -137,4 +139,5 @@ def quote_clips_only_text_video(c, *, settings, user: dict, thread_id: str, brie
     max_eur = _max_eur(readiness.max_total_usd) if readiness.complete else None
     card = text_video_card_summary(parsed)
     return _text_plan_card(thread_id, card.title, card.summary, parsed.aspectRatio,
-                           quote_id, max_eur, parsed.quality, parsed.durationSeconds)
+                           quote_id, max_eur, parsed.quality, parsed.durationSeconds,
+                           text_video_model(parsed.quality, parsed.model) if parsed.model else None)

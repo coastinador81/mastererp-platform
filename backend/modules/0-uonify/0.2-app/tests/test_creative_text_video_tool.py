@@ -47,7 +47,8 @@ def test_the_tool_is_declared_for_written_turns_and_adk_never_for_voice_and_noth
     # La puerta del dinero: ninguna herramienta del modelo autoriza, aprueba ni confirma.
     assert not [name for name in declared if any(word in name for word in ('authoriz', 'approv', 'confirm'))]
     properties = DECLARATION['parameters']['properties']
-    assert set(properties) == set(TextVideoBrief.model_fields)
+    # 12-12: «model» lo pone el servidor (Ajustes de la próxima pieza), nunca el modelo de lenguaje.
+    assert set(properties) == set(TextVideoBrief.model_fields) - {'model'} and 'model' not in properties
     assert set(DECLARATION['parameters']['required']) == set(properties) - {'cameraDetail', 'quality', 'aspectRatio', 'durationSeconds'}
 
 

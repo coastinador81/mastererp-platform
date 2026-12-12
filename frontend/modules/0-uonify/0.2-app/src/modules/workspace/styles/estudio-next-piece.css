@@ -16,3 +16,14 @@
 .estudio-next-note { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
 .estudio-next-error { margin: 0; color: #b3261e; font-size: 12.5px; }
 .estudio-next-price { color: var(--ink); font-weight: 650; }
+/* 12-12 (como Flow): lista de modelos con nombre, precio y para qué sirve; «Auto (Uony)» primero. */
+.estudio-next-panel { max-height: min(560px, calc(100vh - 160px)); overflow-y: auto; }
+.estudio-next-models { display: grid; gap: 6px; }
+.estudio-next-models button { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 10px; border: 1px solid #d5e0ec; border-radius: 10px; background: #fff; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.estudio-next-models button:hover { background: var(--soft); }
+.estudio-next-models button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.estudio-next-models button[aria-checked="true"] { border-color: var(--blue); background: #eaf2fe; }
+.estudio-next-model-name { font-size: 13.5px; font-weight: 650; }
+.estudio-next-model-price { color: var(--muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.estudio-next-models button small { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.estudio-next-models button[aria-checked="true"] .estudio-next-model-name { color: var(--blue-dark); }

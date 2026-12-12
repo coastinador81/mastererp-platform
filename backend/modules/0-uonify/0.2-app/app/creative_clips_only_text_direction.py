@@ -191,6 +191,8 @@ class TextVideoBrief(StrictBody):
     aspectRatio: Literal['16:9', '9:16'] = '16:9'
     # 11-12: calidad que elige el cliente (nunca un modelo). alta = Veo 3.1; media y baja = Veo 3.1 Fast.
     quality: Literal['alta', 'media', 'baja'] = 'media'
+    # 12-12 (dueño, como Flow): el Veo que el cliente eligió en «Ajustes de la próxima pieza»; lo pone el servidor.
+    model: str | None = Field(default=None, max_length=80)
     # 12-12 (dueño): la duración del plano, hasta el máximo del modelo; un vídeo más largo se monta con varios.
     durationSeconds: Literal[4, 6, 8] = TEXT_VIDEO_DURATION_SECONDS
     titleEs: str = Field(min_length=3, max_length=_CARD_TEXT_MAX['titleEs'])      # título corto de la tarjeta
@@ -298,9 +300,11 @@ def _text_prompt(direction: ShotDirection, brief: TextVideoBrief) -> str:
 _TEXT_MODELS = frozenset({ModelId.VEO_31.value, ModelId.VEO_31_FAST.value})
 
 
-def text_video_model(quality: str = 'media') -> str:
-    """El Veo para la calidad pedida, entre los que este director sabe usar (model_catalog.resolve_quality)."""
+def text_video_model(quality: str = 'media', model: str | None = None) -> str:
+    """El Veo elegido por el cliente (12-12, como Flow) si este director lo sabe usar; si no, el de la calidad."""
     from .model_catalog import resolve_quality
+    if model and model in _TEXT_MODELS:
+        return model
     model = resolve_quality('video', quality, _TEXT_MODELS)
     return model if model in _TEXT_MODELS else _TEXT_MODEL
 
@@ -348,7 +352,7 @@ def compile_clips_only_text_batch(brief: TextVideoBrief | dict, *, project: str)
     direction = _text_shot(parsed)
     prompt = _text_prompt(direction, parsed)
     try:
-        request = veo_request(project, text_video_model(parsed.quality), prompt, None, output_uri=None,
+        request = veo_request(project, (text_video_model(parsed.quality, parsed.model) if parsed.model else text_video_model(parsed.quality)), prompt, None, output_uri=None,
                               aspect_ratio=parsed.aspectRatio,
                               duration_seconds=parsed.durationSeconds)
     except ValueError as exc:
