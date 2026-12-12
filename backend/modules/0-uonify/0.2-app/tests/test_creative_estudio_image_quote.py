@@ -78,7 +78,7 @@ def test_the_card_is_card_safe_and_spanish():
     assert card['kind'] == 'plan' and card['title'] == BRIEF['titleEs']
     assert card['meta'] == {'format': 'Imagen', 'scenes': 1, 'aspect': '4:5', 'resolution': '1K',
                             'engineLabel': 'Imagen con IA de Google'}
-    assert card['scenes'] == [{'index': 1, 'title': BRIEF['summaryEs'], 'subtitle': 'Calidad media'}]
+    assert card['scenes'] == [{'index': 1, 'title': BRIEF['summaryEs'], 'subtitle': 'Auto (Uony)'}]
     assert card['items'] == [{'index': 1, 'title': 'Imagen', 'state': 'enCola'}]
     assert not _leak(card)
     assert 'wristwatch' not in str(card)        # la instrucción en inglés no sale del servidor
@@ -200,9 +200,9 @@ def test_each_image_quality_model_is_quoted_with_its_own_price_row(monkeypatch):
     assert Decimal('0') < totals['gemini-3.1-flash-lite-image'] < totals['gemini-nano-banana-2.1']
 
 
-@pytest.mark.parametrize('quality,label', [('alta', 'Calidad alta'), ('media', 'Calidad media'), ('baja', 'Calidad baja')])
+@pytest.mark.parametrize('quality,label', [('alta', 'Auto (Uony)'), ('media', 'Auto (Uony)'), ('baja', 'Auto (Uony)')])
 def test_the_client_quality_picks_the_model_and_shows_on_the_card(monkeypatch, quality, label):
-    """11-12: el cliente elige calidad (nunca un modelo); el modelo sale de image_model(calidad)."""
+    """11-12: la calidad legada elige el modelo; 12-12: sin modelo elegido la tarjeta dice «Auto (Uony)»."""
     import app.creative_estudio_image as module
     models = {'alta': 'gemini-nano-banana-3', 'media': 'gemini-nano-banana-2.1', 'baja': 'gemini-3.1-flash-lite-image'}
     monkeypatch.setattr(module, 'image_model', lambda q='media': models[q])

@@ -45,7 +45,9 @@ from .creative_clips_only_quote_route import _PILOT_ONLY, _QUOTE_FAILED, _max_eu
 from .creative_clips_only_text_direction import _clean_text
 from .creative_estudio_card import EstudioCardError, project_estudio_card, thread_fits_card
 from .creative_estudio_media import EstudioMediaQuoteError
+from .creative_veo_first_frame import FRAME_MODELS
 from .creative_text_video_tool import _card_safe, _model_view
+from .model_naming import display_name
 from .onboarding import StrictBody
 
 logger = logging.getLogger(__name__)
@@ -82,6 +84,9 @@ class ShotVideoBrief(StrictBody):
     # 12-12: 16:9 o 9:16 (la imagen de partida se crea con la misma proporción) y 4, 6 u 8 s por plano.
     aspectRatio: Literal['16:9', '9:16'] = '16:9'
     durationSeconds: Literal[4, 6, 8] = 8
+    # 12-12 (como Flow): el Veo elegido en los ajustes. Lo pone el servidor (apply_next_piece), nunca Uony:
+    # no está en la declaración de la herramienta. None = Auto (Veo 3.1 Fast).
+    model: str | None = Field(None, max_length=80, pattern=r'^[a-z0-9.\-]+$')
     titleEs: str = Field(min_length=3, max_length=_CARD_TEXT_MAX['titleEs'])
     summaryEs: str = Field(min_length=8, max_length=_CARD_TEXT_MAX['summaryEs'])
 
@@ -173,7 +178,8 @@ def shot_card(thread_id: str, brief: ShotVideoBrief, quote_id, max_eur) -> dict:
         'kind': 'plan', 'threadId': thread_id, 'title': brief.titleEs,
         'meta': {'format': 'Vídeo de un plano', 'scenes': 1, 'durationSec': brief.durationSeconds, 'aspect': brief.aspectRatio,
                  'resolution': '720p', 'engineLabel': 'Vídeo con IA de Google'},
-        'scenes': [{'index': 1, 'title': brief.summaryEs}],
+        'scenes': [{'index': 1, 'title': brief.summaryEs,
+                    'subtitle': display_name(brief.model) if brief.model in FRAME_MODELS else 'Auto (Uony)'}],
         'items': [{'index': 1, 'title': 'Plano', 'state': 'enCola'}],
         'maxEur': max_eur, 'payer': 'customer_google_project', 'quoteId': quote_id,
     }
@@ -215,7 +221,8 @@ def quote_estudio_shot_video(c, *, settings, user: dict, thread_id: str, brief, 
             request_id, readiness, snapshots = clips_only_build_quote_inputs(
                 c, user=user, thread_id=thread_id, asset_id=asset_id, aspect_ratio=parsed.aspectRatio,
                 guidance=shot_guidance(parsed),
-                compile_batch=partial(compile_clips_only_animation_batch, duration_seconds=parsed.durationSeconds),
+                compile_batch=partial(compile_clips_only_animation_batch, duration_seconds=parsed.durationSeconds,
+                                      model=parsed.model),
                 issue_request_id=issue_request_id, now=now, generation_rates=generation_rates,
                 infrastructure_rates=infrastructure_rates)
         except (ClipsOnlyFrameResolverError, ClipsOnlyPlanAnchorError, ClipsOnlyInputGateError,

@@ -85,6 +85,20 @@ def test_a_ready_generated_image_becomes_an_owned_input_and_its_shot_is_quoted()
     assert len(c.owned) == 1
 
 
+def test_the_chosen_veo_animates_the_image_and_shows_on_the_card():
+    """12-12 (como Flow): con Veo 3.1 elegido, el plano desde su imagen sale con Veo 3.1 y cuesta más que Fast."""
+    totals = {}
+    for model, label in (('veo-3.1-generate-001', 'Veo 3.1'), (None, 'Auto (Uony)')):
+        c = ShotConnection()
+        card = _quote(c, brief={**BRIEF, **({'model': model} if model else {})})
+        (row,) = c.state['quotes'].values()
+        (operation,) = row['quote_snapshot']['execution']['requestOperations']
+        assert operation['model'] == (model or 'veo-3.1-fast-generate-001')
+        assert card['scenes'][0]['subtitle'] == label
+        totals[label] = row['max_total_usd']
+    assert totals['Veo 3.1'] > totals['Auto (Uony)']
+
+
 def test_only_a_ready_image_can_start_a_shot(monkeypatch):
     with pytest.raises(EstudioMediaQuoteError) as error:
         _quote(ShotConnection(image_kind='music_generation'))

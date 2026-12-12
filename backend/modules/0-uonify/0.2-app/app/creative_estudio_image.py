@@ -197,6 +197,8 @@ IMAGE_QUALITY = 'media'   # «Auto (Uony)»: la calidad media del catálogo (mod
 
 
 QUALITY_LABELS = {'alta': 'Calidad alta', 'media': 'Calidad media', 'baja': 'Calidad baja'}
+# 12-12 (dueño, como Flow): ya no hay calidades a la vista; sin modelo elegido, la tarjeta dice «Auto (Uony)».
+AUTO_LABEL = 'Auto (Uony)'
 
 
 def image_models() -> frozenset:
@@ -252,7 +254,7 @@ def image_card(thread_id: str, brief: TextImageBrief, quote_id, max_eur) -> dict
         'meta': {'format': 'Imagen', 'scenes': 1, 'aspect': brief.aspectRatio,
                  'resolution': VERIFIED_IMAGE_SIZE, 'engineLabel': 'Imagen con IA de Google'},
         # La calidad va en el subtítulo: la 148 no admite claves nuevas en meta.
-        'scenes': [{'index': 1, 'title': brief.summaryEs, 'subtitle': display_name(brief.model) if brief.model else QUALITY_LABELS[brief.quality]}],
+        'scenes': [{'index': 1, 'title': brief.summaryEs, 'subtitle': display_name(brief.model) if brief.model else AUTO_LABEL}],
         'items': [{'index': 1, 'title': 'Imagen', 'state': 'enCola'}],
         'maxEur': max_eur,
         'payer': 'customer_google_project',

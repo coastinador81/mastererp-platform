@@ -86,8 +86,10 @@ _CAPABILITIES = (
         ("durable_subject_references_1_to_3",),
         ("text", "image"), "video", "long_running_operation", True),
     GoogleCreativeCapability(
+        # 12-12 (dueño, selector como Flow): el cliente puede elegir Veo 3.1 también al animar la imagen de
+        # partida de un plano. Google lo documenta (image→video); su primera creación real en ai-dev es su auditoría.
         "veo-3.1-generate-001", "Veo 3.1", "vertex_ai", "us-central1",
-        "ga", ("text_to_video",), ("durable_subject_references_1_to_3",),
+        "ga", ("text_to_video", "reference_image_to_video"), ("durable_subject_references_1_to_3",),
         ("text", "image"), "video",
         "long_running_operation", True),
     GoogleCreativeCapability(
