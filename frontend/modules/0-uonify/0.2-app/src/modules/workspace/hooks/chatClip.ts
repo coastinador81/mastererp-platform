@@ -31,6 +31,23 @@ const SERVER_MESSAGES = new Set(['pilot_only', 'status_not_found']);
 
 const live = (ctrl: AbortController) => !ctrl.signal.aborted;
 
+/** Relecturas automáticas tras un fallo pasajero y su pausa base (crece en cada intento). */
+export const READ_RETRIES = 4;
+export const READ_RETRY_MS = 4000;
+
+/**
+ * Aviso entre tarjetas de la misma pieza (12-12-2026, dueño: «¿por qué tengo que recargar para que aparezca?»). La
+ * tarjeta del chat y la de la Biblioteca leen la misma cotización por separado; la de la Biblioteca se montó cuando aún
+ * era «Para crear» y no sondea. Cuando el clic en «Crear» prende, se avisa por la cotización y las demás tarjetas
+ * vuelven a leer su estado (y lo siguen hasta el final), sin recargar. Solo lee: no crea ni cobra nada.
+ */
+export const ESTUDIO_PIECE_STARTED = 'uonify:estudio-piece-started';
+
+export function announcePieceStarted(quoteId: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent<string>(ESTUDIO_PIECE_STARTED, { detail: quoteId }));
+}
+
 function readError(error: unknown): string {
   const code = estudioClipErrorCode(error);
   return code && SERVER_MESSAGES.has(code) ? errorMessage(error, CHAT_CLIP_UNKNOWN) : CHAT_CLIP_UNKNOWN;
@@ -46,6 +63,11 @@ export interface UseChatClipArgs {
   quoteId: string;
   /** Inyectable en pruebas; por defecto, las rutas HTTP reales. Tiene que ser estable entre renders. */
   client?: EstudioClipClient;
+  /**
+   * La Biblioteca (12-12-2026): si una lectura falla, se vuelve a leer sola unas veces antes de dar error, para que un
+   * reinicio de la API no deje la Biblioteca vacía. La tarjeta del chat no lo usa: enseña el error y «Comprobar de nuevo».
+   */
+  retryReads?: boolean;
 }
 
 export interface UseChatClipResult {
@@ -66,7 +88,7 @@ export interface UseChatClipResult {
   drive: { saving: boolean; message: string | null };
 }
 
-export function useChatClip({ plan, quoteId, client = httpEstudioClipClient }: UseChatClipArgs): UseChatClipResult {
+export function useChatClip({ plan, quoteId, client = httpEstudioClipClient, retryReads = false }: UseChatClipArgs): UseChatClipResult {
   const threadId = plan.threadId;
   const [phase, setPhase] = useState<ChatClipPhase>('checking');
   const [job, setJob] = useState<ClipQuoteJob | null>(null);
@@ -78,6 +100,7 @@ export function useChatClip({ plan, quoteId, client = httpEstudioClipClient }: U
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // En esta sesión ya se confirmó: si después la cotización sigue `unconfirmed`, la confirmación no prendió.
   const confirmed = useRef(false);
+  const readRetries = useRef(0);
 
   const stopTimer = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
   const cleanup = useCallback(() => { stopTimer(); abort.current?.abort(); abort.current = null; }, []);
@@ -129,6 +152,7 @@ export function useChatClip({ plan, quoteId, client = httpEstudioClipClient }: U
       client.quoteJob(threadId, quoteId, ctrl.signal)
         .then(q => {
           if (!live(ctrl)) return;
+          readRetries.current = 0;
           setJob(q);
           const next = chatClipPhase(q.status, confirmed.current);
           if (failed && next === 'plan') {
@@ -145,12 +169,20 @@ export function useChatClip({ plan, quoteId, client = httpEstudioClipClient }: U
         })
         .catch(error => {
           if (!live(ctrl)) return;
+          // Fallo pasajero de la lectura (p. ej. la API reiniciándose al publicar, 12-12-2026): se vuelve a leer sola
+          // unas veces antes de decir nada. Solo lee; nunca crea ni cobra.
+          const code = estudioClipErrorCode(error);
+          if (retryReads && !failed && !(code && SERVER_MESSAGES.has(code)) && readRetries.current < READ_RETRIES) {
+            readRetries.current += 1;
+            timer.current = setTimeout(() => pump(attempt), READ_RETRY_MS * readRetries.current);
+            return;
+          }
           setMessage(failed?.code === 'pilot_only' ? errorMessage(failed.error, CHAT_CLIP_UNKNOWN) : readError(error));
           setPhase('error');
         });
     };
     pump(0);
-  }, [client, threadId, quoteId, fetchPreview]);
+  }, [client, threadId, quoteId, fetchPreview, retryReads]);
 
   // Al montar (y al recargar), el estado sale de la cotización: nunca se ofrece «Crear» sin haberlo leído.
   useEffect(() => {
@@ -160,8 +192,26 @@ export function useChatClip({ plan, quoteId, client = httpEstudioClipClient }: U
     return () => { ctrl.abort(); stopTimer(); };
   }, [follow]);
 
+  // Otra tarjeta de esta pieza pulsó «Crear»: esta vuelve a leer y sigue el trabajo (ver ESTUDIO_PIECE_STARTED).
+  const creator = useRef(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onStarted = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== quoteId || creator.current) return;
+      confirmed.current = true;
+      stopTimer();
+      abort.current?.abort();
+      const ctrl = new AbortController();
+      abort.current = ctrl;
+      follow(ctrl);
+    };
+    window.addEventListener(ESTUDIO_PIECE_STARTED, onStarted);
+    return () => window.removeEventListener(ESTUDIO_PIECE_STARTED, onStarted);
+  }, [quoteId, follow]);
+
   const create = useCallback(() => {
     if (phase !== 'plan') return;
+    creator.current = true;
     cleanup();
     const ctrl = new AbortController();
     abort.current = ctrl;
@@ -175,8 +225,13 @@ export function useChatClip({ plan, quoteId, client = httpEstudioClipClient }: U
         confirmed.current = true;
         setJob({ quoteId, status: 'queued', jobId }); // ya hay trabajo, aunque la lectura siguiente falle
         follow(ctrl);
+        announcePieceStarted(quoteId);
       })
-      .catch(error => { if (live(ctrl)) follow(ctrl, { code: estudioClipErrorCode(error), error }); });
+      .catch(error => {
+        if (!live(ctrl)) return;
+        follow(ctrl, { code: estudioClipErrorCode(error), error });
+        announcePieceStarted(quoteId); // por si el trabajo sí arrancó: las demás tarjetas solo vuelven a leer
+      });
   }, [phase, client, threadId, quoteId, cleanup, follow]);
 
   const recheck = useCallback(() => {

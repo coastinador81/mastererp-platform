@@ -42,7 +42,7 @@ export function EstudioLibraryItem({ entry, client, selected, hidden = false, on
   onSelect: (key: string) => void;
   onState: (key: string, view: EstudioClipView) => void;
 }) {
-  const { phase, card, message, recheck, saveToDrive, drive } = useChatClip({ plan: entry.plan, quoteId: entry.quoteId, client });
+  const { phase, card, message, recheck, saveToDrive, drive } = useChatClip({ plan: entry.plan, quoteId: entry.quoteId, client, retryReads: true });
   useEffect(() => { onState(entry.key, { phase, card, message, recheck, saveToDrive, drive }); }, [entry.key, phase, card, message, recheck, saveToDrive, drive, onState]);
   if (hidden || !inEstudioLibrary(phase)) return null;
   const label = estudioPhaseLabel(phase);
