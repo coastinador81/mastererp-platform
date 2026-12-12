@@ -41,6 +41,8 @@ function AuthenticatedGoogleAiPicker({ form, account }: { form: RefObject<HTMLFo
       {query.isLoading ? 'Cargando IA…' : query.isError ? 'Reintentar IA' : 'Configurar IA'}
     </button>
   </div>;
+  // 11-12 (dueño): el selector se abre siempre, también mientras Uony responde; el cambio vale
+  // para el mensaje siguiente (la respuesta en curso sigue con el modelo con que empezó).
   return <GoogleAiControls form={form} data={data} preferences={data.preferences}
-    enabled={!saving && !pending && !query.isFetching} choose={saveGooglePreferences} />;
+    enabled={!saving && !query.isFetching} choose={saveGooglePreferences} />;
 }
