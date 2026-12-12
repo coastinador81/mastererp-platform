@@ -1,12 +1,13 @@
 """Ajustes de la próxima pieza (boceto v3 de Estudio, 11-12-2026).
 
-En el chat de Estudio el cliente elige, antes de pedirla, cómo quiere la próxima pieza: imagen o vídeo, horizontal
-(16:9) o vertical (9:16) y la calidad (alta, media o baja; nunca un modelo). Se guardan por cuenta y mandan sobre lo
+En el chat de Estudio el cliente elige, antes de pedirla, cómo quiere la próxima pieza: imagen, vídeo, voz o música,
+horizontal (16:9) o vertical (9:16) y el modelo, como en Flow (12-12, decisión del dueño: fuera alta/media/baja; la
+lista sale de creative_estudio_models y empieza por «Auto (Uony)»). Se guardan por cuenta y mandan sobre lo
 que proponga el modelo: al preparar una imagen o un vídeo desde texto, el servidor pone esa proporción y esa calidad
 en la llamada (`apply_next_piece`), así lo elegido en pantalla es lo que se cotiza y se crea.
 
-  GET /api/uony/estudio/next-piece → {kind, aspect, quality, duration, count, durations, estimateEur}
-  PUT /api/uony/estudio/next-piece  {kind, aspect, quality, duration, count} → lo guardado
+  GET /api/uony/estudio/next-piece → {kind, aspect, model, modelName, duration, count, durations, estimateEur}
+  PUT /api/uony/estudio/next-piece  {kind, aspect, model, duration, count} → lo guardado
 
 Sin coste: guardar ajustes no cotiza ni crea nada. Tabla creada en tiempo de ejecución (el repositorio de
 migraciones no es accesible desde aquí), como creative_estudio_hidden_pieces.
@@ -16,8 +17,8 @@ from __future__ import annotations
 import json
 from typing import Literal
 
-from fastapi import APIRouter, Request
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field
 
 from .onboarding import require_user
 from .security import require_origin
@@ -29,8 +30,11 @@ _ready = {'table': False}
 
 class NextPiece(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    kind: Literal['image', 'video'] = 'video'
+    kind: Literal['image', 'video', 'voice', 'music'] = 'video'
     aspect: Literal['16:9', '9:16'] = '16:9'
+    # 12-12 (como Flow): el id del modelo elegido o «auto» (Uony elige). Se valida contra creative_estudio_models.
+    model: str = Field(default='auto', max_length=80, pattern=r'^[a-z0-9.\-]+$')
+    # Antes de 12-12 se elegía calidad; se conserva solo para leer lo guardado (ya no manda: Auto = media).
     quality: Literal['alta', 'media', 'baja'] = 'media'
     # 12-12 (dueño): segundos de cada plano, hasta el máximo del modelo de esa calidad. El vídeo completo no tiene
     # límite: se une con más planos en el montaje.
@@ -42,27 +46,37 @@ class NextPiece(BaseModel):
 DEFAULT = NextPiece()
 
 
-def video_durations(quality: str) -> list[int]:
-    """Las duraciones de plano que admite el modelo de vídeo de esa calidad (Veo 3.1 y Fast: 4, 6 u 8 s)."""
+def video_durations(quality: str, model: str | None = None) -> list[int]:
+    """Las duraciones de plano que admite el modelo de vídeo elegido o el de esa calidad (Veo 3.1 y Fast: 4, 6 u 8)."""
     from .creative_google_capabilities import ModelId
     from .creative_video_contracts import VERIFIED_VIDEO_DURATIONS
     by_model = {ModelId.VEO_31.value: (4, 6, 8), ModelId.VEO_31_FAST.value: (4, 6, 8)}
     try:
         from .creative_clips_only_text_direction import text_video_model
-        model = text_video_model(quality)
+        model = text_video_model(quality, model)
     except Exception:  # Sin catálogo legible: las verificadas para los dos Veo.
         model = None
     return sorted(set(by_model.get(model, VERIFIED_VIDEO_DURATIONS)) & set(VERIFIED_VIDEO_DURATIONS))
 
 
+def chosen_model(value: NextPiece) -> str | None:
+    """El id elegido si Estudio lo sabe crear para ese tipo; None = «Auto (Uony)»."""
+    from .creative_estudio_models import AUTO, valid_model
+    return None if value.model == AUTO or not valid_model(value.kind, value.model) else value.model
+
+
 def _view(value: NextPiece) -> dict:
-    durations = video_durations(value.quality)
-    data = value.model_dump()
+    from .model_naming import display_name
+    model = chosen_model(value)
+    durations = video_durations('media', model)
+    data = value.model_dump(exclude={'quality'})
+    data['model'] = model or 'auto'
     if data['duration'] not in durations:
         data['duration'] = max(durations)
     from .creative_estudio_estimate import next_piece_estimate_eur
-    estimate = next_piece_estimate_eur(data['kind'], data['quality'], data['duration'])
-    return {**data, 'durations': durations, 'estimateEur': estimate}
+    estimate = next_piece_estimate_eur(data['kind'], 'media', data['duration'], model=model)
+    return {**data, 'modelName': display_name(model) if model else 'Auto (Uony)', 'durations': durations,
+            'estimateEur': estimate}
 
 
 def _table(c) -> None:
@@ -90,10 +104,14 @@ def apply_next_piece(tool_name: str, args: dict, settings: NextPiece | None, *, 
     texto; proporción y segundos en el vídeo de un plano. El resto de herramientas quedan como estaban."""
     if settings is None or not isinstance(args, dict):
         return args
+    model = chosen_model(settings)
     if tool_name == image_tool:
-        return {**args, 'aspectRatio': settings.aspect, 'quality': settings.quality}
+        chosen = {'model': model} if settings.kind == 'image' and model else {}
+        return {**args, 'aspectRatio': settings.aspect, 'quality': 'media', **chosen}
     if tool_name == video_tool:
-        return {**args, 'aspectRatio': settings.aspect, 'quality': settings.quality, 'durationSeconds': settings.duration}
+        chosen = {'model': model} if settings.kind == 'video' and model else {}
+        return {**args, 'aspectRatio': settings.aspect, 'quality': 'media', 'durationSeconds': settings.duration,
+                **chosen}
     if shot_tool and tool_name == shot_tool:
         return {**args, 'aspectRatio': settings.aspect, 'durationSeconds': settings.duration}
     return args
@@ -125,6 +143,10 @@ def routes(settings, database):
     @router.put('/next-piece')
     def put_next_piece(body: NextPiece, request: Request):
         require_origin(request, settings.origin)
+        from .creative_estudio_models import valid_model
+        if not valid_model(body.kind, body.model):
+            raise HTTPException(400, detail={'error': 'model_unavailable',
+                                             'message': 'Ese modelo no está disponible para este tipo de pieza.'})
         with database.connect() as c:
             user = require_user(c, request)
             _table(c)

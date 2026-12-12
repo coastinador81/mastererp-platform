@@ -39,6 +39,7 @@ from .creative_planning import AUDITED_PROJECT
 from .creative_image_contracts import IMAGE_MODELS
 from .creative_price_table import image_rates
 from .model_catalog import resolve_quality
+from .model_naming import display_name
 from .onboarding import StrictBody
 
 IMAGE_ALIAS = 'imagen.rapida'
@@ -91,6 +92,9 @@ class TextImageBrief(StrictBody):
     aspectRatio: Literal['1:1', '4:5', '3:4', '4:3', '16:9', '9:16'] = '1:1'
     # 11-12: la calidad que elige el cliente (nunca un modelo); Uonify asigna el modelo (model_catalog).
     quality: Literal['alta', 'media', 'baja'] = 'media'
+    # 12-12 (dueño, como Flow): el modelo que el cliente eligió en «Ajustes de la próxima pieza». Lo pone el
+    # servidor (apply_next_piece), nunca el modelo de lenguaje: no está en la declaración de la herramienta.
+    model: str | None = Field(default=None, max_length=80)
     # 11-12 («como en Flow»): números de las fotos del cliente (list_estudio_photos) que hacen de referencia.
     referencePhotos: list[int] = Field(default_factory=list, max_length=14)
     # 11-12 (dueño): Elementos del Estudio citados con @ (personaje, producto u objeto, lugar); sus fotos son la referencia.
@@ -195,11 +199,22 @@ IMAGE_QUALITY = 'media'   # «Auto (Uony)»: la calidad media del catálogo (mod
 QUALITY_LABELS = {'alta': 'Calidad alta', 'media': 'Calidad media', 'baja': 'Calidad baja'}
 
 
-def image_model(quality: str = IMAGE_QUALITY) -> str:
-    """El modelo de imagen para la calidad pedida, entre los que este contrato sabe usar Y tienen precio en la tabla
-    (si no, la cotización fallaría cerrada). El cliente nunca elige un id: elige calidad."""
-    supported = set(image_rates()[2]) & set(IMAGE_MODELS)
+def image_models() -> frozenset:
+    """Los modelos de imagen que este contrato sabe usar Y tienen precio en la tabla (si no, la cotización fallaría
+    cerrada): los que el cliente puede elegir en Estudio."""
+    return frozenset(set(image_rates()[2]) & set(IMAGE_MODELS))
+
+
+def image_model(quality: str = IMAGE_QUALITY, model: str | None = None) -> str:
+    """El modelo elegido por el cliente (12-12, como Flow) si se puede usar; si no, «Auto (Uony)»: el de la calidad."""
+    supported = image_models()
+    if model and model in supported:
+        return model
     return resolve_quality('imagen', quality, supported or None)
+
+
+def _chosen_image_model(parsed) -> str:
+    return image_model(parsed.quality, parsed.model) if parsed.model else image_model(parsed.quality)
 
 
 def compile_estudio_text_image(brief: TextImageBrief | dict, *, project: str,
@@ -215,10 +230,10 @@ def compile_estudio_text_image(brief: TextImageBrief | dict, *, project: str,
     prompt = _prompt(parsed, bool(references), tuple(reference_notes))
     try:
         if references:
-            request = image_reference_request(project, image_model(parsed.quality), prompt, tuple(references),
+            request = image_reference_request(project, _chosen_image_model(parsed), prompt, tuple(references),
                                               aspect_ratio=parsed.aspectRatio)
         else:
-            request = image_request(project, image_model(parsed.quality), prompt, aspect_ratio=parsed.aspectRatio)
+            request = image_request(project, _chosen_image_model(parsed), prompt, aspect_ratio=parsed.aspectRatio)
     except ValueError as exc:
         raise EstudioImageError('La petición de imagen no es válida.') from exc
     if bool(request.input_manifest) != bool(references):
@@ -237,7 +252,7 @@ def image_card(thread_id: str, brief: TextImageBrief, quote_id, max_eur) -> dict
         'meta': {'format': 'Imagen', 'scenes': 1, 'aspect': brief.aspectRatio,
                  'resolution': VERIFIED_IMAGE_SIZE, 'engineLabel': 'Imagen con IA de Google'},
         # La calidad va en el subtítulo: la 148 no admite claves nuevas en meta.
-        'scenes': [{'index': 1, 'title': brief.summaryEs, 'subtitle': QUALITY_LABELS[brief.quality]}],
+        'scenes': [{'index': 1, 'title': brief.summaryEs, 'subtitle': display_name(brief.model) if brief.model else QUALITY_LABELS[brief.quality]}],
         'items': [{'index': 1, 'title': 'Imagen', 'state': 'enCola'}],
         'maxEur': max_eur,
         'payer': 'customer_google_project',
