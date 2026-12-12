@@ -55,9 +55,10 @@ export function StoreAssistantHost({ children }: PropsWithChildren) {
     if (busy) setAssistantOpen(false);
   }, []);
   const promptRequestId = useRef(0);
+  const productDetailOpen = /^\/product\//.test(pathname);
   if (assistantPath !== pathname) {
     setAssistantPath(pathname);
-    setAssistantOpen(false);
+    if (!productDetailOpen) setAssistantOpen(false);
   }
   const openAssistant = useCallback((prompt?: string) => {
     if (!assistantEnabled || checkoutBusyRef.current) return;
@@ -72,8 +73,8 @@ export function StoreAssistantHost({ children }: PropsWithChildren) {
     <ScreenAssistantContext.Provider value={{ openAssistant, assistantOpen, toggleAssistant, checkoutBusy, setCheckoutBusy }}>
       {children}
       {assistantEnabled && <View pointerEvents="box-none" style={[styles.globalAssistantLayer, { top: insets.top + 8, bottom: Math.max(bottomNavHeight + insets.bottom, keyboardInset + 8) }]}>
-        {assistantOpen ? <Pressable style={styles.assistantBackdrop} onPress={() => setAssistantOpen(false)} accessibilityRole="button" accessibilityLabel="Cerrar asistente y ver la tienda" /> : null}
-        <ShoppingAssistant expanded={assistantOpen} onExpandedChange={setAssistantOpen} promptRequest={assistantPrompt} />
+        {assistantOpen && !productDetailOpen ? <Pressable style={styles.assistantBackdrop} onPress={() => setAssistantOpen(false)} accessibilityRole="button" accessibilityLabel="Cerrar asistente y ver la tienda" /> : null}
+        <ShoppingAssistant expanded={assistantOpen} dockWithProduct={productDetailOpen && assistantOpen} onExpandedChange={setAssistantOpen} promptRequest={assistantPrompt} />
       </View>}
     </ScreenAssistantContext.Provider>
   </CartFeedbackProvider>;

@@ -148,7 +148,7 @@ function confirmOrderActions(): AssistantAction[] {
   ];
 }
 
-export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }: { expanded: boolean; onExpandedChange: (expanded: boolean) => void; promptRequest?: { id: number; prompt: string } }) {
+export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest, dockWithProduct = false }: { expanded: boolean; onExpandedChange: (expanded: boolean) => void; promptRequest?: { id: number; prompt: string }; dockWithProduct?: boolean }) {
   const router = useRouter();
   const { width, height: windowHeight } = useWindowDimensions();
   const { catalog, selectedNode, add, cart, setQuantity, clearCart } = useStore();
@@ -178,7 +178,9 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
   const feedback = useCartFeedback();
   const [progress] = useState(() => new Animated.Value(0));
   const expandedWidth = Math.min(400, Math.max(0, width - 20));
-  const expandedHeight = Math.max(0, Math.min(EXPANDED_HEIGHT_DESKTOP, windowHeight - bottomNavHeight - 16));
+  const expandedHeight = dockWithProduct
+    ? Math.max(240, Math.min(Math.round(windowHeight * 0.38), windowHeight - bottomNavHeight - 24))
+    : Math.max(0, Math.min(EXPANDED_HEIGHT_DESKTOP, windowHeight - bottomNavHeight - 16));
   const productById = useMemo(() => new Map((catalog?.products ?? []).map(product => [product.id, product])), [catalog?.products]);
   const currency = storeCurrency(catalog);
   const cartTotal = useMemo(
@@ -380,7 +382,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest }:
 
   const openProductPage = (productId: string) => {
     touch();
-    onExpandedChange(false);
+    onExpandedChange(true);
     router.push({ pathname: '/product/[id]', params: { id: productId } });
   };
 

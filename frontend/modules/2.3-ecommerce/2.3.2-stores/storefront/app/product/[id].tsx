@@ -16,6 +16,7 @@ import { FavoriteButton } from '@/components/FavoriteButton';
 import { ProductImage } from '@/components/ProductImage';
 import { ProductModel } from '@/components/ProductModel';
 import { useCartFeedback } from '@/components/CartFeedback';
+import { useAssistantControls } from '@/components/Screen';
 import { usePanResponder } from '@/components/usePanResponder';
 import { storeCopy as t } from '@/storefront-copy';
 import { storefrontConfig, storefrontScope } from '@/config';
@@ -63,6 +64,7 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
   const brand = useBrand();
   const { width, height } = useWindowDimensions();
   const { catalog, cart, add } = useStore();
+  const { assistantOpen } = useAssistantControls();
   const isSalas = storefrontConfig.domain === 'salascorreia.pt';
   const [quantity, setQuantity] = useState(isSalas ? sheet.initialView.quantity : 1);
   const [activeImage, setActiveImage] = useState(isSalas ? sheet.initialView.activeImage : 0);
@@ -119,9 +121,12 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
     ? catalog?.products.filter(item => item.category_ref === categoryRef) ?? []
     : [];
   const panelWidth = productPanelWidth(width);
+  const sheetMax = assistantOpen
+    ? (Platform.OS === 'web' ? 'calc(54% - 8px)' as ViewStyle['maxHeight'] : '54%')
+    : (Platform.OS === 'web' ? 'calc(94% - 5px)' as ViewStyle['maxHeight'] : '94%');
   const panelStyle: ViewStyle = {
     width: panelWidth,
-    maxHeight: Platform.OS === 'web' ? 'calc(94% - 5px)' as ViewStyle['maxHeight'] : '94%',
+    maxHeight: sheetMax,
   };
   const panelOffsetY = Platform.OS === 'web' ? 17.5 : 15;
   const imageWidth = Math.max(0, panelWidth - 44);
