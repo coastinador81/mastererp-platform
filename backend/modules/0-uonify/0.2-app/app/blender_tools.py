@@ -39,6 +39,7 @@ from .uony_model_choice_tool import ModelChoiceTools, DECLARATION as MODEL_CHOIC
 from .drive_read_tools import DriveReadTools, DRIVE_READ_DECLARATIONS, DRIVE_READ_NAMES
 from .finance_read_tools import FinanceReadTools, FINANCE_READ_DECLARATIONS, FINANCE_READ_NAMES
 from .blender_metrics import record
+from .creative_estudio_next_piece import apply_next_piece, kind_mismatch, load_next_piece
 from . import blender_store as store
 
 # Piezas del Estudio que Uony prepara en el chat escrito (cotización en finish()): herramienta →
@@ -126,6 +127,15 @@ class BusinessTools(ProductTools):
         self.drive_read=DriveReadTools(materials)
         self.finance_read=FinanceReadTools(database,user['id'],thread_id)  # Sin credencial hasta attach_erp (worker).
 
+    def next_piece(self):
+        if not hasattr(self,'_next_piece'):
+            try:
+                with self.database.connect() as c:
+                    self._next_piece=load_next_piece(c,self.user['id'])
+            except Exception:  # Sin ajustes legibles manda lo que pida el cliente en el chat.
+                self._next_piece=None
+        return self._next_piece
+
     def estudio_piece(self,name):
         return getattr(self,ESTUDIO_PIECES[name][0])
 
@@ -172,6 +182,12 @@ class BusinessTools(ProductTools):
                 linked=self.estudio_projects.call(ESTUDIO_SCENE_TOOL,scene)
                 if linked.get('error'):
                     return linked
+            # Ajustes de la próxima pieza (boceto v3): la proporción y la calidad elegidas en pantalla mandan.
+            if name in (TEXT_IMAGE_TOOL,TEXT_VIDEO_TOOL):
+                mismatch=kind_mismatch(name,self.next_piece(),video_tool=TEXT_VIDEO_TOOL)
+                if mismatch:
+                    return mismatch
+                args=apply_next_piece(name,args,self.next_piece(),image_tool=TEXT_IMAGE_TOOL,video_tool=TEXT_VIDEO_TOOL)
             result=tool.call(args,written=not self.get('liveHandoffIntent'))
             if result.get('prepared'):
                 self.final_reply=ESTUDIO_PIECES[name][1]

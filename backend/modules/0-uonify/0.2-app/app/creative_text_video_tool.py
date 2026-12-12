@@ -67,6 +67,8 @@ DECLARATION = {
         'quality': {'type': 'STRING', 'enum': ['alta', 'media', 'baja'],
                     'description': ('La calidad que eligió el cliente: alta (la mejor, más cara), media o baja (rápida '
                                     'y económica). Si no eligió o pidió hacerlo todo automático, media.')},
+        'aspectRatio': {'type': 'STRING', 'enum': ['16:9', '9:16'],
+                        'description': 'Horizontal (16:9, por defecto) o vertical (9:16, para redes como TikTok o Reels).'},
         'titleEs': {'type': 'STRING', 'description': 'En español: título corto de la tarjeta. De 3 a 80 caracteres.'},
         'summaryEs': {'type': 'STRING', 'description': 'En español: la escena en una frase, para el cliente. De 8 a 120 caracteres.'},
     }, 'required': ['scene', 'action', 'camera', 'style', 'sound', 'ending', 'titleEs', 'summaryEs']},
