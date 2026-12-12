@@ -66,7 +66,24 @@ export type PayerDetails = { bankCode: string; document: string; phone?: string;
 export type CustomerPaymentMethod = PayerDetails & { method: 'mobile' | 'transfer'; updatedAt: string };
 
 export type CartLine = { product: Product; quantity: number; variant?: ProductVariant };
-export const cartLineKey = (line: Pick<CartLine, 'product' | 'variant'>) => `${line.product.id}:${line.variant?.key || ''}`;
+export const cartLineKey = (line: Pick<CartLine, 'product' | 'variant'>) =>
+  line.variant?.key ? `${line.product.id}:${line.variant.key}` : line.product.id;
+
+/** Une líneas del mismo producto/variante (p. ej. carrito viejos con clave `id:` vs `id`). */
+export function mergeCartLines(lines: CartLine[]): CartLine[] {
+  const map = new Map<string, CartLine>();
+  for (const line of lines) {
+    if (!line?.product?.id) continue;
+    const qty = Number(line.quantity) || 0;
+    if (qty < 1) continue;
+    const key = cartLineKey(line);
+    const prev = map.get(key);
+    map.set(key, prev
+      ? { ...prev, quantity: prev.quantity + qty, product: line.product, variant: prev.variant ?? line.variant }
+      : { ...line, quantity: qty });
+  }
+  return [...map.values()];
+}
 export const cartLinePrice = (line: Pick<CartLine, 'product' | 'variant'>) => {
   if (line.variant || line.product.attributes?._catalog?.variants?.length) {
     return Number(line.product.price) + Number(line.variant?.price_delta || 0);
