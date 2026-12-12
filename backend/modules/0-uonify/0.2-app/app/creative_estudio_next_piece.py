@@ -5,8 +5,8 @@ En el chat de Estudio el cliente elige, antes de pedirla, cómo quiere la próxi
 que proponga el modelo: al preparar una imagen o un vídeo desde texto, el servidor pone esa proporción y esa calidad
 en la llamada (`apply_next_piece`), así lo elegido en pantalla es lo que se cotiza y se crea.
 
-  GET /api/uony/estudio/next-piece → {kind, aspect, quality}  (los de por defecto si nunca eligió)
-  PUT /api/uony/estudio/next-piece  {kind, aspect, quality} → lo guardado
+  GET /api/uony/estudio/next-piece → {kind, aspect, quality, duration, count, durations, estimateEur}
+  PUT /api/uony/estudio/next-piece  {kind, aspect, quality, duration, count} → lo guardado
 
 Sin coste: guardar ajustes no cotiza ni crea nada. Tabla creada en tiempo de ejecución (el repositorio de
 migraciones no es accesible desde aquí), como creative_estudio_hidden_pieces.
@@ -35,6 +35,8 @@ class NextPiece(BaseModel):
     # 12-12 (dueño): segundos de cada plano, hasta el máximo del modelo de esa calidad. El vídeo completo no tiene
     # límite: se une con más planos en el montaje.
     duration: Literal[4, 6, 8] = 8
+    # 12-12 (boceto v3): versiones de la misma pieza, x1 a x4. Cada una es una cotización y una pieza propias.
+    count: Literal[1, 2, 3, 4] = 1
 
 
 DEFAULT = NextPiece()
@@ -58,7 +60,9 @@ def _view(value: NextPiece) -> dict:
     data = value.model_dump()
     if data['duration'] not in durations:
         data['duration'] = max(durations)
-    return {**data, 'durations': durations}
+    from .creative_estudio_estimate import next_piece_estimate_eur
+    estimate = next_piece_estimate_eur(data['kind'], data['quality'], data['duration'])
+    return {**data, 'durations': durations, 'estimateEur': estimate}
 
 
 def _table(c) -> None:

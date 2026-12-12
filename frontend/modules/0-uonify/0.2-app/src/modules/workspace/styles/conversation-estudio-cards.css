@@ -119,3 +119,9 @@
 .estudio-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0b1119; }
 .estudio-media-audio { position: absolute; left: 16px; right: 16px; top: 50%; width: calc(100% - 32px); transform: translateY(-50%); }
 a.estudio-secondary { text-decoration: none; }
+
+/* Versiones x2–x4 de una pieza (boceto v3, 12-12-2026): una tarjeta por versión y «Crear las N» debajo. */
+.estudio-versions { display: grid; gap: 10px; }
+.estudio-version-label { margin: 0 0 4px; color: var(--muted, #5f6b7a); font-size: 12px; font-weight: 650; }
+.estudio-versions-actions { margin-top: 2px; }
+.estudio-versions-cost { flex-basis: 100%; margin: 0; color: var(--ink); font-size: 13px; }

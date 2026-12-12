@@ -15,3 +15,4 @@
 .estudio-next-row button[aria-pressed="true"] small { color: var(--blue-dark); }
 .estudio-next-note { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
 .estudio-next-error { margin: 0; color: #b3261e; font-size: 12.5px; }
+.estudio-next-price { color: var(--ink); font-weight: 650; }
