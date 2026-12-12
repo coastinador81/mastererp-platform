@@ -164,11 +164,11 @@ function ReadyComposer() {
       state.setStatus(count === 1 ? 'Subiendo tu archivo…' : `Subiendo tus ${count} archivos…`);
       void requirePrompt(attachmentsNote(typed, photos.length, documents.map(file => file.name)), () => {
         (async () => {
-          const sent = photos.length ? await uploadComposerPhotos(thread?.id ?? 'nuevo', photos) : 0;
+          const photoIds = photos.length ? await uploadComposerPhotos(thread?.id ?? 'nuevo', photos) : [];
           const names = documents.length ? await uploadComposerDocuments(documents) : [];
           useComposerStore.setState({ attachments: [] });
           state.setStatus('');
-          sendPrompt(attachmentsNote(typed, sent, names));
+          sendPrompt(attachmentsNote(typed, photoIds.length, names), { photoIds });
         })().catch(error => {
           state.setStatus(documents.length
             ? errorMessage(error, 'No se pudieron subir los archivos. Revisa que tu Google Drive esté conectado en Nexus e inténtalo de nuevo.')

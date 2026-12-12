@@ -1,6 +1,6 @@
 """Conversación real: acceso, aislamiento, historial e idempotencia en PostgreSQL."""
 from uuid import UUID
-from typing import get_args
+from typing import Annotated, get_args
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import Field, model_validator
@@ -65,6 +65,8 @@ class Message(StrictBody):
     projectId: UUID | None = Field(default=None,strict=False)
     model: Model = 'auto'
     effort: Effort = 'medium'
+    # 12-12: las fotos que el cliente adjuntó con el «+» (ids opacos del Estudio); Uony las ve.
+    photoIds: list[Annotated[UUID, Field(strict=False)]] = Field(default_factory=list, max_length=6)
 
 
 def require_expected_focus(connection, user, body):

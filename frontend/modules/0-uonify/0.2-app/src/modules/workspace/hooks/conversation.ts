@@ -73,10 +73,11 @@ function sheetTitle(): string | null {
   return title ?? (document.querySelector('[data-product-header-name]')?.textContent?.trim() || null);
 }
 
-export function sendPrompt(text: string, { immediate = false }: { immediate?: boolean } = {}): boolean {
+export function sendPrompt(text: string, { immediate = false, photoIds }: { immediate?: boolean; photoIds?: string[] } = {}): boolean {
   if (!USE_MOCKS) {
     const link = useComposerStore.getState().productLink;
     const store = useWorkspaceStore.getState();
+    if (photoIds?.length) return sendLivePrompt(text, { photoIds });  // Uony ve las fotos adjuntas (12-12).
     return sendLivePrompt(text, link && link.text === text && link.account === store.historyAccount
       && link.threadId === store.activeThreadId ? { productLink: link } : {});
   }
