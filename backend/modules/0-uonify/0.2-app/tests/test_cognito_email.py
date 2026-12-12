@@ -84,11 +84,12 @@ def test_logout_bridge_without_server_proof_never_redirects_to_cognito(environme
         assert client.get('/api/auth/cognito/logout').headers['location']==config.origin+'/'
 
 
-def test_central_mode_disables_one_tap_and_publishes_both_entry_options(environment,erp):
+def test_central_mode_disables_one_tap_and_publishes_only_google(environment,erp):
     config,google,_=environment
     with client_for(replace(config,login_provider='cognito_google'),google) as client:
         body=client.get('/api/auth/config').json()
-        assert body['providers']==['google','email'] and body['emailMode']=='redirect'
+        # Decisión del propietario (12-12): la ventana de acceso solo ofrece Google.
+        assert body['providers']==['google']
         assert body['oneTap'] is False
         assert client.get('/api/auth/email/entrar',headers={'Sec-Fetch-Dest':'iframe'}).status_code==400
 
