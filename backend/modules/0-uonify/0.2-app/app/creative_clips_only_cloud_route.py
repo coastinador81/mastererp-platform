@@ -190,7 +190,8 @@ def routes(settings, database, cloud):
         out = {
             'Content-Type': receipt.mime_type,
             'Accept-Ranges': 'bytes',
-            'Cache-Control': 'private, max-age=300',
+            # 12-12-2026: la pieza no cambia; un día en la caché del navegador evita volver a bajarla.
+            'Cache-Control': 'private, max-age=86400',
             'Content-Disposition': f'{"attachment" if download else "inline"}; filename="{name}"',
         }
         for key in ('Content-Length', 'Content-Range'):

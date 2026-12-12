@@ -5,6 +5,7 @@ import { Icon } from '@/shared/ui';
 import { estudioClipErrorCode } from '../../api/estudioClip';
 import { drivePreviewUrl, driveFileViewUrl } from '../../model/estudioCard';
 import { estudioVideoDetail, type EstudioLibraryEntry } from '../../model/estudioLibrary';
+import { useEstudioMediaSrc } from '../../model/estudioMediaCache';
 import { CHAT_CLIP_DRIVE_NOTE, CHAT_CLIP_STALLED } from '../ConversationClipCard';
 import { EstudioClipNotice } from '../EstudioClipNotice';
 import { ConversationEstudioCard } from '../ConversationEstudioCard';
@@ -48,7 +49,8 @@ export function EstudioStage({ entry, view, onDelete, onClose }: {
   const detail = [kindLabel, estudioVideoDetail(entry.plan, true), label].filter(Boolean).join(' · ');
   const vertical = entry.plan.meta?.aspect === '9:16';
 
-  const media = view?.phase === 'ready' ? view.card?.mediaUrl : undefined;
+  // La copia ya bajada si está (sale al instante); si no, la URL normal.
+  const media = useEstudioMediaSrc(view?.phase === 'ready' ? view.card?.mediaUrl : undefined);
   let body;
   if (media && view?.card) {
     // 11-12-2026 (dueño): la pieza se ve al momento desde su Google Cloud; Drive es opcional.
@@ -58,7 +60,7 @@ export function EstudioStage({ entry, view, onDelete, onClose }: {
         <div className={clsx('estudio-stage-player', vertical && 'is-vertical')}>
           {kind === 'image' ? <img className="estudio-media" src={media} alt={entry.plan.title} />
             : kind === 'audio' ? <audio className="estudio-media-audio" src={media} controls aria-label={entry.plan.title} />
-              : <video className="estudio-media" src={media} controls playsInline preload="metadata" aria-label={entry.plan.title} />}
+              : <video className="estudio-media" src={media} controls playsInline preload="auto" aria-label={entry.plan.title} />}
         </div>
         {view.drive?.message ? <p className="estudio-stage-note" role="status">{view.drive.message}</p> : null}
         <div className="estudio-actions">

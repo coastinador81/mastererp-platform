@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PanelLeftOpen } from 'lucide-react';
 import { useLocation } from 'react-router';
 import type { EstudioClipClient } from '../../api/estudioClip';
 import { httpEstudioElementsClient, type EstudioElementsClient } from '../../api/estudioElements';
 import { useEstudioElements } from '../../hooks/estudioElements';
+import { prefetchEstudioMedia } from '../../model/estudioMediaCache';
 import { serviceIcon } from '../../model/services';
 import { EstudioElementDialog } from './EstudioElementDialog';
 import type { EstudioNavigationState } from './EstudioElementsView';
@@ -26,6 +27,9 @@ export { askUonyInEstudio };
  * Paso 4.1 (05-12-2026): la tarjeta «Elementos» de la Biblioteca enseña hasta cuatro, lleva a su vista
  * (/espacio/estudio/elementos) y su «Nuevo» abre el diálogo para crear uno con fotos (sin coste).
  */
+/** Cuántas piezas de la Biblioteca (las primeras) se bajan por adelantado. */
+const PREFETCH_PIECES = 12;
+
 export function EstudioView({ client, elementsClient = httpEstudioElementsClient }: {
   client?: EstudioClipClient;
   elementsClient?: EstudioElementsClient;
@@ -47,6 +51,14 @@ export function EstudioView({ client, elementsClient = httpEstudioElementsClient
   const selected = closed ? undefined : shown.find(entry => entry.key === chosen)
     ?? shown.find(entry => views[entry.key]?.phase === 'ready') ?? shown[0];
   const choose = (key: string) => { setClosed(false); setChosen(key); };
+
+  // Pasar de pieza a pieza al instante (12-12-2026): las piezas listas se bajan en segundo plano, la elegida primero.
+  const selectedMedia = selected ? views[selected.key]?.card?.mediaUrl : undefined;
+  const readyMedia = shown.slice(0, PREFETCH_PIECES).map(entry => views[entry.key])
+    .map(view => (view?.phase === 'ready' ? view.card?.mediaUrl : undefined)).filter(Boolean).join('\n');
+  useEffect(() => {
+    prefetchEstudioMedia([selectedMedia, ...readyMedia.split('\n')]);
+  }, [selectedMedia, readyMedia]);
 
   return (
     <div className="estudio-view">
