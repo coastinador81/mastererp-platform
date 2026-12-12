@@ -23,7 +23,7 @@ test('TuMandaito restores the approved fixed palette while Salas stays dynamic',
   const configured={primaryColor:'#adca00',secondaryColor:'#196922'};
   for(const name of ['tumandaito | Venezuela','TuMandaito']){
     const result=resolveBrandColors(configured,defaults,name);
-    assert.equal(result.primary,'#003B71');assert.equal(result.secondary,'#FFC928');
+    assert.equal(result.primary,'#0064A4');assert.equal(result.secondary,'#FFC928');
     assert.equal(result.primarySoft,'#F7F8FA');
   }
   const salas=resolveBrandColors({primaryColor:'#0d174c',secondaryColor:'#36b500'},defaults,'Salas Correia');

@@ -1,5 +1,13 @@
 # Storefront Expo
 
+## Color de TuMandaito
+
+Por indicación del propietario (12-12-2026), `useBrand` aplica `#0064A4`
+como color primario de TuMandaito y deriva sus variantes de contraste y fondo.
+Las demás tiendas conservan su configuración. El logo original proporcionado
+por el propietario se sirve desde `public/tumandaito-logo.png` en StoreWordmark,
+con proporciones conservadas y sin modificar el archivo original.
+
 ## Salas Correia: revisión de experiencia pendiente de validar
 
 Se conserva la identidad azul y la composición del prototipo de Salas. El buscador

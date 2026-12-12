@@ -15,7 +15,7 @@ const mix = (source, target, ratio) => {
 /** Owner-approved fixed TuMandaito palette; other stores use configured branding. */
 export function resolveBrandColors(configured, defaults, storeName = '') {
   const fixed = storeName.toLocaleLowerCase('es').replace(/[^a-z]/g, '').includes('tumandaito');
-  const primary = fixed ? '#003B71' : valid(configured?.primaryColor) ? configured.primaryColor : defaults.primary;
+  const primary = fixed ? '#0064A4' : valid(configured?.primaryColor) ? configured.primaryColor : defaults.primary;
   const secondary = fixed ? '#FFC928' : valid(configured?.secondaryColor) ? configured.secondaryColor : defaults.accent;
   return { primary, secondary, onPrimary: foreground(primary), onSecondary: foreground(secondary),
     primaryDark: mix(primary, '#000000', 0.22), primarySoft: fixed ? '#F7F8FA' : mix(primary, '#ffffff', 0.9),
