@@ -18,6 +18,12 @@ describe('servicio pulsado sin sesión en el panel de la cabecera (de extremo a 
     expect(router.state.location.pathname).toBe('/productos');
     await enterWithDemoAccount(user);
     await waitFor(() => expect(router.state.location.pathname).toBe('/espacio/erp'), { timeout: 20000 });
+    // Navigation happens before the login veil finishes; await the visible handoff
+    // so its async cleanup cannot outlive jsdom and leave a rejected login promise.
+    await waitFor(() => {
+      expect(document.documentElement).not.toHaveClass('uon-transition-active');
+      expect(document.documentElement).not.toHaveClass('uon-workspace-revealing');
+    }, { timeout: 10000 });
     await settle();
   }, 40000);
 });
