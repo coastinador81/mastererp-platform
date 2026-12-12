@@ -65,6 +65,7 @@ from .creative_clips_only_upload_route import routes as clips_only_upload_routes
 from .creative_clips_only_preview_route import routes as clips_only_preview_routes
 from .creative_clips_only_cloud_route import routes as clips_only_cloud_routes
 from .uony_notifications_routes import routes as notifications_routes
+from .creative_estudio_next_piece import routes as estudio_next_piece_routes
 from .creative_estudio_montage_route import routes as estudio_montage_routes
 from .creative_clips_only_confirmation_route import routes as clips_only_confirmation_routes
 from .creative_clips_only_quote_route import routes as clips_only_quote_routes
@@ -147,6 +148,7 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     app.include_router(clips_only_preview_routes(settings, database, cloud, drive))
     app.include_router(clips_only_cloud_routes(settings, database, cloud))
     app.include_router(notifications_routes(settings, database))
+    app.include_router(estudio_next_piece_routes(settings, database))
     app.include_router(estudio_montage_routes(settings, database, cloud, drive))
     app.include_router(clips_only_confirmation_routes(settings, database))
     app.include_router(clips_only_quote_routes(settings, database))

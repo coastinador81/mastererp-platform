@@ -1,0 +1,102 @@
+"""Ajustes de la próxima pieza (boceto v3 de Estudio, 11-12-2026).
+
+En el chat de Estudio el cliente elige, antes de pedirla, cómo quiere la próxima pieza: imagen o vídeo, horizontal
+(16:9) o vertical (9:16) y la calidad (alta, media o baja; nunca un modelo). Se guardan por cuenta y mandan sobre lo
+que proponga el modelo: al preparar una imagen o un vídeo desde texto, el servidor pone esa proporción y esa calidad
+en la llamada (`apply_next_piece`), así lo elegido en pantalla es lo que se cotiza y se crea.
+
+  GET /api/uony/estudio/next-piece → {kind, aspect, quality}  (los de por defecto si nunca eligió)
+  PUT /api/uony/estudio/next-piece  {kind, aspect, quality} → lo guardado
+
+Sin coste: guardar ajustes no cotiza ni crea nada. Tabla creada en tiempo de ejecución (el repositorio de
+migraciones no es accesible desde aquí), como creative_estudio_hidden_pieces.
+"""
+from __future__ import annotations
+
+import json
+from typing import Literal
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, ConfigDict
+
+from .onboarding import require_user
+from .security import require_origin
+
+_DDL = '''CREATE TABLE IF NOT EXISTS creative_estudio_next_piece(
+    user_id uuid PRIMARY KEY, settings jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())'''
+_ready = {'table': False}
+
+
+class NextPiece(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    kind: Literal['image', 'video'] = 'video'
+    aspect: Literal['16:9', '9:16'] = '16:9'
+    quality: Literal['alta', 'media', 'baja'] = 'media'
+
+
+DEFAULT = NextPiece()
+
+
+def _table(c) -> None:
+    if not _ready['table']:
+        c.execute(_DDL)
+        _ready['table'] = True
+
+
+def load_next_piece(c, user_id) -> NextPiece | None:
+    """Lo que el cliente eligió, o None si nunca eligió (entonces manda lo que pida en el chat)."""
+    _table(c)
+    row = c.execute('SELECT settings FROM creative_estudio_next_piece WHERE user_id=%s', (str(user_id),)).fetchone()
+    if not row:
+        return None
+    raw = row['settings']
+    try:
+        return NextPiece.model_validate(json.loads(raw) if isinstance(raw, str) else raw)
+    except ValueError:
+        return None
+
+
+def apply_next_piece(tool_name: str, args: dict, settings: NextPiece | None, *, image_tool: str,
+                     video_tool: str) -> dict:
+    """Pone la proporción y la calidad elegidas en la llamada a la herramienta de imagen o de vídeo desde texto.
+    El resto de herramientas y los argumentos que no son un objeto quedan como estaban."""
+    if settings is None or not isinstance(args, dict) or tool_name not in (image_tool, video_tool):
+        return args
+    return {**args, 'aspectRatio': settings.aspect, 'quality': settings.quality}
+
+
+KIND_MISMATCH = {'error': 'next_piece_kind',
+                 'message': ('El cliente eligió «Imagen» en los ajustes de la próxima pieza. Prepara una imagen, '
+                             'o dile que cambie el ajuste a «Vídeo» si quiere un vídeo.')}
+
+
+def kind_mismatch(tool_name: str, settings: NextPiece | None, *, video_tool: str) -> dict | None:
+    """Con «Imagen» elegido, Uony no prepara un vídeo desde texto: se lo devuelve para que prepare la imagen.
+    Con «Vídeo» puede preparar antes la imagen de partida, así que no se bloquea nada."""
+    if settings is not None and settings.kind == 'image' and tool_name == video_tool:
+        return dict(KIND_MISMATCH)
+    return None
+
+
+def routes(settings, database):
+    router = APIRouter(prefix='/api/uony/estudio')
+
+    @router.get('/next-piece')
+    def get_next_piece(request: Request):
+        with database.connect() as c:
+            user = require_user(c, request)
+            saved = load_next_piece(c, user['id'])
+        return (saved or DEFAULT).model_dump()
+
+    @router.put('/next-piece')
+    def put_next_piece(body: NextPiece, request: Request):
+        require_origin(request, settings.origin)
+        with database.connect() as c:
+            user = require_user(c, request)
+            _table(c)
+            c.execute('''INSERT INTO creative_estudio_next_piece(user_id, settings) VALUES (%s, %s::jsonb)
+                         ON CONFLICT (user_id) DO UPDATE SET settings=excluded.settings, updated_at=now()''',
+                      (str(user['id']), json.dumps(body.model_dump())))
+        return body.model_dump()
+
+    return router

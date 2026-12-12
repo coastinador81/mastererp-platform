@@ -306,7 +306,7 @@ def test_a_price_table_that_does_not_validate_gives_no_price_and_writes_nothing(
     ({'settings': 'no-pilot'}, 'pilot_only', None),
     ({'thread_id': 'hilo-del-chat'}, 'quote_failed', None),
     ({'brief': {**BRIEF, 'summaryEs': 'Mira https://example.com'}}, 'brief_invalid', {'summaryEs': 'invalid'}),
-    ({'brief': {**BRIEF, 'aspectRatio': '9:16'}}, 'brief_invalid', {'aspectRatio': 'invalid'}),
+    ({'brief': {**BRIEF, 'aspectRatio': '4:3'}}, 'brief_invalid', {'aspectRatio': 'invalid'}),
     # La clave que no es del esquema no se repite: cuenta como 'brief'.
     ({'brief': {**BRIEF, 'extra': 'campo'}}, 'brief_invalid', {'brief': 'not_allowed'}),
 ])

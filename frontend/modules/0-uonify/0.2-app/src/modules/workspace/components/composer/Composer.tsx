@@ -19,6 +19,7 @@ import { Attachments, MoreButton, MoreMenu } from './MoreMenu';
 import { UsagePanel, UsageTrigger } from './Usage';
 import { ContextUsage } from './ContextUsage';
 import { useElementMentions } from './ElementMentions';
+import { EstudioNextPiece } from './EstudioNextPiece';
 import { submitPendingFirstIntent } from '../../hooks/initialIntent';
 import { acknowledgePendingPrompt } from '@/modules/auth';
 import { activeThreadOf, useWorkspaceStore } from '../../hooks/workspaceStore';
@@ -212,6 +213,7 @@ function ReadyComposer() {
       />
       {mentions.menu}
       <Attachments />
+      {inEstudio && !USE_MOCKS ? <EstudioNextPiece /> : null}
       <div className="composer-bottom">
         <MoreButton buttonRef={moreButton} menuId={moreMenuId} />
         <div className="composer-navigation">

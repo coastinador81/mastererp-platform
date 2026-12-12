@@ -179,7 +179,7 @@ class TextVideoBrief(StrictBody):
 
     Los campos de la escena (qué se ve, qué pasa, la cámara, el estilo, el sonido y cómo acaba) van EN INGLÉS:
     son para Google y se quedan en el servidor. `titleEs` y `summaryEs` van EN ESPAÑOL: son para la tarjeta.
-    Solo 16:9 por ahora; 8 s y 720p son fijos (sin campo). Sin menores en los campos en inglés, y los textos
+    Horizontal (16:9) o vertical (9:16); 8 s y 720p son fijos (sin campo). Sin menores en los campos en inglés, y los textos
     de la tarjeta caben en la interfaz."""
     scene: str = Field(min_length=8, max_length=320)            # qué se ve: sujeto, lugar y encuadre
     action: str = Field(min_length=8, max_length=640)           # qué pasa
@@ -188,7 +188,8 @@ class TextVideoBrief(StrictBody):
     style: str = Field(min_length=8, max_length=240)            # estilo visual, luz y color
     sound: str = Field(min_length=8, max_length=240)            # sonido ambiente, efectos o música
     ending: str = Field(min_length=8, max_length=420)           # cómo acaba
-    aspectRatio: Literal['16:9'] = '16:9'
+    # 16:9 o 9:16 (boceto v3, 11-12-2026: «Ajustes de la próxima pieza»); los dos están verificados en Veo.
+    aspectRatio: Literal['16:9', '9:16'] = '16:9'
     # 11-12: calidad que elige el cliente (nunca un modelo). alta = Veo 3.1; media y baja = Veo 3.1 Fast.
     quality: Literal['alta', 'media', 'baja'] = 'media'
     titleEs: str = Field(min_length=3, max_length=_CARD_TEXT_MAX['titleEs'])      # título corto de la tarjeta

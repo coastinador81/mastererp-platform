@@ -140,7 +140,6 @@ def test_empty_camera_detail_counts_as_not_given():
 
 
 @pytest.mark.parametrize('changes', [
-    {'aspectRatio': '9:16'},                         # solo 16:9 por ahora
     {'aspectRatio': '1:1'},
     {'durationSeconds': 6},                          # 8 s fijo: no hay campo
     {'camera': 'drone'},
