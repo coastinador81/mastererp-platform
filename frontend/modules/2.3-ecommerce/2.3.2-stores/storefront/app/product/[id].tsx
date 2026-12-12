@@ -122,7 +122,7 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
     : [];
   const panelWidth = productPanelWidth(width);
   const sheetMax = assistantOpen
-    ? (Platform.OS === 'web' ? 'calc(54% - 8px)' as ViewStyle['maxHeight'] : '54%')
+    ? (Platform.OS === 'web' ? 'min(54%, calc(100% - 11rem))' as ViewStyle['maxHeight'] : '54%')
     : (Platform.OS === 'web' ? 'calc(94% - 5px)' as ViewStyle['maxHeight'] : '94%');
   const panelStyle: ViewStyle = {
     width: panelWidth,
@@ -392,7 +392,21 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingTop: 10, paddingBottom: 28, backgroundColor: '#20212438' },
+  overlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 28,
+    backgroundColor: '#20212438',
+    zIndex: 110,
+    elevation: 110,
+    ...Platform.select({
+      web: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0 },
+      default: {},
+    }),
+  },
   sheet: { flex: 1, overflow: 'hidden', alignSelf: 'center', borderRadius: 26, backgroundColor: '#fff', shadowColor: colors.ink, shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 16, transform: [{ translateY: 15 }] },
   topBar: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 22 },
   topTitle: { flex: 1, color: colors.ink, fontSize: 23, lineHeight: 28, textAlign: 'center', fontWeight: '500' },

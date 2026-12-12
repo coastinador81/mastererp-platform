@@ -57,8 +57,9 @@ export function StoreAssistantHost({ children }: PropsWithChildren) {
   const promptRequestId = useRef(0);
   const productDetailOpen = /^\/product\//.test(pathname);
   if (assistantPath !== pathname) {
+    const wasProductRoute = /^\/product\//.test(assistantPath);
     setAssistantPath(pathname);
-    if (!productDetailOpen) setAssistantOpen(false);
+    if (!productDetailOpen && !wasProductRoute) setAssistantOpen(false);
   }
   const openAssistant = useCallback((prompt?: string) => {
     if (!assistantEnabled || checkoutBusyRef.current) return;
@@ -72,7 +73,7 @@ export function StoreAssistantHost({ children }: PropsWithChildren) {
   return <CartFeedbackProvider>
     <ScreenAssistantContext.Provider value={{ openAssistant, assistantOpen, toggleAssistant, checkoutBusy, setCheckoutBusy }}>
       {children}
-      {assistantEnabled && <View pointerEvents="box-none" style={[styles.globalAssistantLayer, { top: insets.top + 8, bottom: Math.max(bottomNavHeight + insets.bottom, keyboardInset + 8) }]}>
+      {assistantEnabled && <View pointerEvents="box-none" style={[styles.globalAssistantLayer, productDetailOpen && styles.globalAssistantBehindProduct, { top: insets.top + 8, bottom: Math.max(bottomNavHeight + insets.bottom, keyboardInset + 8) }]}>
         {assistantOpen && !productDetailOpen ? <Pressable style={styles.assistantBackdrop} onPress={() => setAssistantOpen(false)} accessibilityRole="button" accessibilityLabel="Cerrar asistente y ver la tienda" /> : null}
         <ShoppingAssistant expanded={assistantOpen} dockWithProduct={productDetailOpen && assistantOpen} onExpandedChange={setAssistantOpen} promptRequest={assistantPrompt} />
       </View>}
@@ -97,6 +98,7 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1, paddingBottom: spacing.xl },
   content: { width: '100%', maxWidth: contentWidth, alignSelf: 'center', paddingHorizontal: spacing.md },
   globalAssistantLayer: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 100, elevation: 100, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 10 },
+  globalAssistantBehindProduct: { zIndex: 45, elevation: 45 },
   assistantBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(18, 28, 22, 0.38)' },
   offline: { width: '100%', maxWidth: contentWidth, minHeight: 48, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, backgroundColor: '#fff7ed', borderBottomWidth: 1, borderBottomColor: '#fed7aa' },
   offlineText: { flex: 1, color: '#D62828', fontSize: 11, lineHeight: 16 },
