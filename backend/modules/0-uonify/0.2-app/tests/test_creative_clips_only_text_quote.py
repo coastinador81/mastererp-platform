@@ -428,3 +428,19 @@ def test_high_quality_text_video_uses_veo_31_and_says_so_on_the_card():
     (operation,) = row['quote_snapshot']['execution']['requestOperations']
     assert operation['model'] == 'veo-3.1-generate-001'
     assert card['meta']['format'] == 'Vídeo de calidad' and card['scenes'][0]['subtitle'] == 'Calidad alta'
+
+
+@pytest.mark.parametrize('seconds, veo_usd, total', [(4, '0.40', '0.42'), (6, '0.60', '0.62')])
+def test_a_shorter_vertical_shot_is_priced_by_its_seconds(seconds, veo_usd, total):
+    # 12-12 (dueño): cada plano dura 4, 6 u 8 s y puede ser vertical; la tarifa es por segundo.
+    observed = date.fromisoformat(current_price_table().price(VEO_FAST).observed_at)
+    c, now = FakeConnection(), datetime.combine(observed + timedelta(days=3), datetime.min.time(), timezone.utc)
+    card = _quote(c, now, brief={**BRIEF, 'durationSeconds': seconds, 'aspectRatio': '9:16'})
+    (row,) = c.state['quotes'].values()
+    assert card['meta']['durationSec'] == seconds and card['meta']['aspect'] == '9:16'
+    assert card['maxEur'] is not None and row['max_total_usd'] == Decimal(total)
+    costs = {item['service']: item['maxUsd'] for item in row['quote_snapshot']['costs']}
+    assert costs['google_veo'] == veo_usd
+    (operation,) = row['quote_snapshot']['execution']['requestOperations']
+    params = operation['requestSnapshot']['body']['parameters']
+    assert params['durationSeconds'] == seconds and params['aspectRatio'] == '9:16'
