@@ -9,7 +9,7 @@ import { presentationLabel } from '../standalone-presentations';
 import { cartLineKey, cartLinePrice, saleAvailability, type Product, type StorefrontCatalog } from '../types';
 import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
-import { catalogOfferProducts, isExplicitRecipeIntent, isGeneralStoreHelpIntent, isProductCatalogIntent, isPromotionsIntent, prepareAssistantCatalogQuery, searchCatalogProducts } from '../smart-search';
+import { catalogOfferProducts, isConversationalFollowUpIntent, isExplicitProductSearchIntent, isExplicitRecipeIntent, isGeneralStoreHelpIntent, isProductCatalogIntent, isPromotionsIntent, prepareAssistantCatalogQuery, searchCatalogProducts } from '../smart-search';
 import { ProductImage } from './ProductImage';
 import { useReducedMotion } from './useReducedMotion';
 import { bottomNavHeight, motion } from '../theme';
@@ -598,8 +598,8 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest, d
       return;
     }
 
-    const wantsCatalogProducts = isProductCatalogIntent(normalized);
-    const skipLocalCatalog = isGeneralStoreHelpIntent(normalized);
+    const wantsCatalogProducts = isExplicitProductSearchIntent(normalized);
+    const skipLocalCatalog = isGeneralStoreHelpIntent(normalized) || isConversationalFollowUpIntent(normalized);
     const pickupLabel = friendlyPickupLabel(catalog, selectedNode);
 
     const respondPromotions = () => {
@@ -697,7 +697,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest, d
       touch();
     };
 
-    if (!isExplicitRecipeIntent(normalized) && catalog?.products?.length && !skipLocalCatalog) {
+    if (!isExplicitRecipeIntent(normalized) && catalog?.products?.length && wantsCatalogProducts) {
       const localHits = localCatalogHits();
       if (localHits.length) {
         respondWithCatalog(
@@ -706,7 +706,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest, d
         );
         return;
       }
-      if (wantsCatalogProducts) {
+      if (!assistantConfigured && wantsCatalogProducts) {
         respondNoCatalog(normalized);
         return;
       }
@@ -735,11 +735,6 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest, d
         ],
       }]);
       touch();
-      return;
-    }
-
-    if (wantsCatalogProducts) {
-      respondNoCatalog(normalized);
       return;
     }
 
@@ -776,10 +771,6 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest, d
         const catalogIds = matchPageCatalog(normalized);
         if (catalogIds.length) {
           respondWithCatalog(catalogIds, 'Estas opciones salen del catálogo de la tienda:');
-          return;
-        }
-        if (wantsCatalogProducts) {
-          respondNoCatalog(normalized);
           return;
         }
       }

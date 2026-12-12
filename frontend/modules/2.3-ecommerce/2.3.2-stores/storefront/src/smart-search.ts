@@ -49,14 +49,40 @@ export function catalogOfferProducts(products: Product[]) {
     product.offer_price != null && Number(product.offer_price) < Number(product.price));
 }
 
-export function isProductCatalogIntent(query: string) {
-  if (isExplicitRecipeIntent(query)) return false;
-  if (isGeneralStoreHelpIntent(query)) return false;
+const CONVERSATIONAL_TOKENS = new Set([
+  'puedes', 'podrias', 'pueden', 'hazlo', 'hacerlo', 'seria', 'serian', 'gustaria', 'personas', 'persona',
+  'porciones', 'porcion', 'invitados', 'comensales', 'somos', 'seremos', 'ajusta', 'ajustalo', 'duplica', 'mitad',
+  'gracias', 'hola', 'buenas', 'perfecto', 'listo', 'vale', 'claro', 'bueno',
+]);
+
+/** Ajustes de receta/compra en conversación (“para 8 personas”), no búsqueda en catálogo. */
+export function isConversationalFollowUpIntent(query: string) {
   const q = normalize(query);
-  if (/busca|buscar|producto|catalogo|precio|cuanto cuesta|cuesta la|cuesta el|hay |tienen|tienes|stock|marca |venden|necesito|comprar|dame |muestrame|mostrar/.test(q)) return true;
+  if (/\b\d+\s*personas?\b/.test(q)) return true;
+  if (/\bporciones?\b/.test(q)) return true;
+  if (/\bsomos\s+\d+\b/.test(q)) return true;
+  if (/\bpara\s+\d+\b/.test(q) && /\b(personas|gente|comensales|invitados|porciones)\b/.test(q)) return true;
+  if (/\bpuedes\s+(hacerlo|hacer|prepararlo|ajustarlo|armarlo)\b/.test(q)) return true;
+  if (/^(si|sí|ok|dale|perfecto|listo|claro|bueno|esa|ese|eso|lo mismo)\b/.test(q)) return true;
+  return false;
+}
+
+/** Solo consultas claras de producto/precio; el resto va al asistente conversacional. */
+export function isExplicitProductSearchIntent(query: string) {
+  if (isExplicitRecipeIntent(query) || isGeneralStoreHelpIntent(query) || isConversationalFollowUpIntent(query)) {
+    return false;
+  }
+  const q = normalize(query);
+  if (/busca|buscar|producto|catalogo|precio|cuanto cuesta|cuesta la|cuesta el|stock|marca |venden|necesito|comprar|muestrame|mostrar/.test(q)) return true;
+  if (/^(hay|tienen|tienes)\s+\w/.test(q) && !isPromotionsIntent(query)) return true;
   const prepared = prepareAssistantCatalogQuery(query);
   const tokens = prepared.split(/\s+/).filter(word => word.length > 1 && !SEARCH_STOP_WORDS.has(word));
-  return tokens.length > 0 && tokens.length <= 8;
+  const productTokens = tokens.filter(token => !CONVERSATIONAL_TOKENS.has(token));
+  return productTokens.length > 0 && productTokens.length <= 6;
+}
+
+export function isProductCatalogIntent(query: string) {
+  return isExplicitProductSearchIntent(query);
 }
 
 function significantTokens(query: string) {

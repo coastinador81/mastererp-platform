@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isExplicitRecipeIntent, isProductCatalogIntent, isPromotionsIntent, matchesSmartSearch, searchCatalogProducts } from './smart-search.ts';
+import { isConversationalFollowUpIntent, isExplicitRecipeIntent, isProductCatalogIntent, isPromotionsIntent, matchesSmartSearch, searchCatalogProducts } from './smart-search.ts';
 
 const product = (name, description = '', category_ref = '') => ({ id: name, name, description, category_ref, price: 1, available: 1 });
 const categories = [{ slug: 'pasapalos', name: 'Pasapalos y snacks' }];
@@ -64,6 +64,12 @@ test('harina de trigo no devuelve harina de maíz', () => {
   assert.equal(wheat.some(item => /maíz|maiz/i.test(item.name) && !/trigo/i.test(item.name)), false);
   const none = searchCatalogProducts([product('P.A.N. Harina de Maíz', '', 'harina-de-maiz')], [], 'harina de trigo', { version: 1, profile: 'GROCERY' }, 8);
   assert.equal(none.length, 0);
+});
+
+test('ajustes de porciones y seguimiento van al asistente, no al catálogo', () => {
+  assert.equal(isConversationalFollowUpIntent('puedes hacerlo para unas 8 personas'), true);
+  assert.equal(isProductCatalogIntent('puedes hacerlo para unas 8 personas'), false);
+  assert.equal(isProductCatalogIntent('somos 6'), false);
 });
 
 test('preguntas por promociones no se tratan como búsqueda de producto', () => {
