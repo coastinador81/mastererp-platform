@@ -51,6 +51,9 @@ PARALLEL_READ_TOOLS = frozenset({
     # ERP · Finanzas: GET sin efectos (Consultor C5: con ello entran en LIVE_TEXT_TOOLS, el texto
     # progresivo escrito, nunca en la voz).
     'get_finance_context', 'list_finance_documents', 'get_finance_document',
+    # Estudio (12-12): las fotos y los Elementos del cliente son lecturas sin efectos. Gemini las pide juntas al
+    # preparar una imagen con referencias; sin ellas aquí, el turno acababa en «No he podido terminar esto».
+    'list_estudio_photos', 'list_estudio_elements',
 })
 # The four audited read kinds can be combined in one model response. The
 # per-turn budget below still bounds repeated database work across responses.
