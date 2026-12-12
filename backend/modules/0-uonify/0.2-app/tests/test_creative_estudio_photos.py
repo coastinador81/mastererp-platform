@@ -22,7 +22,9 @@ class _Conn:
     def __init__(self, rows):
         self.rows, self.sql = rows, []
 
-    def execute(self, sql, params):
+    def execute(self, sql, params=()):
+        if 'creative_owned_inputs' not in sql:  # la tabla de «vuelta a adjuntar» (12-12): sin filas aquí
+            return type('R', (), {'fetchall': lambda _self: []})()
         self.sql.append((sql, params))
         rows = sorted(self.rows, key=lambda r: r['created_at'], reverse=True)[:params[2]]
         return type('R', (), {'fetchall': lambda _self: rows})()

@@ -25,13 +25,43 @@ class ClientPhoto:
     uploaded_at: object
 
 
+# 12-12: una foto que el cliente vuelve a adjuntar ya existía (el Estudio deduplica por contenido y devuelve la fila
+# antigua). Para que cuente como reciente y tenga número, se apunta cuándo se adjuntó por última vez. Tabla creada en
+# tiempo de ejecución (el repositorio de migraciones no es accesible desde aquí).
+_SEEN_DDL = """CREATE TABLE IF NOT EXISTS creative_estudio_photo_seen(
+    user_id uuid NOT NULL, input_id uuid NOT NULL, seen_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, input_id))"""
+_seen_ready = {'table': False}
+
+
+def _seen_table(c) -> None:
+    if not _seen_ready['table']:
+        c.execute(_SEEN_DDL)
+        _seen_ready['table'] = True
+
+
+def mark_photos_seen(c, user, input_ids) -> None:
+    """El cliente acaba de adjuntar estas fotos: pasan a ser las más recientes (y a tener número)."""
+    ids = [str(i) for i in dict.fromkeys(input_ids or ())]
+    if not ids:
+        return
+    _seen_table(c)
+    for input_id in ids:
+        c.execute("""INSERT INTO creative_estudio_photo_seen(user_id, input_id) VALUES (%s, %s)
+                     ON CONFLICT (user_id, input_id) DO UPDATE SET seen_at=now()""", (str(user['id']), input_id))
+
+
 def client_photos(c, user) -> tuple[ClientPhoto, ...]:
-    """Las últimas MAX_PHOTOS fotos propias y vigentes del cliente, de la más antigua (1) a la más reciente."""
+    """Las últimas MAX_PHOTOS fotos propias y vigentes del cliente, de la más antigua (1) a la más reciente. Cuenta
+    como fecha la de subida o, si la volvió a adjuntar después, la de esa última vez."""
+    _seen_table(c)
     rows = c.execute(
-        """SELECT id, sha256, mime_type, byte_size, storage_bucket, storage_name, storage_generation, created_at
-             FROM creative_owned_inputs
-            WHERE user_id=%s AND kind='image' AND authorization_state='allowed' AND origin = ANY(%s)
-            ORDER BY created_at DESC LIMIT %s""",
+        """SELECT i.id, i.sha256, i.mime_type, i.byte_size, i.storage_bucket, i.storage_name, i.storage_generation,
+                  GREATEST(i.created_at, COALESCE(s.seen_at, i.created_at)) AS created_at
+             FROM creative_owned_inputs i
+             LEFT JOIN creative_estudio_photo_seen s ON s.user_id=i.user_id AND s.input_id=i.id
+            WHERE i.user_id=%s AND i.kind='image' AND i.authorization_state='allowed' AND i.origin = ANY(%s)
+            ORDER BY 8 DESC LIMIT %s""",
         (str(user['id']), list(_CLIENT_ORIGINS), MAX_PHOTOS)).fetchall()
     photos = []
     for number, row in enumerate(reversed(rows), 1):
@@ -59,8 +89,9 @@ DECLARATION = {
     'name': TOOL_NAME,
     'description': (
         'Lista, numeradas, las fotos que el cliente ha subido al chat (las de su producto), de la más antigua (1) a '
-        'la más reciente. Úsalo antes de prepare_image cuando el cliente adjunte fotos o pida usar las suyas, y pasa '
-        'sus números en referencePhotos. Solo lee; no crea ni gasta.'),
+        'la más reciente, y también sus Elementos (@nombre). Úsalo antes de prepare_image cuando el cliente adjunte '
+        'fotos o pida usar las suyas, y pasa sus números en referencePhotos. Con esta lectura basta: no llames también '
+        'a list_estudio_elements. Solo lee; no crea ni gasta.'),
     'parameters': {'type': 'OBJECT', 'properties': {}},
 }
 
@@ -154,7 +185,8 @@ ELEMENTS_DECLARATION = {
     'description': (
         'Lista los Elementos del Estudio del cliente (personajes, productos u objetos y lugares), cada uno con su '
         'nombre @ y su número de fotos. Cuando el cliente cite un @nombre, pásalo en elements de prepare_image para '
-        'que sus fotos hagan de referencia y salga idéntico. Solo lee; no crea ni gasta.'),
+        'que sus fotos hagan de referencia y salga idéntico. Devuelve también las fotos numeradas del cliente: con esta '
+        'lectura basta, no llames también a list_estudio_photos. Solo lee; no crea ni gasta.'),
     'parameters': {'type': 'OBJECT', 'properties': {}},
 }
 
@@ -174,9 +206,12 @@ class EstudioPhotosTools:
             return {'error': 'invalid_tool', 'message': 'Esta consulta no recibe argumentos.'}
         if not self.enabled:
             return {'error': 'not_available', 'message': 'El Estudio no está disponible en esta conversación.'}
+        # 12-12: las dos lecturas devuelven fotos y Elementos juntos. Un turno solo tiene tres llamadas al modelo; si
+        # Uony gastaba una en cada lectura, no le quedaba ninguna para preparar la imagen.
         with self.database.connect() as c:
-            if tool == ELEMENTS_TOOL_NAME:
-                elements = list_elements(c, self.user)
-                return {'elements': elements, 'note': '' if elements else
-                        'El cliente aún no tiene Elementos: puede crearlos en Estudio → Elementos con sus fotos.'}
-            return list_photos_result(c, self.user)
+            elements = list_elements(c, self.user)
+            photos = list_photos_result(c, self.user)
+        return {**photos, 'elements': elements,
+                'elementsNote': '' if elements else
+                'El cliente aún no tiene Elementos: puede crearlos en Estudio → Elementos con sus fotos.',
+                'next': 'Ya tienes fotos y Elementos: no hace falta otra lectura; prepara la pieza.'}
