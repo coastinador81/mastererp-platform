@@ -183,11 +183,12 @@ class BusinessTools(ProductTools):
                 if linked.get('error'):
                     return linked
             # Ajustes de la próxima pieza (boceto v3): la proporción y la calidad elegidas en pantalla mandan.
-            if name in (TEXT_IMAGE_TOOL,TEXT_VIDEO_TOOL):
+            if name in (TEXT_IMAGE_TOOL,TEXT_VIDEO_TOOL,SHOT_VIDEO_TOOL):
                 mismatch=kind_mismatch(name,self.next_piece(),video_tool=TEXT_VIDEO_TOOL)
                 if mismatch:
                     return mismatch
-                args=apply_next_piece(name,args,self.next_piece(),image_tool=TEXT_IMAGE_TOOL,video_tool=TEXT_VIDEO_TOOL)
+                args=apply_next_piece(name,args,self.next_piece(),image_tool=TEXT_IMAGE_TOOL,video_tool=TEXT_VIDEO_TOOL,
+                                      shot_tool=SHOT_VIDEO_TOOL)
             result=tool.call(args,written=not self.get('liveHandoffIntent'))
             if result.get('prepared'):
                 self.final_reply=ESTUDIO_PIECES[name][1]

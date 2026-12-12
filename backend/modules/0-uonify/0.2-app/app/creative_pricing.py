@@ -23,7 +23,10 @@ OBSERVED_AT = getattr(current_price_table().price(VEO_FAST), 'observed_at', '')
 # Segundos auditados por modo; la tarifa por segundo es la misma. Referencia: solo 8 s (lo único que admite
 # Veo con imagen). Texto: 4 s (planos del montaje) u 8 s (vídeo desde texto del chat, un solo plano; paso 2
 # del 28-11). Cualquier otra duración se rechaza; la proporción sigue siendo solo 16:9.
-_AUDITED_SECONDS = {'reference_to_video': (8,), 'text_to_video': (4, 8)}
+# 12-12 (dueño): cada plano dura lo que admita el modelo, hasta su máximo (Veo 3.1 y Fast: 4, 6 u 8 s); la tarifa
+# es por segundo, igual para las tres duraciones y para 16:9 o 9:16.
+_AUDITED_SECONDS = {'reference_to_video': (4, 6, 8), 'text_to_video': (4, 6, 8)}
+_AUDITED_ASPECTS = ('16:9', '9:16')
 
 
 @dataclass(frozen=True)
@@ -83,11 +86,12 @@ def veo_rate_estimate(request: VideoRequest) -> MediaRateEstimate:
     # auditado con cargo real. El texto de 4 s de Veo 3.1 (planos del montaje, hoy inerte) queda como estaba.
     # 11-12 (dueño): la calidad alta del vídeo desde el chat es Veo 3.1. Su tarifa (0,40 $/s, fila VEO_STANDARD)
     # está en la captura de precios del 10-12; el primer cobro real en ai-dev es su auditoría.
-    if (request.mode == 'text_to_video' and expected_seconds == 8
+    if (request.mode == 'text_to_video'
             and request.model not in (ModelId.VEO_31_FAST, ModelId.VEO_31)):
-        raise ValueError('Solo se auditó el texto de 8 s con Veo 3.1 y Veo 3.1 Fast.')
+        raise ValueError('Solo se auditó el texto con Veo 3.1 y Veo 3.1 Fast.')
+    aspect = params.get('aspectRatio') if isinstance(params, dict) else None
     expected = {'sampleCount': 1, 'durationSeconds': expected_seconds,
-                'resolution': '720p', 'aspectRatio': '16:9',
+                'resolution': '720p', 'aspectRatio': aspect if aspect in _AUDITED_ASPECTS else '16:9',
                 'generateAudio': True, 'personGeneration': 'allow_adult'}
     # A3: storageUri (destino GCS privado de la salida) es variable por petición y
     # no forma parte de los parámetros creativos auditados; se excluye de la
@@ -109,6 +113,10 @@ def veo_rate_estimate(request: VideoRequest) -> MediaRateEstimate:
                      and (bool(instances[0].get('referenceImages'))
                           or (isinstance(instances[0].get('image'), dict)
                               and bool(instances[0]['image'].get('gcsUri')))))
+    # Veo solo admite 8 s con imágenes de referencia inline; el primer fotograma (image.gcsUri) admite 4, 6 u 8.
+    if (has_reference and expected_seconds != 8 and isinstance(instances, list) and instances
+            and isinstance(instances[0], dict) and instances[0].get('referenceImages')):
+        raise ValueError('Parámetros Veo distintos de los auditados.')
     if (priced_params != expected or not isinstance(instances, list) or len(instances) != 1
             or not isinstance(instances[0], dict) or not instances[0].get('prompt')
             or request.mode not in ('text_to_video', 'reference_to_video')

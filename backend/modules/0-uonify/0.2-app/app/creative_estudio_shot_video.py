@@ -18,6 +18,7 @@ turno. El gasto sigue siendo el clic «Crear» del cliente. D-PROTECCIÓN: al mo
 from __future__ import annotations
 
 import logging
+from functools import partial
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Literal
@@ -78,8 +79,9 @@ class ShotVideoBrief(StrictBody):
     action: str = Field(min_length=8, max_length=300)     # qué se mueve
     camera: str = Field(min_length=4, max_length=160)     # movimiento de cámara
     sound: str = Field(min_length=3, max_length=160)      # sonido ambiente o efectos, sin voces
-    # Precio auditado de Veo con primer fotograma: solo 16:9 (como el vídeo desde texto del chat).
-    aspectRatio: Literal['16:9'] = '16:9'
+    # 12-12: 16:9 o 9:16 (la imagen de partida se crea con la misma proporción) y 4, 6 u 8 s por plano.
+    aspectRatio: Literal['16:9', '9:16'] = '16:9'
+    durationSeconds: Literal[4, 6, 8] = 8
     titleEs: str = Field(min_length=3, max_length=_CARD_TEXT_MAX['titleEs'])
     summaryEs: str = Field(min_length=8, max_length=_CARD_TEXT_MAX['summaryEs'])
 
@@ -169,7 +171,7 @@ def promote_generated_image(c, *, owner_id: str, job_id: str) -> str:
 def shot_card(thread_id: str, brief: ShotVideoBrief, quote_id, max_eur) -> dict:
     return {
         'kind': 'plan', 'threadId': thread_id, 'title': brief.titleEs,
-        'meta': {'format': 'Vídeo de un plano', 'scenes': 1, 'durationSec': 8, 'aspect': brief.aspectRatio,
+        'meta': {'format': 'Vídeo de un plano', 'scenes': 1, 'durationSec': brief.durationSeconds, 'aspect': brief.aspectRatio,
                  'resolution': '720p', 'engineLabel': 'Vídeo con IA de Google'},
         'scenes': [{'index': 1, 'title': brief.summaryEs}],
         'items': [{'index': 1, 'title': 'Plano', 'state': 'enCola'}],
@@ -212,7 +214,8 @@ def quote_estudio_shot_video(c, *, settings, user: dict, thread_id: str, brief, 
         try:
             request_id, readiness, snapshots = clips_only_build_quote_inputs(
                 c, user=user, thread_id=thread_id, asset_id=asset_id, aspect_ratio=parsed.aspectRatio,
-                guidance=shot_guidance(parsed), compile_batch=compile_clips_only_animation_batch,
+                guidance=shot_guidance(parsed),
+                compile_batch=partial(compile_clips_only_animation_batch, duration_seconds=parsed.durationSeconds),
                 issue_request_id=issue_request_id, now=now, generation_rates=generation_rates,
                 infrastructure_rates=infrastructure_rates)
         except (ClipsOnlyFrameResolverError, ClipsOnlyPlanAnchorError, ClipsOnlyInputGateError,
@@ -231,7 +234,7 @@ def quote_estudio_shot_video(c, *, settings, user: dict, thread_id: str, brief, 
 DECLARATION = {
     'name': TOOL_NAME,
     'description': (
-        'Prepara el vídeo de 8 segundos de UN plano del storyboard a partir de su imagen de partida, que ya tiene '
+        'Prepara el vídeo de UN plano del storyboard (4, 6 u 8 segundos; 8 por defecto) a partir de su imagen de partida, que ya tiene '
         'que estar creada y lista (consulta su número con get_estudio_progress). El servidor calcula el precio '
         'máximo y muestra una tarjeta «Para crear»; no crea ni gasta: solo el cliente lo crea al pulsar «Crear». '
         'El producto se mantiene idéntico a la imagen; sin voces ni música añadida. action, camera y sound '
@@ -241,7 +244,8 @@ DECLARATION = {
         'action': {'type': 'STRING', 'description': 'Qué pasa en el plano, con movimiento sutil y realista. De 8 a 300 caracteres.'},
         'camera': {'type': 'STRING', 'description': 'El movimiento de cámara (por ejemplo, travelling lento hacia el producto). De 4 a 160 caracteres.'},
         'sound': {'type': 'STRING', 'description': 'Sonido ambiente o efectos, sin voces. De 3 a 160 caracteres.'},
-        'aspectRatio': {'type': 'STRING', 'enum': ['16:9'], 'description': 'Por ahora, solo horizontal 16:9.'},
+        'aspectRatio': {'type': 'STRING', 'enum': ['16:9', '9:16'], 'description': 'La de su imagen de partida: 16:9 o 9:16.'},
+        'durationSeconds': {'type': 'INTEGER', 'description': 'Segundos del plano: solo 4, 6 u 8 (por defecto 8, el máximo).'},
         'titleEs': {'type': 'STRING', 'description': 'En español: título corto de la tarjeta. De 3 a 80 caracteres.'},
         'summaryEs': {'type': 'STRING', 'description': 'En español: el plano en una frase. De 8 a 120 caracteres.'},
     }, 'required': ['imageOrder', 'action', 'camera', 'sound', 'aspectRatio', 'titleEs', 'summaryEs']},
@@ -258,7 +262,7 @@ def shot_reply(card: dict) -> str:
     close = (f"Como máximo cuesta ≈ {price.replace('.', ',')} € y lo paga tu proyecto de Google. Si te encaja, "
              'pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.') if price else (
              'Todavía no puedo darte su precio y, sin precio, no se puede crear. Pídemelo de nuevo en un rato.')
-    return (f"Te propongo el vídeo de este plano a partir de su imagen: {scene} Dura 8 segundos, "
+    return (f"Te propongo el vídeo de este plano a partir de su imagen: {scene} Dura {card['meta']['durationSec']} segundos, "
             f"{card['meta']['aspect']}. {close}")
 
 

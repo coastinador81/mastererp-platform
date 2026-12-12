@@ -46,20 +46,20 @@ def test_text_video_of_8_seconds_in_16_9_is_priced_per_audited_second():
 
 
 def test_unaudited_text_video_shapes_are_still_rejected():
-    for changes in ({'durationSeconds': 6}, {'durationSeconds': 8.0},
-                    {'durationSeconds': True}, {'aspectRatio': '9:16'}):
+    for changes in ({'durationSeconds': 5}, {'durationSeconds': 8.0},
+                    {'durationSeconds': True}, {'aspectRatio': '1:1'}):
         request = veo_request(PROJECT, 'veo-3.1-fast-generate-001', 'Zorro', duration_seconds=8)
         changed = replace(request, body={**request.body, 'parameters': {
             **request.body['parameters'], **changes}})
         with pytest.raises(ValueError, match='distintos'):
             veo_rate_estimate(changed)
-    with pytest.raises(ValueError, match='distintos'):
-        veo_rate_estimate(veo_request(PROJECT, 'veo-3.1-fast-generate-001', 'Zorro',
-                                      duration_seconds=6))
-    with pytest.raises(ValueError, match='distintos'):
-        veo_rate_estimate(veo_request(PROJECT, 'veo-3.1-fast-generate-001', 'Zorro',
-                                      aspect_ratio='9:16', duration_seconds=8))
-    # La referencia sigue siendo solo de 8 s.
+    # 12-12 (dueño): cada plano puede durar 4, 6 u 8 s y ser horizontal o vertical; misma tarifa por segundo.
+    for seconds in (4, 6, 8):
+        for aspect in ('16:9', '9:16'):
+            estimate = veo_rate_estimate(veo_request(PROJECT, 'veo-3.1-fast-generate-001', 'Zorro',
+                                                     duration_seconds=seconds, aspect_ratio=aspect))
+            assert estimate.seconds == seconds and estimate.amount_usd == estimate.rate_usd_per_second * seconds
+    # La referencia inline (referenceImages) sigue siendo solo de 8 s; el primer fotograma admite 4, 6 u 8.
     with pytest.raises(ValueError, match='distintos'):
         veo_rate_estimate(veo_request(PROJECT, 'veo-3.1-fast-generate-001', 'Cubo azul', IMAGE,
                                       duration_seconds=4))

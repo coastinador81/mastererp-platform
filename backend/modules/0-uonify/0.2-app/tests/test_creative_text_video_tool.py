@@ -48,7 +48,7 @@ def test_the_tool_is_declared_for_written_turns_and_adk_never_for_voice_and_noth
     assert not [name for name in declared if any(word in name for word in ('authoriz', 'approv', 'confirm'))]
     properties = DECLARATION['parameters']['properties']
     assert set(properties) == set(TextVideoBrief.model_fields)
-    assert set(DECLARATION['parameters']['required']) == set(properties) - {'cameraDetail', 'quality', 'aspectRatio'}
+    assert set(DECLARATION['parameters']['required']) == set(properties) - {'cameraDetail', 'quality', 'aspectRatio', 'durationSeconds'}
 
 
 def test_the_tool_only_validates_in_memory_and_closes_the_turn_with_a_fixed_reply():

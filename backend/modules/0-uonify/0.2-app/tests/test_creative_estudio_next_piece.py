@@ -53,19 +53,29 @@ def _client(monkeypatch):
 
 def test_por_defecto_y_guardado(monkeypatch):
     client, store = _client(monkeypatch)
-    assert client.get('/api/uony/estudio/next-piece').json() == {'kind': 'video', 'aspect': '16:9', 'quality': 'media'}
-    saved = {'kind': 'image', 'aspect': '9:16', 'quality': 'alta'}
-    assert client.put('/api/uony/estudio/next-piece', json=saved).json() == saved
-    assert client.get('/api/uony/estudio/next-piece').json() == saved
+    monkeypatch.setattr(route, 'video_durations', lambda quality: [4, 6, 8])
+    assert client.get('/api/uony/estudio/next-piece').json() == {
+        'kind': 'video', 'aspect': '16:9', 'quality': 'media', 'duration': 8, 'durations': [4, 6, 8]}
+    saved = {'kind': 'image', 'aspect': '9:16', 'quality': 'alta', 'duration': 6}
+    assert client.put('/api/uony/estudio/next-piece', json=saved).json() == {**saved, 'durations': [4, 6, 8]}
+    assert client.get('/api/uony/estudio/next-piece').json() == {**saved, 'durations': [4, 6, 8]}
+    # Un modelo que no admita esos segundos lleva al máximo que sí admite.
+    monkeypatch.setattr(route, 'video_durations', lambda quality: [4, 8])
+    assert client.get('/api/uony/estudio/next-piece').json()['duration'] == 8
+    assert client.put('/api/uony/estudio/next-piece', json={**saved, 'duration': 5}).status_code == 422
     assert client.put('/api/uony/estudio/next-piece', json={**saved, 'model': 'veo'}).status_code == 422
     assert client.put('/api/uony/estudio/next-piece', json={**saved, 'aspect': '4:3'}).status_code == 422
 
 
 def test_mandan_en_imagen_y_video_y_no_tocan_lo_demas():
-    settings = route.NextPiece(kind='video', aspect='9:16', quality='baja')
-    kw = {'image_tool': 'prepare_image', 'video_tool': 'prepare_text_video'}
+    settings = route.NextPiece(kind='video', aspect='9:16', quality='baja', duration=4)
+    kw = {'image_tool': 'prepare_image', 'video_tool': 'prepare_text_video', 'shot_tool': 'prepare_shot_video'}
     assert route.apply_next_piece('prepare_text_video', {'scene': 'x', 'quality': 'alta'}, settings, **kw) == {
-        'scene': 'x', 'quality': 'baja', 'aspectRatio': '9:16'}
+        'scene': 'x', 'quality': 'baja', 'aspectRatio': '9:16', 'durationSeconds': 4}
+    assert route.apply_next_piece('prepare_image', {'a': 1}, settings, **kw) == {
+        'a': 1, 'quality': 'baja', 'aspectRatio': '9:16'}
+    assert route.apply_next_piece('prepare_shot_video', {'a': 1}, settings, **kw) == {
+        'a': 1, 'aspectRatio': '9:16', 'durationSeconds': 4}
     assert route.apply_next_piece('prepare_music', {'a': 1}, settings, **kw) == {'a': 1}
     assert route.apply_next_piece('prepare_image', {'a': 1}, None, **kw) == {'a': 1}
 
