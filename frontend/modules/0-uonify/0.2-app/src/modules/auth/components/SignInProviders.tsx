@@ -62,7 +62,7 @@ export function SignInProviders() {
         ) : null}
       </div>
       <p className="uon-auth-help">
-        {config?.emailMode === 'redirect'
+        {providers.includes('email') && config?.emailMode === 'redirect'
           ? 'Tu contraseña se verifica en la página segura de acceso. Conectar Drive o Gemini requiere una autorización aparte.'
           : providers.length === 1 && providers[0] === 'google'
           ? 'Google confirma tu nombre y tu correo. Tu contraseña permanece en Google. Conectar Drive o Gemini requerirá otro permiso.'

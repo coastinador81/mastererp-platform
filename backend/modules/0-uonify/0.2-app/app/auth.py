@@ -45,7 +45,7 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
 
     @router.get('/config')
     def config():
-        return {'provider': 'google', 'mode': 'redirect', 'providers': ['google','email'] if federated else ['google'],
+        return {'provider': 'google', 'mode': 'redirect', 'providers': ['google'],
                 'emailMode': 'redirect' if federated else 'code',
                 'onboardingStage': 'profile', 'ready': settings.google_ready, 'oneTap': one_tap}
 
