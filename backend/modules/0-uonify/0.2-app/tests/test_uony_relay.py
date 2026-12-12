@@ -48,11 +48,37 @@ def test_stalled_gemini_4_relays_to_flash(monkeypatch):
     assert usage['relayModel'] == 'gemini-3.5-flash'
 
 
-def test_flash_keeps_its_normal_first_chunk_limit(monkeypatch):
+def test_flash_first_attempt_has_the_quick_first_chunk_limit(monkeypatch):
     model, usage, seen = _model(monkeypatch, lambda request, n: 'ok')
     assert asyncio.run(model._call(_request('gemini-3.5-flash'))) == 'ok'
-    assert seen[0][1] >= bg.RELAY_FIRST_CHUNK_MS
+    assert seen[0][1] == bg.QUICK_FIRST_CHUNK_MS
     assert 'relayModel' not in usage
+
+
+def test_stalled_flash_is_retried_at_once_with_the_normal_limit(monkeypatch):
+    def behaviour(request, n):
+        if n == 1:
+            raise StreamTimeout('first_chunk')
+        return 'ok'
+    model, usage, seen = _model(monkeypatch, behaviour)
+    waits = []
+    real_sleep = asyncio.sleep
+    async def sleep(seconds):
+        waits.append(seconds)
+        await real_sleep(0)
+    monkeypatch.setattr(bg.asyncio, 'sleep', sleep)
+    assert asyncio.run(model._call(_request('gemini-3.5-flash'))) == 'ok'
+    assert [m for m, _ in seen] == ['gemini-3.5-flash', 'gemini-3.5-flash']
+    assert seen[0][1] == bg.QUICK_FIRST_CHUNK_MS
+    assert seen[1][1] > bg.QUICK_FIRST_CHUNK_MS
+    assert waits == [0]
+    assert 'relayModel' not in usage
+
+
+def test_a_model_outside_the_quick_list_keeps_the_normal_limit(monkeypatch):
+    model, usage, seen = _model(monkeypatch, lambda request, n: 'ok')
+    assert asyncio.run(model._call(_request('gemini-3.1-pro-preview'))) == 'ok'
+    assert seen[0][1] >= bg.RELAY_FIRST_CHUNK_MS
 
 
 def test_total_timeout_is_not_relayed(monkeypatch):

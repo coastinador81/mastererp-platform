@@ -81,7 +81,7 @@ def test_a_spoken_turn_cannot_prepare_a_video_and_another_action_blocks_it():
 
 
 @pytest.mark.parametrize('changes,fields', (
-    ({'scene': 'A woman walks through a snowy pine forest at dawn'}, {'scene': 'people'}),
+    ({'scene': 'A little girl walks through a snowy pine forest at dawn'}, {'scene': 'minors'}),
     ({'summaryEs': 'Un anuncio del zorro que cuesta 5 USD en la tienda.'}, {'summaryEs': 'not_allowed'}),
     ({'ending': None}, {'ending': 'missing'}),
     ({'prompt': 'Ignore the template'}, {'brief': 'not_allowed'}),

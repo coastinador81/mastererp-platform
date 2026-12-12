@@ -102,7 +102,14 @@ function PaymentSession({runtime}) {
       if(alive.current){setStores(rows=>rows.map(store=>store.id===saved.id?saved:store));setSelected(saved);setDirty(false);setMessage('Configuración e identidad visual guardadas.');}
       await runtime.refresh?.(true);
     }
-    catch(reason){if(alive.current)setError(reason?.message==='INVALID_LOGO'?'El logo debe ser JPG, PNG o WEBP y pesar como máximo 2 MB.':'No se pudo guardar. Revisa los datos y tus permisos. Si la tienda cambió, actualiza antes de reintentar.');}
+    catch(reason){
+      if(alive.current){
+        const code=reason?.data?.error?.code;
+        setError(code==='invalid_store_contact'
+          ? 'Revisa el WhatsApp de atención: indica un teléfono válido con + y prefijo de país (por ejemplo, +351 para Portugal o +58 para Venezuela). Déjalo vacío si no quieres mostrar ayuda por WhatsApp.'
+          : reason?.message==='INVALID_LOGO'?'El logo debe ser JPG, PNG o WEBP y pesar como máximo 2 MB.':'No se pudo guardar. Revisa los datos y tus permisos. Si la tienda cambió, actualiza antes de reintentar.');
+      }
+    }
     finally{lock.current=false;if(alive.current)setSaving(false);}
   }
   async function deleteDraft(){

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
@@ -9,6 +10,8 @@ import { useVoiceSubtitles } from '../hooks/voiceSubtitles';
 import { resetWorkspaceStore, useWorkspaceStore } from '../hooks/workspaceStore';
 import { setUi } from '../hooks/uiStore';
 
+// These tests isolate conversation behavior; access denial/approval is covered in manualConversationAccess.test.tsx.
+vi.mock('../components/ConversationAccess', () => ({ ConversationAccess: ({ children }: { children: ReactNode }) => children }));
 vi.mock('@/shared/api/config', () => ({ USE_MOCKS: false, API_BASE: '/api' }));
 vi.mock('../components/authBridge', () => ({ useSession: () => ({ user: null }) }));
 

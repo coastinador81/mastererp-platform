@@ -48,7 +48,7 @@ export function StoreHeader() {
     callback => cartTargetRef.current?.measureInWindow((targetX, targetY, targetWidth, targetHeight) => callback({ x: targetX, y: targetY, width: targetWidth, height: targetHeight })),
   )), [pulseCart, registerCartTarget]);
   if (previewLayout?.header === 'compact') {
-    const ink = previewLayout.colors.background;
+    const ink = brand.primary;
     return <View style={styles.composedShell}>
       <View style={styles.composedHeader}>
         <Pressable style={styles.composedIdentity} accessibilityRole="link" onPress={() => router.push('/')}>
@@ -84,9 +84,9 @@ export function StoreHeader() {
             <Ionicons name="notifications-outline" size={21} color={brand.primaryDark} />
           </Pressable>
           <View ref={cartTargetRef} onLayout={measureCartTarget}>
-            <Pressable style={[styles.actionButton, { backgroundColor: brand.primary }, cartArrived && styles.cartArrived]} onPress={() => router.push('/cart')} accessibilityRole="link" accessibilityLabel={`Carrito con ${count} productos`}>
+            <Pressable style={[styles.actionButton, { backgroundColor: brand.primary }, cartArrived && [styles.cartArrived,{backgroundColor:brand.primary,borderColor:brand.secondary}]]} onPress={() => router.push('/cart')} accessibilityRole="link" accessibilityLabel={`Carrito con ${count} productos`}>
               <Ionicons name="cart-outline" size={21} color={brand.onPrimary} />
-              {count > 0 ? <View style={[styles.badge, { backgroundColor: brand.secondary }]}><Text style={styles.badgeText}>{count}</Text></View> : null}
+              {count > 0 ? <View style={[styles.badge, { backgroundColor: brand.secondary }]}><Text style={[styles.badgeText,{color:brand.onSecondary}]}>{count}</Text></View> : null}
             </Pressable>
           </View>
         </View>

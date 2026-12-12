@@ -179,8 +179,8 @@ export function HeaderMenu({ compact = false }: { compact?: boolean }) {
               {brands.length ? <>
                 <Text style={styles.filterLabel}>{t('Marca', 'Marca')}</Text>
                 <View style={styles.brandList}>
-                  <Pressable style={[styles.brandChip, !selectedBrand && styles.brandChipActive]} onPress={() => setSelectedBrand('')} accessibilityRole="button" accessibilityState={{ selected: !selectedBrand }}><Text style={[styles.brandText, !selectedBrand && styles.brandTextActive]}>{t('Todas', 'Todas')}</Text></Pressable>
-                  {brands.map(value => <Pressable key={value} style={[styles.brandChip, selectedBrand === value && styles.brandChipActive]} onPress={() => setSelectedBrand(value)} accessibilityRole="button" accessibilityState={{ selected: selectedBrand === value }}><Text style={[styles.brandText, selectedBrand === value && styles.brandTextActive]}>{value}</Text></Pressable>)}
+                  <Pressable style={[styles.brandChip, !selectedBrand && styles.brandChipActive]} onPress={() => setSelectedBrand('')} accessibilityRole="button" accessibilityState={{ selected: !selectedBrand }}><Text style={[styles.brandText, !selectedBrand && {color:brand.primary}]}>{t('Todas', 'Todas')}</Text></Pressable>
+                  {brands.map(value => <Pressable key={value} style={[styles.brandChip, selectedBrand === value && styles.brandChipActive]} onPress={() => setSelectedBrand(value)} accessibilityRole="button" accessibilityState={{ selected: selectedBrand === value }}><Text style={[styles.brandText, selectedBrand === value && {color:brand.primary}]}>{value}</Text></Pressable>)}
                 </View>
               </> : <Text style={styles.helper}>No hay marcas para los productos de esta selección.</Text>}
             </View> : null}

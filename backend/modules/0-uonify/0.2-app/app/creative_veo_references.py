@@ -52,7 +52,7 @@ def veo_subject_background_request(
         "resolution": "720p",
         "aspectRatio": aspect_ratio,
         "generateAudio": True,
-        "personGeneration": "disallow",
+        "personGeneration": "allow_adult",
         "storageUri": output_uri,
     }
     endpoint = (

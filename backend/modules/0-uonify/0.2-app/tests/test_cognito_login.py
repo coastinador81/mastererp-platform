@@ -52,7 +52,7 @@ def test_preserves_user_and_connection_and_closes_all_uonify_sessions(environmen
         assert client.get('/api/connections/erp').json()['connection']['status'] == 'connected'
         with db.connect() as c:
             assert c.execute('SELECT count(*) n FROM users').fetchone()['n'] == 1
-        assert client.post('/api/auth/logout').status_code == 200
+        assert client.post('/api/auth/logout', json={'scope': 'all'}).status_code == 200
         assert row(db) is None and erp.revoked
         with db.connect() as c:
             assert c.execute('SELECT count(*) n FROM sessions').fetchone()['n'] == 0

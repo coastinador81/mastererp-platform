@@ -11,7 +11,7 @@ import pytest
 from psycopg.types.json import Jsonb
 
 from app import creative_estudio_projects as store
-from app.creative_estudio_project_tool import EstudioProjectTools
+from app.creative_estudio_project_tool import EstudioProjectTools, pop_scene, with_scene_params
 from app.creative_estudio_projects import ProjectError
 
 HEX = 'a' * 64
@@ -164,3 +164,21 @@ def test_herramientas_de_uony_guardan_en_commit_y_enlazan_la_pieza(db, estados):
     assert scenes[1]['state'] == 'pieza esperando que el cliente pulse «Crear»'
     assert tools.call('save_estudio_project', {'title': 'X', 'aspectRatio': '16:9', 'scenes': [
         {'title': 'Y', 'direction': 'Z', 'elements': ['@NoExiste']}]})['error'] == 'element_not_found'
+
+
+def test_la_escena_va_en_la_misma_llamada_de_la_pieza():
+    from app.blender_tools import BusinessTools
+    from app.creative_estudio_shot_video import TOOL_NAME as SHOT
+    from app.creative_text_image_tool import TOOL_NAME as IMAGE
+    names = {d['name']: d for d in BusinessTools.declarations}
+    for tool in (IMAGE, SHOT):
+        props = names[tool]['parameters']['properties']
+        assert {'projectNumber', 'scene'} <= set(props)
+        assert not {'projectNumber', 'scene'} & set(names[tool]['parameters']['required'])
+    assert 'use_estudio_scene' not in names  # una sola llamada: ADK rechaza lotes con dos preparaciones
+    assert pop_scene({'subject': 'x'}) == ({'subject': 'x'}, None)
+    assert pop_scene({'subject': 'x', 'projectNumber': 1, 'scene': 2}) == (
+        {'subject': 'x'}, {'projectNumber': 1, 'scene': 2})
+    original = {'name': 'p', 'parameters': {'type': 'OBJECT', 'properties': {'a': {}}, 'required': ['a']}}
+    with_scene_params(original)
+    assert set(original['parameters']['properties']) == {'a'}

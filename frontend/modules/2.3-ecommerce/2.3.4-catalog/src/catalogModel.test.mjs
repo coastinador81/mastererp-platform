@@ -173,3 +173,15 @@ test('product save includes the variant image and presentation fields', () => {
   });
   assert.deepEqual(payload.attributes._catalog.variants, [variant]);
 });
+
+// Public facts travel through the existing attributes payload without losing other owners' data.
+test('public product information round-trips and can be cleared without erasing variants', () => {
+  const attributes={_catalog:{variants:[{key:'x'}]},barcode:'123',product_information:{ingredients:'Water',technical_sheet_url:'https://example.com/a.pdf'}};
+  const saved=payloadFor('products',{name:'P',price:2,status:'ACTIVE',sku:'REF',attributes},{version:3});
+  assert.deepEqual(saved.attributes.product_information,attributes.product_information);
+  assert.deepEqual(saved.attributes._catalog,attributes._catalog);
+  assert.equal(saved.version,3);
+  const cleared=payloadFor('products',{attributes:{...attributes,product_information:{}},status:'ACTIVE'},{version:4});
+  assert.deepEqual(cleared.attributes.product_information,{});
+  assert.deepEqual(cleared.attributes._catalog,attributes._catalog);
+});

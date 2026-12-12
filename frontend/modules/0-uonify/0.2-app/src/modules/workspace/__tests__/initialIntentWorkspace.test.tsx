@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { api } from '@/shared/api/client';
 import { queryClient } from '@/shared/api/queryClient';
@@ -11,6 +12,8 @@ import { useUiStore } from '../hooks/uiStore';
 import type { GoogleOptions } from '../hooks/googlePreferences';
 
 const identity = vi.hoisted(() => ({ account: 'initial-intent@example.test' }));
+// These tests isolate conversation behavior; access denial/approval is covered in manualConversationAccess.test.tsx.
+vi.mock('../components/ConversationAccess', () => ({ ConversationAccess: ({ children }: { children: ReactNode }) => children }));
 vi.mock('@/shared/api/config', () => ({ USE_MOCKS: false, API_BASE: '/api' }));
 vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => identity.account,
   acknowledgePendingPrompt: vi.fn(), readPendingPrompt: () => sessionStorage.getItem('uonify-auth-pending-prompt') || '', useSession: () => ({ status: 'ready', user: { email: identity.account } }),

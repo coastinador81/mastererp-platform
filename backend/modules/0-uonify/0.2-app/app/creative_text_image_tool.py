@@ -34,7 +34,7 @@ DECLARATION = {
         'Prepara UNA imagen que el cliente pide por escrito (por ejemplo, su producto en un escenario, una foto '
         'para la ficha o para redes): el servidor calcula el precio máximo y le muestra una tarjeta «Para crear». '
         'No crea la imagen, no autoriza ni gasta: solo el cliente la crea al pulsar «Crear». Sale a 1K, fotorrealista, '
-        'en la proporción que elijas. Sin personas reales o reconocibles, sin logotipos ni marcas que el cliente no '
+        'en la proporción que elijas. Las personas, solo adultas (manos, muñeca o un personaje del cliente valen); nunca niños ni famosos. Sin logotipos ni marcas que el cliente no '
         'haya descrito, sin testimonios ni precios. Los campos de la imagen van en inglés; titleEs y summaryEs, en '
         'español.'),
     'parameters': {'type': 'OBJECT', 'properties': {

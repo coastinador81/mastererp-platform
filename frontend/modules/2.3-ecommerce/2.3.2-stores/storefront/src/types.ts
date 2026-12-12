@@ -66,7 +66,37 @@ export type PayerDetails = { bankCode: string; document: string; phone?: string;
 export type CustomerPaymentMethod = PayerDetails & { method: 'mobile' | 'transfer'; updatedAt: string };
 
 export type CartLine = { product: Product; quantity: number; variant?: ProductVariant };
-export const cartLineKey = (line: Pick<CartLine, 'product' | 'variant'>) => `${line.product.id}:${line.variant?.key || ''}`;
+
+/** Misma regla que ProductCard: sin presentación base, la línea usa la primera variante activa. */
+export function resolveCartVariant(product: Product, variant?: ProductVariant): ProductVariant | undefined {
+  if (variant?.key) return variant;
+  const catalog = product.attributes?._catalog;
+  if (!catalog?.variants?.length || catalog.original_presentation) return undefined;
+  return catalog.variants.find(item => item.active !== false);
+}
+
+export const cartLineKey = (line: Pick<CartLine, 'product' | 'variant'>) => {
+  const variant = resolveCartVariant(line.product, line.variant);
+  return variant?.key ? `${line.product.id}:${variant.key}` : line.product.id;
+};
+
+/** Une líneas del mismo producto/variante (p. ej. carrito viejos con clave `id:` vs `id`). */
+export function mergeCartLines(lines: CartLine[]): CartLine[] {
+  const map = new Map<string, CartLine>();
+  for (const line of lines) {
+    if (!line?.product?.id) continue;
+    const qty = Number(line.quantity) || 0;
+    if (qty < 1) continue;
+    const variant = resolveCartVariant(line.product, line.variant);
+    const key = cartLineKey({ product: line.product, variant });
+    const normalized = { ...line, quantity: qty, variant };
+    const prev = map.get(key);
+    map.set(key, prev
+      ? { ...prev, quantity: prev.quantity + qty, product: normalized.product, variant: prev.variant ?? variant }
+      : normalized);
+  }
+  return [...map.values()];
+}
 export const cartLinePrice = (line: Pick<CartLine, 'product' | 'variant'>) => {
   if (line.variant || line.product.attributes?._catalog?.variants?.length) {
     return Number(line.product.price) + Number(line.variant?.price_delta || 0);

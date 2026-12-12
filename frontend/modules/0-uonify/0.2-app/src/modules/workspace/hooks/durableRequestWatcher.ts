@@ -19,6 +19,10 @@ interface Watch {
 const active = new Map<string, AbortController>();
 /** F1-S (lote 8): mientras Uony consulta a Google o escribe, el texto crece sin esperar un segundo entero. */
 export const LIVE_TEXT_POLL_MS = 350;
+/** 11-12 (hilo «Uony tan rápido como Gemini»): los primeros segundos de una petición se lee
+ * cada LIVE_TEXT_POLL_MS también mientras espera turno, para no tardar hasta un segundo más en
+ * ver que Uony ya empezó. Pasado este margen, en espera se vuelve a leer cada segundo. */
+export const EAGER_POLL_WINDOW_MS = 20_000;
 export const DURABLE_READ_INTERRUPTED = 'Seguimos consultando tu petición. Tu trabajo está guardado.';
 export const DURABLE_READ_UNAUTHORIZED = 'No podemos consultar esta petición con la sesión actual. Inicia sesión de nuevo; no la enviaremos otra vez.';
 export const DURABLE_READ_FORBIDDEN = 'No podemos consultar esta petición con los permisos actuales. Revisa tu acceso; no la enviaremos otra vez.';
@@ -50,6 +54,7 @@ export function watchDurableRequest(watch: Watch): void {
   active.set(key, controller);
   void (async () => {
     let waitMs = 1000;
+    const startedAt = Date.now();
     let missingReads = 0;
     let readInterrupted = false;
     try {
@@ -71,7 +76,8 @@ export function watchDurableRequest(watch: Watch): void {
             break;
           }
           watch.progressed?.(result);
-          waitMs = result.progress?.provisional || result.progress?.stage === 'consulting_google' ? LIVE_TEXT_POLL_MS : 1000;
+          const eager = Date.now() - startedAt < EAGER_POLL_WINDOW_MS;
+          waitMs = eager || result.progress?.provisional || result.progress?.stage === 'consulting_google' ? LIVE_TEXT_POLL_MS : 1000;
         } catch (error) {
           if (!watch.valid() || controller.signal.aborted) break;
           if (watch.missing && error instanceof ApiError && [404, 410].includes(error.status)) {

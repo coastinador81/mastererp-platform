@@ -1,3 +1,4 @@
+from math import isfinite
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -6,6 +7,7 @@ from tenant_security.http import HttpError, api_response, parse_body
 
 from .repository import ProductsRepository
 from .media import ProductMedia
+from .information import validate_information
 
 
 def _header(event: dict[str, Any], name: str) -> str | None:
@@ -20,11 +22,16 @@ def _claims(event: dict[str, Any]) -> dict[str, Any]:
 
 
 def _validate_product_attributes(payload: dict[str, Any]) -> None:
+    if "price" in payload:
+        price = payload["price"]
+        if type(price) not in (int, float) or not isfinite(price) or price <= 0:
+            raise HttpError(400, "Price must be a positive finite number", code="invalid_request")
     attributes = payload.get("attributes")
     if attributes is None:
         return
     if not isinstance(attributes, dict):
         raise HttpError(400, "attributes must be an object", code="invalid_request")
+    validate_information(attributes)
     catalog = attributes.get("_catalog")
     if catalog is None:
         return

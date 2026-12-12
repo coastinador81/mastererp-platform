@@ -5,14 +5,18 @@ import { ActivityIndicator, Animated, Easing, Image, Platform, Pressable, Scroll
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStore } from '@/store/StoreProvider';
 import { activePresentations, hasBasePresentation, presentationLabel } from '@/standalone-presentations';
-import { cartLinePrice, saleAvailability, saleUnitLabel, variantImageUrl, type Product } from '@/types';
+import { cartLineKey, cartLinePrice, saleAvailability, saleUnitLabel, variantImageUrl, type Product } from '@/types';
 import { colors, spacing } from '@/theme';
 import { useBrand } from '@/brand';
 import { formatStoreMoney, storeCurrency } from '@/money';
+import { SuggestedProductsRail } from '@/components/SuggestedProductsRail';
+import { useProductSheetTrail } from '@/components/useProductSheetTrail';
+import { SalasProductSheet } from '@/components/SalasProductSheet';
 import { FavoriteButton } from '@/components/FavoriteButton';
 import { ProductImage } from '@/components/ProductImage';
 import { ProductModel } from '@/components/ProductModel';
 import { useCartFeedback } from '@/components/CartFeedback';
+import { useAssistantControls } from '@/components/Screen';
 import { usePanResponder } from '@/components/usePanResponder';
 import { storeCopy as t } from '@/storefront-copy';
 import { storefrontConfig, storefrontScope } from '@/config';
@@ -43,15 +47,16 @@ function UnavailableProduct() {
 const productPanelWidth = (width: number) => Math.max(0, Math.min(375, width - 24));
 
 export default function ProductPage() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, presentation } = useLocalSearchParams<{ id: string; presentation?: string }>();
+  const sheet = useProductSheetTrail(String(id), presentation, storefrontConfig.domain === 'salascorreia.pt');
   const seenProductIds = useRef(new Set<string>());
   const { catalog } = useStore();
   const product = catalog?.products.find(item => item.id === id);
   if (!product) return <UnavailableProduct />;
-  return <ProductDetail key={String(id)} seenProductIds={seenProductIds} product={product} />;
+  return <ProductDetail key={String(id)} seenProductIds={seenProductIds} product={product} sheet={sheet} />;
 }
 
-function ProductDetail({ seenProductIds, product }: { seenProductIds: RefObject<Set<string>>; product: Product }) {
+function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: RefObject<Set<string>>; product: Product; sheet: ReturnType<typeof useProductSheetTrail> }) {
   const { id, presentation, related } = useLocalSearchParams<{ id: string; presentation?: string; related?: string }>();
   const router = useRouter();
   const canDismiss = useCanDismiss();
@@ -59,12 +64,16 @@ function ProductDetail({ seenProductIds, product }: { seenProductIds: RefObject<
   const brand = useBrand();
   const { width, height } = useWindowDimensions();
   const { catalog, cart, add } = useStore();
-  const [quantity, setQuantity] = useState(1);
-  const [activeImage, setActiveImage] = useState(0);
+  const { assistantOpen } = useAssistantControls();
+  const isSalas = storefrontConfig.domain === 'salascorreia.pt';
+  const [quantity, setQuantity] = useState(isSalas ? sheet.initialView.quantity : 1);
+  const [activeImage, setActiveImage] = useState(isSalas ? sheet.initialView.activeImage : 0);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const galleryRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [favoriteState, setFavoriteState] = useState(() => ({ id: String(id), value: readFavoriteIds().includes(String(id)) }));
   const [adding, setAdding] = useState(false);
+  const [addConfirmed,setAddConfirmed]=useState(false);
+  const [confirmedQuantity,setConfirmedQuantity]=useState(1);
   const [swipeResult, setSwipeResult] = useState<'add' | 'discard' | null>(null);
   const addingRef = useRef(false);
   const mounted = useRef(true);
@@ -80,6 +89,8 @@ function ProductDetail({ seenProductIds, product }: { seenProductIds: RefObject<
     seenProductIds.current.add(String(id));
   }, [id, seenProductIds]);
   const close = () => canDismiss ? router.dismiss() : router.replace('/');
+  const rememberView = sheet.remember;
+  useEffect(() => { if(isSalas) rememberView({quantity,activeImage}); },[isSalas,quantity,activeImage,rememberView]);
   const money = (value: number) => formatStoreMoney(value, storeCurrency(catalog));
 
   const isFavorite = product
@@ -99,16 +110,23 @@ function ProductDetail({ seenProductIds, product }: { seenProductIds: RefObject<
       ...variants.map(variant => variantImageUrl({ product, variant })),
     ].filter((url): url is string => Boolean(url)))];
   }, [product, selectedVariant, variants]);
-  const isSalas = storefrontConfig.domain === 'salascorreia.pt';
+  useEffect(()=>{
+    if(!isSalas || !addConfirmed)return;
+    const timer=setTimeout(()=>setAddConfirmed(false),900);
+    return ()=>clearTimeout(timer);
+  },[isSalas,addConfirmed]);
   const categoryRef = product?.category_ref;
   const category = categoryRef ? catalog?.categories.find(item => item.slug === categoryRef) : undefined;
   const categoryProducts = categoryRef
     ? catalog?.products.filter(item => item.category_ref === categoryRef) ?? []
     : [];
   const panelWidth = productPanelWidth(width);
+  const sheetMax = assistantOpen
+    ? (Platform.OS === 'web' ? 'min(54%, calc(100% - 11rem))' as ViewStyle['maxHeight'] : '54%')
+    : (Platform.OS === 'web' ? 'calc(94% - 5px)' as ViewStyle['maxHeight'] : '94%');
   const panelStyle: ViewStyle = {
     width: panelWidth,
-    maxHeight: Platform.OS === 'web' ? 'calc(94% - 5px)' as ViewStyle['maxHeight'] : '94%',
+    maxHeight: sheetMax,
   };
   const panelOffsetY = Platform.OS === 'web' ? 17.5 : 15;
   const imageWidth = Math.max(0, panelWidth - 44);
@@ -116,9 +134,10 @@ function ProductDetail({ seenProductIds, product }: { seenProductIds: RefObject<
 
 
 
-  const maxQuantity = saleAvailability(product, selectedVariant);
+  const inCart = isSalas ? cart.find(line => cartLineKey(line) === cartLineKey({product,variant:selectedVariant}))?.quantity || 0 : 0;
+  const maxQuantity = Math.max(0, saleAvailability(product, selectedVariant) - inCart);
   const available = Boolean((selectedVariant || (!presentation && hasBasePresentation(product))) && maxQuantity > 0);
-  const orderQuantity = Math.min(quantity, Math.max(1, maxQuantity));
+  const orderQuantity = isSalas && addConfirmed ? confirmedQuantity : Math.min(quantity, Math.max(1, maxQuantity));
   const finalPrice = cartLinePrice({ product, variant: selectedVariant });
   const presentationText = presentationLabel(product, selectedVariant);
   const onOffer = !selectedVariant && finalPrice < product.price;
@@ -152,10 +171,10 @@ function ProductDetail({ seenProductIds, product }: { seenProductIds: RefObject<
     if (!available || addingRef.current) return;
     addingRef.current = true;
     setAdding(true);
-    try { add(product, orderQuantity, selectedVariant); }
+    try { add(product, orderQuantity, selectedVariant); setConfirmedQuantity(orderQuantity); setAddConfirmed(true); }
     catch {
       addingRef.current = false;
-      setAdding(false);
+      setAdding(false);setAddConfirmed(false);
       feedback.showToast('No se pudo agregar el producto. Inténtalo de nuevo.', 'error');
       Animated.parallel([
         Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }),
@@ -171,7 +190,7 @@ function ProductDetail({ seenProductIds, product }: { seenProductIds: RefObject<
       if (addFeedbackTimer.current) clearTimeout(addFeedbackTimer.current);
       addFeedbackTimer.current = null;
       addingRef.current = false;
-      setAdding(false);
+      setAdding(false);if(!isSalas)setAddConfirmed(false);
     };
     addFeedbackTimer.current = setTimeout(finishAdd, 900);
     const startFlight = (x: number, y: number, imageWidth: number, imageHeight: number) => {
@@ -250,6 +269,24 @@ function ProductDetail({ seenProductIds, product }: { seenProductIds: RefObject<
             </Pressable>)}
           </View>
         </View> : null;
+
+  if (isSalas) return <SalasProductSheet
+    product={product} categoryName={category?.name} variant={selectedVariant}
+    panelWidth={panelWidth} images={images} activeImage={activeImage} onImage={setActiveImage}
+    galleryRef={galleryRef} productImageRef={productImageRef} favorite={isFavorite} onFavorite={toggleFavorite}
+    quantity={orderQuantity} maxQuantity={maxQuantity} available={available} adding={adding} addConfirmed={addConfirmed}
+    price={finalPrice} unitSuffix={unit?.sale_unit === 'BOX' || unit?.sale_unit === 'CASE' ? ' / caixa' : ''}
+    onOffer={onOffer} money={money} onQuantity={setQuantity} onAdd={addProductToCart}
+    cartFull={maxQuantity===0 && saleAvailability(product,selectedVariant)>0}
+    onVariant={option => {
+      setActiveImage(0); galleryRef.current?.scrollTo({x:0,animated:false});
+      router.setParams({presentation:option?.key || ''});
+    }}
+    onClose={sheet.back} onCart={()=>router.push('/cart')} cartCount={cartCount}
+    animateEntrance={sheet.animateEntrance} initialView={sheet.initialView} onViewChange={sheet.remember}
+    zoomOpen={sheet.zoomOpen} onZoomOpen={sheet.openZoom} onZoomClose={sheet.closeZoom}
+    recommendations={<SuggestedProductsRail items={suggestedProducts.slice().sort((a,b)=>Number(b.inStock)-Number(a.inStock)).slice(0,6)} width={panelWidth-32} money={money} onOpen={sheet.open} initialOffset={sheet.initialView.recommendationsOffset} onOffset={offset=>sheet.remember({recommendationsOffset:offset})}/> }
+  />;
 
   return <SafeAreaView edges={[]} style={styles.overlay}>
     <Animated.View {...panResponder.panHandlers} nativeID="storefront-product-panel" style={animatedSheetStyle}>
@@ -355,7 +392,21 @@ function ProductDetail({ seenProductIds, product }: { seenProductIds: RefObject<
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingTop: 10, paddingBottom: 28, backgroundColor: '#20212438' },
+  overlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 28,
+    backgroundColor: '#20212438',
+    zIndex: 110,
+    elevation: 110,
+    ...Platform.select({
+      web: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0 },
+      default: {},
+    }),
+  },
   sheet: { flex: 1, overflow: 'hidden', alignSelf: 'center', borderRadius: 26, backgroundColor: '#fff', shadowColor: colors.ink, shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 16, transform: [{ translateY: 15 }] },
   topBar: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 22 },
   topTitle: { flex: 1, color: colors.ink, fontSize: 23, lineHeight: 28, textAlign: 'center', fontWeight: '500' },

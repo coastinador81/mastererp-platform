@@ -53,3 +53,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role="button"]:focus-v
   [id^="storefront-help-question-"] { transition: opacity 120ms ease; }
   #storefront-profile-feedback { animation: storefront-fade 180ms ease-out; }
 }
+
+/* Salas Smart Product Sheet: one vertical scroll and opt-in information. */
+#salas-product-scroll { overscroll-behavior-y: contain; }
+[id^="salas-product-info-"] { display: grid; grid-template-rows: 1fr; opacity: 1; }
+[id^="salas-product-info-"][id$="-closed"] { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  [id^="salas-product-info-"] { transition: grid-template-rows 220ms ease, opacity 220ms ease, visibility 220ms; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #salas-product-scroll { animation: storefront-fade 220ms ease-out; }
+}
+
+/* The sheet draws a thin brand indicator consistently on mobile and desktop. */
+#salas-product-scroll { scrollbar-width: none; }
+#salas-product-scroll::-webkit-scrollbar { display: none; }

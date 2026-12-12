@@ -4,7 +4,7 @@ Paso 1 del plan «Activar vídeo, imagen, voz y música en Estudio» (dueña, 10
 en el chat escrito una imagen (por ejemplo, la foto de su producto en un escenario) y Uony rellena
 `TextImageBrief`. Con eso, este módulo compone EN EL SERVIDOR:
   * la instrucción para el modelo de imagen EN INGLÉS, con su plantilla y sus límites (sin marcas ajenas, sin
-    personas reales conocidas, sin testimonios ni precios inventados);
+    personas famosas ni menores, sin testimonios ni precios inventados; 11-12-2026: personas adultas sí);
   * la tarjeta «Para crear» en español (título, la imagen en una frase, el formato y el máximo en €).
 
 Es la misma cadena que el vídeo desde texto (creative_clips_only_text_quote): hilo Estudio dedicado → lista
@@ -49,13 +49,14 @@ _ASPECT_WORDS = {'1:1': 'square 1:1', '4:5': 'vertical 4:5', '3:4': 'vertical 3:
 _OPENING = 'Create one photorealistic, high-quality image.'
 _LIMITS = (
     'Do not add any brand, logo, trademark or label that is not described.',
-    'Do not depict real, famous or identifiable people.',
+    'Any person shown is an adult; no children or minors.',
+    'Do not depict famous people or public figures; a real person appears only through the reference images.',
     'No testimonials, reviews, ratings, prices, discounts or claims about results.',
     'Do not invent product features, certifications or interface states.',
     'Keep plausible physics: support, contact shadows, reflections and scale.',
 )
 _DIRECTOR = 'estudio_text_image_director'
-_DIRECTOR_VERSION = 'estudio-text-image/1'
+_DIRECTOR_VERSION = 'estudio-text-image/2'
 _DIRECTOR_SOURCE_SHA256 = canonical_sha256({
     'director': _DIRECTOR, 'version': _DIRECTOR_VERSION, 'schemaVersion': 1, 'alias': IMAGE_ALIAS,
     'imageSize': VERIFIED_IMAGE_SIZE, 'opening': _OPENING, 'limits': list(_LIMITS),
