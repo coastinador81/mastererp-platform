@@ -29,8 +29,29 @@ export function isExplicitRecipeIntent(query: string) {
   return EXPLICIT_RECIPE_INTENT.test(normalize(query));
 }
 
+/** Preguntas sobre ofertas / promos de la tienda, no búsqueda de producto por nombre. */
+export function isPromotionsIntent(query: string) {
+  const q = normalize(query);
+  return /promocion|promociones|oferta|ofertas|descuento|descuentos|rebaja|rebajas|en oferta|precios? rebajados?|tienen? promo|tienes promo|hay promo|alguna promo/.test(q);
+}
+
+/** Saludos, pagos, entrega u otras dudas de la app — no tratarlas como texto de catálogo. */
+export function isGeneralStoreHelpIntent(query: string) {
+  if (isPromotionsIntent(query)) return true;
+  const q = normalize(query);
+  if (/^(hola|buenas|buenos dias|buenas tardes|hey|gracias|que puedes|en que me ayudas|que haces|ayuda)\b/.test(q)) return true;
+  if (/como (compro|funciona|pago|pagar)|metodos? de pago|formas? de pago|aceptan |delivery|entrega|envio|horario|donde compr/.test(q)) return true;
+  return false;
+}
+
+export function catalogOfferProducts(products: Product[]) {
+  return products.filter(product =>
+    product.offer_price != null && Number(product.offer_price) < Number(product.price));
+}
+
 export function isProductCatalogIntent(query: string) {
   if (isExplicitRecipeIntent(query)) return false;
+  if (isGeneralStoreHelpIntent(query)) return false;
   const q = normalize(query);
   if (/busca|buscar|producto|catalogo|precio|cuanto cuesta|cuesta la|cuesta el|hay |tienen|tienes|stock|marca |venden|necesito|comprar|dame |muestrame|mostrar/.test(q)) return true;
   const prepared = prepareAssistantCatalogQuery(query);

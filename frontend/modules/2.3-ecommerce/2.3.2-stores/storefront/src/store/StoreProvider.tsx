@@ -3,7 +3,7 @@ import { completeLoginIfNeeded, isAuthenticated } from '../auth';
 import { loadCatalog } from '../api';
 import { readCatalogCache, writeCatalogCache } from '../catalog-cache.mjs';
 import { storefrontScope } from '../config';
-import { cartLineKey, mergeCartLines, type CartLine, type Product, type ProductVariant, type StorefrontCatalog } from '../types';
+import { cartLineKey, mergeCartLines, resolveCartVariant, type CartLine, type Product, type ProductVariant, type StorefrontCatalog } from '../types';
 
 type StoreState = {
   catalog: StorefrontCatalog | null;
@@ -125,15 +125,16 @@ export function StoreProvider({ children }: PropsWithChildren) {
   const value = useMemo<StoreState>(() => ({
     catalog, cart, authenticated, loading, sessionLoading, sessionError, error, selectedNode,
     add: (product, quantity = 1, variant) => setCart(lines => {
-      const key = cartLineKey({ product, variant });
+      const resolvedVariant = resolveCartVariant(product, variant);
+      const key = cartLineKey({ product, variant: resolvedVariant });
       const updated = (() => {
         const index = lines.findIndex(line => cartLineKey(line) === key);
         if (index >= 0) {
           return lines.map((line, i) => i === index
-            ? { ...line, product, quantity: line.quantity + quantity, variant: line.variant ?? variant }
+            ? { ...line, product, quantity: line.quantity + quantity, variant: line.variant ?? resolvedVariant }
             : line);
         }
-        return [...lines, { product, quantity, variant }];
+        return [...lines, { product, quantity, variant: resolvedVariant }];
       })();
       return mergeCartLines(updated);
     }),

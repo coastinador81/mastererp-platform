@@ -6,10 +6,10 @@ import { AccessibilityInfo, ActivityIndicator, Animated, BackHandler, Platform, 
 import { assistantConfigured, sendAssistantMessage } from '../api';
 import { formatStoreMoney, storeCurrency } from '../money';
 import { presentationLabel } from '../standalone-presentations';
-import { cartLineKey, cartLinePrice, saleAvailability, type Product } from '../types';
+import { cartLineKey, cartLinePrice, saleAvailability, type Product, type StorefrontCatalog } from '../types';
 import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
-import { isExplicitRecipeIntent, isProductCatalogIntent, prepareAssistantCatalogQuery, searchCatalogProducts } from '../smart-search';
+import { catalogOfferProducts, isExplicitRecipeIntent, isGeneralStoreHelpIntent, isProductCatalogIntent, isPromotionsIntent, prepareAssistantCatalogQuery, searchCatalogProducts } from '../smart-search';
 import { ProductImage } from './ProductImage';
 import { useReducedMotion } from './useReducedMotion';
 import { bottomNavHeight, motion } from '../theme';
@@ -77,7 +77,8 @@ type AssistantActionKind =
   | 'checkout_confirm'
   | 'checkout_cancel'
   | 'clear_cart'
-  | 'start_checkout';
+  | 'start_checkout'
+  | 'open_offers';
 
 type AssistantAction = {
   id: string;
@@ -90,6 +91,13 @@ type AssistantAction = {
 
 function shortProductLabel(name: string, max = 24) {
   return name.length > max ? `${name.slice(0, max - 1)}…` : name;
+}
+
+function friendlyPickupLabel(catalog: StorefrontCatalog | null, nodeId: string | null | undefined) {
+  const raw = catalog?.store.nodes.find(node => node.id === nodeId)?.name
+    || catalog?.store.name
+    || 'esta tienda';
+  return raw.replace(/^nodo\s+/i, '').trim() || 'tu tienda';
 }
 
 function welcomeActions(): AssistantAction[] {
@@ -292,6 +300,10 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest, d
         return;
       case 'continue_shopping':
         onExpandedChange(false);
+        return;
+      case 'open_offers':
+        onExpandedChange(false);
+        router.push('/offers');
         return;
       case 'start_checkout':
         if (!cart.length) {
@@ -587,6 +599,50 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest, d
     }
 
     const wantsCatalogProducts = isProductCatalogIntent(normalized);
+    const skipLocalCatalog = isGeneralStoreHelpIntent(normalized);
+    const pickupLabel = friendlyPickupLabel(catalog, selectedNode);
+
+    const respondPromotions = () => {
+      const offers = catalogOfferProducts(catalog?.products ?? []);
+      const stocked = offers.filter(product => saleAvailability(product) > 0);
+      const showcase = (stocked.length ? stocked : offers).slice(0, 8);
+      lastProductIds.current = showcase.map(product => product.id);
+      lastQuantities.current = new Map();
+      if (!offers.length) {
+        setMessages(current => [...current, {
+          id: createId(),
+          role: 'assistant',
+          text: `Por ahora no hay promociones activas en ${pickupLabel}. Cuando la tienda publique ofertas, las verás en la sección «Ofertas» del menú.\n\nSi buscas algo concreto, dime el producto o elige una categoría.`,
+          actions: [
+            { id: 'cat', label: 'Buscar productos', kind: 'show_categories' },
+            { id: 'rec', label: 'Ideas de recetas', kind: 'send_prompt', prompt: 'Dame ideas de recetas rápidas' },
+          ],
+        }]);
+        touch();
+        return;
+      }
+      const count = offers.length;
+      const stockNote = stocked.length < offers.length
+        ? '\n\nAlgunas ofertas pueden estar agotadas en tu zona; las que tienen stock las puedes agregar desde aquí.'
+        : '';
+      setMessages(current => [...current, {
+        id: createId(),
+        role: 'assistant',
+        text: `Sí, hay ${count} ${count === 1 ? 'producto en promoción' : 'productos en promoción'} para ${pickupLabel}. El precio que ves ya incluye el descuento.${stockNote}\n\nTe muestro algunas; también puedes abrir la sección Ofertas.`,
+        productIds: showcase.map(product => product.id),
+        actions: [
+          { id: 'offers', label: 'Ver todas las ofertas', kind: 'open_offers', primary: true },
+          { id: 'cat', label: 'Seguir buscando', kind: 'show_categories' },
+        ],
+      }]);
+      touch();
+    };
+
+    if (isPromotionsIntent(normalized) && catalog?.products?.length) {
+      respondPromotions();
+      return;
+    }
+
     const localCatalogHits = () => searchCatalogProducts(
       catalog?.products ?? [],
       catalog?.categories ?? [],
@@ -602,9 +658,10 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest, d
       setMessages(current => [...current, {
         id: createId(),
         role: 'assistant',
-        text: `No hay «${term}» en el catálogo de este nodo.\n\nPrueba otra categoría, cambia de nodo arriba o pide una receta.`,
+        text: `No encontré «${term}» en el catálogo de ${pickupLabel}.\n\nPrueba otra palabra, elige una categoría o, si lo que buscas es otra cosa (ofertas, pago o entrega), pregúntame directamente.`,
         actions: [
-          { id: 'more', label: 'Otra categoría', kind: 'show_categories' },
+          { id: 'more', label: 'Ver categorías', kind: 'show_categories' },
+          { id: 'promo', label: '¿Hay promociones?', kind: 'send_prompt', prompt: '¿Tienen promociones?' },
           { id: 'rec', label: 'Ideas de recetas', kind: 'send_prompt', prompt: 'Dame ideas de recetas rápidas' },
         ],
       }]);
@@ -640,7 +697,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest, d
       touch();
     };
 
-    if (!isExplicitRecipeIntent(normalized) && catalog?.products?.length) {
+    if (!isExplicitRecipeIntent(normalized) && catalog?.products?.length && !skipLocalCatalog) {
       const localHits = localCatalogHits();
       if (localHits.length) {
         respondWithCatalog(
@@ -947,7 +1004,13 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest, d
         return <View key={key} style={styles.cartPanelLine}>
           <Text style={styles.cartPanelName} numberOfLines={1}>{line.product.name}</Text>
           <View style={styles.cartPanelQty}>
-            <Pressable style={styles.cartPanelQtyBtn} onPress={() => { setQuantity(key, line.quantity - 1); touch(); }} accessibilityRole="button" accessibilityLabel={`Quitar ${line.product.name}`}>
+            <Pressable
+              style={[styles.cartPanelQtyBtn, line.quantity <= 1 && styles.disabled]}
+              disabled={line.quantity <= 1}
+              onPress={() => { if (line.quantity > 1) { setQuantity(key, line.quantity - 1); touch(); } }}
+              accessibilityRole="button"
+              accessibilityLabel={`Quitar una unidad de ${line.product.name}`}
+            >
               <Ionicons name="remove" size={14} color={brand.primaryDark} />
             </Pressable>
             <Text style={styles.cartPanelQtyVal}>{line.quantity}</Text>
@@ -955,6 +1018,9 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest, d
               <Ionicons name="add" size={14} color={brand.primaryDark} />
             </Pressable>
           </View>
+          <Pressable style={styles.cartPanelTrash} onPress={() => { setQuantity(key, 0); touch(); }} accessibilityRole="button" accessibilityLabel={`Eliminar ${line.product.name} del carrito`}>
+            <Ionicons name="trash-outline" size={15} color="#9a4d42" />
+          </Pressable>
           <Text style={styles.cartPanelPrice}>{formatStoreMoney(lineTotal, currency)}</Text>
         </View>;
       })}
@@ -1016,12 +1082,12 @@ function AssistantProduct({ product, onOpen, onAdded }: { product: Product; onOp
   const price = cartLinePrice({ product });
   const image = product.image_url;
   const presentation = presentationLabel(product);
-  const line = cart.find(item => item.product.id === product.id && !item.variant);
+  const line = cart.find(item => cartLineKey(item) === cartLineKey({ product }));
   const qty = line?.quantity || 0;
   const changeQty = (event: GestureResponderEvent, next: number) => {
     event.stopPropagation();
     if (next > qty && !available) {
-      feedback.showToast('Sin stock en este nodo.', 'error');
+      feedback.showToast('Sin stock en tu zona ahora.', 'error');
       return;
     }
     if (next > qty) {
@@ -1030,13 +1096,22 @@ function AssistantProduct({ product, onOpen, onAdded }: { product: Product; onOp
       add(product, next - qty);
       feedback.showToast('Actualizado en el carrito');
       onAdded?.();
-    } else {
+    } else if (next >= 1) {
       setQuantity(cartLineKey({ product }), next);
-      feedback.showToast(next < 1 ? 'Quitado del carrito' : 'Cantidad actualizada');
+      feedback.showToast('Cantidad actualizada');
     }
   };
   const addOne = (event: GestureResponderEvent) => changeQty(event, qty + 1);
-  const removeOne = (event: GestureResponderEvent) => changeQty(event, Math.max(0, qty - 1));
+  const removeOne = (event: GestureResponderEvent) => {
+    if (qty <= 1) return;
+    changeQty(event, qty - 1);
+  };
+  const removeFromCart = (event: GestureResponderEvent) => {
+    event.stopPropagation();
+    if (qty < 1) return;
+    setQuantity(cartLineKey({ product }), 0);
+    feedback.showToast('Quitado del carrito');
+  };
   return <View style={styles.productCard}>
     <Pressable style={styles.productOpen} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Ver producto ${product.name}`}>
       <View ref={imageRef} style={styles.productImage}><ProductImage uri={image} style={styles.image} iconSize={20} /></View>
@@ -1044,19 +1119,24 @@ function AssistantProduct({ product, onOpen, onAdded }: { product: Product; onOp
         {product.brand_ref ? <Text style={[styles.productBrand, { color: brand.primaryDark }]} numberOfLines={1}>{product.brand_ref}</Text> : null}
         <Text style={styles.productName} numberOfLines={2}>{product.name}</Text>
         {presentation ? <Text style={styles.productPresentation} numberOfLines={1}>{presentation}</Text> : null}
-        <Text style={styles.productMeta}>{available ? `${formatStoreMoney(price, storeCurrency(catalog))} · En stock` : 'Agotado en este nodo'}</Text>
+        <Text style={styles.productMeta}>{available ? `${formatStoreMoney(price, storeCurrency(catalog))} · En stock` : 'Agotado en tu zona'}</Text>
         <Text style={[styles.productFichaLink, { color: brand.primaryDark }]}>Ver producto →</Text>
       </View>
     </Pressable>
   <View style={styles.productActions}>
-    {qty > 0 || available ? <View style={styles.qtyBox}>
-      <Pressable style={styles.qtyButton} onPress={removeOne} accessibilityRole="button" accessibilityLabel="Quitar una unidad">
-        <Ionicons name="remove" size={16} color={brand.primaryDark} />
-      </Pressable>
-      <Text style={styles.qtyValue}>{qty}</Text>
-      <Pressable style={[styles.qtyButton, !available && qty < 1 && styles.disabled]} disabled={!available && qty < 1} onPress={addOne} accessibilityRole="button" accessibilityLabel="Agregar una unidad">
-        <Ionicons name="add" size={16} color={brand.primaryDark} />
-      </Pressable>
+    {qty > 0 || available ? <View style={styles.productQtyRow}>
+      <View style={styles.qtyBox}>
+        <Pressable style={[styles.qtyButton, qty <= 1 && styles.disabled]} disabled={qty <= 1} onPress={removeOne} accessibilityRole="button" accessibilityLabel="Quitar una unidad">
+          <Ionicons name="remove" size={16} color={brand.primaryDark} />
+        </Pressable>
+        <Text style={styles.qtyValue}>{qty}</Text>
+        <Pressable style={[styles.qtyButton, !available && qty < 1 && styles.disabled]} disabled={!available && qty < 1} onPress={addOne} accessibilityRole="button" accessibilityLabel="Agregar una unidad">
+          <Ionicons name="add" size={16} color={brand.primaryDark} />
+        </Pressable>
+      </View>
+      {qty > 0 ? <Pressable style={styles.productTrash} onPress={removeFromCart} accessibilityRole="button" accessibilityLabel={`Eliminar ${product.name} del carrito`}>
+        <Ionicons name="trash-outline" size={17} color="#9a4d42" />
+      </Pressable> : null}
     </View> : <Pressable style={[styles.viewOnlyBtn, { borderColor: brand.primary }]} onPress={(event) => { event.stopPropagation(); onOpen(); }} accessibilityRole="button" accessibilityLabel={`Ver producto ${product.name}`}>
       <Text style={[styles.viewOnlyText, { color: brand.primaryDark }]}>Ver producto</Text>
     </Pressable>}
@@ -1078,6 +1158,7 @@ const styles = StyleSheet.create({
   cartPanelQty: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#d7e4cd', borderRadius: 8, overflow: 'hidden' },
   cartPanelQtyBtn: { width: 26, height: 28, alignItems: 'center', justifyContent: 'center' },
   cartPanelQtyVal: { minWidth: 16, textAlign: 'center', fontSize: 11, fontWeight: '800', color: '#24382b' },
+  cartPanelTrash: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   cartPanelPrice: { width: 58, textAlign: 'right', fontSize: 10, fontWeight: '800', color: '#52635a' },
   cartPanelFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 2 },
   cartPanelTotal: { fontSize: 10, fontWeight: '900', color: '#24382b' },
@@ -1124,6 +1205,8 @@ const styles = StyleSheet.create({
   pickerChipText: { fontSize: 10, fontWeight: '800' },
   productCard: { marginTop: 8, padding: 8, gap: 8, borderWidth: 1, borderColor: '#e2ebd8', borderRadius: 12, backgroundColor: '#fff' },
   productActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
+  productQtyRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  productTrash: { width: 34, height: 38, alignItems: 'center', justifyContent: 'center' },
   productOpen: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   productFichaLink: { marginTop: 4, fontSize: 10, fontWeight: '800' },
   viewOnlyBtn: { minHeight: 34, paddingHorizontal: 12, justifyContent: 'center', borderWidth: 1, borderRadius: 10, backgroundColor: '#fbfdf8' },
