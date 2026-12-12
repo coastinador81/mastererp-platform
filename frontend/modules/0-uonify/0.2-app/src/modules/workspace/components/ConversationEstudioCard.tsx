@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { Icon, registerIcon } from '@/shared/ui';
 import { drivePreviewUrl, driveFileViewUrl, type EstudioCard, type EstudioItem, type EstudioScene, type EstudioTag, type EstudioSceneState } from '../model/estudioCard';
@@ -6,6 +6,7 @@ import { sendPrompt } from '../hooks/conversation';
 import { focusComposer } from '../hooks/actions';
 import { EstudioViewer } from './EstudioViewer';
 import '../styles/conversation-estudio-cards.css';
+import { prefetchEstudioMedia, useEstudioMediaSrc } from '../model/estudioMediaCache';
 
 // El pin de ubicación no está en el set de serie; se registra una vez al cargar.
 registerIcon('map-pin', '<path d="M20 10c0 4.4-8 12-8 12s-8-7.6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>');
@@ -138,6 +139,9 @@ export interface EstudioResultState {
 export function ConversationEstudioCard({ card, active, handlers, planState, resultState }: { card: EstudioCard; active: boolean; handlers?: EstudioCardHandlers; planState?: EstudioPlanState; resultState?: EstudioResultState }) {
   const [viewer, setViewer] = useState(false);
   const [playing, setPlaying] = useState(false);
+  // 12-12-2026: la pieza se baja en segundo plano; al volver a verla (aquí, en el visor o en la Biblioteca) sale al instante.
+  const cardMedia = useEstudioMediaSrc(card.mediaUrl);
+  useEffect(() => { prefetchEstudioMedia([card.mediaUrl]); }, [card.mediaUrl]);
   const onCreate = handlers?.onCreate;
   const canCreate = active && !!onCreate && typeof card.maxEur === 'string' && !planState?.busy && !planState?.note;
   const openViewer = () => setViewer(true);
@@ -243,7 +247,7 @@ export function ConversationEstudioCard({ card, active, handlers, planState, res
   // el clip vive en el Drive de otra cuenta). Desde la vista de Drive el cliente descarga con su cuenta correcta.
   const downloadHref = card.downloadUrl ?? (canPlay ? driveFileViewUrl(card.previewFileId as string) : undefined);
   // 11-12-2026 (dueño): la pieza se ve directamente desde su Google Cloud (sin esperar a Drive).
-  const media = card.mediaUrl;
+  const media = cardMedia;
   return (
     <section className="estudio-card" aria-label={`Resultado: ${card.title}`}>
       <div className="estudio-player">
