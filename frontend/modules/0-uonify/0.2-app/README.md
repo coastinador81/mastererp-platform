@@ -207,3 +207,15 @@ workspaceAccess, liveServices, model y pruebas de retorno de autenticación.
 Backend también cambia: publicar solo web deja el bloqueo antiguo en los proxies.
 
 Corrección de CI del acceso manual (run 48881843185): aplicado el parche `puerta-regenerada` generado para 076499035ad2b866a95b102df818f2504abd4047, manteniendo `ROOT_PUBLIC=false` y `LEGAL_NOJS=true`. Actualizadas las expectativas de recarga de Nexus y del texto del lanzador. Las pruebas de scroll, primera intención y seguimientos aíslan el control de acceso para probar su comportamiento específico; `manualConversationAccess.test.tsx` conserva la comprobación real del control de acceso del compositor. Pruebas y compilación pendientes de ejecución por Andrea; solo se comprobó `git diff --check` en esta revisión.
+
+
+### Apariencia del espacio: claro y oscuro
+
+El botón de sol/luna de la cabecera cambia la apariencia sin modificar la sesión,
+el tenant ni los permisos. La preferencia se guarda únicamente en este navegador
+(`uonify.appearance`); sin elección previa se respeta el tema del sistema. Si el
+almacenamiento está bloqueado, el cambio funciona durante la sesión de la página.
+El tema se limita al espacio de trabajo y se retira al salir a las páginas públicas.
+Los colores se centralizan en `src/modules/workspace/styles/appearance.css`,
+utilizando los tokens compartidos; no se invierten imágenes ni archivos del usuario.
+Este cambio requiere compilar y publicar el frontend para estar disponible en DEV.

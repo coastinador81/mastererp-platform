@@ -7,6 +7,7 @@ import { chatLayout, type ChatLayout } from '../model/chatPanel';
 import { workspacePageOf } from '../model/pages';
 import { SERVICES, serviceIcon } from '../model/services';
 import { AccountMenu } from './AccountMenu';
+import { AppearanceToggle } from './AppearanceToggle';
 import { HelpButton, NotificationsBell } from './moduleBridge';
 import { ServicesMenu } from './ServicesMenu';
 import { ChatPanelIcon, LauncherIcon, SettingsIcon } from './ShellIcons';
@@ -102,6 +103,7 @@ export function Topbar({ layout = chatLayout({ service: null, centred: true, nar
         </button>
         {!preparing && <NotificationsBell />}
         <HelpButton />
+        <AppearanceToggle />
         <button
           ref={trigger}
           className="services-trigger"
