@@ -1,7 +1,8 @@
+import { ShoppingAisles } from '@/components/ShoppingAisles';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Screen, useScreenAssistant } from '@/components/Screen';
 import { ComposedHome } from '@/components/ComposedHome';
 import { ComposedStoreFrame } from '@/components/ComposedStoreFrame';
@@ -34,6 +35,12 @@ type StoryItem = {
 };
 
 export default function HomePage() {
+  const principal = <PrincipalHomePage />;
+  return Platform.OS === 'web' && process.env.EXPO_PUBLIC_STOREFRONT_AISLES_PREVIEW === 'true'
+    ? <ShoppingAisles>{principal}</ShoppingAisles> : principal;
+}
+
+function PrincipalHomePage() {
   const router = useRouter();
   const brand = useBrand();
   const { width } = useWindowDimensions();
@@ -60,7 +67,8 @@ export default function HomePage() {
     { key: 'recipes', label: 'Recetas', icon: 'restaurant-outline', image: recipePhoto, prompt: 'Quiero ideas para una receta con productos de la tienda' },
     { key: 'categories', label: 'Categorías', icon: 'grid-outline' as const, image: categoryPhoto, onPress: () => router.push('/catalog') },
   ];
-  const bannerWidth = Math.max(264, Math.min(520, (Math.min(width, 440) - 32) * 0.84));
+  const aislePreview = Platform.OS === 'web' && process.env.EXPO_PUBLIC_STOREFRONT_AISLES_PREVIEW === 'true';
+  const bannerWidth = aislePreview ? Math.min(width, 440) - 32 : Math.max(264, Math.min(520, (Math.min(width, 440) - 32) * 0.84));
   const banners = [
     {
       key: 'store', title: catalog?.store.configuration?.headline || 'Compra lo que necesitas',
@@ -82,6 +90,16 @@ export default function HomePage() {
     }] : []),
   ];
 
+  const bannerCards = (aislePreview ? banners.slice(0, 1) : banners).map((banner, index) => <Pressable key={banner.key} style={[styles.banner, { width: bannerWidth, backgroundColor: brand.primary }]} onPress={banner.onPress} accessibilityRole="button" accessibilityLabel={`${banner.action}: ${banner.title}`}>
+        {banner.image ? <ProductImage uri={banner.image} style={styles.bannerImage} resizeMode="cover" iconSize={40} /> : <Image source={marketFallback} style={styles.bannerImage} resizeMode="cover" />}
+        <View style={[styles.bannerCopy, { backgroundColor: brand.primary }]}>
+          <Text style={[styles.bannerTitle, { color: brand.onPrimary }]} numberOfLines={2}>{banner.title}</Text>
+          <Text style={[styles.bannerDetail, { color: brand.onPrimary }]} numberOfLines={2}>{banner.detail}</Text>
+          <View style={[styles.bannerAction, { backgroundColor: brand.secondary }]}><Text style={[styles.bannerActionText, { color: brand.onSecondary }]}>{banner.action}</Text><Ionicons name="arrow-forward" size={15} color={brand.onSecondary} /></View>
+        </View>
+        {!aislePreview && <Text style={styles.bannerIndex}>{index + 1}/{banners.length}</Text>}
+      </Pressable>);
+
   const search = () => {
     const term = query.trim();
     router.push(term ? { pathname: '/catalog', params: { q: term } } : '/catalog');
@@ -92,18 +110,12 @@ export default function HomePage() {
 
   if (previewLayout) return <ComposedStoreFrame layout={previewLayout}><ComposedHome catalog={catalog} layout={previewLayout}/></ComposedStoreFrame>;
   return <Screen>
+    {aislePreview ? <View style={styles.bannerRow}>{bannerCards}</View> : (
     <ScrollView horizontal snapToInterval={bannerWidth + 12} decelerationRate="fast" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bannerRow} onMomentumScrollEnd={event => setActiveBanner(Math.round(event.nativeEvent.contentOffset.x / (bannerWidth + 12)))}>
-      {banners.map((banner, index) => <Pressable key={banner.key} style={[styles.banner, { width: bannerWidth, backgroundColor: brand.primary }]} onPress={banner.onPress} accessibilityRole="button" accessibilityLabel={`${banner.action}: ${banner.title}`}>
-        {banner.image ? <ProductImage uri={banner.image} style={styles.bannerImage} resizeMode="cover" iconSize={40} /> : <Image source={marketFallback} style={styles.bannerImage} resizeMode="cover" />}
-        <View style={[styles.bannerCopy, { backgroundColor: brand.primary }]}>
-          <Text style={[styles.bannerTitle, { color: brand.onPrimary }]} numberOfLines={2}>{banner.title}</Text>
-          <Text style={[styles.bannerDetail, { color: brand.onPrimary }]} numberOfLines={2}>{banner.detail}</Text>
-          <View style={[styles.bannerAction, { backgroundColor: brand.secondary }]}><Text style={[styles.bannerActionText, { color: brand.onSecondary }]}>{banner.action}</Text><Ionicons name="arrow-forward" size={15} color={brand.onSecondary} /></View>
-        </View>
-        <Text style={styles.bannerIndex}>{index + 1}/{banners.length}</Text>
-      </Pressable>)}
+      {bannerCards}
     </ScrollView>
-    {banners.length > 1 ? <View style={styles.bannerDots} accessibilityLabel={`Banner ${activeBanner + 1} de ${banners.length}`}>
+    )}
+    {!aislePreview && banners.length > 1 ? <View style={styles.bannerDots} accessibilityLabel={`Banner ${activeBanner + 1} de ${banners.length}`}>
       {banners.map((banner, index) => <View key={banner.key} style={[styles.bannerDot, index === activeBanner && { backgroundColor: brand.primary }]} />)}
     </View> : null}
 
