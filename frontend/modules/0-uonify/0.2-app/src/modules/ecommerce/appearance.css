@@ -1,0 +1,46 @@
+/* Adaptación de los componentes canónicos: sólo Ecommerce dentro de Uonify.
+   La cabecera comparte AppearanceToggle; no hay otro estado ni selector de tema. */
+html[data-uonify-theme="dark"] .ecommerce-workbench {
+  --uon-theme-surface: var(--pim-surface);
+  --uon-theme-raised: var(--pim-surface-soft);
+  --uon-theme-border: var(--pim-line);
+  --uon-theme-text: var(--pim-text);
+  --uon-theme-muted: var(--pim-muted);
+  --uon-theme-primary: var(--pim-blue);
+  --finance-text: var(--pim-text);
+  --finance-muted: var(--pim-muted);
+  --finance-border: var(--pim-line);
+  --finance-control-border: var(--pim-line-strong);
+  --finance-selected: var(--pim-blue-tint);
+  --finance-primary: var(--pim-blue);
+  background: var(--pim-surface);
+  color: var(--pim-text);
+}
+html[data-uonify-theme="dark"] .ecommerce-workbench :is(
+  .product-center, .product-center-header, .product-editor-surface,
+  .product-drawer, .product-search, .product-filter-panel, .product-bulk-bar,
+  .product-sidebar-toggle, .product-filter-trigger, .secondary-action
+) {
+  background: var(--pim-surface);
+  border-color: var(--pim-line);
+  color: var(--pim-text);
+}
+html[data-uonify-theme="dark"] .ecommerce-workbench :is(.product-sidebar, .product-edge) {
+  background: var(--pim-surface-soft); border-color: var(--pim-line);
+}
+html[data-uonify-theme="dark"] .ecommerce-workbench :is(
+  .product-catalog-item:hover, .product-sidebar-toggle:hover,
+  .product-editor-tabs button[aria-selected="true"]
+) { background: var(--pim-blue-tint); color: var(--pim-blue); }
+html[data-uonify-theme="dark"] .ecommerce-workbench .product-search:focus-within {
+  background: var(--pim-surface-soft); border-color: var(--pim-blue);
+}
+html[data-uonify-theme="dark"] .ecommerce-orders-workspace :is(input, select, textarea) {
+  color: var(--pim-text); border-color: var(--pim-line-strong);
+}
+html[data-uonify-theme="dark"] .ecommerce-orders-workspace :is(select, .orders-advanced input) {
+  background-color: var(--pim-surface);
+}
+html[data-uonify-theme="dark"] .ecommerce-orders-workspace input::placeholder {
+  color: var(--pim-muted);
+}

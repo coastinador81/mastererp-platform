@@ -1,3 +1,5 @@
+@import './appearance.css';
+
 .workspace-column.is-module > .workspace:has(> .ecommerce-workbench) {
   place-self: stretch;
   inline-size: 100%;
