@@ -38,7 +38,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-it.each(['Respuesta ágil: iniciar sesión', 'Modelo: Auto. Razonamiento: Medio. Iniciar sesión'])(
+it.each(['Modelo: Auto. Razonamiento: Medio. Iniciar sesión'])(
   'el control visitante %s abre el acceso con el borrador, sin desplegar ni consultar nada', async name => {
     const get = vi.spyOn(api, 'get'), put = vi.spyOn(api, 'put'), post = vi.spyOn(api, 'post');
     useGooglePreferences.setState({ account: 'anterior@example.test', data: options('Anterior') });

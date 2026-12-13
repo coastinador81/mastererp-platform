@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { PanelLeftOpen } from 'lucide-react';
 import { useLocation } from 'react-router';
 import type { EstudioClipClient } from '../../api/estudioClip';
 import { httpEstudioElementsClient, type EstudioElementsClient } from '../../api/estudioElements';
@@ -8,7 +7,8 @@ import { prefetchEstudioMedia } from '../../model/estudioMediaCache';
 import { serviceIcon } from '../../model/services';
 import { EstudioElementDialog } from './EstudioElementDialog';
 import type { EstudioNavigationState } from './EstudioElementsView';
-import { EstudioLibrary, askUonyInEstudio, estudioEmptyTitle, useEstudioLibrary } from './EstudioLibrary';
+import { askUonyInEstudio, estudioEmptyTitle, useEstudioLibrary } from './EstudioLibrary';
+import { EstudioLibraryPane } from './EstudioLibraryPane';
 import { EstudioStage } from './EstudioStage';
 import '../../styles/estudio-view.css';
 import '../../styles/estudio-elements.css';
@@ -43,7 +43,6 @@ export function EstudioView({ client, elementsClient = httpEstudioElementsClient
   // X de la pieza (boceto v3): el centro queda libre hasta que el cliente elija otra.
   const [closed, setClosed] = useState(false);
   // Icono de panel (boceto v3): la Biblioteca se oculta y la pieza ocupa el ancho; el mismo icono la devuelve.
-  const [libraryHidden, setLibraryHidden] = useState(false);
   const { shown, created, views, checking, filter, query } = library;
   const filteredOut = created.length > 0 && shown.length === 0;
 
@@ -63,17 +62,8 @@ export function EstudioView({ client, elementsClient = httpEstudioElementsClient
   return (
     <div className="estudio-view">
       <h1 className="sr-only">Estudio</h1>
-      {libraryHidden ? (
-        <aside className="estudio-library is-collapsed" aria-label="Biblioteca oculta">
-          <button type="button" className="estudio-icon-button" aria-label="Mostrar la Biblioteca" title="Mostrar la Biblioteca"
-            onClick={() => setLibraryHidden(false)}>
-            <PanelLeftOpen size={17} strokeWidth={1.8} aria-hidden="true" />
-          </button>
-        </aside>
-      ) : (
-        <EstudioLibrary library={library} elements={elements} client={client} selectedKey={selected?.key}
-          onSelect={choose} onNewElement={() => setCreating(true)} onCollapse={() => setLibraryHidden(true)} />
-      )}
+      <EstudioLibraryPane library={library} elements={elements} client={client} selectedKey={selected?.key}
+        onSelect={choose} onNewElement={() => setCreating(true)} />
       {selected ? (
         <EstudioStage key={selected.key} entry={selected} view={views[selected.key]}
           onDelete={async () => { await library.remove(selected); setChosen(null); }} onClose={() => setClosed(true)} />
