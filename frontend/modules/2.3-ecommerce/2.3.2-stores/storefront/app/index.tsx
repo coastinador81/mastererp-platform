@@ -36,7 +36,7 @@ type StoryItem = {
 
 export default function HomePage() {
   const principal = <PrincipalHomePage />;
-  return Platform.OS === 'web' && process.env.EXPO_PUBLIC_STOREFRONT_AISLES_PREVIEW === 'true'
+  return Platform.OS === 'web' && process.env.EXPO_PUBLIC_STOREFRONT_AISLES_PREVIEW === 'true' && storefrontConfig.domain === 'tienda-dev.uonify.com'
     ? <ShoppingAisles>{principal}</ShoppingAisles> : principal;
 }
 
@@ -67,7 +67,7 @@ function PrincipalHomePage() {
     { key: 'recipes', label: 'Recetas', icon: 'restaurant-outline', image: recipePhoto, prompt: 'Quiero ideas para una receta con productos de la tienda' },
     { key: 'categories', label: 'Categorías', icon: 'grid-outline' as const, image: categoryPhoto, onPress: () => router.push('/catalog') },
   ];
-  const aislePreview = Platform.OS === 'web' && process.env.EXPO_PUBLIC_STOREFRONT_AISLES_PREVIEW === 'true';
+  const aislePreview = Platform.OS === 'web' && process.env.EXPO_PUBLIC_STOREFRONT_AISLES_PREVIEW === 'true' && storefrontConfig.domain === 'tienda-dev.uonify.com';
   const bannerWidth = aislePreview ? Math.min(width, 440) - 32 : Math.max(264, Math.min(520, (Math.min(width, 440) - 32) * 0.84));
   const banners = [
     {

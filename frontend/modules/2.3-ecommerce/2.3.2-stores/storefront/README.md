@@ -545,7 +545,7 @@ Decisión de Andrea (11-12-2026): restaurar exclusivamente en TuMandaito la pale
 Decisión comercial de Andrea (11-12-2026): Salas Correia no ofrece asistente IA. Su botón central amarillo abre Carrinho, muestra unidades y confirma incrementos con un pulso breve. El host no monta ShoppingAssistant ni acepta aperturas programáticas para ese dominio, y se ocultan accesos por prompts en Home. TuMandaito y otras tiendas conservan IA. Es configuración de presentación, no cambia permisos backend. Validación typecheck/lint/tests pendiente del propietario.
 
 
-## Pasillos — prototipo corregido, sólo local
+## Pasillos — prototipo corregido, habilitación DEV
 
 La bandera `EXPO_PUBLIC_STOREFRONT_AISLES_PREVIEW=true` activa en web la
 navegación Principal → Despensa → Desayuno → Limpieza. Principal monta la
@@ -560,8 +560,11 @@ nombre de categoría para esta revisión local; no es una configuración persist
 ni una nueva clasificación del catálogo. La asignación definitiva, banners
 editoriales propios y el orden comercial quedan por acordar. Se usan imágenes,
 productos, carrito y disponibilidad existentes del nodo; no se crean datos.
-Sin la bandera se conserva la portada previa, también en los builds de DEV.
-No se ha publicado.
+Sin la bandera se conserva la portada previa. El workflow `publish-storefront-dev.yml`
+activa la bandera para revisión en DEV, por autorización del propietario. El código
+limita esta vista a `tienda-dev.uonify.com` (también al usar su configuración local);
+Salas Correia y los demás dominios conservan su portada. El resultado de despliegue
+debe verificarse en GitHub Actions y en el sitio; esta documentación no lo acredita.
 
 Código: `src/components/ShoppingAisles.tsx` y `shopping-aisles.css`.
 Pruebas: `node --test src/shopping-aisles.test.mjs`.
