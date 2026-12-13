@@ -276,7 +276,7 @@ def test_card_is_card_safe_and_carries_only_the_spanish_summary():
     card = _quote(c, now)
     assert card['kind'] == 'plan' and card['threadId'] == THREAD
     assert card['title'] == BRIEF['titleEs']
-    assert card['scenes'] == [{'index': 1, 'title': BRIEF['summaryEs'], 'subtitle': 'Calidad media'}]
+    assert card['scenes'] == [{'index': 1, 'title': BRIEF['summaryEs'], 'subtitle': 'Auto (Uony)'}]
     assert card['meta'] == {'format': 'Vídeo rápido', 'scenes': 1, 'durationSec': 8,
                             'aspect': '16:9', 'resolution': '720p',
                             'engineLabel': 'Vídeo con IA de Google'}
@@ -347,7 +347,7 @@ def test_the_scene_title_fits_the_interface_guard_even_with_an_emoji():
     c, now = FakeConnection(), datetime.now(timezone.utc)
     fits = '\U0001F98A ' + 'z' * 117                   # 119 puntos de código y 120 unidades UTF-16
     card = _quote(c, now, brief={**BRIEF, 'summaryEs': fits})
-    assert card['scenes'] == [{'index': 1, 'title': fits, 'subtitle': 'Calidad media'}] and _ui_length(card['scenes'][0]['title']) == 120
+    assert card['scenes'] == [{'index': 1, 'title': fits, 'subtitle': 'Auto (Uony)'}] and _ui_length(card['scenes'][0]['title']) == 120
     too_long = fits + 'z'                              # 120 puntos de código, que pydantic admite, y 121 unidades
     c = FakeConnection()
     with pytest.raises(ClipsOnlyTextQuoteError) as caught:
@@ -427,7 +427,7 @@ def test_high_quality_text_video_uses_veo_31_and_says_so_on_the_card():
     (row,) = c.state['quotes'].values()
     (operation,) = row['quote_snapshot']['execution']['requestOperations']
     assert operation['model'] == 'veo-3.1-generate-001'
-    assert card['meta']['format'] == 'Vídeo de calidad' and card['scenes'][0]['subtitle'] == 'Calidad alta'
+    assert card['meta']['format'] == 'Vídeo de calidad' and card['scenes'][0]['subtitle'] == 'Auto (Uony)'
 
 
 @pytest.mark.parametrize('seconds, veo_usd, total', [(4, '0.40', '0.42'), (6, '0.60', '0.62')])

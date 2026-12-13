@@ -26,6 +26,7 @@ _FRAME_MODE = 'reference_image_to_video'
 # rechaza Omni DIRECTAMENTE, sin depender del host-gate aguas abajo. Resultado = solo Veo 3.1 Fast
 # (el id literal vive en el catálogo, no aquí: guard H8 de literales).
 _FRAME_MODELS = models_with_verified_mode(_FRAME_MODE) & veo_model_ids()
+FRAME_MODELS = _FRAME_MODELS   # público: los Veo que saben animar una imagen (12-12: Veo 3.1 y Veo 3.1 Fast)
 _FRAME_MIMES = frozenset({'image/png', 'image/jpeg'})     # frame spec: PNG/JPEG, nunca WebP
 _HASH = re.compile(r'[0-9a-f]{64}\Z')
 _BUCKET = re.compile(r'[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]\Z')
@@ -74,7 +75,7 @@ def veo_first_frame_request(project: str, model: str, prompt: str,
     """
     _check_common(project, prompt)
     if model not in _FRAME_MODELS:
-        raise ValueError('image→video (primer fotograma) solo verificado en Veo 3.1 Fast.')
+        raise ValueError('image→video (primer fotograma) solo verificado en Veo 3.1 y Veo 3.1 Fast.')
     if aspect_ratio not in VERIFIED_VIDEO_ASPECTS:
         raise ValueError('Proporción de vídeo no verificada (solo 16:9 o 9:16).')
     if duration_seconds is not None and duration_seconds not in VERIFIED_VIDEO_DURATIONS:

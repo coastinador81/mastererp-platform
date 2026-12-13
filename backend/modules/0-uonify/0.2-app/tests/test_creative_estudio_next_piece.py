@@ -106,8 +106,12 @@ def test_mandan_en_imagen_y_video_y_no_tocan_lo_demas(monkeypatch):
     assert route.apply_next_piece('prepare_image', {'a': 1}, image, **kw)['model'] == 'gemini-nano-banana-3'
     auto = route.NextPiece(kind='image')
     assert 'model' not in route.apply_next_piece('prepare_image', {'a': 1}, auto, **kw)
-    assert route.apply_next_piece('prepare_shot_video', {'a': 1}, video, **kw) == {
-        'a': 1, 'aspectRatio': '9:16', 'durationSeconds': 4}
+    # 12-12: el plano desde su imagen también usa el Veo elegido; Uony nunca pone el modelo por su cuenta.
+    assert route.apply_next_piece('prepare_shot_video', {'a': 1, 'model': 'x'}, video, **kw) == {
+        'a': 1, 'aspectRatio': '9:16', 'durationSeconds': 4, 'model': 'veo-3.1-generate-001'}
+    auto_video = route.NextPiece(kind='video')
+    assert route.apply_next_piece('prepare_shot_video', {'a': 1, 'model': 'x'}, auto_video, **kw) == {
+        'a': 1, 'aspectRatio': '16:9', 'durationSeconds': 8}
     assert route.apply_next_piece('prepare_music', {'a': 1}, video, **kw) == {'a': 1}
     assert route.apply_next_piece('prepare_image', {'a': 1}, None, **kw) == {'a': 1}
 

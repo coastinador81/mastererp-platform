@@ -105,6 +105,8 @@ def apply_next_piece(tool_name: str, args: dict, settings: NextPiece | None, *, 
     if settings is None or not isinstance(args, dict):
         return args
     model = chosen_model(settings)
+    if tool_name in (image_tool, video_tool, shot_tool):   # el modelo lo pone solo el servidor, nunca Uony
+        args = {key: value for key, value in args.items() if key != 'model'}
     if tool_name == image_tool:
         chosen = {'model': model} if settings.kind == 'image' and model else {}
         return {**args, 'aspectRatio': settings.aspect, 'quality': 'media', **chosen}
@@ -113,7 +115,8 @@ def apply_next_piece(tool_name: str, args: dict, settings: NextPiece | None, *, 
         return {**args, 'aspectRatio': settings.aspect, 'quality': 'media', 'durationSeconds': settings.duration,
                 **chosen}
     if shot_tool and tool_name == shot_tool:
-        return {**args, 'aspectRatio': settings.aspect, 'durationSeconds': settings.duration}
+        chosen = {'model': model} if settings.kind == 'video' and model else {}
+        return {**args, 'aspectRatio': settings.aspect, 'durationSeconds': settings.duration, **chosen}
     return args
 
 

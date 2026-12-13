@@ -77,8 +77,10 @@ def veo_rate_estimate(request: VideoRequest) -> MediaRateEstimate:
     rates = veo_audio_720p_usd_per_second()
     if not isinstance(request, VideoRequest) or request.model not in rates:
         raise ValueError('La tarifa solo corresponde a Veo 3.1/Fast.')
-    if request.mode == 'reference_to_video' and request.model != ModelId.VEO_31_FAST:
-        raise ValueError('Solo se auditó referencia con Veo 3.1 Fast.')
+    # 12-12 (dueño): el plano desde su imagen también con Veo 3.1 (misma fila VEO_STANDARD, 0,40 $/s).
+    if (request.mode == 'reference_to_video'
+            and request.model not in (ModelId.VEO_31_FAST, ModelId.VEO_31)):
+        raise ValueError('Solo se auditó referencia con Veo 3.1 y Veo 3.1 Fast.')
     body = request.body
     params = body.get('parameters', {})
     expected_seconds = _audited_seconds(request.mode, params)

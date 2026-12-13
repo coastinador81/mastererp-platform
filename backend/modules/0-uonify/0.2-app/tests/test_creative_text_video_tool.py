@@ -110,7 +110,7 @@ def test_finish_quotes_once_with_a_stable_request_and_writes_the_server_reply():
     card = outcome.card
     assert card == project_estudio_card(card) and set(card) <= MIGRATION_KEYS and 'items' not in card
     assert card['threadId'] == estudio_clip_thread_id(CHAT_THREAD) and card['maxEur'] == '0.82'
-    assert card['title'] == BRIEF['titleEs'] and card['scenes'] == [{'index': 1, 'title': BRIEF['summaryEs'], 'subtitle': 'Calidad media'}]
+    assert card['title'] == BRIEF['titleEs'] and card['scenes'] == [{'index': 1, 'title': BRIEF['summaryEs'], 'subtitle': 'Auto (Uony)'}]
     # D-PROTECCIÓN: ni la instrucción en inglés, ni USD, ni ids de modelo, ni huellas.
     rendered = json.dumps(card, ensure_ascii=False) + outcome.reply
     assert BRIEF['scene'] not in rendered and 'USD' not in rendered and '$' not in rendered

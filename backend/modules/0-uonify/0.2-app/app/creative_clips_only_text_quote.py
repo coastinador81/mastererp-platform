@@ -76,7 +76,7 @@ def _text_plan_card(thread_id: str, title: str, summary: str, aspect_ratio: str,
                  'durationSec': seconds, 'aspect': aspect_ratio,
                  'resolution': TEXT_VIDEO_RESOLUTION, 'engineLabel': 'Vídeo con IA de Google'},
         # La calidad va en el subtítulo: la 148 no admite claves nuevas en meta.
-        'scenes': [{'index': 1, 'title': summary, 'subtitle': display_name(model) if model else QUALITY_LABELS[quality]}],
+        'scenes': [{'index': 1, 'title': summary, 'subtitle': display_name(model) if model else 'Auto (Uony)'}],
         'items': [{'index': 1, 'title': 'Clip', 'state': 'enCola'}],
         'maxEur': max_eur,
         'payer': 'customer_google_project',
