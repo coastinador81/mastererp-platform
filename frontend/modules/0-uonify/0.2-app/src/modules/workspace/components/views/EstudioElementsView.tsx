@@ -19,6 +19,7 @@ import { EstudioLibraryPane } from './EstudioLibraryPane';
 import '../../styles/conversation-estudio-cards.css';
 import '../../styles/estudio-view.css';
 import '../../styles/estudio-elements.css';
+import '../../styles/estudio-responsive.css';
 
 type Tab = 'all' | EstudioElementType;
 const TABS: readonly Tab[] = ['all', ...ESTUDIO_ELEMENT_TYPES];

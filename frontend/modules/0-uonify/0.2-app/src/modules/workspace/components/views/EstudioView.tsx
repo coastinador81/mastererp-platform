@@ -12,6 +12,7 @@ import { EstudioLibraryPane } from './EstudioLibraryPane';
 import { EstudioStage } from './EstudioStage';
 import '../../styles/estudio-view.css';
 import '../../styles/estudio-elements.css';
+import '../../styles/estudio-responsive.css';
 
 export { askUonyInEstudio };
 
