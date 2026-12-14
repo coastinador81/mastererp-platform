@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { shoppingFloors } from './ShoppingFloors';
 type Root = RefObject<ComponentRef<typeof View> | null>;
-/** Reserve vertical gestures in the logo and lower navigation; content keeps native scroll. */
+/** Whole-screen floor gestures yield to product dragging and scrollable content. */
 export function useFloorEdgeSwipe(enabled: boolean, level: string | undefined, header: Root, content: Root, nav: Root) {
   const router = useRouter();
   useEffect(() => {
@@ -17,21 +17,25 @@ export function useFloorEdgeSwipe(enabled: boolean, level: string | undefined, h
     const styles = zones.map(node => ({node, value:node.style.getPropertyValue('touch-action'), priority:node.style.getPropertyPriority('touch-action')}));
     // The content fallback is used only on mock restaurant floors (no real catalog).
     for (const {node} of styles) node.style.setProperty('touch-action','pan-x','important');
-    let start: {id:number;x:number;y:number;direction:number} | null = null;
+    let start: {id:number;x:number;y:number;canAscend:boolean;canDescend:boolean} | null = null;
     let suppressUntil = 0;
     const begin = (event: globalThis.TouchEvent) => {
       start = null;
       if (event.touches.length !== 1 || event.target instanceof Element && event.target.closest('[data-product-drag-surface],input,textarea,[role="scrollbar"]')) return;
-      const touch = event.touches[0], box = root.getBoundingClientRect(), headerBox = top.getBoundingClientRect();
-      const x = touch.clientX-box.left;
-      if (x < 0 || x > box.width) return;
-      const inLogo = touch.clientY >= headerBox.top && touch.clientY <= headerBox.bottom+96;
-      const navBox = bottom?.getBoundingClientRect();
-      const inBottom = touch.clientY >= (navBox ? navBox.top-96 : box.bottom-152) && touch.clientY <= box.bottom;
-      if (inLogo || inBottom) start = {id:touch.identifier,x:touch.clientX,y:touch.clientY,direction:inLogo?-1:1};
+      const touch = event.touches[0], box = root.getBoundingClientRect();
+      if (touch.clientX<box.left || touch.clientX>box.right || touch.clientY<box.top || touch.clientY>box.bottom) return;
+      let element = event.target instanceof Element ? event.target : null;
+      let scroll: HTMLElement | null = null;
+      while (element && element!==root) {
+        if(element instanceof HTMLElement && /auto|scroll/.test(getComputedStyle(element).overflowY) && element.scrollHeight>element.clientHeight+2){scroll=element;break;}
+        element=element.parentElement;
+      }
+      start = {id:touch.identifier,x:touch.clientX,y:touch.clientY,
+        canAscend:!scroll || scroll.scrollTop<=1,
+        canDescend:!scroll || scroll.scrollTop+scroll.clientHeight>=scroll.scrollHeight-2};
     };
     const movement = (touch: Touch) => start ? {dx:touch.clientX-start.x,dy:touch.clientY-start.y} : null;
-    const deliberate = (dx:number,dy:number) => Boolean(start && Math.abs(dy)>8 && Math.abs(dy)>Math.abs(dx)*1.1 && (start.direction===-1?dy>0:dy<0));
+    const deliberate = (dx:number,dy:number) => Boolean(start && Math.abs(dy)>8 && Math.abs(dy)>Math.abs(dx)*1.1 && (dy>0?start.canAscend:start.canDescend));
     const move = (event: globalThis.TouchEvent) => {
       if (!start || event.touches.length!==1) {start=null;return;}
       const touch=Array.from(event.touches).find(item=>item.identifier===start?.id);
@@ -44,7 +48,7 @@ export function useFloorEdgeSwipe(enabled: boolean, level: string | undefined, h
       if(current && delta && deliberate(delta.dx,delta.dy) && Math.abs(delta.dy)>=28) {
         if(event.cancelable)event.preventDefault();event.stopPropagation();suppressUntil=Date.now()+700;
         const found=shoppingFloors.findIndex(floor=>floor.id===level), index=found<0?2:found;
-        const next=index+current.direction;
+        const next=index+(delta.dy>0?-1:1);
         if(next>=0 && next<shoppingFloors.length)router.setParams({nivel:shoppingFloors[next].id});
       }
       start=null;

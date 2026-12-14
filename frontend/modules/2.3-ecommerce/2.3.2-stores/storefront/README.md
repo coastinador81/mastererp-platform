@@ -677,3 +677,10 @@ guardar pt-PT, recargar, elegir español sin perder carrito/ruta; editar un text
 solo en Salas y comprobar que TuMandaito no cambia; exportar/importar conservando
 una personalización; comprobar permiso de solo lectura y conflicto de versión.
 No se ejecutaron suites, despliegues ni SQL para esta entrega.
+
+El gesto de niveles ahora puede empezar en cualquier zona de la pantalla
+principal, además de cabecera y pie. Se excluyen tarjetas de producto, campos y
+el deslizador para conservar sus interacciones. En contenido desplazable, el
+scroll tiene prioridad: bajar el dedo desde el inicio sube de nivel y subirlo
+desde el final baja al siguiente. En zonas sin scroll admite ambas direcciones.
+No se captura el gesto horizontal ni se habilita en fichas o asistente abiertos.
