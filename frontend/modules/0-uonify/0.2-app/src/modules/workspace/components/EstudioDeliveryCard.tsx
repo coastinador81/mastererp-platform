@@ -15,14 +15,17 @@ const DELIVERY_TEXT = 'Tu pieza está hecha. Estamos terminando de guardarla en 
  *  cuando el cliente sí tiene que hacer algo (p. ej., reconectar su Drive): el mensaje card-safe del servidor.
  *  `secondary`: en una tarjeta de vídeo del chat que no es la activa, «Comprobar de nuevo» va como botón secundario
  *  (un solo botón sólido por vista). */
-export function EstudioDeliveryCard({ eyebrow, text, onRecheck, onChangePhoto, secondary = false }: { eyebrow: string; text?: string; onRecheck: () => void; onChangePhoto?: () => void; secondary?: boolean }) {
+/** 14-12 (dueño): con el permiso de Google caducado, «Comprobar de nuevo» no arregla nada. `onReconnect` pone delante
+ *  «Volver a conectar Google», que abre la tarjeta de Google del chat con su «Volver a autorizar Google». */
+export function EstudioDeliveryCard({ eyebrow, text, onRecheck, onChangePhoto, onReconnect, secondary = false }: { eyebrow: string; text?: string; onRecheck: () => void; onChangePhoto?: () => void; onReconnect?: () => void; secondary?: boolean }) {
   return (
     <section className="estudio-card" aria-label={text ? 'Tu pieza se creó; falta guardarla en tu Google Cloud' : 'Tu pieza se creó; se está guardando en tu Google Cloud'} role="status">
       <p className="estudio-eyebrow">{eyebrow}</p>
       <h3 className="estudio-title">Tu pieza se creó</h3>
       <p className="estudio-meta">{text ?? DELIVERY_TEXT}</p>
       <div className="estudio-actions">
-        <button type="button" className={secondary ? 'estudio-secondary' : 'estudio-primary'} onClick={onRecheck}><Icon name="refresh-cw" size={14} /> Comprobar de nuevo</button>
+        {onReconnect ? <button type="button" className={secondary ? 'estudio-secondary' : 'estudio-primary'} onClick={onReconnect}>Volver a conectar Google</button> : null}
+        <button type="button" className={secondary || onReconnect ? 'estudio-secondary' : 'estudio-primary'} onClick={onRecheck}><Icon name="refresh-cw" size={14} /> Comprobar de nuevo</button>
         {onChangePhoto ? <button type="button" className="estudio-secondary" onClick={onChangePhoto}><Icon name="image" size={14} /> Empezar otro</button> : null}
       </div>
     </section>

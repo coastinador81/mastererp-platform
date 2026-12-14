@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { EstudioClipClient } from '../api/estudioClip';
 import { focusComposer } from '../hooks/actions';
+import { openGoogleConnection } from '../hooks/connectionRequest';
 import { CHAT_CLIP_NOT_CHARGED, CHAT_CLIP_UNKNOWN, useChatClip } from '../hooks/chatClip';
 import type { ChatClipPhase } from '../model/chatClip';
 import type { EstudioCard } from '../model/estudioCard';
@@ -44,7 +45,7 @@ const RESULT: EstudioResultState = {
 export interface ClipCardGroup { createTick: number; onPhase: (quoteId: string, phase: ChatClipPhase) => void }
 
 export function ConversationClipCard({ card, quoteId, active, last, client, group }: { card: EstudioCard; quoteId: string; active: boolean; last: boolean; client?: EstudioClipClient; group?: ClipCardGroup }) {
-  const { phase, card: progress, message, hasJob, create, recheck, saveToDrive, drive } = useChatClip({ plan: card, quoteId, client });
+  const { phase, card: progress, message, needsGoogle, hasJob, create, recheck, saveToDrive, drive } = useChatClip({ plan: card, quoteId, client });
   const onPhase = group?.onPhase;
   const createTick = group?.createTick ?? 0;
   useEffect(() => { onPhase?.(quoteId, phase); }, [onPhase, quoteId, phase]);
@@ -65,7 +66,7 @@ export function ConversationClipCard({ card, quoteId, active, last, client, grou
   if (phase === 'expired') return <ConversationEstudioCard card={card} active={active} planState={{ note: CHAT_CLIP_EXPIRED }} />;
   if (progress) return <ConversationEstudioCard card={progress} active={live} resultState={{ ...RESULT, onSaveDrive: saveToDrive, driveSaving: drive.saving, driveMessage: drive.message }} />;
   if (phase === 'delivering') {
-    return <EstudioDeliveryCard eyebrow={message ? 'Guardado pendiente' : 'Guardándose en tu Google Cloud'} text={message ?? undefined} onRecheck={recheck} secondary={!live} />;
+    return <EstudioDeliveryCard eyebrow={message ? 'Guardado pendiente' : 'Guardándose en tu Google Cloud'} text={message ?? undefined} onRecheck={recheck} onReconnect={needsGoogle ? openGoogleConnection : undefined} secondary={!live} />;
   }
   if (phase === 'deliveryFailed') return <EstudioDeliveryCard eyebrow={DELIVERY_FAILED_LABEL} text={DELIVERY_FAILED_TEXT} onRecheck={recheck} secondary={!live} />;
 
