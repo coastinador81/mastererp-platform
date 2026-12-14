@@ -82,7 +82,7 @@ export function SocialConnectionSettings({ network }: Props) {
     {state.isPending ? <p role="status">Comprobando tu conexión…</p> : state.isError || !item ? <p role="alert">No podemos comprobar la conexión. <button className="nxs-text-button" onClick={() => void state.refetch()}>Reintentar</button></p> : <>
       <div className="nxs-detail-status"><span>Estado</span><strong>{item.status === 'connected' ? 'Conectado' : item.status === 'reauthorize' ? 'Requiere autorización' : item.status === 'app_pending' ? 'En revisión por la red' : 'Sin conectar'}</strong></div>
       {item.account && <div className="nxs-detail-account"><span>Cuenta</span><strong>{item.account}</strong></div>}
-      {item.privateOnly && item.status === 'connected' && <p className="nxs-detail-note">Mientras {item.name} revisa la app de Uonify, tus vídeos se publican en privado. Podrás hacerlos públicos desde {item.name}.</p>}
+      {item.privateOnly && item.status === 'connected' && <p className="nxs-detail-note">Mientras {item.name} revisa la app de Uonify, tus vídeos se publican en privado. Podrás hacerlos públicos desde {item.name}.{item.id === 'tiktok' ? ' Hasta entonces, tu cuenta de TikTok tiene que estar en privado.' : ''}</p>}
       <h3>Permisos que autorizas</h3><ul>{PERMISSIONS[network].map(text => <li key={text}>{text}.</li>)}</ul>
       <p className="nxs-detail-note">Uony nunca publica por su cuenta: cada publicación sale de tu clic en «Publicar».</p>
       {item.status === 'app_pending' ? <p className="nxs-detail-note">{item.name} está revisando la app de Uonify. Podrás conectarla en cuanto la apruebe.</p>

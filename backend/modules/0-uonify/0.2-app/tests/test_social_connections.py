@@ -157,6 +157,20 @@ def test_errores_saneados():
         raise AssertionError('debía fallar')
 
 
+
+def test_tiktok_sin_auditar_pide_cuenta_privada_sin_retirar_el_permiso():
+    class Private(FakeHttp):
+        def _answer(self, method, url, kw):
+            if url.endswith('creator_info/query/'):
+                return Answer({'data': {'privacy_level_options': ['SELF_ONLY']}})
+            return Answer({'error': {'code': 'unaudited_client_can_only_post_to_private_accounts'}}, status=403)
+    try:
+        social_publish.tiktok(Private(), 't', {'id': 'x'}, b'a', {'title': 't', 'caption': '', 'private': True})
+    except SocialError as error:
+        assert error.code == 'private_account_required'
+    else:
+        raise AssertionError('debía fallar')
+
 def test_una_sola_pieza_por_publicacion(environment):
     config, provider, database = environment
     with client_for(config, provider) as client:

@@ -15,7 +15,28 @@ LINKEDIN_VERSION = '202511'
 TIKTOK_CHUNK = 10 * 1024 * 1024
 
 
+# Códigos de la red que NO significan permiso retirado: la conexión sigue válida.
+NETWORK_CODES = {
+    # TikTok, app sin auditar: solo publica en cuentas privadas.
+    'unaudited_client_can_only_post_to_private_accounts': 'private_account_required',
+    'spam_risk_too_many_posts': 'rate_limited',
+    'spam_risk_user_banned_from_posting': 'posting_blocked',
+}
+
+
+def _network_code(response):
+    try:
+        error = response.json().get('error')
+    except ValueError:
+        return None
+    return error.get('code') if isinstance(error, dict) else None
+
+
 def _check(response, code='publish_failed'):
+    if response.status_code == 403:
+        mapped = NETWORK_CODES.get(_network_code(response))
+        if mapped:
+            raise SocialError(mapped)
     if response.status_code in (401, 403):
         raise SocialError('reauthorize')
     if response.status_code == 429:
