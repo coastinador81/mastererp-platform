@@ -27,6 +27,8 @@ MESSAGES = {
     'not_connected_drive': 'Conecta Google Drive para publicar tus vídeos de Estudio.',
     'cloud_unavailable': 'No puedo leer la pieza en tu Google Cloud. Vuelve a conectarlo en Nexus.',
     'piece_not_ready': 'Esa pieza de Estudio aún no está lista.',
+    'private_account_required': 'Mientras TikTok revisa la app de Uonify, solo puede publicar en cuentas privadas. Pon tu cuenta de TikTok en privado (Ajustes y privacidad > Privacidad > Cuenta privada) y vuelve a publicar.',
+    'posting_blocked': 'La red no permite publicar ahora desde esta cuenta. Revisa los avisos en la propia red.',
 }
 
 
