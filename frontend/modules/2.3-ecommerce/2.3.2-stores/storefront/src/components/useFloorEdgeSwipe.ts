@@ -21,17 +21,17 @@ export function useFloorEdgeSwipe(enabled: boolean, level: string | undefined, h
     let suppressUntil = 0;
     const begin = (event: globalThis.TouchEvent) => {
       start = null;
-      if (event.touches.length !== 1) return;
+      if (event.touches.length !== 1 || event.target instanceof Element && event.target.closest('[data-product-drag-surface],input,textarea,[role="scrollbar"]')) return;
       const touch = event.touches[0], box = root.getBoundingClientRect(), headerBox = top.getBoundingClientRect();
       const x = touch.clientX-box.left;
-      if (x < box.width*.18 || x > box.width*.82) return;
-      const inLogo = touch.clientY >= headerBox.top && touch.clientY <= headerBox.bottom;
+      if (x < box.width*.06 || x > box.width*.94) return;
+      const inLogo = touch.clientY >= headerBox.top && touch.clientY <= headerBox.bottom+28;
       const navBox = bottom?.getBoundingClientRect();
-      const inBottom = touch.clientY >= (navBox ? navBox.top+12 : box.bottom-52) && touch.clientY <= box.bottom;
+      const inBottom = touch.clientY >= (navBox ? navBox.top-32 : box.bottom-88) && touch.clientY <= box.bottom;
       if (inLogo || inBottom) start = {id:touch.identifier,x:touch.clientX,y:touch.clientY,direction:inLogo?-1:1};
     };
     const movement = (touch: Touch) => start ? {dx:touch.clientX-start.x,dy:touch.clientY-start.y} : null;
-    const deliberate = (dx:number,dy:number) => Boolean(start && Math.abs(dy)>10 && Math.abs(dy)>Math.abs(dx)*1.4 && (start.direction===-1?dy>0:dy<0));
+    const deliberate = (dx:number,dy:number) => Boolean(start && Math.abs(dy)>8 && Math.abs(dy)>Math.abs(dx)*1.25 && (start.direction===-1?dy>0:dy<0));
     const move = (event: globalThis.TouchEvent) => {
       if (!start || event.touches.length!==1) {start=null;return;}
       const touch=Array.from(event.touches).find(item=>item.identifier===start?.id);
@@ -41,7 +41,7 @@ export function useFloorEdgeSwipe(enabled: boolean, level: string | undefined, h
     const end = (event: globalThis.TouchEvent) => {
       const current=start, touch=Array.from(event.changedTouches).find(item=>item.identifier===current?.id);
       const delta=touch && movement(touch);
-      if(current && delta && deliberate(delta.dx,delta.dy) && Math.abs(delta.dy)>=64) {
+      if(current && delta && deliberate(delta.dx,delta.dy) && Math.abs(delta.dy)>=44) {
         if(event.cancelable)event.preventDefault();event.stopPropagation();suppressUntil=Date.now()+700;
         const found=shoppingFloors.findIndex(floor=>floor.id===level), index=found<0?2:found;
         const next=index+current.direction;

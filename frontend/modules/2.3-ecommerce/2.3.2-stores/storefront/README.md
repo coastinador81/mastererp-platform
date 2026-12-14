@@ -599,3 +599,8 @@ normal sigue recorriendo el contenido. Validación táctil real pendiente.
 El cambio de nivel desplaza un carril vertical de 420 ms, mediante las zonas de arrastre. La planta principal se mantiene montada, conservando su estado.
 Solo el nivel activo admite interacción; `prefers-reduced-motion` elimina la
 transición. Pendiente confirmar el acabado en dispositivo táctil.
+
+Ajuste de comodidad de los niveles: zonas horizontales del 6 % al 94 % del
+ancho; cabecera con 28 px adicionales y borde inferior con 32 px sobre la
+navegación. El cambio requiere 44 px verticales y predominio vertical de 1,25.
+Los gestos horizontales y las rutas ajenas a Principal conservan su manejo.
