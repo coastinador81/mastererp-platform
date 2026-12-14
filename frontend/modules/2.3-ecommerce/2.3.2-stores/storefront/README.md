@@ -365,11 +365,10 @@ retorno de Stripe/PayPal. No se han ejecutado estas pruebas ni cobros.
 
 Corrección de alcance: carrito compacto, selector de cantidad en tarjetas
 horizontales y Fast Checkout son compartidos por todos los storefronts.
-La primera integración de idiomas reutiliza ahora los catálogos de Ecommerce en
-`../../src/messages` y `configuration.localization`. El adaptador `storefront-copy.ts`
-resuelve el idioma configurado y las personalizaciones; la regla de dominio se conserva
-solo para tiendas antiguas sin configuración. Esto todavía NO acredita traducción
-completa del Storefront ni de la administración; ver el estado detallado al final.
+Traducciones pendientes de conexión al módulo canónico de Ecommerce: la búsqueda
+local no lo ha localizado. `storefront-copy.ts` sigue siendo un adaptador temporal
+por dominio y NO acredita la integración de idiomas. No publicar esta dependencia
+como resuelta ni crear un diccionario alternativo al módulo solicitado.
 
 
 La búsqueda dentro de Comprar filtra localmente el catálogo en su propia vista,
@@ -601,9 +600,9 @@ El cambio de nivel desplaza un carril vertical de 420 ms, mediante las zonas de 
 Solo el nivel activo admite interacción; `prefers-reduced-motion` elimina la
 transición. Pendiente confirmar el acabado en dispositivo táctil.
 
-Ajuste de comodidad de los niveles: zonas horizontales del 6 % al 94 % del
-ancho; cabecera con 28 px adicionales y borde inferior con 32 px sobre la
-navegación. El cambio requiere 44 px verticales y predominio vertical de 1,25.
+Ajuste de comodidad de los niveles: zonas horizontales del 0 % al 100 % del
+ancho; cabecera con 96 px adicionales y borde inferior con 96 px sobre la
+navegación. El cambio requiere 28 px verticales y predominio vertical de 1,1.
 Los gestos horizontales y las rutas ajenas a Principal conservan su manejo.
 
 En la ficha TuMandaito, el gesto a la derecha agrega la cantidad seleccionada;
@@ -611,69 +610,3 @@ solo tras completar el agregado local sale la ficha y se abre el siguiente
 producto disponible de la misma categoría que no se haya mostrado en el recorrido.
 Sin relacionado disponible se cierra. Un error conserva la ficha y sus datos.
 El botón Agregar conserva su comportamiento; no genera pedidos ni checkout.
-
-Checkout y login (14-12-2026): antes de abrir Cognito se guardan, en sessionStorage de la pestaña y con caducidad de treinta minutos, solo nodo, identificador del método de entrega y método de pago elegido. El retorno explícito es `/checkout`. El borrador se limita al tenant/dominio/nodo; no guarda dirección, pagador, referencias, precios ni tokens. Al volver, la entrega se resuelve contra los métodos publicados y la cotización se recalcula; el pago debe seguir habilitado antes de enviar. Backend mantiene autoridad de stock, precios y permisos. Se borra al vaciar carrito o completar un pedido sin redirección. Pruebas de persistencia/aislamiento añadidas; pendiente typecheck/lint/tests y prueba interactiva de login por Andrea.
-
-Evidencia facilitada por Andrea: compra Stripe en Salas, pedido ORD-D1C4EBB5B30D por 2,94 EUR, pago confirmado en Storefront y estado Pagado/Confirmado visible en Ecommerce (14-12-2026). Esto acredita esa compra, no PayPal ni el método específico subyacente de Stripe.
-
-
-## Idiomas y traducciones — primera integración (14-12-2026)
-
-Ecommerce es propietario de `frontend/modules/2.3-ecommerce/src/messages`: 431
-textos estáticos existentes de cuenta, carrito, checkout, pedidos y componentes
-se han extraído sin cambiar su texto. `es-ES`, `es-VE` y `pt-PT` distinguen idioma
-y región; `es-VE` comparte el texto español, no su formato regional.
-
-La configuración versionada de tienda guarda `localization.baseLocale`,
-`enabledLocales` y `messages` (solo personalizaciones). El backend valida también
-el alta, no solo PATCH. Las traducciones no necesitan tabla, API ni permisos
-paralelos: siguen la escritura existente de la tienda y su versión. Los paquetes
-compartidos no se copian a cada tienda si no se personalizan.
-
-En Configuración de tienda están los selectores de base/idiomas y el editor de
-original/destino, búsqueda, pendientes, paginación e importación/exportación JSON.
-Importar conserva las personalizaciones existentes y valida original y variables.
-El catálogo personalizado admite hasta 500 textos por idioma, 4000 caracteres por
-texto y 256 KiB en total. No admite código ejecutable ni renderiza HTML.
-
-El selector del Storefront aparece al habilitar más de un idioma. Su preferencia
-se guarda en este navegador, aislada por tenant/dominio; no cambia idioma base,
-moneda, nodo, carrito, sesión ni ruta. El documento web actualiza `lang`. Fechas
-de pedidos y formato de importes utilizan el idioma activo. Las tiendas aún no
-configuradas conservan el comportamiento anterior (Salas en pt-PT). Una elección
-explícita siempre prevalece; no se detecta el idioma desde la moneda o el país.
-
-Lotes locales, desde esta carpeta (no publican datos ni usan servicios externos):
-
-```bash
-node scripts/translations.mjs export --source pt-PT --target es-ES --out /tmp/salas-es-lote.json
-# Después de traducir/revisar el JSON, importarlo desde el editor de la tienda.
-# Opcional: validar y generar solo las personalizaciones localmente:
-node scripts/translations.mjs import --source pt-PT --target es-ES --file /tmp/salas-es-lote.json --out /tmp/salas-es-personalizaciones.json
-```
-
-Los archivos de salida deben ser nuevos: el script no sobrescribe archivos. El
-lote exportado es el que admite la pantalla de importación. El resultado del
-comando import es un mapa de personalizaciones para herramientas, no otro lote.
-No se ofrece traducción automática ni se llama a proveedores de pago.
-
-Pendiente para cerrar la capacidad completa: migrar los textos aún escritos
-directamente (incluidos Home, catálogo, formularios y errores); parametrizar las
-frases interpoladas; traducir la administración/Uonify; completar las pantallas administrativas pendientes; añadir traducción
-de contenido comercial si se prioriza. El selector de alta de Clientes ya recoge
-un locale, pero la integración siguiente conserva ese dato en nuevas altas y lo proyecta
-en el contexto ERP, pero aún no acredita traducción completa de las aplicaciones. La preferencia del comprador todavía es local, no de servidor.
-
-Validaciones preparadas, a ejecutar por Andrea desde Platform:
-
-```bash
-node --test frontend/shared/i18n/*.test.mjs
-PYTHONPATH=backend/shared/tenant-security:backend/modules/2.3-ecommerce/2.3.2-stores python3 -m unittest discover -s backend/modules/2.3-ecommerce/2.3.2-stores/tests -p test_localization.py -v
-```
-
-Además: typecheck/lint/tests/build del Storefront y typecheck/lint de Uonify,
-porque la administración consume el editor de Ecommerce. Smoke en navegador:
-guardar pt-PT, recargar, elegir español sin perder carrito/ruta; editar un texto
-solo en Salas y comprobar que TuMandaito no cambia; exportar/importar conservando
-una personalización; comprobar permiso de solo lectura y conflicto de versión.
-No se ejecutaron suites, despliegues ni SQL para esta entrega.
