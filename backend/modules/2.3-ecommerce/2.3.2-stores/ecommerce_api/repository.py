@@ -133,6 +133,8 @@ class EcommerceRepository:
         payment = {"method": payload["payment_method"], "reference": payload.get("payment_reference")}
         if payload["payment_method"] == "custom":
             payment["methodId"] = payload.get("payment_method_id")
+            if payload.get("payment_fields"):
+                payment["fields"] = payload["payment_fields"]
         result = self.connection.execute(
             "SELECT ventas_digitales.checkout_metodo_entrega_crear(%s,%s,%s,%s,%s,%s::uuid,%s,%s,%s::uuid) value",
             (claims["iss"], claims["sub"], payload["domain"], payload["items"], payload["delivery"],

@@ -96,3 +96,16 @@ destino, personalizar, buscar pendientes y manejar lotes JSON. La traducción
 completa de administración y la propagación del idioma del alta siguen pendientes;
 esta primera integración no habilita una administración enteramente portuguesa.
 Ver `storefront/README.md` en frontend para comandos y pruebas pendientes.
+
+## Métodos manuales personalizados
+
+Se amplía `paymentDetails.customMethods`, no se crea otro proveedor. Cada método
+admite `referenceFormat` (`numeric` por compatibilidad, `text` para referencias
+alfanuméricas de 4–40 caracteres) y hasta cinco `fields` con ID estable, etiqueta,
+tipo `text`/`tel` y obligatoriedad. El checkout recibe `payment_fields` y SQL valida
+los valores contra la configuración autorizada de la tienda; no acepta campos
+adicionales. Los teléfonos declarados usan formato internacional. El snapshot
+conserva las etiquetas y valores para revisión; siempre PENDING_VERIFICATION.
+No guarda métodos personalizados en la libreta bancaria ni interpreta una
+referencia como confirmación. Los `mobile`/`transfer` existentes mantienen reglas,
+tasa de cambio y referencias numéricas. Requiere Database 192 antes del despliegue.

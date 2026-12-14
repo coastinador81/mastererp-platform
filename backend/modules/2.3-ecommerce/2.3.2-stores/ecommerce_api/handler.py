@@ -16,6 +16,7 @@ from .media import StoreMedia
 from .phone import normalize_phone, profile_country
 from .discovery import validate_discovery_configuration as _validate_discovery_configuration
 from .localization import validate_localization
+from .manual_payments import validate_custom_methods as _validate_custom_methods, declaration_fields
 
 
 def _database_failure(error):
@@ -74,6 +75,8 @@ def _validate_payment_configuration(changes):
     _validate_custom_methods(details.get("customMethods", []))
     mobile = details.get("mobilePayment")
     transfer = details.get("bankTransfer")
+    if isinstance(mobile, dict) and "name" in mobile and (not isinstance(mobile["name"], str) or not 2 <= len(mobile["name"].strip()) <= 60):
+        raise HttpError(400, "Invalid manual payment name", code="invalid_request")
     if "exchangeRate" in configuration and _declared_exchange_rate(configuration["exchangeRate"]) is None:
         raise HttpError(400, "Invalid published exchange rate", code="invalid_request")
     if payments.get("pago-movil") is True and (not isinstance(mobile, dict)
@@ -103,19 +106,6 @@ def _validate_store_branding(changes):
     if not isinstance(logo, str) or len(logo) > 1000 or (logo and not re.fullmatch(r"https://[^\s]+", logo)):
         raise HttpError(400, "Invalid store logo URL", code="invalid_request")
 
-
-def _validate_custom_methods(methods):
-    if not isinstance(methods, list) or len(methods) > 10:
-        raise HttpError(400, "Invalid custom payment methods", code="invalid_request")
-    ids = set()
-    for item in methods:
-        if (not isinstance(item, dict) or set(item) - {"id", "name", "instructions", "enabled"}
-                or not re.fullmatch(r"[a-z0-9-]{1,40}", str(item.get("id", ""))) or item["id"] in ids
-                or not isinstance(item.get("name"), str) or not 2 <= len(item["name"].strip()) <= 60
-                or not isinstance(item.get("instructions"), str) or not 1 <= len(item["instructions"].strip()) <= 500
-                or not isinstance(item.get("enabled"), bool)):
-            raise HttpError(400, "Invalid custom payment method", code="invalid_request")
-        ids.add(item["id"])
 
 def _validate_company_profile(profile):
     if profile is None:
@@ -330,11 +320,14 @@ def _checkout(event, repository, claims):
             raise HttpError(400, "A geocoded delivery address is required", code="invalid_delivery_address")
     method = payload.get("payment_method")
     reference = payload.get("payment_reference")
-    if method not in ("cash", "pos", "mobile", "transfer", "custom", "stripe", "paypal") or (method not in ("cash", "pos", "stripe", "paypal") and (
-            not isinstance(reference, str) or not reference.isdigit() or not 4 <= len(reference) <= 40)):
+    valid_reference = isinstance(reference, str) and bool(re.fullmatch(
+        r"[A-Za-z0-9][A-Za-z0-9 ._/-]{3,39}" if method == "custom" else r"[0-9]{4,40}", reference))
+    if method not in ("cash", "pos", "mobile", "transfer", "custom", "stripe", "paypal") or (method not in ("cash", "pos", "stripe", "paypal") and not valid_reference):
         raise HttpError(400, "Valid payment method and reference are required", code="invalid_request")
     if method == "custom" and not re.fullmatch(r"[a-z0-9-]{1,40}", str(payload.get("payment_method_id", ""))):
         raise HttpError(400, "Valid payment method is required", code="invalid_request")
+    if method == "custom":
+        payload["payment_fields"] = declaration_fields(payload.get("payment_fields", {}))
     payer = _payer(method, payload.get("payer"))
     profile = _verified_profile(claims)
     # The checkout Lambda runs in a private network. Never block an already
