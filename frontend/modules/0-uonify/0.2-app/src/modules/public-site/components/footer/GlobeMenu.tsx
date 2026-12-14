@@ -38,7 +38,7 @@ export function GlobeMenu() {
   const menuRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    if (open) menuRef.current?.querySelector<HTMLInputElement>('input')?.focus();
+    if (open) menuRef.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus();
   }, [open]);
 
   useEventListener('pointerdown', event => {
