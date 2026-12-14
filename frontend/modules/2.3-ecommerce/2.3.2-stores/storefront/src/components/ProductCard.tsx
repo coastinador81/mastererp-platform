@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { activePresentations, hasBasePresentation, presentationLabel } from '../standalone-presentations';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 import { colors, radii } from '../theme';
 import { cartLineKey, cartLinePrice, saleAvailability, variantImageUrl, cartLineAvailability, type Product, type ProductVariant } from '../types';
 import { useStore } from '../store/StoreProvider';
@@ -13,6 +13,7 @@ import { FavoriteButton } from './FavoriteButton';
 import { ProductImage } from './ProductImage';
 import { useCartFeedback } from './CartFeedback';
 import { usePanResponder } from './usePanResponder';
+import './product-card-touch.css';
 
 // Let a vertical gesture belong to the native product/page scroll containers.
 export function ProductCard({ product, standaloneVariant, width, featured = false, compact = false, row = false, rowAccent, searchResult }: { product: Product; standaloneVariant?: ProductVariant; width: number | string; featured?: boolean; compact?: boolean; row?: boolean; rowAccent?: string; searchResult?: { favorite: boolean; toggleFavorite: () => void; ink: string } }) {
@@ -149,6 +150,11 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     },
   });
   const dragPointerHandlers = {
+    ...(Platform.OS === 'web' ? {
+      dataSet: { productDragSurface: 'true' },
+      onContextMenu: (event: { preventDefault: () => void }) => event.preventDefault(),
+      onDragStart: (event: { preventDefault: () => void }) => event.preventDefault(),
+    } : {}),
     onPointerDown: (event: { nativeEvent: { pageX: number; pageY: number; clientX?: number; clientY?: number } }) => {
       beginHold(event.nativeEvent);
     },
