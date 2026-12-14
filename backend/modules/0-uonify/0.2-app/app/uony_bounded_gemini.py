@@ -31,6 +31,39 @@ from .uony_conversation_queue import LeaseLost
 from .uony_last_call import visible_text
 
 logger = logging.getLogger('app.uony_adk_agent')
+# Relevo (11-12-2026): Gemini 4 en Vertex se queda a veces sin empezar a responder
+# por falta de capacidad (medido en el proyecto: Carbon 4 de 6 llamadas sin nada en
+# 30 s, Neon 4-23 s; 3.5 Flash 2 s siempre). Si la PRIMERA llamada del turno no da
+# su primer trozo en RELAY_FIRST_CHUNK_MS, se repite con RELAY_MODEL, y el resto del
+# turno sigue en él (las firmas de pensamiento son de un modelo). Solo la primera
+# llamada: después ya hay contenido del modelo lento en la conversación.
+RELAY_MODEL = 'gemini-3.5-flash'
+RELAY_FIRST_CHUNK_MS = 20_000  # 11-12 noche: medido 4-16 s cuando Google tiene capacidad.
+RELAY_FAMILIES = ('gemini-4-',)
+
+
+# Arranque rápido (11-12-2026, hilo «Uony tan rápido como Gemini»): en ai-dev, Flash en
+# `global` da su primer trozo en 1,7-3,3 s, pero algunas llamadas se quedan 17-20 s sin
+# empezar (capacidad compartida de Vertex). Si el PRIMER intento de una llamada de Flash no
+# empieza en QUICK_FIRST_CHUNK_MS, se repite al momento, sin pausa; el reintento tiene el
+# plazo normal. No toca el relevo de Gemini 4 (RELAY_*), que va antes.
+QUICK_FIRST_CHUNK_MS = 8_000
+QUICK_FIRST_CHUNK_MODELS = frozenset({'gemini-3.5-flash', 'gemini-3.5-flash-lite',
+                                      'gemini-3.8-flash'})
+
+SKIP_SIGNATURE = b'skip_thought_signature_validator'
+
+
+def needs_relay(model):
+    return isinstance(model, str) and model.startswith(RELAY_FAMILIES)
+
+
+def foreign_signatures(contents):
+    """Signed parts of the slow model keep a signature the relay model accepts."""
+    for content in contents or ():
+        for part in getattr(content, 'parts', None) or ():
+            if getattr(part, 'thought_signature', None):
+                part.thought_signature = SKIP_SIGNATURE
 
 
 def progressive():
@@ -74,6 +107,7 @@ class _BoundedGemini(Gemini):
     _last_config: object = PrivateAttr(default=None)
     _live: object = PrivateAttr(default=None)
     _last_ms: int = PrivateAttr(default=0)
+    _relay: object = PrivateAttr(default=None)
 
     def set_usage(self, usage, on_attempt=None, on_complete=None, policy=None, ledger=None,
                   last_config=None, live=None):
@@ -100,6 +134,8 @@ class _BoundedGemini(Gemini):
         request.config.automatic_continuation = False
         request.config.automatic_function_calling = types.AutomaticFunctionCallingConfig(
             disable=True)
+        if self._relay:  # The rest of a relayed turn stays on the relay model.
+            request.model = self._relay
         while True:
             collected = await self._call(request)
             # Gemini occasionally emits an unparseable function call, or (lote
@@ -153,9 +189,17 @@ class _BoundedGemini(Gemini):
             elif self._on_attempt:
                 self._on_attempt(ordinal)
             started = time.monotonic()
+            first_chunk = timeout_ms if streamed else None
+            relay = (streamed and first_chunk and ordinal == 1 and not self._relay
+                     and needs_relay(request.model or self.model))
+            if relay:
+                first_chunk = min(first_chunk, RELAY_FIRST_CHUNK_MS)
+            quick = (streamed and first_chunk and attempt == 1 and not relay
+                     and (request.model or self.model) in QUICK_FIRST_CHUNK_MODELS)
+            if quick:
+                first_chunk = min(first_chunk, QUICK_FIRST_CHUNK_MS)
             try:
-                return await self._attempt(request, ordinal, attempt, started,
-                                           timeout_ms if streamed else None)
+                return await self._attempt(request, ordinal, attempt, started, first_chunk)
             except LeaseLost:
                 raise
             except Exception as error:
@@ -164,6 +208,22 @@ class _BoundedGemini(Gemini):
                 kind, code = error_kind(error), http_code(error)
                 wait = (backoff_seconds(kind, retry=attempt)
                         if retry_kind(error) and not shown else None)
+                if (relay and not shown and isinstance(error, StreamTimeout)
+                        and str(error) == 'first_chunk'):
+                    self._start_relay(request)
+                    wait = 0
+                elif (quick and wait is not None and isinstance(error, StreamTimeout)
+                        and str(error) == 'first_chunk'):
+                    logger.warning('ADK agent quick retry model=%s first_chunk_ms=%d',
+                                   request.model or self.model, first_chunk)
+                    wait = 0  # Flash atascado: otro intento ya, con el plazo normal.
+                elif (wait is not None and not self._relay and not isinstance(error, StreamTimeout)
+                        and needs_relay(request.model or self.model)):
+                    # 11-12 noche (prueba real «vuelve a Auto»): Carbon devolvió 504 dos veces
+                    # en la llamada tras la herramienta. Cualquier fallo pasajero de Gemini 4,
+                    # en cualquier llamada del turno, pasa al relevo en vez de repetir.
+                    self._start_relay(request, mid_turn=ordinal > 1)
+                    wait = 0
                 if (wait is not None and self._policy and
                         attempt <= self._policy.retries_for(kind) and self._policy.fits(wait)
                         and (not self._ledger or self._ledger.retries_left() > 0)):
@@ -175,6 +235,20 @@ class _BoundedGemini(Gemini):
                 if self._ledger:
                     self._ledger.failed(ordinal, attempt, kind, code, elapsed)
                 raise
+
+    def _start_relay(self, request, mid_turn=False):
+        """Gemini 4 did not start in time: this call and the rest go to RELAY_MODEL.
+        Mid-turn, the history holds Gemini 4's thought signatures: they become the
+        signature Google documents for a trace from another model (probado en
+        Vertex 11-12: sin firma, 400; con ella, 200)."""
+        logger.warning('ADK agent relay from=%s to=%s mid_turn=%s',
+                       request.model or self.model, RELAY_MODEL, mid_turn)
+        if mid_turn:
+            foreign_signatures(request.contents)
+        self._relay = request.model = RELAY_MODEL
+        self._usage['relayModel'] = RELAY_MODEL  # Read by finish; never persisted (safe_usage).
+        if self._ledger is not None and hasattr(self._ledger, 'meta'):
+            self._ledger.meta = (RELAY_MODEL, *self._ledger.meta[1:])
 
     def _unresolved(self, *kinds):
         """A call that ends failed stays unresolved if an attempt of it may have
@@ -226,7 +300,7 @@ class _BoundedGemini(Gemini):
             self._last_ms = round((time.monotonic() - started) * 1000)
             logger.warning('ADK agent model call ordinal=%d attempt=%d model=%s completed=%s '
                 'elapsed_ms=%d prompt=%s output=%s thoughts=%s total=%s', ordinal, attempt,
-                self.model, completed, self._last_ms,
+                request.model or self.model, completed, self._last_ms,
                 *(getattr(meta, key, None) for key in ('prompt_token_count',
                   'candidates_token_count', 'thoughts_token_count', 'total_token_count')))
 

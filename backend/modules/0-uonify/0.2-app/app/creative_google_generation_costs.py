@@ -22,7 +22,10 @@ from .creative_composite_quote import (
     execution_binding_sha256)
 from .creative_image_contracts import ImageRequest
 from .creative_music_contracts import MusicRequest
-from .creative_price_table import (GENERATIVE_AI_PRICING_URL, current_price_table,
+from .model_catalog import canonical_model
+from .creative_price_table import (GENERATIVE_AI_PRICING_URL, TTS_PRICING_URL,
+                                   chirp_hd_usd_per_million_characters,
+                                   current_price_table, image_rates, lyria_clip_usd,
                                    page_evidence_sha256, quote_window_ok,
                                    table_is_current, veo_audio_720p_usd_per_second)
 from .creative_request_fingerprint import fingerprint
@@ -31,7 +34,6 @@ from .creative_voiceover_contracts import VoiceoverRequest
 
 
 PRICING_URL = GENERATIVE_AI_PRICING_URL
-TTS_PRICING_URL = "https://cloud.google.com/text-to-speech/pricing"
 CENT = Decimal("0.01")
 MILLION = Decimal(1_000_000)
 HASH = re.compile(r"[0-9a-f]{64}\Z")
@@ -70,19 +72,22 @@ class GoogleGenerationRateSnapshot:
 
 
 def _table_rates(checked_at, expires_at) -> GoogleGenerationRateSnapshot:
-    # Imagen, Omni, Lyria y voz no tienen filas en la tabla: van vacías y sus máximos fallan cerrados.
-    # Añadirlas son filas nuevas con su evidencia y este constructor, en un PR con el veto del Consultor.
+    # Desde el 10-12: imagen (Nano Banana 2.1), Lyria 3 y Chirp 3 HD tienen filas en la tabla. Omni y Gemini TTS
+    # siguen sin ellas: van vacías y sus máximos fallan cerrados.
+    image_input, image_text, image_1k, image_tokens = image_rates()
     return GoogleGenerationRateSnapshot(
-        image_input_per_million_usd={}, image_text_output_per_million_usd={},
-        image_1k_output_usd={}, image_input_tokens={},
+        image_input_per_million_usd=image_input, image_text_output_per_million_usd=image_text,
+        image_1k_output_usd=image_1k, image_input_tokens=image_tokens,
         veo_audio_720p_per_second_usd=veo_audio_720p_usd_per_second(),
         omni_input_per_million_usd=None, omni_text_output_per_million_usd=None,
         omni_video_output_per_million_usd=None, omni_image_input_tokens=None,
         omni_video_input_tokens_per_second=None, omni_video_output_tokens_per_second={},
-        lyria_30s_clip_usd=None, tts_input_per_million_usd=None,
-        tts_output_per_million_usd=None, chirp_per_million_characters_usd=None,
+        lyria_30s_clip_usd=lyria_clip_usd(ModelId.LYRIA_3.value), tts_input_per_million_usd=None,
+        tts_output_per_million_usd=None,
+        chirp_per_million_characters_usd=chirp_hd_usd_per_million_characters(),
         pricing_evidence_sha256=page_evidence_sha256(GENERATIVE_AI_PRICING_URL),
-        tts_evidence_sha256="", price_table_sha256=current_price_table().sha256,
+        tts_evidence_sha256=page_evidence_sha256(TTS_PRICING_URL),
+        price_table_sha256=current_price_table().sha256,
         checked_at=checked_at, expires_at=expires_at)
 
 
@@ -167,9 +172,13 @@ def _text_bytes(parts: object) -> int:
 
 def _image_maximum(request: ImageRequest,
                    rates: GoogleGenerationRateSnapshot) -> tuple[Decimal, dict]:
-    if request.model not in _IMAGE_MODELS:
+    # Un modelo con fila propia cobra con SU tarifa; un sucesor del catálogo (model_catalog) sin fila propia
+    # cobra con la de su modelo base.
+    model = (request.model if request.model in rates.image_1k_output_usd
+             else canonical_model(request.model))
+    if model not in _IMAGE_MODELS:
         raise ValueError("Modelo de imagen sin tarifa cerrada.")
-    if any(request.model not in prices for prices in (
+    if any(model not in prices for prices in (
             rates.image_input_per_million_usd, rates.image_text_output_per_million_usd,
             rates.image_1k_output_usd, rates.image_input_tokens)):
         raise GoogleMaximumUnavailable("La imagen no tiene precio en la tabla vigente.")
@@ -208,13 +217,13 @@ def _image_maximum(request: ImageRequest,
             or len(media_parts) != image_count):
         raise ValueError("El manifiesto de imagen no coincide con la petición.")
     input_tokens = (input_text_tokens
-                    + image_count * rates.image_input_tokens[request.model])
+                    + image_count * rates.image_input_tokens[model])
     maximum = (
         Decimal(input_tokens)
-        * rates.image_input_per_million_usd[request.model] / MILLION
+        * rates.image_input_per_million_usd[model] / MILLION
         + Decimal(output_text_tokens)
-        * rates.image_text_output_per_million_usd[request.model] / MILLION
-        + rates.image_1k_output_usd[request.model])
+        * rates.image_text_output_per_million_usd[model] / MILLION
+        + rates.image_1k_output_usd[model])
     return maximum, {
         "inputTokenCeiling": input_tokens,
         "textOutputTokenCeiling": output_text_tokens,
@@ -232,7 +241,7 @@ def _veo_maximum(request: VideoRequest,
             or parameters.get("resolution") != "720p"):
         raise GoogleMaximumUnavailable("La variante Veo no tiene un máximo cerrado.")
     seconds = parameters.get("durationSeconds")
-    if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds not in (4, 8):
+    if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds not in (4, 6, 8):
         raise GoogleMaximumUnavailable("La duración Veo no tiene tarifa cerrada.")
     rate = _priced(rates.veo_audio_720p_per_second_usd.get(request.model), "La variante Veo")
     return Decimal(seconds) * rate, {
@@ -375,7 +384,7 @@ def _generation_maximum(request, rates: GoogleGenerationRateSnapshot
         amount, usage = _omni_maximum(request, rates)
         return "google_omni", amount, usage, rates.pricing_evidence_sha256
     if isinstance(request, MusicRequest):
-        if request.model != ModelId.LYRIA_3:
+        if canonical_model(request.model) != ModelId.LYRIA_3:
             raise GoogleMaximumUnavailable("La variante Lyria no tiene un máximo cerrado.")
         return ("google_lyria", _priced(rates.lyria_30s_clip_usd, "Lyria"),
                 {"outputClips": 1, "durationSeconds": 30,

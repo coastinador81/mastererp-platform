@@ -18,7 +18,7 @@ import type { EstudioCard, EstudioItem, EstudioSceneState } from './estudioCard'
  *  - `failed`: falló antes de llamar a Google, sin coste. `stuck`: confirmado y aun así sin confirmación vigente.
  *  - `error`: no se pudo comprobar el estado o falló el clic. */
 export type ChatClipPhase = 'checking' | 'plan' | 'expired' | 'authorizing' | 'creating' | 'delivering' | 'ready'
-  | 'deliveryFailed' | 'noVideo' | 'failed' | 'stuck' | 'error';
+  | 'deliveryFailed' | 'noVideo' | 'failed' | 'stuck' | 'stalled' | 'error';
 
 // El contrato manda el quoteId como uuid en minúsculas.
 const QUOTE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -44,6 +44,8 @@ export function chatClipPhase(state: ClipQuoteJobState, confirmed: boolean): Cha
     case 'generated_delivery_failed': return 'deliveryFailed';
     case 'google_no_video': return 'noVideo';
     case 'failed': return 'failed';
+    // Horas «creándose» (boceto v3, 11-12-2026): no terminó y no se promete aviso; se puede borrar.
+    case 'stalled': return 'stalled';
   }
 }
 
@@ -63,8 +65,17 @@ export function chatClipCreatingCard(plan: EstudioCard, state: EstudioSceneState
     items: [sceneItem(plan, state)], progress: { current: 1, total: 1 } };
 }
 
-/** Tarjeta aprobada de resultado, con el reproductor de su Drive (fileId confirmado por la entrega). */
-export function chatClipResultCard(plan: EstudioCard, previewFileId: string): EstudioCard {
+/** La pieza en el Google Cloud del cliente, tal como la enseña la tarjeta. */
+export interface ChatClipCloudMedia { mediaUrl: string; downloadUrl: string; cloudFolderUrl: string; mediaKind: 'video' | 'image' | 'audio' }
+
+/** Tipo de pieza a partir de su mime. */
+export function mediaKindOf(mimeType: string): 'video' | 'image' | 'audio' {
+  return mimeType.startsWith('image/') ? 'image' : mimeType.startsWith('audio/') ? 'audio' : 'video';
+}
+
+/** Tarjeta aprobada de resultado: con la pieza desde su Google Cloud (`cloud`) y/o el reproductor de su Drive
+ *  (`previewFileId`, cuando ya la guardó allí). */
+export function chatClipResultCard(plan: EstudioCard, previewFileId?: string | null, cloud?: ChatClipCloudMedia | null): EstudioCard {
   return { kind: 'result', threadId: plan.threadId, title: plan.title, version: 1, meta: plan.meta,
-    items: [sceneItem(plan, 'lista')], previewFileId };
+    items: [sceneItem(plan, 'lista')], ...(previewFileId ? { previewFileId } : {}), ...(cloud ?? {}) };
 }

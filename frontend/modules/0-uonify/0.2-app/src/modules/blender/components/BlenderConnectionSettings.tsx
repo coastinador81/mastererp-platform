@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage } from '@/shared/api/client';
 import { useOwnedRequest } from '@/shared/hooks';
@@ -7,14 +7,18 @@ import { blenderApi } from '../api/blenderApi';
 import { blenderConnectionKey } from '../hooks/useBlenderConnection';
 import '../styles/blender.css';
 
-interface Props { account: string; pairId?: string | null; onPairHandled?: () => void; onBusyChange?: (busy: boolean) => void }
+interface Props {
+  account: string; pairId?: string | null; onPairHandled?: () => void; onBusyChange?: (busy: boolean) => void;
+  /** El equipo acaba de quedar conectado con esta ficha abierta. */
+  onConnected?: () => void;
+}
 const dateLabel = (date: string | null) => date && Number.isFinite(Date.parse(date)) ? new Intl.DateTimeFormat('es-ES', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(date)) : 'Sin registro';
 
 export function BlenderConnectionSettings(props: Props) {
   return <AccountBlenderConnectionSettings key={props.account} {...props} />;
 }
 
-function AccountBlenderConnectionSettings({ account, pairId, onPairHandled, onBusyChange }: Props) {
+function AccountBlenderConnectionSettings({ account, pairId, onPairHandled, onBusyChange, onConnected }: Props) {
   const owner = useOwnedRequest(account, currentAccountEmail);
   const state = useQuery({ queryKey: blenderConnectionKey(account), queryFn: ({ signal }) => owner.read(inner => blenderApi.state(undefined, inner), signal), enabled: !!account, retry: false, staleTime: 0, refetchInterval: 15_000 });
   const pair = useQuery({ queryKey: ['blender-pair', account, pairId], queryFn: ({ signal }) => owner.read(inner => blenderApi.pair(pairId!, inner), signal), enabled: !!pairId, retry: false, gcTime: 0 });
@@ -26,6 +30,13 @@ function AccountBlenderConnectionSettings({ account, pairId, onPairHandled, onBu
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
   const paired = state.data?.status === 'connected' || state.data?.status === 'offline';
   const connected = state.data?.status === 'connected';
+  // El equipo se vincula fuera de esta ficha (conector local): aquí solo se ve llegar la conexión.
+  const wasConnected = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!state.data) return;
+    if (wasConnected.current === false && connected) onConnected?.();
+    wasConnected.current = connected;
+  }, [state.data, connected, onConnected]);
   const version = state.data?.blenderVersion?.trim();
   const versionLabel = version && version !== 'unknown' ? version : '· versión por comprobar';
   const pairValid = !!pair.data && Date.parse(pair.data.expiresAt) > now;

@@ -93,8 +93,7 @@ export function saveJSON(key: string, value: unknown): void {
 /** Límite de cada adjunto del «+» del compositor. */
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 /**
- * Decisión del dueño (22-10-2026, «Ocultar hasta que funcione»): Uony aún no recibe
- * archivos por la caja, así que «Añadir fotos» y «Añadir archivos» no se ofrecen.
- * Pasa a true cuando exista la subida real; mientras, los archivos se usan desde Drive.
+ * Decisión del dueño (22-10-2026, «Ocultar hasta que funcione») cumplida el 11-12-2026: Uony ya recibe fotos
+ * (Estudio) y documentos (PDF, Excel, Word, CSV, texto, vía su carpeta Uonify de Drive) por el «+».
  */
-export const FILE_UPLOADS_READY = false;
+export const FILE_UPLOADS_READY = true;

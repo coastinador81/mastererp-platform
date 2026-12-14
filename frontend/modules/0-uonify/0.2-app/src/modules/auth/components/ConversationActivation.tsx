@@ -25,10 +25,10 @@ import { ActivationComplete } from './ActivationComplete';
 import '../styles/setup.css';
 import '../styles/activation.css';
 
-/** Solo prepara la cuenta: ningún módulo o agente general se monta antes del acceso. */
-export function ConversationActivationGate({ children }: { children: ReactNode }) {
+/** Prepara Uony para conversar; las aplicaciones manuales conservan su autorización propia. */
+export function ConversationActivationGate({ children, manual = false }: { children: ReactNode; manual?: boolean }) {
   const { status, user, accountDeletionPending } = useSession();
-  if (USE_MOCKS || accountDeletionPending || status !== 'onboarding' || !user) return children;
+  if (manual || USE_MOCKS || accountDeletionPending || status !== 'onboarding' || !user) return children;
   return <ActivationScreen key={user.email} account={user.email} />;
 }
 
@@ -42,6 +42,8 @@ function ActivationScreen({ account, initial = true, onFinished }: { account: st
   return <SiteFooterFrame><div className="activation-screen">
     <Topbar preparing inert={false} accountMenu={<ActivationAccountMenu />} />
     <main className="activation-conversation" aria-label="Conversación de bienvenida con Uony">
+      <p className="activation-message">Esta preparación es para utilizar Uony. Puedes trabajar en tus aplicaciones autorizadas sin configurar la IA.</p>
+      <button type="button" className="activation-back uon-onboard-back" onClick={() => document.getElementById('services-trigger')?.click()}>Abrir mis aplicaciones</button>
       <ActivationJourney account={account} initial={initial} onFinished={onFinished} />
     </main>
   </div></SiteFooterFrame>;

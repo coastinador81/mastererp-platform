@@ -7,9 +7,9 @@
   },
   {
     "valor": "assistantNotes",
-    "motivo": "Indicaciones internas para Uony: viajan en los artículos semilla de la Ayuda (help/content/articles/*.ts, campo assistantNotes) y en el editor de la consola. El paso 2b las saca del paquete público. FECHA DURA, no se renueva sin revisión (REA, 21-11-2026): si 2b no ha llegado, la CI cae.",
-    "hasta": "2026-12-15",
-    "decidido": "CEO, 21-11-2026, paso 2 de la arquitectura, a petición de REA"
+    "motivo": "Indicaciones internas para Uony: viajan en los artículos semilla de la Ayuda (help/content/articles/*.ts, campo assistantNotes) y en el editor de la consola. El paso 2b las saca del paquete público. FECHA DURA, no se renueva sin revisión (REA, 21-11-2026): si 2b no ha llegado, la CI cae. Prorrogada una vez hasta el 31-01-2027 porque 2b no ha llegado.",
+    "hasta": "2027-01-31",
+    "decidido": "CEO, 21-11-2026, paso 2 de la arquitectura, a petición de REA; prórroga aprobada por el dueño el 08-12-2026"
   },
   {
     "valor": "spentUsd",

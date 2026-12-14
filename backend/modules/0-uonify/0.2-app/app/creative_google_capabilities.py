@@ -59,6 +59,15 @@ class GoogleCreativeCatalog:
 # guard de test fija estas invariantes para que un cambio no migre Veo a la Gemini API.
 _CAPABILITIES = (
     GoogleCreativeCapability(
+        "gemini-nano-banana-3", "Nano Banana 3", "vertex_ai", "global",
+        "ga", ("text_to_image",), ("reference_images_edit_1_to_14",),
+        ("text", "image"), "image", "synchronous", True),
+    GoogleCreativeCapability(
+        "gemini-3.1-flash-lite-image", "Nano Banana 2 Lite", "vertex_ai",
+        "global", "ga", ("text_to_image",),
+        ("reference_images_edit_1_to_14",),
+        ("text", "image"), "image", "synchronous", True),
+    GoogleCreativeCapability(
         "gemini-nano-banana-2.1", "Nano Banana 2.1", "vertex_ai", "global",
         "ga", ("text_to_image",), ("reference_images_edit_1_to_14",),
         ("text", "image"), "image", "synchronous", True),
@@ -77,8 +86,10 @@ _CAPABILITIES = (
         ("durable_subject_references_1_to_3",),
         ("text", "image"), "video", "long_running_operation", True),
     GoogleCreativeCapability(
+        # 12-12 (dueño, selector como Flow): el cliente puede elegir Veo 3.1 también al animar la imagen de
+        # partida de un plano. Google lo documenta (image→video); su primera creación real en ai-dev es su auditoría.
         "veo-3.1-generate-001", "Veo 3.1", "vertex_ai", "us-central1",
-        "ga", ("text_to_video",), ("durable_subject_references_1_to_3",),
+        "ga", ("text_to_video", "reference_image_to_video"), ("durable_subject_references_1_to_3",),
         ("text", "image"), "video",
         "long_running_operation", True),
     GoogleCreativeCapability(
@@ -135,6 +146,8 @@ class ModelId(str, Enum):
     ModelId.X en vez de re-listar literales. Al ser str-Enum, ModelId.X == el id crudo y comparte
     hash, así que sirve de clave de dict y matchea request.model indistintamente. Auto-recolector:
     el guard exige la biyección con _CAPABILITIES, sin lista paralela que mantener."""
+    NANO_BANANA_3 = "gemini-nano-banana-3"
+    NANO_BANANA_2_LITE = "gemini-3.1-flash-lite-image"
     NANO_BANANA_21 = "gemini-nano-banana-2.1"
     FLASH_IMAGE = "gemini-3.1-flash-image"
     PRO_IMAGE = "gemini-3-pro-image"

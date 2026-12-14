@@ -1,8 +1,10 @@
+import { USE_MOCKS } from '@/shared/api/config';
 import { readKey, removeKey, STORAGE_KEYS, writeKey } from '../model/storage';
 import { ensureSession } from '../state/session';
 import { openSignInDialog } from './access';
 import { captureFocus } from './focus';
 import { HOME_PATH, navigation } from './navigation';
+import { openApplicationsEntry, openPendingModule } from './moduleEntry';
 import { showProfile } from './profile';
 import { hideWorkspaceTransition } from './transition';
 import { transitionToWorkspace } from './workspace';
@@ -15,6 +17,8 @@ export interface OpenSignInOptions {
   prompt?: string;
   /** Servicio pulsado sin sesión (panel «Tu espacio Uonify»): al entrar se abre ese servicio. */
   service?: string;
+  /** Renueva el acceso central sin borrar la sesión ni la intención de navegación. */
+  reauthenticate?: boolean;
 }
 
 /**
@@ -32,9 +36,16 @@ export async function openSignIn(options: OpenSignInOptions = {}): Promise<void>
   // Manda la última intención: un acceso sin servicio (o con uno no válido) descarta el pendiente.
   if (options.service && /^[a-z-]+$/.test(options.service)) writeKey(STORAGE_KEYS.pendingService, options.service);
   else removeKey(STORAGE_KEYS.pendingService);
+  if (options.reauthenticate) {
+    openSignInDialog({ prompt: text });
+    return;
+  }
   const session = await ensureSession();
   if (!session.authenticated) openSignInDialog({ prompt: text });
-  else if (!session.profileReady) showProfile();
+  else if (openPendingModule()) hideWorkspaceTransition();
+  else if (!session.profileReady) {
+    if (USE_MOCKS || !openApplicationsEntry()) showProfile();
+  }
   else if (!navigation.onWorkspace()) await transitionToWorkspace();
 }
 

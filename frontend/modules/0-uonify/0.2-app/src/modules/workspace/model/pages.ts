@@ -12,6 +12,7 @@ export interface WorkspacePage {
 }
 
 const PAGES: Record<string, string> = {
+  aplicaciones: 'Mis aplicaciones',
   configuracion: 'Configuración',
   facturacion: 'Facturación',
 };

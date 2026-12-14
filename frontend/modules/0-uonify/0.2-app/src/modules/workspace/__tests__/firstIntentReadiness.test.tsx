@@ -84,3 +84,24 @@ it('la primera petición posee la lectura de historial y espera su hidratación 
   expect(post.mock.calls.filter(([path]) => path === '/uony/messages')).toHaveLength(1);
   expect(useWorkspaceStore.getState().threads[0].messages.filter(message => message.role === 'user')).toHaveLength(1);
 });
+
+it('una petición escrita tras caducar la sesión vuelve al cuadro una sola vez y no reaparece al vaciarlo', async () => {
+  const { useComposerStore } = await import('../hooks/composerStore');
+  const later = 'Sí, inténtalo de nuevo.';
+  sessionStorage.setItem('uonify-auth-pending-prompt', later);
+  vi.spyOn(api, 'get').mockImplementation(async path => {
+    if (path === '/auth/session') return session as never;
+    if (path === '/onboarding/setup') return { firstIntent: text, firstIntentDelivery: { ...canonical, status: 'complete', message: '' } } as never;
+    if (path === '/uony/options') return { models: [{ id: 'gemini-3.5-flash', label: 'Flash', short: 'Flash', detail: '', efforts: ['medium'] }],
+      efforts: [{ id: 'medium', label: 'Medio' }], preferences: { model: 'auto', effort: 'medium' }, autoPolicy: '' } as never;
+    if (path === '/uony/threads') return { threads: [{ id: canonical.threadId, title: text,
+      messages: [{ role: 'user', text }, { role: 'assistant', text: reply }] }] } as never;
+    throw new Error(`Consulta inesperada: ${path}`);
+  });
+  mount(<FirstIntentBeforeHistory />);
+  await waitFor(() => expect(useComposerStore.getState().draft).toBe(later));
+  expect(sessionStorage.getItem('uonify-auth-pending-prompt')).toBeNull();
+  useComposerStore.getState().setDraft('');
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(useComposerStore.getState().draft).toBe('');
+});

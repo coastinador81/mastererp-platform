@@ -1,0 +1,7 @@
+.applications-home { max-width: 960px; margin-inline: auto; padding: 24px; display: grid; gap: 20px; color: var(--text-primary, #374151); }
+.applications-home h1 { margin: 0 0 8px; font-size: 24px; }
+.applications-home p { line-height: 1.5; }
+.applications-home-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.applications-home-grid a { display: flex; align-items: center; gap: 12px; padding: 18px; min-height: 64px; border: 1px solid var(--uon-auth-line, #e8edf3); border-radius: 12px; background: var(--surface, #fff); color: inherit; text-decoration: none; }
+.applications-home-grid a:hover { background: var(--uon-auth-info, #f6f8fc); }
+.applications-home-grid a:focus-visible { outline: 2px solid var(--uon-auth-action, #2563eb); outline-offset: 3px; }

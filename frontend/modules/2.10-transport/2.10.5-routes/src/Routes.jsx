@@ -58,7 +58,7 @@ function RouteStops({ runtime, route }) {
             <span className="stop-number">{stop.sequence || index + 1}</span>
             <div>
               <strong>
-                Parada {stop.sequence || index + 1} · {canReadOrders ? <a href={detailHref("orders", stop.order_id)}>Pedido {order?.number || shortReference(stop.order_id, "#")}</a> : `Pedido ${shortReference(stop.order_id, "#")}`}
+                Parada {stop.sequence || index + 1} · {canReadOrders ? <a href={runtime.orderHref?.(stop.order_id) ?? detailHref("orders", stop.order_id)}>Pedido {order?.number || shortReference(stop.order_id, "#")}</a> : `Pedido ${shortReference(stop.order_id, "#")}`}
               </strong>
               <small>{[order?.customer_snapshot?.name, address].filter(Boolean).join(" · ") || "Sin datos de entrega"}</small>
             </div>
@@ -274,7 +274,7 @@ function RouteActions({ route, drivers, writable, canReadDrivers, saving, onAssi
   return null;
 }
 
-export default function Routes({ runtime }) {
+export default function Routes({ runtime, recordId }) {
   const [items, setItems] = useState([]),
     [selected, setSelected] = useState(null),
     [orders, setOrders] = useState([]),
@@ -286,6 +286,7 @@ export default function Routes({ runtime }) {
     [notice, setNotice] = useState(""),
     [showStops, setShowStops] = useState(false),
     [creating, setCreating] = useState(false),
+    [planning, setPlanning] = useState(false),
     [query,setQuery]=useState(""),
     [offset,setOffset]=useState(0),
     [total,setTotal]=useState(0);
@@ -295,13 +296,15 @@ export default function Routes({ runtime }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const requested = detailFromHash("routes"),
-        [directory, orderRows, nodeRows, driverRows, requestedRoute] = await Promise.all([call(runtime, `/v1/companies/${runtime.company}/routes?limit=25&offset=${offset}${query.trim()?`&query=${encodeURIComponent(query.trim())}`:""}`), canPlan ? collectCursorPages((cursor,limit)=>call(runtime,`/v1/companies/${runtime.company}/orders?status=READY&limit=${limit}${cursor?`&cursor=${encodeURIComponent(cursor)}`:""}`)) : [], canPlan ? call(runtime, `/v1/companies/${runtime.company}/nodes`).then((value) => value.items) : [], canReadDrivers ? call(runtime, `/v1/companies/${runtime.company}/drivers`).then((value) => value.items) : [], requested ? call(runtime, `/v1/companies/${runtime.company}/routes/${requested}`) : null]),
+      const requested = recordId ?? detailFromHash("routes"),
+        [directory, driverRows, requestedRoute] = await Promise.all([
+          call(runtime, `/v1/companies/${runtime.company}/routes?limit=25&offset=${offset}${query.trim() ? `&query=${encodeURIComponent(query.trim())}` : ""}`),
+          canReadDrivers ? call(runtime, `/v1/companies/${runtime.company}/drivers`).then(value => value.items) : [],
+          requested ? call(runtime, `/v1/companies/${runtime.company}/routes/${requested}`) : null,
+        ]),
         listed=directory.items,
         rows = newestRoutes(requestedRoute && !listed.some((item) => item.id === requestedRoute.id) ? [requestedRoute, ...listed] : listed);
       setItems(rows);
-      setOrders(orderRows);
-      setNodes(nodeRows);
       setDrivers(driverRows);
       setTotal(Number(directory.total||listed.length));
       setSelected((current) => rows.find((item) => item.id === (requested || current?.id)) || rows[0] || null);
@@ -311,10 +314,29 @@ export default function Routes({ runtime }) {
     } finally {
       setLoading(false);
     }
-  }, [runtime, canPlan, canReadDrivers,offset,query]);
+  }, [runtime, canReadDrivers,offset,query,recordId]);
   useEffect(() => {
     if (runtime.company) void load();
   }, [runtime.company, load]);
+  const openPlanner = async () => {
+    setPlanning(true);
+    setError("");
+    try {
+      const base = `/v1/companies/${runtime.company}`;
+      const [orderRows, nodeDirectory] = await Promise.all([
+        collectCursorPages((cursor, limit) =>
+          call(runtime, `${base}/orders?status=READY&limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`)),
+        call(runtime, `${base}/nodes`),
+      ]);
+      setOrders(orderRows);
+      setNodes(nodeDirectory.items);
+      setCreating(true);
+    } catch (problem) {
+      setError(problem.message);
+    } finally {
+      setPlanning(false);
+    }
+  };
   const create = async (payload) => {
     setSaving(true);
     setError("");
@@ -378,11 +400,11 @@ export default function Routes({ runtime }) {
         </div>
         <div className="route-heading-actions">
           {canPlan ? (
-            <button className="primary" onClick={() => setCreating(true)}>
-              + Nueva ruta
+            <button className="primary" disabled={planning || saving} onClick={openPlanner}>
+              {planning ? "Cargando pedidos y nodos…" : "+ Nueva ruta"}
             </button>
           ) : null}
-          <button disabled={loading} onClick={load}>
+          <button disabled={loading} onClick={() => { runtime.invalidateReads?.(); void load(); }}>
             {loading ? "Actualizando…" : "Actualizar"}
           </button>
         </div>

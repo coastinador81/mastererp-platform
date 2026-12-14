@@ -3,7 +3,8 @@
 // navegador real. Cada petición pasa por el código real de gate-default.js / gate-api.js (con un
 // KVS en memoria y credenciales de PRUEBA aleatorias) y luego se sirve como lo haría S3:
 // objeto exacto o 403 XML (OAC sin ListBucket), sin respuestas de error personalizadas. /api/*
-// llega a un origen simulado (/api/health → 200, como nginx + api), también el handshake WebSocket.
+// llega a un origen simulado (/api/health → 200, como nginx + api), también el handshake WebSocket;
+// /integrations/amazon/* (retorno OAuth de Amazon) pasa por gate-api hacia el mismo origen.
 //   node test/serve_emulation.mjs --port 8792            puerta
 //   node test/serve_emulation.mjs --port 8793 --raw      dist sin puerta (para comparar)
 //   --port 0                 puerto libre (lo imprime la primera línea)
@@ -92,7 +93,8 @@ const server = http.createServer(async (req, res) => {
     if (uri.startsWith('/api/')) return send(res, 404, 'application/json', '{"error":"not_found"}');
     if (!path.extname(uri)) uri = fs.existsSync(path.join(DIST, uri, 'index.html')) && uri !== '/' ? uri.replace(/\/$/, '') + '/index.html' : uri === '/' ? '/index.html' : '/spa.html';
   } else {
-    const fn = uri.startsWith('/api/') ? gateApi : gateDefault;
+    const toOrigin = uri.startsWith('/api/') || uri.startsWith('/integrations/amazon/');
+    const fn = toOrigin ? gateApi : gateDefault;
     const out = await fn(toEvent(req));
     if (out.statusCode) {
       const extra = {};
@@ -102,11 +104,12 @@ const server = http.createServer(async (req, res) => {
       console.log(`${tag} → ${out.statusCode}${extra.location ? ' → ' + extra.location : ''}`);
       return send(res, out.statusCode, extra['content-type'] || 'text/plain', out.body ? out.body.data : '', extra);
     }
-    if (uri.startsWith('/api/')) {
+    if (toOrigin) {
       console.log(`${tag} → función deja pasar → backend simulado`);
       if (ORIGIN_FORBIDDEN) return origin(res, 403, 'application/json', '{"error":"forbidden"}');
       if (out.uri === '/api/health') return origin(res, 200, 'application/json', '{"status":"ok","database":"ok"}');
       if (out.uri === '/api/auth/session') return origin(res, 200, 'application/json', '{"authenticated":false}');
+      if (out.uri === '/integrations/amazon/health') return origin(res, 200, 'application/json', '{"service":"uonify-amazon-oauth","status":"ready"}');
       return origin(res, 404, 'application/json', '{"error":"no_backend_in_emulator"}');
     }
     uri = out.uri;

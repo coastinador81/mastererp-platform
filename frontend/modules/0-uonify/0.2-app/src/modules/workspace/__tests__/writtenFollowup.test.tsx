@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, ApiError } from '@/shared/api/client';
@@ -15,6 +16,8 @@ import { resetWorkspaceStore, useWorkspaceStore } from '../hooks/workspaceStore'
 import { setUi, useUiStore } from '../hooks/uiStore';
 import * as replyEvents from '../model/events';
 
+// These tests isolate conversation behavior; access denial/approval is covered in manualConversationAccess.test.tsx.
+vi.mock('../components/ConversationAccess', () => ({ ConversationAccess: ({ children }: { children: ReactNode }) => children }));
 vi.mock('@/shared/api/config', () => ({ USE_MOCKS: false, API_BASE: '/api' }));
 const identity = vi.hoisted(() => ({ account: 'sellerify@example.test' }));
 vi.mock('@/modules/auth', () => ({ currentAccountEmail: () => identity.account,
@@ -108,7 +111,8 @@ it('envía desde el compositor una sola consulta y conserva A, su indicador y el
   fireEvent.submit(document.getElementById('composer')!);
   expect(post).toHaveBeenCalledOnce();
   await act(async () => response.resolve(success(sent)));
-  expect(get).not.toHaveBeenCalled();
+  // 13-12: el selector de modelos de la barra lee sus ajustes al montarse; ninguna otra lectura durante el envío.
+  expect(get.mock.calls.map(call => call[0]).filter(path => !String(path).startsWith('/uony/estudio/'))).toEqual([]);
   expect(useUiStore.getState().pendingReply).toEqual(pendingA);
   expect(activeLine()).toHaveTextContent(pendingA.label);
   expect(screen.getByRole('textbox', { name: 'Escribe a Uony' })).toHaveValue('Mi siguiente idea');

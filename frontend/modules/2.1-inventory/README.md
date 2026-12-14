@@ -33,3 +33,9 @@ misma transacción. La respuesta muestra cuántos productos tuvieron costo y
 stock actualizados. Si persiste una diferencia después de verificar la factura,
 puede marcarse `incompleta`; ese cierre no modifica costo ni stock. Cambiar
 manualmente el estado de la orden no contabiliza la recepción.
+
+## Entradas
+
+El filtro consulta los nodos autorizados de la empresa activa. La lista reutiliza
+las recepciones de compra completadas y filtra por el identificador del nodo.
+La fecha corresponde a la orden de compra.

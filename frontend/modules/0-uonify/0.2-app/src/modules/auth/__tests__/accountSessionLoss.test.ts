@@ -13,13 +13,13 @@ beforeEach(() => {
   queryClient.setQueryData(['private', account], 'private');
 });
 afterEach(() => { vi.restoreAllMocks(); queryClient.clear(); sessionStorage.clear(); localStorage.clear(); });
-const check = () => queryClient.fetchQuery({ ...sessionQuery, staleTime: 0 });
+const check = () => queryClient.fetchQuery({ ...sessionQuery, staleTime: 0, retry: false }).catch(() => undefined);
 
 test('una sesión cerrada confirmada por GET limpia la cuenta sin cancelar ni repetir esa consulta', async () => {
   vi.spyOn(api, 'get').mockResolvedValue({ authenticated: false });
   const listener = vi.fn(); window.addEventListener('uonify:identity-changed', listener);
   const result = await check();
-  expect(result.authenticated).toBe(false); expect(listener).toHaveBeenCalledOnce();
+  expect(result?.authenticated).toBe(false); expect(listener).toHaveBeenCalledOnce();
   expect(api.get).toHaveBeenCalledOnce(); expect(queryClient.getQueryState(SESSION_KEY)?.status).toBe('success');
   expect(queryClient.getQueryData(['private', account])).toBeUndefined();
   expect(sessionStorage.getItem('uonify-product-guides-v1')).toBeNull();
@@ -52,4 +52,10 @@ test('un GET viejo no limpia la cuenta que entró mientras esperaba su respuesta
   finish({ authenticated: false }); await pending;
   expect(queryClient.getQueryData(SESSION_KEY)).toMatchObject({ authenticated: true, email: 'other@example.test' });
   expect(localStorage.getItem('other@example.test:scraped_images_SKU')).toBe('other');
+});
+
+test('un corte del servidor conserva en pantalla la sesión abierta', async () => {
+  vi.spyOn(api, 'get').mockRejectedValue(new ApiError(503, {}));
+  await check();
+  expect(queryClient.getQueryData(SESSION_KEY)).toMatchObject({ authenticated: true, email: account });
 });

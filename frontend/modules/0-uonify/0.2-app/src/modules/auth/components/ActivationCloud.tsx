@@ -152,7 +152,13 @@ export function ActivationCloud({ account, setup, onReady, onPrepared, onProgres
   const progressLabel = ready ? 'IA preparada' : !connected ? 'Conectar Google' : operation?.recovery ? recoveryConsent ? 'Autorizar una nueva comprobación' : 'Revisar la conexión' : active ? 'Comprobar la IA' : progressIndex === 2 ? 'Tu proyecto' : progressIndex === 3 ? 'Facturación de Google' : 'Autorizar la preparación';
   useEffect(() => { onProgress?.({ id: `cloud-${progressIndex}`, label: progressLabel, index: progressIndex, total: 6 }); }, [onProgress, progressIndex, progressLabel]);
   const configurationText = billingChange ? 'Conservaremos el mismo proyecto y el historial. Al autorizar, Uony lo vinculará a la nueva cuenta de facturación elegida.' : 'Al continuar, Uony preparará el proyecto y los permisos necesarios con la cuenta de facturación elegida.';
-  const resourceSummary = `${mode === 'create' ? 'Proyecto nuevo: Uonify' : `Proyecto: ${projects.data?.projects.find(item => item.id === projectId)?.name || operation?.projectName || projectId}`}. ${billingAccountName ? `Facturación: ${accounts.find(item => item.name === billingAccountName)?.displayName || 'la cuenta elegida'}.` : 'Conservaremos la facturación del proyecto.'}`;
+  // El identificador solo se enseña cuando hace falta para elegir: dos proyectos con el mismo nombre, o uno sin nombre.
+  const projectNames = projects.data?.projects.map(item => item.name) ?? [];
+  const projectLabel = (item: { id: string; name: string }) => !item.name ? item.id : projectNames.indexOf(item.name) === projectNames.lastIndexOf(item.name) ? item.name : `${item.name} · ${item.id}`;
+  const chosenProject = projects.data?.projects.find(item => item.id === projectId);
+  // Mismo nombre que pone el servidor: «Uonify» y la fecha del día (UTC), p. ej. «Uonify 2026-12-11».
+  const newProjectName = operation?.projectName || `Uonify ${new Date().toISOString().slice(0, 10)}`;
+  const resourceSummary = `${mode === 'create' ? `Proyecto nuevo: ${newProjectName}` : `Proyecto: ${(chosenProject && projectLabel(chosenProject)) || operation?.projectName || 'el que has elegido'}`}. ${billingAccountName ? `Facturación: ${accounts.find(item => item.name === billingAccountName)?.displayName || 'la cuenta elegida'}.` : 'Conservaremos la facturación del proyecto.'}`;
   const changePart = (value: number) => {
     setPart(value);
     requestAnimationFrame(() => section.current?.querySelector<HTMLElement>('[data-cloud-part]:not([hidden]) input,[data-cloud-part]:not([hidden]) select')?.focus());
@@ -174,12 +180,12 @@ export function ActivationCloud({ account, setup, onReady, onPrepared, onProgres
         <button type="button" onClick={() => setMode('existing')}>No, elegir uno que ya tengo</button></div>
       </fieldset>}
       {mode === 'existing' && !operation?.recovery && <label className="cld-project-label">Tu proyecto de Google
-        <select value={projectId} disabled={disabled || recoveryPending || !!operation} onChange={event => setProjectId(event.target.value)}><option value="">Elige tu proyecto</option>{projects.data?.projects.map(project => <option key={project.id} value={project.id}>{project.name} · {project.id}</option>)}</select>
+        <select value={projectId} disabled={disabled || recoveryPending || !!operation} onChange={event => setProjectId(event.target.value)}><option value="">Elige tu proyecto</option>{projects.data?.projects.map(project => <option key={project.id} value={project.id}>{projectLabel(project)}</option>)}</select>
       </label>}
       {projects.isError && <p role="alert">No hemos podido consultar tus proyectos. <button onClick={() => void projects.refetch()}>Reintentar</button></p>}
       {hasConfiguration && <>
         {!operation && !approvalSent && <button type="button" className="uon-onboard-back" disabled={disabled} onClick={() => { setMode(''); setProjectId(''); setBillingAccountName(''); setConsent(false); setError(''); }}>Cambiar elección</button>}
-        {mode === 'create' && !operation && <p>Crearemos un proyecto con el nombre Uonify en tu cuenta.</p>}
+        {mode === 'create' && !operation && <p>Crearemos en tu cuenta un proyecto con el nombre «{newProjectName}».</p>}
         {compact && <div className="cld-actions"><button type="button" className="uon-profile-submit" disabled={disabled || (mode === 'existing' && !projectId)} onClick={() => changePart(1)}>Continuar a la facturación</button></div>}
       </>}
       </div>

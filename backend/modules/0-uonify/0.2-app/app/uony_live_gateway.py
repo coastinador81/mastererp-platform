@@ -13,6 +13,7 @@ import asyncio
 import logging
 import re
 from contextlib import suppress
+from .model_catalog import live_id
 
 from cryptography.fernet import Fernet
 from google import genai
@@ -98,7 +99,7 @@ class UonyLiveGateway:
             client = genai.Client(vertexai=True, project=identity.project_id,
                                   location=self.location, credentials=Credentials(token=token))
             model = (f'projects/{identity.project_id}/locations/{self.location}'
-                     f'/publishers/google/models/{self.model}')
+                     f'/publishers/google/models/{live_id(self.model)}')
             stage = 'setup'
             # PIEZA 3 (atajo): agentic POR-IDENTIDAD, REUSANDO la lista de PIEZA 1 (live_gateway_user_ids;
             # decisión del dueño 27-10: sin lista nueva). Las cuentas del gateway reciben agentic=True + la

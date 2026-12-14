@@ -1,5 +1,17 @@
 # Aplicación Uonify
 
+## Acceso central y contexto — activo en DEV
+
+«Continuar con Google» e «Iniciar con correo» usan Cognito a través del backend.
+Ecommerce distingue renovación, falta de membresía y errores temporales. Para
+renovar abre el acceso central y conserva el destino. «Espacio y empresa» solo
+selecciona el contexto autorizado por la API; ya no ofrece vincular o desconectar
+MasterERP. Se retiran los clientes sin consumidores de esos controles antiguos.
+
+Contrato y evidencia: `backend/modules/0-uonify/0.2-app/LOGIN_COGNITO.md` de Platform.
+Las pruebas relevantes son `ConnectionRecovery.test.tsx`, `RealData.test.tsx`,
+`OrdersWorkspace.test.tsx` y las de entrada y cierre de sesión en `modules/auth`.
+
 Carpeta `0.2-app` de la capa frontend. Antes de trabajar aquí, leer el [README de `0-uonify`](../README.md): sus Reglas comunes valen también para esta carpeta y aquí no se repiten.
 
 Objetivo específico: la interfaz web de Uonify en `https://dev.uonify.com`.
@@ -24,6 +36,7 @@ Copia exacta del árbol aprobado del que sale el dist publicado: React 19, TypeS
 
 - Configuración: `package.json`, `package-lock.json`, `index.html`, `vite.config.ts`, `tsconfig.json`, `tsconfig.app.json`, `tsconfig.node.json` y `eslint.config.js`.
 - `src/`: 1448 ficheros (741 `.ts`, 583 `.tsx`, 122 `.css` y 2 `.json`); los 5 `README.md` internos del árbol local no se subieron. `scripts/`: `check-lines.mjs`, `check-live-contract.mjs`, `prerender.mjs` y `export-uony-mark.mjs`.
+- NEXUS · redes sociales (11-12-2026, `src/modules/social`): YouTube, TikTok, Instagram, Facebook, Threads, LinkedIn y X se conectan de verdad por OAuth en una ventana de la red (`/api/connections/social`). Mientras la red no apruebe la app de Uonify, su ficha dice «En revisión por la red» y no ofrece conectar. `useSocialNetworks` y `socialApi.publish` son el contrato que usa el menú «Publicar» de Estudio; publicar es siempre un clic del cliente.
 - NEXUS reutiliza un único catálogo y patrón de tarjetas. Sus secciones «Métodos de envío» y «Métodos de pago» muestran proveedores externos y registran solicitudes de activación; no acreditan todavía adaptadores, credenciales ni transacciones reales.
 - El Admin admite el dominio corporativo y excepciones externas nominativas; no abre dominios
   completos. El backend sigue autorizando únicamente filas activas de `admin_users` y exige
@@ -62,7 +75,7 @@ Paso F1.3 del plan F1. `.github/workflows/uonify-web-ci.yml` comprueba, compila 
   - Las 3 huellas públicas de los textos de consentimiento, que se revisan cada año.
 
   Es una red contra descuidos, no un cortafuegos: no ve lo que la API manda en ejecución (la fuga de `pim-video` con un id desconocido es de esas). El primer run (21-11-2026) mostró además que el build de producción emite como trozo descargable los datos simulados (MSW, `shared/mocks/browser.ts`) aunque no los ejecute: sacarlos va en su propio PR, con su puerta. El workflow ya tiene 498 líneas: lo que se añada va en `scripts/`.
-- Si la puerta de git no es la de ese dist, falla y deja el artefacto `puerta-regenerada` (3 días), que se baja con el ID de esa ejecución. Lo genera el código del propio PR: su `gate-default.js` y su `public-pages/` se suben al PR solo si la puerta sigue cerrada, y el dueño (o cibersegurity) revisa ese cambio antes de fusionar.
+- Si la puerta de git no coincide con el dist, CI genera el artefacto `puerta-regenerada` (3 días) con un parche de la puerta y sus variantes legales. Descárgalo con el ID que aparece en el resumen de CI, revisa el diff y comprueba con `git apply --check puerta-regenerada.patch` que aplica a la rama del PR. Después aplícalo con `git apply puerta-regenerada.patch` y súbelo para correr CI otra vez. El dueño o cibersegurity revisa que la raíz siga protegida, las legales queden sin JavaScript de la app y los assets públicos no incluyan JavaScript.
 - Sin pasar, exactamente 2 pruebas: la e2e de `conversationCards.contract.e2e.test.ts`, que solo corre con una URL viva, y «cada imagen, modelo y vídeo del ejemplo existe con su peso y sus medidas» (`src/modules/catalog/__tests__/sampleProduct.test.ts`), que mide 3 GLB y 1 MP4 que no están en git; esta se arregla en su propio PR, que quita también la omisión del workflow.
 - Pendiente: no pasa `check:contract` («Pendientes»). Hueco conocido: un cambio solo de `backend/modules/0-uonify/0.2-app/app` no lanza esta CI, aunque `test_gate.mjs` lee esa carpeta.
 - Entorno fijo: Node 24.20.0, `TZ=Europe/Madrid`, Vitest con 2 procesos y sin caché. Solo para `test_gate.mjs` instala zsh y hace de `/bin/sh` un bash, como en macOS.
@@ -113,7 +126,24 @@ El dist aprobado se compiló con `VITE_SITE_URL=https://dev.uonify.com npm run b
 
 ## Publicación en dev.uonify.com
 
-Decisión del dueño (08-11-2026, `b555b94`): se publica a mano, con su usuario de AWS, desde un clon de este repo en `dev`, nunca desde un árbol local suelto, y solo tras su OK visual. GitHub no publica: no hay workflow ni rol de CI, y crearlos lo decide el dueño. Desde esta carpeta:
+El workflow **Publicar Uonify DEV** permite publicar con un solo disparo desde
+`dev` como `uonify`. Elige **web**, **api** o **ambas**. Cada modo
+busca únicamente las CI correspondientes al commit de `dev`. La web usa el
+artefacto `uonify-web-dist` y la API usa la imagen existente por digest. En modo
+API, la publicación comprueba `/api/health` después del despliegue.
+
+Configuración inicial del entorno `uonify-dev-release` en Platform:
+
+- Limitar ramas de despliegue a `dev` y configurar el rol OIDC de
+  `mastererp-infrastructure/modules/0-uonify/0.2-app/ops/release-role.yml`.
+  Guardar su ARN en `UONIFY_DEV_RELEASE_ROLE_ARN`.
+- Para publicar la API, fijar `UONIFY_DEV_INFRA_REF` al commit aprobado de
+  Infrastructure que incluye el modo SSM de solo documentos existentes. Guardar
+  una credencial de solo lectura de ese repo en `UONIFY_INFRA_READ_TOKEN`.
+- La verificación usa el destino de los scripts de publicación (`dev.uonify.com`).
+  El cambio de dominio a `ai-dev.uonify.com` se coordina aparte.
+
+Publicación manual desde el clon de `dev`, con el perfil AWS del dueño:
 
 1. Media: restaurar los ficheros de `media-fuera-de-git.sha256` desde el bucket `uonify-dev-web-277352717693` (clave = ruta sin `public/`) y comprobarlos con `shasum -a 256 -c media-fuera-de-git.sha256`.
 2. `npm ci` y, sin `VITE_USE_MOCKS` ni `VITE_INDEXING` en el entorno, `VITE_SITE_URL=https://dev.uonify.com npm run build`.
@@ -122,7 +152,7 @@ Decisión del dueño (08-11-2026, `b555b94`): se publica a mano, con su usuario 
 5. Publicar: `node edge/upload_dist.mjs --dist dist --apply`; si cambió la puerta, `node edge/deploy_edge.mjs functions --apply` y `publish --apply`; después, `upload_dist.mjs --dist dist --root --apply` y `deploy_edge.mjs legal --apply`.
 6. Verificar: `node edge/deploy_edge.mjs verify` y prueba por la UI real, con evidencia (Reglas comunes, sección 9).
 
-- Solo en `https://dev.uonify.com`, detrás de la puerta de acceso de DEV: el JavaScript de la app nunca queda público. Nunca con el workflow ni el hosting del equipo.
+- Solo en `https://dev.uonify.com`, detrás de la puerta de acceso de DEV: el JavaScript de la app nunca queda público. Se publica con el workflow de release de Uonify o con el perfil del dueño.
 - Orden con el backend del vídeo desde texto (pieza 5, rama `uonify/paso-video-uony`): esta web se publica antes que ese backend, o en la misma ventana. La web publicada hoy copia del historial el mensaje entero y, al recargar, pintaría la tarjeta de ese backend con la suya antigua: un «Crear» que manda «Sí, crea la pieza.» al chat y el «o contesta «sí»».
 - Excepción del dueño del 10-11-2026, ya cerrada:
   - Para un demo abrió DEV a cualquiera: la puerta de la web en vivo dejaba pasar todas las páginas (un cambio a mano del equipo) y `API_OPEN = true`.
@@ -133,6 +163,7 @@ Decisión del dueño (08-11-2026, `b555b94`): se publica a mano, con su usuario 
 - Se niega a subir si la puerta no se generó para ese dist (`build_gate.mjs --check`): si cambian las rutas prerenderizadas o lo que piden las páginas públicas, primero se regenera y se publica la puerta.
 - La portada (`index.html` raíz) solo se sube con `--root` y con la puerta cerrando ya «/».
 - Las credenciales de la puerta las pone solo el dueño, con `edge/set_gate_credentials.sh`; los cambios de la distribución se hacen con `edge/deploy_edge.mjs`.
+- Retorno OAuth de Amazon (AMZ-11, 10-12-2026): `/integrations/amazon/*` va al mismo origen que `/api/*`, detrás de `gate-api.js`, solo GET y HEAD (`distribution --apply`). Lo atiende el servicio `amazon-gateway` del host (infrastructure). Al añadirlo, `deploy_edge.mjs` se partió (D3) en `deploy_edge_config.mjs` (contrato de la distribución), `deploy_edge_verify.mjs` (verify) y `deploy_edge_io.mjs` (salida sin secretos); `test/mutants.mjs` los muta con las claves c, v y o.
 - ⚠ Publicar nunca borra del bucket: la media pesada solo vive allí, y el bucket guarda versiones.
 
 ## Excepción de 500 líneas de esta capa (D3)
@@ -143,7 +174,6 @@ Lista cerrada (reglas en la sección 3 de las Reglas comunes), con los dos fiche
 | --- | --- | --- |
 | `public/assets/vendor/model-viewer-4.3.1.min.js` | 1118 | Librería de terceros minificada (`@google/model-viewer` 4.3.1), copia exacta; su sha256 empieza por `283b06723846` |
 | `edge/test_gate.mjs` | 965 | ⚠ Fuera de D3 por la letra: no es copia exacta (en DEV, `ce8725c2d73a`; al llegar aquí, `8d680682715c`: solo cambiaba el usuario de prueba, ahora ficticio) y entró sin partir (en infrastructure con el PR #4; aquí, con el PR #9). `6c3da06` (10-11, `API_OPEN`) lo cambió sin partirlo: de 939 a 965 líneas (hoy `f87b7635898d`). Se parte en el siguiente cambio de `edge/` |
-| `edge/deploy_edge.mjs` | 799 | Despliegue del borde de dev.uonify.com. Llegó como copia exacta (`bac84f73599b`, 793 líneas), trasladada desde infrastructure en el PR #9 sin partir; `6c3da06` (10-11, `API_OPEN`) lo cambió sin partirlo y ya no es copia exacta (hoy `5352b9a6e135`). Por la letra de D3, se parte en el siguiente cambio de `edge/` |
 
 La librería no se edita: para cambiar de versión no entra otro fichero de más de 500 líneas, y cómo cargarla se decide con el dueño (`@google/model-viewer` ya está en `package.json`). En `src/`, `scripts/` y el resto de `edge/`, ningún fichero pasa de 500 líneas (comprobado en `dev` 59ae0eb). `package-lock.json` (4688 líneas) es un fichero de bloqueo generado y no cuenta (`docs/DEVELOPMENT_STANDARD.md:5-7`).
 
@@ -154,6 +184,45 @@ La librería no se edita: para cambiar de versión no entra otro fichero de más
 - `edge/test_gate.mjs` llegó con una línea cambiada y sin partir: se parte en el siguiente cambio de `edge/` (excepción de 500 líneas, arriba).
 - Confirmar con el dueño que el nombre y el correo de `src/modules/settings/mocks/store.ts:28` son ficticios; si no lo son, se sustituyen por datos de `example.test` en un cambio propio. Los datos simulados usan siempre dominios reservados (`example.test`).
 - Los 5 `README.md` internos de `src/` y los 5 `.md` de `public/` del árbol aprobado no se subieron: decide el dueño si entran.
-- Acceso: hoy se entra con Google directo y sesión en cookie del backend; el contrato del equipo pide Cognito (`docs/FRONTEND_ARCHITECTURE.md:17` y `:23`). Sigue como excepción D6 (Reglas comunes, sección 3).
+- Acceso: DEV usa Cognito para Google y correo con una sesión en cookie del backend; contrato y estado comprobado en `backend/modules/0-uonify/0.2-app/LOGIN_COGNITO.md`.
 - El lanzador del equipo enlaza su «Chat principal» a `https://dev.uonify.com/` (`frontend/shared/module-launcher/module-launcher.mjs:3` y `2.2-finance/src/UonifyChatLink.jsx:5`): qué ve ese usuario al llegar a la puerta de DEV lo decide el dueño con el arquitecto.
 - La fecha de vigor de los textos legales (`FECHA_VIGOR`, `src/modules/public-site/components/legal/legalData.ts`) es la del día en que se publica la web con el apartado 3.2 del Estudio y el 8.3 de las Condiciones: la decisión del dueño del 02-12-2026, solo su clic en «Crear» crea y gasta (ver «Reglas de la web»). Es global y re-data todos los textos legales (decisión de Legal del 03-12-2026). Con ella sube la versión de consentimiento `terms` en la web (`src/modules/auth/model/legal.ts`) y en el servidor (`backend/modules/0-uonify/0.2-app/app/onboarding.py`, `DOCUMENTS`). Las tres versiones del paso «Condiciones» tienen que ser idénticas en los dos sitios o el alta da 409, y lo comprueba `src/modules/auth/__tests__/consentVersionsContract.test.ts`. `privacy` se queda en la del 09-11-2026. Publicar y borrar siguen con la regla del 22-10-2026 (el botón, o un «sí» claro mientras la tarjeta está a la vista, según el apartado 8.3). Por eso la tarjeta «Para publicar» (`src/modules/workspace/components/ConversationEstudioCard.tsx:203`) conserva su «o contesta «sí»».
+
+
+## Aplicaciones manuales y preparación de Uony
+
+Las rutas de módulos del espacio no exigen completar Google Cloud, facturación
+de Google ni activación de Uony. Conservan sesión y las autorizaciones del
+módulo/empresa en sus APIs; el catálogo visual no concede permisos. El lanzador
+permite salir de la preparación hacia aplicaciones autorizadas. Tras login se
+respeta el servicio pendiente, y recargar un módulo conserva su destino.
+El acceso a la conversación sigue comprobando la activación y el acceso de Uony:
+el compositor compartido muestra Configurar Uony sin bloquear el módulo manual.
+No se falsifica profileComplete ni se conceden periodos o membresías. Baja
+pendiente conserva su bloqueo. Los servicios que ejecuten IA mantienen sus
+requisitos y validaciones de backend; una pantalla accesible no los exime.
+
+Cambio preparado, no publicado ni probado en navegador. Ejecutar typecheck/lint,
+las pruebas de activación, conversationAccess, manualConversationAccess,
+workspaceAccess, liveServices, model y pruebas de retorno de autenticación.
+Backend también cambia: publicar solo web deja el bloqueo antiguo en los proxies.
+
+Corrección de CI del acceso manual (run 48881843185): aplicado el parche `puerta-regenerada` generado para 076499035ad2b866a95b102df818f2504abd4047, manteniendo `ROOT_PUBLIC=false` y `LEGAL_NOJS=true`. Actualizadas las expectativas de recarga de Nexus y del texto del lanzador. Las pruebas de scroll, primera intención y seguimientos aíslan el control de acceso para probar su comportamiento específico; `manualConversationAccess.test.tsx` conserva la comprobación real del control de acceso del compositor. Pruebas y compilación pendientes de ejecución por Andrea; solo se comprobó `git diff --check` en esta revisión.
+
+
+### Apariencia del espacio: claro y oscuro
+
+El botón de sol/luna de la cabecera cambia la apariencia sin modificar la sesión,
+el tenant ni los permisos. La preferencia se guarda únicamente en este navegador
+(`uonify.appearance`); sin elección previa se respeta el tema del sistema. Si el
+almacenamiento está bloqueado, el cambio funciona durante la sesión de la página.
+El tema se limita al espacio de trabajo y se retira al salir a las páginas públicas.
+Los colores se centralizan en `src/modules/workspace/styles/appearance.css`,
+utilizando los tokens compartidos; no se invierten imágenes ni archivos del usuario.
+Este cambio requiere compilar y publicar el frontend para estar disponible en DEV.
+
+Compatibilidad de acceso por correo: si `/api/auth/config` anuncia `emailMode: redirect`, se muestra «Iniciar con correo» aunque una versión del backend omita `email` en `providers`. Usa la ruta Cognito existente `/api/auth/email/entrar`; no activa el flujo de códigos ni modifica permisos o validación de sesión. Prueba integrada parametrizada para ambas respuestas. Pendiente ejecución y publicación.
+
+Entrada independiente de IA: las cuentas autenticadas con perfil Uony pendiente y sin petición de conversación aterrizan en `/espacio/aplicaciones`. Conserva los destinos explícitos de módulos y el onboarding cuando existe una petición a Uony. El lanzador reutiliza el catálogo efectivo, el selector de espacio/empresa y las APIs de autorización existentes; no marca el perfil como completo ni acepta condiciones en nombre del usuario. La ruta se clasifica como página manual, sin compositor. Pruebas de rutas y entrada añadidas; validación pendiente de Andrea.
+
+Corrección de puerta DEV (run 49324171981): la regeneración local debe usar la misma receta que CI, `VITE_SITE_URL=https://dev.uonify.com npm run build`, seguida de `node edge/build_gate.mjs --dist dist --root-gated --write`. Un build sin esa variable usa el canónico de producción y cambia las variantes legales y la huella, aunque los assets públicos sean iguales. Aplicado el parche generado por CI sobre a652e1f1; no se cambian `ROOT_PUBLIC=false`, `LEGAL_NOJS=true` ni la lista pública de recursos. Esta revisión comprueba el parche y `git diff --check`; no ejecuta otro build ni publicación.

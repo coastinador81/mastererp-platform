@@ -35,7 +35,7 @@ function PaymentSession({runtime}) {
     setLoading(true);setError('');
     try{
       if(!r.company)throw new Error('Missing company');
-      const [storeResult,nodeResult,providerResult]=await Promise.all([call(r,`/v1/companies/${r.company}/stores`),call(r,`/v1/companies/${r.company}/nodes`),call(r,`/v1/companies/${r.company}/stores/payment-providers`)]);
+      const [storeResult,nodeResult,providerResult]=await Promise.all([call(r,`/v1/companies/${r.company}/stores`),r.permissions.includes('operations.nodes.read')?call(r,`/v1/companies/${r.company}/nodes`):{items:[]},call(r,`/v1/companies/${r.company}/stores/payment-providers`)]);
       const rows=storeResult.items;
       if(!Array.isArray(rows))throw new Error('Invalid stores response');
       if(!Array.isArray(nodeResult.items))throw new Error('Invalid nodes response');
@@ -78,6 +78,8 @@ function PaymentSession({runtime}) {
     if(companyProfile.legal_name.length<2||companyProfile.legal_name.length>250)return setError('La razón social debe tener entre 2 y 250 caracteres.');
     if(companyProfile.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(companyProfile.email))return setError('Indica un correo válido para la empresa.');
     if(companyProfile.logo_url&&!/^https:\/\//.test(companyProfile.logo_url))return setError('El logo debe usar una dirección HTTPS.');
+    const supportWhatsApp=value(form,'supportWhatsApp').replace(/[\s().-]/g,'');
+    if(supportWhatsApp&&!/^\+[1-9][0-9]{6,14}$/.test(supportWhatsApp))return setError('Indica el WhatsApp de atención con prefijo internacional, por ejemplo +351912345678.');
     const customMethods=JSON.parse(value(form,'customMethods')||'[]').map(item=>({id:item.id,name:item.name.trim(),instructions:item.instructions.trim(),enabled:item.enabled}));
     if(mobile&&(!value(form,'mobileDocument')||!value(form,'mobilePhone')||!value(form,'mobileBankCode')))return setError('Completa documento, teléfono y código bancario del pago móvil.');
     if(transfer&&(!value(form,'transferDocument')||!value(form,'transferAccount')||!value(form,'transferBankCode')))return setError('Completa documento, cuenta y código bancario de la transferencia.');
@@ -89,7 +91,7 @@ function PaymentSession({runtime}) {
     else delete paymentProviders.paypal;
     const discoveryProfile=value(form,'discoveryProfile')||'GENERAL';
     const discovery={...(selected.configuration?.discovery||{}),version:1,profile:discoveryProfile,homeTemplate:discoveryProfile==='GROCERY'?value(form,'discoveryHomeTemplate')||'STANDARD':'STANDARD'};
-    const configuration={...(selected.configuration||{}),discovery,storefrontLayout:value(form,'storefrontLayout')||'standard',payments:{...(selected.configuration?.payments||{}),efectivo:cash,'al-recibir':cash,'pago-movil':mobile,transferencia:transfer,'punto-venta-entrega':posDelivery,'punto-venta-retiro':posPickup},paymentProviders,paymentDetails:{...(selected.configuration?.paymentDetails||{}),customMethods,mobilePayment:mobile?{document:value(form,'mobileDocument'),phone:value(form,'mobilePhone'),bankCode:value(form,'mobileBankCode'),bankName:value(form,'mobileBankName'),accountHolder:value(form,'mobileHolder')}:null,bankTransfer:transfer?{document:value(form,'transferDocument'),bankCode:value(form,'transferBankCode'),bankName:value(form,'transferBankName'),accountNumber:value(form,'transferAccount'),accountHolder:value(form,'transferHolder')}:null}};
+    const configuration={...(selected.configuration||{}),customerSupport:{...(selected.configuration?.customerSupport||{}),whatsapp:supportWhatsApp||null},discovery,storefrontLayout:value(form,'storefrontLayout')||'standard',payments:{...(selected.configuration?.payments||{}),efectivo:cash,'al-recibir':cash,'pago-movil':mobile,transferencia:transfer,'punto-venta-entrega':posDelivery,'punto-venta-retiro':posPickup},paymentProviders,paymentDetails:{...(selected.configuration?.paymentDetails||{}),customMethods,mobilePayment:mobile?{document:value(form,'mobileDocument'),phone:value(form,'mobilePhone'),bankCode:value(form,'mobileBankCode'),bankName:value(form,'mobileBankName'),accountHolder:value(form,'mobileHolder')}:null,bankTransfer:transfer?{document:value(form,'transferDocument'),bankCode:value(form,'transferBankCode'),bankName:value(form,'transferBankName'),accountNumber:value(form,'transferAccount'),accountHolder:value(form,'transferHolder')}:null}};
     lock.current=true;setSaving(true);setError('');setMessage('');
     try{
       const logoFile=form.get('companyLogoFile');
@@ -100,7 +102,14 @@ function PaymentSession({runtime}) {
       if(alive.current){setStores(rows=>rows.map(store=>store.id===saved.id?saved:store));setSelected(saved);setDirty(false);setMessage('Configuración e identidad visual guardadas.');}
       await runtime.refresh?.(true);
     }
-    catch(reason){if(alive.current)setError(reason?.message==='INVALID_LOGO'?'El logo debe ser JPG, PNG o WEBP y pesar como máximo 2 MB.':'No se pudo guardar. Revisa los datos y tus permisos. Si la tienda cambió, actualiza antes de reintentar.');}
+    catch(reason){
+      if(alive.current){
+        const code=reason?.data?.error?.code;
+        setError(code==='invalid_store_contact'
+          ? 'Revisa el WhatsApp de atención: indica un teléfono válido con + y prefijo de país (por ejemplo, +351 para Portugal o +58 para Venezuela). Déjalo vacío si no quieres mostrar ayuda por WhatsApp.'
+          : reason?.message==='INVALID_LOGO'?'El logo debe ser JPG, PNG o WEBP y pesar como máximo 2 MB.':'No se pudo guardar. Revisa los datos y tus permisos. Si la tienda cambió, actualiza antes de reintentar.');
+      }
+    }
     finally{lock.current=false;if(alive.current)setSaving(false);}
   }
   async function deleteDraft(){
@@ -128,10 +137,17 @@ function PaymentSession({runtime}) {
     }catch(reason){if(alive.current)setError(reason?.status===409?'El dominio cambió o ya está utilizado. Actualiza antes de reintentar.':'No se pudo registrar el dominio. Revisa el formato y tus permisos.');}
     finally{lock.current=false;if(alive.current)setSaving(false);}
   }
-  return <section className="canonical-module payment-config-module"><div className="page-heading"><div><nav className="supplier-breadcrumb"><span>E-commerce</span><span>/</span><span className="current">Operaciones</span></nav><h1>Configuración de tienda</h1><p className="supplier-subtitle">Administra la identidad visible y los métodos de pago de cada tienda.</p></div><div className="payment-page-actions"><EcommerceHelp runtime={runtime} tourKey="stores" steps={[
+  return <section className="canonical-module payment-config-module"><div className="page-heading"><div><nav className="supplier-breadcrumb"><span>E-commerce</span><span>/</span><span className="current">Operaciones</span></nav><h1>Configuración de tienda</h1><p className="supplier-subtitle">Administra la identidad visible y los métodos de pago de cada tienda.</p></div><div className="payment-page-actions"><EcommerceHelp runtime={runtime} tourKey={creating?"store-create":"stores"} version={2} steps={[
       {target:'.payment-config-module .operation-list',title:'Elige una tienda',text:'Consulta el dominio y la configuración de cada tienda de la empresa.'},
-      {target:'.payment-config-detail',title:'Revisa su configuración',text:writable?'Configura la identidad, el diseño y los métodos de pago de la tienda seleccionada.':'Consulta la identidad, el diseño y los métodos de pago de la tienda seleccionada.'}
-    ]}/><button className="ops-button primary" disabled={!writable||loading||saving} onClick={()=>{if(discard()){setCreating(true);setSelected(null);setDirty(false);setError('');setMessage('');}}}>+ Nueva tienda</button><button className="ops-button secondary" disabled={loading||saving} onClick={()=>{if(discard())void load();}}>{loading?'Actualizando…':'Actualizar'}</button></div></div>
+      ...(writable?[{target:'.payment-page-actions > .primary',title:'Crea una tienda',text:'Nueva tienda abre el formulario de alta. Indica el nombre, dominio y nodo inicial para guardar el borrador.'}]:[]),
+      {target:'.payment-config-detail .node-form-heading',title:creating?'Alta de tienda':'Identidad y estado',text:creating?'Completa los campos requeridos y revisa el nodo inicial antes de crear.':'Comprueba el nombre, dominio y estado de la tienda elegida.'},
+      {target:'.payment-domain-settings',title:'Dominio público',text:writable?'Consulta el estado del dominio. En borrador puedes registrar el dominio y su tipo de gestión.':'Consulta el dominio y su estado.'},
+      {target:'input[name="storeName"]',title:'Identidad visible',text:'Revisa el nombre y los colores de la tienda.'},
+      {target:'select[name="storefrontLayout"]',title:'Diseño y búsqueda',text:'Consulta el diseño y el perfil comercial. La portada adicional depende del diseño y perfil seleccionados.'},
+      {target:'.payment-logo-field',title:'Datos fiscales y logo',text:'Revisa los datos de la empresa que figuran en los documentos y el logo asociado.'},
+      {target:'.payment-accordion summary',title:'Métodos de pago',text:writable?'Abre cada método para revisar y configurar las opciones disponibles. Los proveedores conectados dependen de su estado en NEXUS.':'Abre cada método para consultar su configuración.'},
+      ...(writable?[{target:'.payment-form-actions',title:'Guarda o descarta',text:'Guarda la configuración, cancela el alta o descarta cambios. Eliminar borrador solo aparece cuando la tienda admite esa acción.'}]:[])
+    ]}/><button className="ops-button primary" disabled={!writable||!runtime.permissions.includes('operations.nodes.read')||loading||saving} onClick={()=>{if(discard()){setCreating(true);setSelected(null);setDirty(false);setError('');setMessage('');}}}>+ Nueva tienda</button><button className="ops-button secondary" disabled={loading||saving} onClick={()=>{if(discard()){runtime.invalidateReads?.();void load();}}}>{loading?'Actualizando…':'Actualizar'}</button></div></div>
     <Toast message={error} tone="error" onClose={()=>setError('')}/><Toast message={!error&&message} tone="success" onClose={()=>setMessage('')}/>
     <div className="operation-master-detail"><aside className="panel operation-list"><header><div><h2>Tiendas</h2><p>{loaded&&!loading?`${stores.length} ${stores.length===1?'tienda disponible':'tiendas disponibles'}`:'Opciones de cobro por tienda'}</p></div></header>
       {loading?<LoadingState label="Cargando tiendas…"/>:loaded?stores.length?stores.map(store=><button type="button" key={store.id} disabled={saving} aria-pressed={selected?.id===store.id} className={`operation-list-item ${selected?.id===store.id?'selected':''}`} onClick={()=>{if(selected?.id===store.id||!discard())return;void runtime.selectStore?.(store.id);setSelected(store);setDirty(false);setError('');setMessage('');}}><span className="ops-row-icon"><FinanceIcon name="location"/></span><span className="payment-store-name"><strong>{store.name}</strong><small>{store.domain}</small></span><span className="row-action"><StatusBadge status={store.status}>{storeStatus(store.status)}</StatusBadge><span aria-hidden="true">›</span></span></button>):<div className="operation-empty"><h3>Aún no hay tiendas en esta empresa</h3><p>Cuando exista una tienda, podrás configurar aquí sus métodos de pago.</p></div>:<div className="operation-empty"><p>La lista de tiendas no está disponible.</p></div>}
@@ -165,6 +181,7 @@ function PaymentForm({store,domains,providers,writable,saving,deleting,onDelete,
   return <form onSubmit={onSubmit} onChange={onChange} onReset={reset}><header className="node-form-heading"><div><small>CONFIGURACIÓN DE TIENDA</small><h2>{store.name}</h2><p>{store.domain}</p></div><StatusBadge status={store.status}>{storeStatus(store.status)}</StatusBadge></header>
     <DomainSettings store={store} domain={domains.find(item=>item.primary)||domains[0]} writable={writable} saving={saving} onSave={onDomain}/>
     <fieldset disabled={!writable||saving}><legend>Identidad visible</legend><div className="payment-fields"><label className="payment-field-wide">Nombre de la tienda<input name="storeName" defaultValue={store.name} minLength={2} maxLength={120} required/><small>Se muestra en la cabecera del Storefront.</small></label><Field name="storePrimaryColor" label="Color principal" defaultValue={store.branding?.primaryColor||company.primary_color||'#0758b3'} type="color"/><Field name="storeSecondaryColor" label="Color secundario" defaultValue={store.branding?.secondaryColor||'#ffcf5a'} type="color"/></div></fieldset>
+    <fieldset disabled={!writable||saving}><legend>Atención al cliente</legend><div className="payment-fields"><label className="payment-field-wide">WhatsApp para ayuda con pedidos<input name="supportWhatsApp" type="tel" autoComplete="tel" maxLength={40} defaultValue={config.customerSupport?.whatsapp||''} placeholder="+351912345678"/><small>Número público de esta tienda, con prefijo internacional. Se muestra en el detalle del pedido. Déjalo vacío para ocultar el botón.</small></label></div></fieldset>
     <fieldset disabled={!writable||saving}><legend>Diseño y descubrimiento del catálogo</legend><div className="payment-fields">
       <label>Diseño del sitio<select name="storefrontLayout" value={storefrontLayout} onChange={event=>setStorefrontLayout(event.target.value)}><option value="standard">Estándar</option><option value="salas-correia">Salas Correia</option></select></label>
       <label>Perfil comercial<select name="discoveryProfile" value={discoveryProfile} onChange={event=>setDiscoveryProfile(event.target.value)}><option value="GENERAL">General</option><option value="GROCERY">Supermercado y alimentos</option><option value="AUTOMOTIVE">Automotriz y repuestos</option><option value="PHARMACY">Farmacia y cuidado</option><option value="HARDWARE">Ferretería y construcción</option><option value="FASHION">Moda y accesorios</option><option value="CUSTOM">Personalizado</option></select><small>Amplía búsquedas como “antojos” o “mantenimiento” únicamente dentro del sector elegido.</small></label>

@@ -5,6 +5,8 @@
  * projection.sql y 048_sales_read_model.sql; proyección del servidor en mastererp_refs.py.
  */
 export interface Space {
+  country_code?: string;
+  base_currency_code?: string;
   id: string;
   name: string;
 }

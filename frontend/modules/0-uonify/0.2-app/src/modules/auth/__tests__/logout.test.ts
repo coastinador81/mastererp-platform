@@ -22,6 +22,16 @@ afterAll(() => server.close());
 beforeEach(() => { recovery.run.mockReset(); recovery.useMocks = true; resetAuthDb(); signInAs('salida@example.test'); });
 afterEach(() => server.resetHandlers());
 
+test('el cierre central devuelve solo el puente local permitido', async () => {
+  server.use(http.post(mock('/auth/logout'), () => HttpResponse.json({ok:true,logoutUrl:'/api/auth/cognito/logout'})));
+  await expect(logout()).resolves.toBe('/api/auth/cognito/logout');
+});
+
+test('ignora destinos externos incluso si aparecen en la respuesta de salida', async () => {
+  server.use(http.post(mock('/auth/logout'), () => HttpResponse.json({ok:true,logoutUrl:'https://other.example.test'})));
+  await expect(logout()).resolves.toBeUndefined();
+});
+
 test('reintenta una caída de red y cierra la sesión', async () => {
   let calls = 0;
   server.use(http.post(mock('/auth/logout'), () => {
@@ -70,7 +80,7 @@ test('dos clics simultáneos no duplican la petición ni la navegación', async 
     signOutMock();
     return HttpResponse.json({ ok: true });
   }));
-  await Promise.all([signOut(), signOut()]);
+  await Promise.all([signOut('this'), signOut('this')]);
   expect(calls).toBe(1);
   expect(hard).toHaveBeenCalledTimes(1);
   expect(hard).toHaveBeenCalledWith('/');
@@ -90,7 +100,7 @@ test.each([404, 200])('recupera el servicio local tras recibir HTML con estado %
       : new HttpResponse('<html>Vite</html>', { status })),
   );
   const hard = resetAll();
-  await signOut();
+  await signOut('this');
   expect(recovery.run).toHaveBeenCalledTimes(1);
   expect(hard).toHaveBeenCalledWith('/');
   expect(sessionStorage.getItem('uonify-mock:auth-session')).toBe(JSON.stringify({ email: null }));

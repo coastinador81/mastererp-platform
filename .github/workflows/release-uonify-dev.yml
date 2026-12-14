@@ -1,0 +1,248 @@
+name: Publicar Uonify DEV
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'backend/modules/0-uonify/0.2-app/**'
+      - 'backend/modules/2.3-ecommerce/2.3.4-catalog/2.3.4.1-products/**'
+      - 'frontend/modules/0-uonify/0.2-app/**'
+      - 'frontend/modules/2.1-inventory/**'
+      - 'frontend/modules/2.3-ecommerce/**'
+      - '!frontend/modules/2.3-ecommerce/2.3.2-stores/storefront/**'
+      - 'frontend/modules/2.10-transport/**'
+      - 'frontend/shared/**'
+      - 'frontend/app-shell/src/CommerceDetailLinks*'
+      - 'frontend/app-shell/src/detailRoutes.mjs'
+      - 'scripts/catalog_change_set.py'
+      - 'scripts/deploy_catalog_dev.sh'
+      - '.github/workflows/release-uonify-dev.yml'
+      - '.github/workflows/publish-ecommerce-dev.yml'
+      - '.github/actions/publish-frontend/**'
+      - '.github/workflows/uonify-*-ci.yml'
+      - '!**/*.md'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Qué publicar para este commit de dev
+        type: choice
+        required: true
+        default: web
+        options:
+          - web
+          - api
+          - ambas
+
+permissions: {}
+
+concurrency:
+  group: uonify-dev-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/dev' && github.repository_id == '1434968316' && github.actor_id == '201381683' && github.triggering_actor == 'uonify'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    environment: uonify-dev-release
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET: ${{ inputs.target || 'ambas' }}
+      INFRA_REF: ${{ vars.UONIFY_DEV_INFRA_REF }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Las comprobaciones OIDC preceden a la CI y no exportan credenciales al job.
+      - name: Comprobar acceso OIDC de Catálogo
+        if: env.TARGET == 'ambas'
+        timeout-minutes: 1
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.UONIFY_DEV_CATALOG_ROLE_ARN }}
+          aws-region: us-west-1
+          allowed-account-ids: '277352717693'
+          role-duration-seconds: 900
+          retry-max-attempts: 2
+          output-env-credentials: false
+
+      - name: Comprobar acceso OIDC de publicación
+        timeout-minutes: 1
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.UONIFY_DEV_RELEASE_ROLE_ARN }}
+          aws-region: eu-west-1
+          allowed-account-ids: '277352717693'
+          role-duration-seconds: 900
+          retry-max-attempts: 2
+          output-env-credentials: false
+
+      - name: Esperar la CI de este commit
+        timeout-minutes: 35
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          resolve() {
+            local run attempt
+            for attempt in $(seq 1 10); do
+              run=$(gh run list -R "$GITHUB_REPOSITORY" -w "$1" -b dev --event push \
+                --commit "$GITHUB_SHA" --limit 10 --json databaseId,status,conclusion,headSha \
+                --jq '.[0].databaseId // empty')
+              if [[ "$run" =~ ^[0-9]+$ ]]; then
+                gh run watch "$run" -R "$GITHUB_REPOSITORY" --exit-status --interval 30 >&2 || {
+                  echo "::error::CI $1 falló para $GITHUB_SHA (run $run)" >&2
+                  return 1
+                }
+                printf '%s\n' "$run"
+                return
+              fi
+              if [[ "$attempt" != 10 ]]; then sleep 10; fi
+            done
+            echo "::error::No se encontró CI $1 para $GITHUB_SHA" >&2
+            return 1
+          }
+          case "$TARGET" in
+            web|api|ambas) ;;
+            *) echo "::error::Destino de publicación inválido"; exit 1 ;;
+          esac
+          if [[ "$TARGET" != api ]]; then
+            web=$(resolve uonify-web-ci.yml)
+            printf 'web_run=%s\n' "$web" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$TARGET" != web ]]; then
+            [[ "$INFRA_REF" =~ ^[0-9a-f]{40}$ ]]
+            api=$(resolve uonify-backend-ci.yml)
+            printf 'api_run=%s\n' "$api" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.TARGET != 'web'
+        with:
+          repository: eticayservicios/mastererp-infrastructure
+          ref: ${{ vars.UONIFY_DEV_INFRA_REF }}
+          token: ${{ secrets.UONIFY_INFRA_READ_TOKEN }}
+          path: infrastructure
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: env.TARGET != 'api'
+        with:
+          node-version: '24.20.0'
+          package-manager-cache: false
+
+      - name: Verificar el artefacto y probar la puerta offline
+        if: env.TARGET != 'api'
+        working-directory: frontend/modules/0-uonify/0.2-app
+        env:
+          WEB_RUN: ${{ steps.source.outputs.web_run }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends zsh
+          npm ci --ignore-scripts
+          bash edge/publish_dev_release.sh prepare "$WEB_RUN" "$RUNNER_TEMP/uonify-web"
+
+      - name: Autorizar publicación del commit validado
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          tip=$(gh api "$api/git/ref/heads/dev" --jq .object.sha)
+          if [[ "$tip" != "$GITHUB_SHA" ]]; then
+            relation=$(gh api "$api/compare/$GITHUB_SHA...$tip" --jq .status)
+            [[ "$relation" == ahead ]] || {
+              echo "::error::El commit $GITHUB_SHA ya no pertenece al historial de dev."
+              exit 1
+            }
+          fi
+
+          # El grupo de concurrencia serializa los cambios AWS. Revisar todos los intentos
+          # posteriores incluye publicaciones que llegaron a AWS y luego fallaron.
+          current=$(gh api "$api/actions/runs/$GITHUB_RUN_ID")
+          workflow=$(jq -er .workflow_id <<< "$current")
+          created=$(jq -er .created_at <<< "$current")
+          later=$(gh api --paginate --slurp -X GET "$api/actions/workflows/$workflow/runs" \
+            -f branch=dev -f "created=>=$created" -f per_page=100)
+          ids=$(jq -er --argjson current "$GITHUB_RUN_NUMBER" '
+            if .[0].total_count >= 1000 then error("Historial de publicación incompleto")
+            else [.[].workflow_runs[] | select(.run_number > $current) | .id] | join(" ")
+            end' <<< "$later")
+          for run in $ids; do
+            jobs=$(gh api --paginate --slurp -X GET "$api/actions/runs/$run/jobs" -f filter=all -f per_page=100)
+            if jq -e 'any(.[].jobs[].steps[]?;
+                (.name == "Desplegar y verificar Catálogo DEV" or .name == "Ensayar, publicar y verificar")
+                and .started_at != null and .conclusion != "skipped")' <<< "$jobs" >/dev/null; then
+              echo "::error::La publicación posterior $run ya llegó a un paso de despliegue."
+              exit 1
+            fi
+          done
+          printf 'Publicación DEV · commit validado %s · punta observada %s\n' \
+            "$GITHUB_SHA" "$tip" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Empaquetar Productos para ARM64
+        if: env.TARGET == 'ambas'
+        timeout-minutes: 5
+        run: bash scripts/deploy_catalog_dev.sh package "$RUNNER_TEMP/catalog"
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        if: env.TARGET == 'ambas'
+        with:
+          role-to-assume: ${{ vars.UONIFY_DEV_CATALOG_ROLE_ARN }}
+          aws-region: us-west-1
+          allowed-account-ids: '277352717693'
+
+      # El validador de Catálogo también comprueba las dependencias calculadas por CloudFormation.
+      - name: Desplegar y verificar Catálogo DEV
+        if: env.TARGET == 'ambas'
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          bash scripts/deploy_catalog_dev.sh deploy "$RUNNER_TEMP/catalog" "$GITHUB_WORKSPACE/infrastructure" "$GITHUB_SHA"
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.UONIFY_DEV_RELEASE_ROLE_ARN }}
+          aws-region: eu-west-1
+          unset-current-credentials: true
+          allowed-account-ids: '277352717693'
+          role-duration-seconds: 5400
+
+      - name: Ensayar, publicar y verificar
+        working-directory: frontend/modules/0-uonify/0.2-app
+        env:
+          API_RUN: ${{ steps.source.outputs.api_run }}
+          UONIFY_SSM_EXISTING_ONLY: '1'
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/uonify-web"
+          if [[ "$TARGET" != api ]]; then
+            bash edge/publish_dev_release.sh plan "$release"
+          fi
+          if [[ "$TARGET" != web ]]; then
+            digest=$(aws ecr describe-images --repository-name uonify-dev/api \
+              --image-ids "imageTag=git-$GITHUB_SHA" --query 'imageDetails[0].imageDigest' --output text)
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            printf 'API CI: %s · digest: %s\n' "$API_RUN" "$digest" >> "$GITHUB_STEP_SUMMARY"
+            bash "$GITHUB_WORKSPACE/infrastructure/modules/0-uonify/0.2-app/ops/desplegar-dev.sh" "$digest"
+            printf 'API desplegada · commit %s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ "$TARGET" != api ]]; then
+            bash edge/publish_dev_release.sh apply "$release"
+            printf 'Web verificada · commit %s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          else
+            health=$(curl --silent --show-error --max-time 30 --output /dev/null \
+              --write-out '%{http_code}' https://ai-dev.uonify.com/api/health)
+            [[ "$health" == 200 ]] || { echo "::error::La API de ai-dev respondió HTTP $health"; exit 1; }
+            printf 'API verificada · commit %s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+# Revalidar los artefactos de Catálogo, API y web en la punta de dev.
+
+# La publicación reconstruye la huella de la puerta a partir del dist validado por la CI.

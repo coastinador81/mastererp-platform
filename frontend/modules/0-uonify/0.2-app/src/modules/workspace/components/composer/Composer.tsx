@@ -1,9 +1,13 @@
+import { ConversationAccess } from '../ConversationAccess';
 import { ProjectContext } from '../navigation/Projects';
 import { USE_MOCKS } from '@/shared/api/config';
 import { useEffect, useId, useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
 import { toggleNavDrawer } from '../../hooks/actions';
 import { useComposerStore, visibleComposerStatus } from '../../hooks/composerStore';
 import { sendPrompt } from '../../hooks/conversation';
+import { uploadComposerPhotos } from '../../hooks/composerPhotos';
+import { attachmentsNote, documentType, isPhoto, uploadComposerDocuments } from '../../hooks/composerDocuments';
+import { errorMessage } from '@/shared/api/client';
 import { useRegisterRef, useUiStore, workspaceRefs } from '../../hooks/uiStore';
 import { useSpeech } from '../../hooks/useSpeech';
 import { toggleMicrophone, toggleSpeaker } from '../../hooks/voiceSession';
@@ -16,6 +20,8 @@ import { GoogleAiPicker } from './GoogleAiPicker';
 import { Attachments, MoreButton, MoreMenu } from './MoreMenu';
 import { UsagePanel, UsageTrigger } from './Usage';
 import { ContextUsage } from './ContextUsage';
+import { useElementMentions } from './ElementMentions';
+import { EstudioNextPiece } from './EstudioNextPiece';
 import { submitPendingFirstIntent } from '../../hooks/initialIntent';
 import { acknowledgePendingPrompt } from '@/modules/auth';
 import { activeThreadOf, useWorkspaceStore } from '../../hooks/workspaceStore';
@@ -32,6 +38,10 @@ let handledFocusTick = 0;
  * sola fila. Enter envía; Mayúsculas+Enter añade una línea.
  */
 export function Composer() {
+  return <ConversationAccess><ReadyComposer /></ConversationAccess>;
+}
+
+function ReadyComposer() {
   const draftText = useComposerStore(state => state.draft);
   const globalStatus = useComposerStore(state => state.status);
   const statusThreadId = useComposerStore(state => state.statusThreadId);
@@ -70,6 +80,7 @@ export function Composer() {
   const navOpen = useUiStore(state => state.navOpen);
   const form = useRef<HTMLFormElement>(null);
   const draft = useRef<HTMLTextAreaElement>(null);
+  const mentions = useElementMentions(draft, shownText, value => useComposerStore.getState().setDraft(value));
   const usageTrigger = useRef<HTMLButtonElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const id = useId().replace(/:/g, '');
@@ -138,9 +149,32 @@ export function Composer() {
     // La transcripción provisional no es un borrador ni una orden para la ruta de texto.
     if (useLiveTranscriptPreview.getState().previews.some(item => item.role === 'user'
       && item.threadId === thread?.id && item.account === account && item.epoch === epoch)) return;
-    // Los adjuntos se quedan en el navegador hasta que exista su subida.
+    // 11-12: las FOTOS se suben al Estudio y Uony las usa como referencia del producto («como en Flow»); PDF,
+    // Excel, Word, CSV y texto van a la carpeta Uonify del Drive del cliente y Uony los lee desde ahí.
     if (state.attachments.length) {
-      state.setStatus('No se pueden enviar estos archivos. Quítalos para enviar solo el texto.');
+      const photos = state.attachments.filter(isPhoto);
+      const documents = state.attachments.filter(file => !isPhoto(file));
+      const unknown = documents.find(file => !documentType(file));
+      if (unknown) {
+        state.setStatus(`No puedo leer ${unknown.name}. Usa fotos (PNG, JPG, WEBP), PDF, Excel (.xlsx), Word (.docx), CSV o texto.`);
+        return;
+      }
+      const typed = state.draft.trim();
+      const count = state.attachments.length;
+      state.setStatus(count === 1 ? 'Subiendo tu archivo…' : `Subiendo tus ${count} archivos…`);
+      void requirePrompt(attachmentsNote(typed, photos.length, documents.map(file => file.name)), () => {
+        (async () => {
+          const photoIds = photos.length ? await uploadComposerPhotos(thread?.id ?? 'nuevo', photos) : [];
+          const names = documents.length ? await uploadComposerDocuments(documents) : [];
+          useComposerStore.setState({ attachments: [] });
+          state.setStatus('');
+          sendPrompt(attachmentsNote(typed, photoIds.length, names), { photoIds });
+        })().catch(error => {
+          state.setStatus(documents.length
+            ? errorMessage(error, 'No se pudieron subir los archivos. Revisa que tu Google Drive esté conectado en Nexus e inténtalo de nuevo.')
+            : 'No se pudieron subir las fotos. Revisa tu conexión con Google Cloud e inténtalo de nuevo.');
+        });
+      });
       return;
     }
     const text = state.draft.trim();
@@ -154,6 +188,7 @@ export function Composer() {
     else draft.current?.focus();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentions.onKeyDown(event)) return;
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     form.current?.requestSubmit();
@@ -180,9 +215,12 @@ export function Composer() {
         placeholder={inEstudio ? 'Pídele a Uony lo que necesites en Estudio.' : '¿Qué quieres hacer posible hoy?'}
         value={shownText}
         readOnly={!!spokenText}
-        onChange={event => { if (!spokenText) useComposerStore.getState().setDraft(event.target.value); }}
+        onChange={event => { if (!spokenText) { useComposerStore.getState().setDraft(event.target.value); mentions.track(); } }}
         onKeyDown={onKeyDown}
+        onKeyUp={mentions.track}
+        onClick={mentions.track}
       />
+      {mentions.menu}
       <Attachments />
       <div className="composer-bottom">
         <MoreButton buttonRef={moreButton} menuId={moreMenuId} />
@@ -193,6 +231,8 @@ export function Composer() {
           {USE_MOCKS && <UsageTrigger triggerRef={usageTrigger} panelId={usagePanelId} />}
         </div>
         <div className="composer-bottom-actions">
+          {/* 14-12 (dueño): el selector de la próxima pieza va en la fila de abajo, a la izquierda del uso y de la IA. */}
+          {!USE_MOCKS ? <EstudioNextPiece /> : null}
           {!USE_MOCKS && <ContextUsage formRef={form} />}
           {USE_MOCKS ? <AiPicker form={form} /> : <GoogleAiPicker form={form} />}
           <VoiceAudioControls talking={listening === 'talk'} dictating={listening === 'dictate'} microphoneMuted={microphoneMuted} speakerMuted={speakerMuted} dictate={() => listen('dictate')} toggleMicrophone={toggleMicrophone} toggleSpeaker={toggleSpeaker} />
@@ -206,7 +246,7 @@ export function Composer() {
         hidden={!status || !!activeStatus?.consumesComposerStatus
           || (isTransientConversationStatus(status) && (!thread || !pending || pending.threadId !== thread.id))}>{status}</p>
       {USE_MOCKS && <UsagePanel formRef={form} triggerRef={usageTrigger} panelId={usagePanelId} />}
-      <MoreMenu formRef={form} draftRef={draft} buttonRef={moreButton} menuId={moreMenuId} />
+      <MoreMenu formRef={form} buttonRef={moreButton} menuId={moreMenuId} />
     </form>
   );
 }

@@ -24,7 +24,7 @@ it('guarda niveles reales y conserva la selección si falla el guardado',async()
   expect(screen.getAllByRole('button',{name:/Ajustar IA$/})).toHaveLength(1);
   await user.click(selector);
   const menu=screen.getByRole('menu');
-  expect(within(menu).getByRole('group',{name:'Modelo de Google'})).toBeInTheDocument();
+  expect(within(menu).getByRole('group',{name:'Calidad'})).toBeInTheDocument();
   const reasoning=within(menu).getByRole('group',{name:'Razonamiento'});
   expect(screen.queryByRole('menuitemradio',{name:/Ultra/})).not.toBeInTheDocument();
   await user.click(within(reasoning).getByRole('menuitemradio',{name:/^Alto/}));
@@ -35,7 +35,9 @@ it('guarda niveles reales y conserva la selección si falla el guardado',async()
   const thread=useWorkspaceStore.getState().createThread({title:'Nueva conversación',service:null,view:'default'});
   useWorkspaceStore.getState().setActiveThread(thread.id);
   put.mockRejectedValueOnce(new Error('No se pudo guardar'));
-  await user.click(screen.getByRole('button',{name:'Respuesta ágil: alternar razonamiento bajo y medio'}));
+  // 13-12: sin el rayo; el razonamiento se cambia en el menú.
+  await user.click(selector);
+  await user.click(within(screen.getByRole('group',{name:'Razonamiento'})).getByRole('menuitemradio',{name:/^Medio/}));
   const said=()=>useWorkspaceStore.getState().threads.find(item=>item.id===thread.id)?.messages.at(-1);
   await waitFor(()=>expect(said()?.text).toBe('No he podido guardar el cambio de IA. Sigo con Auto · Alto; puedes volver a elegirlo cuando quieras.'));
   expect(said()?.role).toBe('assistant');
@@ -72,7 +74,7 @@ it('si la selección anterior no está comprobada ofrece elegir la IA disponible
   const put = vi.spyOn(api, 'put').mockResolvedValue({ model: 'gemini-3.5-flash', effort: 'medium' });
   render(<QueryClientProvider client={new QueryClient()}><Picker /></QueryClientProvider>);
   await userEvent.click(await screen.findByRole('button', { name: /^Modelo: Elige tu IA\. Razonamiento: Alto\. Ajustar IA$/ }));
-  await userEvent.click(within(screen.getByRole('group',{name:'Modelo de Google'})).getByRole('menuitemradio', { name: /^Flash/ }));
+  await userEvent.click(within(screen.getByRole('group',{name:'Calidad'})).getByRole('menuitemradio', { name: /^Flash/ }));
   await waitFor(() => expect(put).toHaveBeenCalledWith('/uony/preferences', { model: 'gemini-3.5-flash', effort: 'medium' }));
   expect(screen.queryByRole('button', { name: 'Configurar IA en esta conversación' })).not.toBeInTheDocument();
   vi.restoreAllMocks();
@@ -97,5 +99,26 @@ it('el selector único se cierra con Escape y Tab sin cambiar las preferencias',
   await user.keyboard('{Tab}');
   expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   expect(put).not.toHaveBeenCalled();
+  vi.restoreAllMocks();
+});
+
+it('«Avanzado» lista los modelos del catálogo con su precio y guarda el elegido', async () => {
+  const user = userEvent.setup();
+  useGooglePreferences.setState({ account: null, data: null, saving: false });
+  useComposerStore.setState({ picker: null, status: '' });
+  vi.spyOn(api, 'get').mockResolvedValue({ models: [
+    { id: 'gemini-3.5-flash', label: 'Calidad media', short: 'Media', detail: 'Trabajo habitual', efforts: ['medium'] },
+    { id: 'gemini-4-neon', label: 'Gemini 4 Neon', short: 'Gemini 4 Neon', detail: '15 US$ por 1M de tokens de salida · hoy es la calidad media', efforts: ['medium'], group: 'advanced' }],
+  efforts: [{ id: 'medium', label: 'Medio' }], preferences: { model: 'auto', effort: 'medium' }, autoPolicy: 'Auto' });
+  const put = vi.spyOn(api, 'put').mockResolvedValue({ model: 'gemini-4-neon', effort: 'medium' });
+  render(<QueryClientProvider client={new QueryClient()}><Picker/></QueryClientProvider>);
+  const selector = await screen.findByRole('button', { name: 'Modelo: Auto. Razonamiento: Medio. Ajustar IA' });
+  await waitFor(() => expect(selector).toBeEnabled());
+  await user.click(selector);
+  expect(within(screen.getByRole('group', { name: 'Calidad' })).queryByRole('menuitemradio', { name: /Gemini 4 Neon/ })).not.toBeInTheDocument();
+  const advanced = screen.getByRole('group', { name: 'Avanzado' });
+  expect(advanced).toHaveTextContent('15 US$ por 1M de tokens de salida');
+  await user.click(within(advanced).getByRole('menuitemradio', { name: /^Gemini 4 Neon/ }));
+  await waitFor(() => expect(put).toHaveBeenCalledWith('/uony/preferences', { model: 'gemini-4-neon', effort: 'medium' }));
   vi.restoreAllMocks();
 });

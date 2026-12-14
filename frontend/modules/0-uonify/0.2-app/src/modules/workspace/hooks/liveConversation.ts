@@ -62,6 +62,8 @@ interface LivePromptOptions {
     expectedReasoningId?: string; expectedReasoningStatus?: 'error' | 'unknown';
     expectedSourceFingerprint?: string };
   productLink?: ProductLinkDraft;
+  /** Ids opacos de las fotos adjuntas con el «+» (12-12): Uony las ve. */
+  photoIds?: string[];
   onSettled?: (success: boolean, error?: string, outcome?: 'conflict' | 'definitive' | 'uncertain' | 'failed') => void;
 }
 
@@ -86,7 +88,7 @@ export function sendLivePrompt(text: string, options: LivePromptOptions = {}): b
   if (useWrittenFollowups.getState().pending.some(item => item.account === account && item.epoch === epoch)) return false;
   if (useUiStore.getState().pendingReply) return Object.keys(options).length === 0 && sendWrittenFollowup(text);
   const retry = !options.initialIntent && !options.productLink && !options.formResponse && !options.incidentAction
-    && !options.materialAction && !options.requirementsAction
+    && !options.materialAction && !options.requirementsAction && !options.photoIds?.length
     ? manualDurableRetryOf(account, epoch, store.activeThreadId, text) : null;
   const expectedFocus = !retry && (options.initialIntent?.threadId ?? store.activeThreadId)
     ? expectedAssignmentFocus(account, (options.initialIntent?.threadId ?? store.activeThreadId)!)
@@ -198,6 +200,7 @@ export function sendLivePrompt(text: string, options: LivePromptOptions = {}): b
       ...(options.initialIntent ? {} : options.productLink
         ? {productAction:{action:'link',sku:options.productLink.sku,revision:options.productLink.revision,expectedVersion}}
         : options.requirementsAction ? {} : {productContext:activeProductContext()}),
+      ...(options.photoIds?.length ? { photoIds: options.photoIds } : {}),
       ...(options.formResponse ? { formResponse: options.formResponse } : {}),
       ...(options.incidentAction ? { incidentAction: options.incidentAction } : {}),
       ...(options.materialAction ? { materialAction: options.materialAction } : {}),

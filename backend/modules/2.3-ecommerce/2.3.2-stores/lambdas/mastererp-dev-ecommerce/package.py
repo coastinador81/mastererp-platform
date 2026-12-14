@@ -2,7 +2,7 @@ import argparse
 import pathlib
 import zipfile
 
-DEPENDENCY_PREFIXES = ("psycopg", "jwt", "cryptography", "cffi", "pycparser", "_cffi_backend", "typing_extensions")
+DEPENDENCY_PREFIXES = ("psycopg", "jwt", "cryptography", "cffi", "pycparser", "_cffi_backend", "typing_extensions", "phonenumbers")
 
 
 def package(destination, dependencies=None):
@@ -22,6 +22,8 @@ def package(destination, dependencies=None):
                 files[relative.as_posix()] = source
     if not any(name.startswith("jwt/") for name in files):
         raise SystemExit("Missing Lambda dependencies: pass --dependencies with psycopg[binary] and PyJWT[crypto] for arm64")
+    if "phonenumbers/__init__.py" not in files:
+        raise SystemExit("Missing telephone validation dependency: install requirements-package.txt before packaging")
     with zipfile.ZipFile(destination, "w") as archive:
         for name, source in sorted(files.items()):
             info = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))

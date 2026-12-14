@@ -1,12 +1,12 @@
 export const tourStorageKey = ({tourKey, scope, version}) =>
   `mastererp.tour.${scope}.${tourKey}.v${version}`;
 
-export function hasSeenTour(storage, options) {
-  try { return storage.getItem(tourStorageKey(options)) === 'seen'; }
+export function hasSeenTour(host, options) {
+  try { return host.localStorage.getItem(tourStorageKey(options)) === 'seen'; }
   catch { return true; }
 }
 
-export function markTourSeen(storage, options) {
-  try { storage.setItem(tourStorageKey(options), 'seen'); }
+export function markTourSeen(host, options) {
+  try { host.localStorage.setItem(tourStorageKey(options), 'seen'); }
   catch {}
 }

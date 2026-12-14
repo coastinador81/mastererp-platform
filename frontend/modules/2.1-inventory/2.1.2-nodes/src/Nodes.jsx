@@ -16,7 +16,7 @@ const call = (r, p, o = {}) =>
       ...(o.headers || {}),
     },
   });
-export default function Nodes({ runtime }) {
+export default function Nodes({ runtime, recordId }) {
   const [items, setItems] = useState([]),
     [selected, setSelected] = useState(null),
     [usage, setUsage] = useState({}),
@@ -34,7 +34,7 @@ export default function Nodes({ runtime }) {
       const canReadOrders=runtime.permissions.includes("operations.orders.read"),canReadPreparation=runtime.permissions.includes("operations.preparation.read"),canReadRoutes=runtime.permissions.includes("operations.routes.read");
       const [orders,preparations,routes]=await Promise.all([canReadOrders?collectCursorPages((cursor,limit)=>call(runtime,`/v1/companies/${runtime.company}/orders?limit=${limit}${cursor?`&cursor=${encodeURIComponent(cursor)}`:""}`)):[],canReadPreparation?collectOffsetPages((offset,limit)=>call(runtime,`/v1/companies/${runtime.company}/preparations?limit=${limit}&offset=${offset}`)):[],canReadRoutes?collectOffsetPages((offset,limit)=>call(runtime,`/v1/companies/${runtime.company}/routes?limit=${limit}&offset=${offset}`)):[]]);
       setUsage(operationalOrdersByNode({orders,preparations,routes,today:localDateKey()}));
-      const requested = detailFromHash("nodes");
+      const requested = recordId ?? detailFromHash("nodes");
       setItems(rows);
       setSelected((current) => rows.find((x) => x.id === (requested || current?.id)) || rows[0] || null);
       setError("");
@@ -43,10 +43,10 @@ export default function Nodes({ runtime }) {
     } finally {
       setLoading(false);
     }
-  }, [runtime,showArchived]);
+  }, [runtime,showArchived,recordId]);
   useEffect(() => {
     if (runtime.company) load();
-  }, [runtime.company,showArchived]);
+  }, [runtime.company,showArchived,recordId]);
   async function save(e) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -117,7 +117,7 @@ export default function Nodes({ runtime }) {
           <h1>Nodos</h1>
           <p className="supplier-subtitle">Configura las ubicaciones que atienden tus pedidos.</p>
         </div>
-        <div className="node-heading-actions">{write&&!showArchived?<button className="primary" onClick={()=>setCreating(value=>!value)}>{creating?"Cerrar":"+ Nuevo nodo"}</button>:null}<button type="button" className={showArchived?"primary":"secondary"} aria-pressed={showArchived} onClick={()=>{setCreating(false);setShowArchived(value=>!value);}}>{showArchived?"Ver activos":"Archivados"}</button><button disabled={loading} onClick={load}>{loading ? "Actualizando…" : "Actualizar"}</button></div>
+        <div className="node-heading-actions">{write&&!showArchived?<button className="primary" onClick={()=>setCreating(value=>!value)}>{creating?"Cerrar":"+ Nuevo nodo"}</button>:null}<button type="button" className={showArchived?"primary":"secondary"} aria-pressed={showArchived} onClick={()=>{setCreating(false);setShowArchived(value=>!value);}}>{showArchived?"Ver activos":"Archivados"}</button><button disabled={loading} onClick={()=>{runtime.invalidateReads?.();void load();}}>{loading ? "Actualizando…" : "Actualizar"}</button></div>
       </div>
       {creating?<form className="panel node-create-form" onSubmit={createNode}><h2>Nuevo nodo operativo</h2><p>Se crea como sucursal organizacional y nodo en una sola operación.</p><div className="node-create-grid"><label>Código<input name="code" required maxLength="50"/></label><label>Nombre<input name="name" required minLength="2" maxLength="200"/></label><label>Tipo<select name="branch_type" defaultValue="store"><option value="store">Tienda</option><option value="warehouse">Almacén</option><option value="distribution_center">Centro de distribución</option></select></label><label>País (ISO)<input name="country_code" required minLength="2" maxLength="2" defaultValue="VE"/></label><label className="wide">Dirección<input name="address" required minLength="5" maxLength="500"/></label><label>Latitud<input name="latitude" required type="number" min="-90" max="90" step="any"/></label><label>Longitud<input name="longitude" required type="number" min="-180" max="180" step="any"/></label></div><button className="primary" disabled={busy}>{busy?"Creando…":"Crear nodo"}</button></form>:null}
       <div className="operation-master-detail">

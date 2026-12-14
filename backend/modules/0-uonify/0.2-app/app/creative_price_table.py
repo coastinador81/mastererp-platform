@@ -55,6 +55,13 @@ _GENERATIVE_AI_PAGE_28_10 = '4263225a1fc2af0047c406a0f4523b7196cd6ae3271d9ac93b4
 _STORAGE_PAGE_28_10 = '17b00b189f512d78124c903a33b5a9d4f06dc0838e4faa60f4873e5840841b34'
 _TRANSCODER_PAGE_28_10 = 'c8c54b1eb1442d9bca5c7cdf1e39b7aa9595465f55662c49ced1198433f62507'
 _CRAFT_ATTESTATION_28_10 = 'b1b0875d64d19eec263137f4ad3f900e741b5f6094adab0c916855b7849a1525'
+# Capturas del 10-12-2026 (hilo «Activar vídeo, imagen, voz y música en Estudio»): la página de precios de IA
+# generativa (redirige a model-garden/pricing) y la de Cloud Text-to-Speech, guardadas en la carpeta del proyecto
+# (estudio/evidencias-precios/). Una sola captura por página: las filas de Veo pasan a esta captura, que repite sus
+# cifras (Veo 3.1 Fast 720p con audio, 0,10; Veo 3.1, 0,40).
+_GENERATIVE_AI_PAGE_10_12 = '594a98b99468588269304b029fbc8239de47a0a29981610a939df99db8ff654d'
+TTS_PRICING_URL = 'https://cloud.google.com/text-to-speech/pricing'
+_TTS_PAGE_10_12 = '655423a74b0c9058f52f599ac3095132a58d82f79f004e99369ee32acd5089a3'
 
 
 @dataclass(frozen=True)
@@ -95,6 +102,14 @@ GCS_CLASS_A = 'gcs_class_a_usd_per_1000_operations/' + GCS_LOCATION
 GCS_CLASS_B = 'gcs_class_b_usd_per_1000_operations/' + GCS_LOCATION
 GCS_TRANSFER = 'gcs_transfer_usd_per_gib/' + GCS_LOCATION
 TRANSCODER_HD = 'transcoder_hd_usd_per_output_minute'
+IMAGE_INPUT = 'gemini_image_input_usd_per_million_tokens/'
+IMAGE_TEXT_OUTPUT = 'gemini_image_text_output_usd_per_million_tokens/'
+IMAGE_OUTPUT_1K = 'gemini_image_1k_output_usd_per_image/'
+LYRIA_CLIP = 'lyria_30s_clip_usd_per_clip/'
+CHIRP_HD = 'cloud_tts_chirp3_hd_usd_per_million_characters'
+# Tokens que Google cuenta por cada imagen de ENTRADA de Nano Banana 2.1 (nota [4] de la página del 10-12).
+IMAGE_INPUT_TOKENS_PER_IMAGE = {ModelId.NANO_BANANA_21.value: 1120, ModelId.NANO_BANANA_3.value: 1120,
+                                ModelId.NANO_BANANA_2_LITE.value: 1120}
 
 _VEO_UNIT = 'USD por segundo de vídeo generado: 720p, con audio y una sola muestra'
 _STORAGE_EVIDENCE = (
@@ -104,16 +119,84 @@ _STORAGE_EVIDENCE = (
 
 PRICES = (
     TablePrice(
-        VEO_FAST, Decimal('0.10'), _VEO_UNIT, GENERATIVE_AI_PRICING_URL, '2026-10-28',
+        VEO_FAST, Decimal('0.10'), _VEO_UNIT, GENERATIVE_AI_PRICING_URL, '2026-12-10',
         'Fila «Veo 3.1 Fast · vídeo + audio · 720p: $0.10» (ficha vertex-veo.md §5; en código desde el 18-10; '
         'revisada por consultor-google el 22-10). La página dice «/ 1 count»: el cobro real del 31-10 (un solo '
-        'cargo, ≈0,82 €, por un clip de 8 s) corrobora que es por segundo (consultor-google, 29-11, Q1).',
-        _GENERATIVE_AI_PAGE_28_10),
+        'cargo, ≈0,82 €, por un clip de 8 s) corrobora que es por segundo (consultor-google, 29-11, Q1). La '
+        'captura del 10-12 repite la cifra.',
+        _GENERATIVE_AI_PAGE_10_12),
     TablePrice(
-        VEO_STANDARD, Decimal('0.40'), _VEO_UNIT, GENERATIVE_AI_PRICING_URL, '2026-10-28',
+        VEO_STANDARD, Decimal('0.40'), _VEO_UNIT, GENERATIVE_AI_PRICING_URL, '2026-12-10',
         'Fila «Veo 3.1 · vídeo + audio · 720p/1080p: $0.40» (ficha vertex-veo.md §5; consultor-google, 22-10). '
-        'Sin cobro real: creative_pricing solo la admite en planos de texto de 4 s (veto del 29-11, Q3).',
-        _GENERATIVE_AI_PAGE_28_10),
+        'Sin cobro real: creative_pricing solo la admite en planos de texto de 4 s (veto del 29-11, Q3). La '
+        'captura del 10-12 repite la cifra.',
+        _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        IMAGE_INPUT + ModelId.NANO_BANANA_21.value, Decimal('1.50'),
+        'USD por millón de tokens de entrada (texto o imagen), región global, nivel estándar',
+        GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Fila «Gemini Nano Banana 2.1 · Input (text, image, video) · Global · $1.50» de la captura del 10-12. Cada '
+        'imagen de entrada cuenta 1120 tokens (nota [4]).', _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        IMAGE_TEXT_OUTPUT + ModelId.NANO_BANANA_21.value, Decimal('7.50'),
+        'USD por millón de tokens de texto de salida (respuesta y razonamiento), región global',
+        GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Fila «Gemini Nano Banana 2.1 · Text output (response and reasoning) · Global · $7.50» de la captura del '
+        '10-12.', _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        IMAGE_OUTPUT_1K + ModelId.NANO_BANANA_21.value, Decimal('0.034'),
+        'USD por imagen de salida a 1K (unos 1 MP), región global',
+        GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Nota [4] de la captura del 10-12: «Nano Banana 2.1 charges … 1120 tokens ($0.034) for 1K». Cuadra con la '
+        'fila «Image Output · Global · $30.00» por millón de tokens (1120 × 30 / 1.000.000 = 0,0336).',
+        _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        IMAGE_INPUT + ModelId.NANO_BANANA_3.value, Decimal('1.50'),
+        'USD por millón de tokens de entrada (texto o imagen), región global, nivel estándar',
+        GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Fila «Gemini Nano Banana 3 · Input · Global · $1.50» de la página de Vertex del 10-12 (hilo de modelos, prueba de humo '
+        'superada). Cada imagen de entrada cuenta 1120 tokens.', _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        IMAGE_TEXT_OUTPUT + ModelId.NANO_BANANA_3.value, Decimal('7.50'),
+        'USD por millón de tokens de texto de salida (respuesta y razonamiento), región global',
+        GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Fila «Gemini Nano Banana 3 · Text output · Global · $7.50» de la página de Vertex del 10-12.',
+        _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        IMAGE_OUTPUT_1K + ModelId.NANO_BANANA_3.value, Decimal('0.034'),
+        'USD por imagen de salida a 1K (unos 1 MP), región global',
+        GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Fila «Gemini Nano Banana 3 · Image output · Global · $30.00» por millón de tokens; 1K = 1120 tokens (1120 × 30 / '
+        '1.000.000 = 0,0336).', _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        IMAGE_INPUT + ModelId.NANO_BANANA_2_LITE.value, Decimal('0.25'),
+        'USD por millón de tokens de entrada (texto o imagen), región global, nivel estándar',
+        GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Fila «Nano Banana 2 Lite (gemini-3.1-flash-lite-image) · Input · Global · $0.25» de la página de Vertex del 10-12 (hilo de modelos, prueba de humo '
+        'superada). Cada imagen de entrada cuenta 1120 tokens.', _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        IMAGE_TEXT_OUTPUT + ModelId.NANO_BANANA_2_LITE.value, Decimal('1.50'),
+        'USD por millón de tokens de texto de salida (respuesta y razonamiento), región global',
+        GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Fila «Nano Banana 2 Lite (gemini-3.1-flash-lite-image) · Text output · Global · $1.50» de la página de Vertex del 10-12.',
+        _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        IMAGE_OUTPUT_1K + ModelId.NANO_BANANA_2_LITE.value, Decimal('0.034'),
+        'USD por imagen de salida a 1K (unos 1 MP), región global',
+        GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Fila «Nano Banana 2 Lite (gemini-3.1-flash-lite-image) · Image output · Global · $30.00» por millón de tokens; 1K = 1120 tokens (1120 × 30 / '
+        '1.000.000 = 0,0336).', _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        LYRIA_CLIP + ModelId.LYRIA_3.value, Decimal('0.04'),
+        'USD por clip de música de 30 s', GENERATIVE_AI_PRICING_URL, '2026-12-10',
+        'Fila «Lyria 3 · 30 second music clip generation · $0.04 / 1 count» de la captura del 10-12.',
+        _GENERATIVE_AI_PAGE_10_12),
+    TablePrice(
+        CHIRP_HD, Decimal('30'), 'USD por millón de caracteres sintetizados con voces Chirp 3: HD',
+        TTS_PRICING_URL, '2026-12-10',
+        'Fila «Chirp 3: HD voices · US$30 per 1 million characters» de la captura del 10-12 de la página de '
+        'Cloud Text-to-Speech. El primer millón de caracteres del mes es gratis; se cotiza sin él (al alza).',
+        _TTS_PAGE_10_12),
     TablePrice(GCS_STORAGE, Decimal('0.020'), 'USD por GiB y mes, clase Standard, us-central1',
                STORAGE_PRICING_URL, '2026-10-28', _STORAGE_EVIDENCE, _STORAGE_PAGE_28_10),
     TablePrice(GCS_CLASS_A, Decimal('0.005'), 'USD por 1.000 operaciones de clase A, us-central1',
@@ -319,3 +402,27 @@ def quote_priced_with_current_table(quote_snapshot) -> bool:
     return (isinstance(costs, list) and bool(costs)
             and all(isinstance(item, dict) and table_is_current(item.get('priceTableSha256'))
                     for item in costs))
+
+
+def _per_model(prefix: str) -> dict[str, Decimal]:
+    if not _CURRENT.valid:
+        return {}
+    return {item.key[len(prefix):]: item.usd for item in _CURRENT.prices if item.key.startswith(prefix)}
+
+
+def image_rates() -> tuple[dict[str, Decimal], dict[str, Decimal], dict[str, Decimal], dict[str, int]]:
+    """(entrada $/M, texto de salida $/M, imagen 1K $/imagen, tokens por imagen de entrada) por id de modelo, solo
+    para los modelos con las tres cifras en la tabla vigente. Tabla no válida: todo vacío."""
+    inputs, texts, images = _per_model(IMAGE_INPUT), _per_model(IMAGE_TEXT_OUTPUT), _per_model(IMAGE_OUTPUT_1K)
+    models = set(inputs) & set(texts) & set(images) & set(IMAGE_INPUT_TOKENS_PER_IMAGE)
+    return ({m: inputs[m] for m in models}, {m: texts[m] for m in models},
+            {m: images[m] for m in models}, {m: IMAGE_INPUT_TOKENS_PER_IMAGE[m] for m in models})
+
+
+def lyria_clip_usd(model: str) -> Decimal | None:
+    return _per_model(LYRIA_CLIP).get(model)
+
+
+def chirp_hd_usd_per_million_characters() -> Decimal | None:
+    item = _CURRENT.price(CHIRP_HD) if _CURRENT.valid else None
+    return item.usd if item else None

@@ -110,6 +110,7 @@ export function IconButton({
       className={clsx(buttonClass(variant, size === 'lg' ? 'md' : size), 'pim-btn-icon', className)}
       aria-label={label}
       aria-busy={loading || undefined}
+      data-no-tooltip={tooltip === false ? '' : undefined}
       {...tooltipAttrs({ tooltip: text, tooltipPos, tooltipAlign })}
       {...rest}
     >

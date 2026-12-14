@@ -6,6 +6,7 @@ from cryptography.fernet import Fernet
 import json
 import logging
 import re
+from .model_catalog import live_id
 
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
@@ -175,7 +176,7 @@ class VertexLiveProvider:
                                       max_size=MAX_UPSTREAM_MESSAGE, max_queue=4)
             stage = 'setup'
             model = (f'projects/{identity.project_id}/locations/{self.location}'
-                     f'/publishers/google/models/{self.model}')
+                     f'/publishers/google/models/{live_id(self.model)}')
             instruction = live_instruction(identity.context)
             await websocket.send(json.dumps({'setup': {'model': model,
                 # The model-specific 3.8 Live SDK example uses AUDIO alone;

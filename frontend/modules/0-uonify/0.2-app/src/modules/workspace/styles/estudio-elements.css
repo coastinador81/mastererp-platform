@@ -1,7 +1,7 @@
 /* Elementos del Estudio, paso 4.1 del boceto v3 (platform/artifacts/estudio-boceto-20261022/estudio-v3-elementos y
- * estudio-v3-nuevo-elemento): tarjeta «Elementos» de la Biblioteca, vista /espacio/estudio/elementos y diálogo
- * «Nuevo elemento». Un único botón sólido por vista (el «Guardar elemento» del diálogo); tokens de
- * shared/styles/tokens.css. */
+ * estudio-v3-nuevo-elemento): tarjeta «Elementos» de la Biblioteca, vista /espacio/estudio/elementos, diálogo
+ * «Nuevo elemento» y ficha del elemento (portada con su primera foto y sus fotos al abrirlo). Un único botón sólido
+ * por vista (el «Guardar elemento» del diálogo); tokens de shared/styles/tokens.css. */
 
 /* Tarjeta «Elementos» de la Biblioteca. */
 .estudio-elements-card { margin: 0 0 14px; padding: 14px 12px 12px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
@@ -36,8 +36,14 @@
 .estudio-elements-tabs button.is-selected { border-color: var(--line); background: #fff; font-weight: 650; }
 .estudio-elements-count { color: var(--muted); font-weight: 500; }
 .estudio-elements-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; max-width: 1040px; margin: 0; padding: 0; list-style: none; }
-.estudio-element-card { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
-.estudio-element-cover { display: grid; place-items: center; height: 140px; margin-bottom: 8px; border-radius: 10px; background: #eef2f7; color: var(--muted); }
+.estudio-elements-grid li { min-width: 0; }
+.estudio-element-card { display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; padding: 10px 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.estudio-element-card:hover { border-color: #b9d3f5; }
+.estudio-element-card:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.estudio-element-cover { position: relative; display: grid; place-items: center; height: 140px; margin-bottom: 8px; overflow: hidden; border-radius: 10px; background: #eef2f7; color: var(--muted); }
+/* La portada ocupa su sitio desde el principio (así se carga al acercarse) y solo se ve cuando ha llegado. */
+.estudio-element-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.estudio-element-cover img.is-shown { opacity: 1; }
 .estudio-element-cover.is-character .estudio-element-initial { display: grid; place-items: center; width: 64px; height: 64px; border: 1px solid var(--line); border-radius: 50%; background: #fff; font-size: 24px; }
 .estudio-element-card strong { overflow: hidden; font-size: 15px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .estudio-element-card small { color: var(--muted); font-size: 13px; }
@@ -71,6 +77,19 @@
 .estudio-element-error { margin: 6px 0 0; color: #b42318; font-size: 12.5px; }
 .estudio-element-alert { margin: 0; padding: 10px 12px; border: 1px solid #f3c7c2; border-radius: 9px; background: #fef3f2; color: #b42318; font-size: 13px; line-height: 1.5; }
 
+/* Ficha del elemento: una foto grande cada vez y, con varias, la tira para elegir. */
+.estudio-element-photo { position: relative; display: grid; place-items: center; height: min(56vh, 520px); min-height: 200px; overflow: hidden; border-radius: 10px; background: #eef2f7; color: var(--muted); font-size: 14px; }
+.estudio-element-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+/* Tras «Reintentar» el foco espera aquí mientras carga. */
+.estudio-element-photo:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.estudio-element-photo p { margin: 0; }
+.estudio-element-photo-note { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 440px; padding: 20px; color: var(--ink); line-height: 1.5; text-align: center; }
+.estudio-element-strip { display: flex; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.estudio-element-strip button { display: grid; place-items: center; width: 64px; height: 64px; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: #eef2f7; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; }
+.estudio-element-strip button.is-selected { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+.estudio-element-strip button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.estudio-element-strip img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
 @media (max-width: 760px) {
   .estudio-elements-head { flex-wrap: wrap; }
   .estudio-elements-new { width: 100%; justify-content: center; }
@@ -78,5 +97,22 @@
   .estudio-elements-tabs button { flex: 0 0 auto; }
   .estudio-elements-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .estudio-element-cover { height: 96px; }
+  .estudio-element-photo { height: min(46vh, 360px); }
   .estudio-element-types { grid-template-columns: 1fr; }
 }
+
+/* Boceto v3 (11-12-2026): la barra de Elementos enseña la foto de cada uno, no un icono genérico. */
+.estudio-element-chip { overflow: hidden; }
+.estudio-element-chip .estudio-element-cover { width: 100%; height: 100%; margin: 0; border-radius: 50%; background: transparent; }
+.estudio-element-chip .estudio-element-cover.is-character .estudio-element-initial { width: auto; height: auto; border: 0; background: transparent; font-size: 15px; }
+/* Ficha del elemento: editar y borrar. */
+.estudio-element-edit { display: grid; gap: 12px; }
+.estudio-element-edit label { display: grid; gap: 6px; font-size: 13px; font-weight: 650; color: var(--ink); }
+.estudio-element-edit input { min-height: 40px; padding: 8px 12px; border: 1px solid #d5e0ec; border-radius: 9px; font: inherit; }
+.estudio-element-types { display: flex; flex-wrap: wrap; gap: 8px; }
+.estudio-element-types button { min-height: 36px; padding: 6px 12px; border: 1px solid #d5e0ec; border-radius: 9px; background: #fff; font-size: 13px; }
+.estudio-element-types button[aria-pressed="true"] { border-color: #9ec1ee; background: #eaf2fd; color: var(--blue-dark); font-weight: 650; }
+.estudio-element-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.estudio-element-footer .estudio-element-footer-end { display: flex; gap: 8px; margin-left: auto; }
+.estudio-element-footer-note { flex-basis: 100%; margin: 0; color: var(--ink); font-size: 13.5px; }
+.estudio-element-footer-error { flex-basis: 100%; margin: 0; color: #b42318; font-size: 13px; }

@@ -23,6 +23,7 @@ export const routes: RouteObject[] = [
     path: '/espacio',
     element: <WorkspaceLayout />,
     children: [
+      { path: 'aplicaciones', lazy: async () => ({ Component: (await import('./components/ApplicationsHome')).ApplicationsHome }) },
       { index: true, element: <WorkspaceHome /> },
       ...WORKSPACE_VIEW_SERVICES.filter(service => !MODULE_VIEWS.includes(service)).map(service => ({ path: service, element: <ServiceView service={service} /> })),
       { path: 'nexus', element: <NexusView /> },

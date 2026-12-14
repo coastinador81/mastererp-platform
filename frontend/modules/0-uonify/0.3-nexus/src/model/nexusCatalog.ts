@@ -4,12 +4,21 @@ export const NEXUS_APPS = [
   { id: 'drive', name: 'Google Drive', description: 'Tus documentos, imágenes y archivos de producto.', category: 'Archivos y contenido', icon: 'google-drive.png', available: true },
   { id: 'blender', name: 'Blender', description: 'Tu escena y sus vistas previas, en tu ordenador.', category: 'Diseño y contenido 3D', icon: 'blender-logo.svg', available: true },
   { id: 'amazon', name: 'Amazon Seller Central', description: 'Tu catálogo y tus publicaciones en Amazon.', category: 'Canales de venta', icon: 'amazon-logo.svg', available: true },
+  { id: 'amazon-vendor', name: 'Amazon Vendor Central', description: 'Tu cuenta de proveedor de Amazon, en solo lectura.', category: 'Canales de venta', icon: 'amazon-logo.svg', available: true },
+  // Redes sociales (11-12-2026): conexión real por OAuth para publicar desde Estudio.
+  { id: 'youtube', name: 'YouTube', description: 'Publica en tu canal los vídeos de Estudio.', category: 'Redes sociales', icon: 'nexus/social-youtube.svg', available: true },
+  { id: 'tiktok', name: 'TikTok', description: 'Publica en tu cuenta los vídeos de Estudio.', category: 'Redes sociales', icon: 'nexus/social-tiktok.svg', available: true },
+  { id: 'instagram', name: 'Instagram', description: 'Publica Reels en la cuenta profesional de tu marca.', category: 'Redes sociales', icon: 'nexus/meta-instagram.svg', available: true },
+  { id: 'facebook', name: 'Facebook', description: 'Publica vídeos en la página de tu empresa.', category: 'Redes sociales', icon: 'nexus/meta-facebook.svg', available: true },
+  { id: 'threads', name: 'Threads', description: 'Publica tus vídeos en tu perfil de Threads.', category: 'Redes sociales', icon: 'nexus/social-threads.svg', available: true },
+  { id: 'linkedin', name: 'LinkedIn', description: 'Publica tus vídeos en tu perfil de LinkedIn.', category: 'Redes sociales', icon: 'nexus/social-linkedin.svg', available: true },
+  { id: 'x', name: 'X', description: 'Publica tus vídeos en tu cuenta de X.', category: 'Redes sociales', icon: 'nexus/social-x.svg', available: true },
   { id: 'chatgpt', name: 'ChatGPT', description: 'Conecta tu cuenta con las herramientas de Uonify.', category: 'Inteligencia artificial', icon: 'openai-blossom.svg', available: true },
 ] as const;
 export type NexusApp = typeof NEXUS_APPS[number];
 
-/** Ficha de una conexión que se activa por solicitud: qué hace, qué hará Uony y qué permisos pide. */
-export interface NexusRequestDetails {
+/** Ficha de una conexión: qué hace, qué hará Uony y qué permisos pide. */
+export interface NexusConnectorDetails {
   does: string;
   uony: readonly string[];
   permissions: readonly string[];
@@ -17,7 +26,7 @@ export interface NexusRequestDetails {
 
 export type NexusPlatformId = 'meta' | 'microsoft' | 'google' | 'openai' | 'aws' | 'shipping' | 'payments' | 'custom';
 
-export interface NexusConnector extends NexusRequestDetails {
+export interface NexusConnector extends NexusConnectorDetails {
   id: string;
   platform: NexusPlatformId;
   name: string;
@@ -33,7 +42,7 @@ export const STRIPE_SETUP_OPTIONS: readonly {id: PaymentProviderSetupMode; title
 
 /** Plataformas del catálogo Nexus compartido con el Centro de Agentes. */
 export const NEXUS_PLATFORMS: readonly { id: NexusPlatformId; name: string; mark: string; summary: string }[] = [
-  { id: 'meta', name: 'Meta', mark: 'M', summary: 'Mensajería y redes sociales de tu empresa.' },
+  { id: 'meta', name: 'Meta', mark: 'M', summary: 'Mensajería con los clientes de tu empresa.' },
   { id: 'microsoft', name: 'Microsoft', mark: 'Mi', summary: 'Productividad, colaboración e IA en Microsoft 365 y Azure.' },
   { id: 'google', name: 'Google', mark: 'G', summary: 'Correo, archivos, calendario y modelos de Google Cloud.' },
   { id: 'openai', name: 'OpenAI', mark: 'O', summary: 'Modelos de IA mediante API con claves custodiadas.' },
@@ -58,11 +67,9 @@ const meta = (id: string, name: string, does: string, uony: string[]): NexusConn
   permissions: ['Leer y enviar mensajes de los canales que autorices', 'Usar las plantillas aprobadas por Meta', 'Recibir avisos de nuevos mensajes'],
 });
 
-/** Catálogo Nexus, agrupado por plataforma; las tarjetas sin flujo propio registran una solicitud. */
+/** Catálogo Nexus, agrupado por plataforma; las tarjetas sin flujo propio lo explican en su ficha. */
 export const NEXUS_CONNECTORS: readonly NexusConnector[] = [
   meta('whatsapp', 'WhatsApp Business', 'Conecta tu número de WhatsApp Business para atender a clientes desde Uonify.', ['Responder consultas de producto y pedidos', 'Enviar avisos con plantillas aprobadas', 'Resumir conversaciones para tu equipo']),
-  meta('instagram', 'Instagram', 'Conecta la cuenta profesional de Instagram de tu marca.', ['Responder mensajes directos', 'Preparar publicaciones con tu contenido de Estudio', 'Detectar consultas de compra']),
-  meta('facebook', 'Facebook', 'Conecta la página de Facebook de tu empresa.', ['Responder mensajes de la página', 'Preparar publicaciones de tus productos', 'Resumir la actividad de tus clientes']),
   meta('messenger', 'Messenger', 'Conecta Messenger para conversar con los clientes de tu página.', ['Atender conversaciones en tiempo real', 'Derivar a tu equipo los casos que lo requieran', 'Enviar respuestas con el tono de tu marca']),
   { id: 'ms-365', platform: 'microsoft', name: 'Microsoft 365', category: WORK, description: 'Identidad, correo y colaboración de tu organización.', does: 'Conecta el tenant de Microsoft 365 de tu empresa con Uonify.', uony: ['Iniciar sesión con tu cuenta de empresa', 'Coordinar tareas entre Uonify y tus herramientas de Microsoft'], permissions: ['Leer tu perfil básico', 'Consultar tu calendario', 'Acceder a los archivos de OneDrive que elijas'] },
   { id: 'ms-outlook', platform: 'microsoft', name: 'Outlook', category: MAIL, description: 'Correo y bandejas compartidas.', does: 'Conecta tu buzón de Outlook para trabajar el correo con Uony.', uony: ['Redactar y enviar correos que tú apruebes', 'Resumir hilos largos', 'Recordarte pagos y respuestas pendientes'], permissions: ['Leer los hilos de las carpetas que autorices', 'Enviar correo en tu nombre tras tu confirmación'] },
@@ -98,8 +105,7 @@ export const NEXUS_CONNECTORS: readonly NexusConnector[] = [
  * Simple Icons no trae Microsoft, AWS ni OpenAI. Las marcas solo identifican cada servicio.
  */
 export const NEXUS_CONNECTOR_ICONS: Readonly<Record<string, string>> = {
-  'meta-whatsapp': 'nexus/meta-whatsapp.svg', 'meta-instagram': 'nexus/meta-instagram.svg',
-  'meta-facebook': 'nexus/meta-facebook.svg', 'meta-messenger': 'nexus/meta-messenger.svg',
+  'meta-whatsapp': 'nexus/meta-whatsapp.svg', 'meta-messenger': 'nexus/meta-messenger.svg',
   'ms-365': 'nexus/ms-365.svg', 'ms-outlook': 'nexus/ms-outlook.svg', 'ms-teams': 'nexus/ms-teams.svg',
   'ms-sharepoint': 'nexus/ms-sharepoint.svg', 'ms-onedrive': 'nexus/ms-onedrive.svg', 'ms-azure-ai': 'nexus/ms-azure-ai.svg',
   'g-workspace': 'nexus/g-workspace.svg', 'g-gmail': 'nexus/g-gmail.svg', 'g-drive': 'google-drive.png',
@@ -109,8 +115,7 @@ export const NEXUS_CONNECTOR_ICONS: Readonly<Record<string, string>> = {
   'custom-api': 'nexus/custom-api.svg', 'custom-webhook': 'nexus/custom-webhook.svg',
 };
 
-/** Ficha de solicitud de las conexiones destacadas sin flujo propio activo. */
-export const NEXUS_FEATURED_REQUEST: Record<'amazon' | 'chatgpt', NexusRequestDetails> = {
-  amazon: { does: 'Conecta tu cuenta de Amazon Seller Central para gestionar tu catálogo desde Uonify.', uony: ['Preparar y mejorar tus fichas de producto', 'Revisar el estado de tus publicaciones', 'Detectar fichas incompletas'], permissions: ['Leer tu catálogo y tus publicaciones', 'Actualizar fichas tras tu confirmación'] },
+/** Ficha de las conexiones destacadas que todavía no tienen flujo propio. */
+export const NEXUS_APP_DETAILS: Partial<Record<NexusApp['id'], NexusConnectorDetails>> = {
   chatgpt: { does: 'Conecta tu cuenta de ChatGPT con las herramientas de Uonify.', uony: ['Usar Uonify desde tus conversaciones en ChatGPT', 'Llevar tus resultados de ChatGPT a tu espacio'], permissions: ['Identificar tu cuenta de ChatGPT', 'Acceder solo a las herramientas de Uonify que autorices'] },
 };

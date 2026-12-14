@@ -16,7 +16,7 @@
 //   - Antes de nada: build_gate.mjs --check, para que la puerta publicada sea la generada para ESTE dist.
 //   - Idempotente: un objeto con la misma suma SHA-256, tipo y caché no se vuelve a subir.
 //   --root: sube SOLO el index.html raíz (la portada del frontend aprobado). Exige que gate-default.js
-//   esté en modo --root-gated y que https://dev.uonify.com/ sin cookie responda ya 401 con reto Basic:
+//   esté en modo --root-gated y que https://ai-dev.uonify.com/ sin cookie responda ya 401 con reto Basic:
 //   el JavaScript de la app nunca queda público (D-PROTECCIÓN). Invalida «/» e «/index.html».
 // Uso: node upload_dist.mjs [--dist ruta] [--root] [--verify-all] [--apply]
 import fs from 'node:fs';
@@ -34,6 +34,7 @@ const ACCOUNT = '277352717693';
 const BUCKET = 'uonify-dev-web-277352717693';
 const REGION = 'us-east-1';
 const DIST_ID = 'E4N1UCPZZ2F0';
+const ROOT_URL = 'https://ai-dev.uonify.com/';
 const MANIFEST_KEY = '_deploy/uonify-dist-manifest-v1.json';
 const HEAD_CONCURRENCY = 8;
 const argv = process.argv.slice(2);
@@ -156,7 +157,7 @@ console.log(`dist ${DIST} · huella de la puerta ${fingerprint} (build_gate.mjs 
 if (ROOT) {
   // La puerta publicada (LIVE) tiene que pedir usuario y contraseña en «/» ANTES de subir la portada.
   const live = await new Promise((resolve) => {
-    const req = https.request('https://dev.uonify.com/', { method: 'GET', agent: false, timeout: 20000,
+    const req = https.request(ROOT_URL, { method: 'GET', agent: false, timeout: 20000,
       headers: { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', accept: 'text/html', 'user-agent': 'uonify-upload-dist/1' } }, (res) => {
       res.resume();
       resolve({ status: res.statusCode, challenge: res.headers['www-authenticate'] || '' });
@@ -166,9 +167,9 @@ if (ROOT) {
     req.end();
   });
   if (live.status !== 401 || !/^Basic realm="Uonify DEV"/.test(live.challenge)) {
-    fail(`https://dev.uonify.com/ sin cookie responde ${live.status || live.error}: la puerta todavía no cierra «/»; no se sube la portada`);
+    fail(`${ROOT_URL} sin cookie responde ${live.status || live.error}: la puerta todavía no cierra «/»; no se sube la portada`);
   }
-  console.log('https://dev.uonify.com/ sin cookie → 401 con reto Basic: la puerta ya cierra «/»');
+  console.log(`${ROOT_URL} sin cookie → 401 con reto Basic: la puerta ya cierra «/»`);
 }
 const plan = [];
 const skipped = [];

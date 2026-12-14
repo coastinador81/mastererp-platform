@@ -7,6 +7,7 @@ from .google_cloud_provider import CloudError
 from .uony_provider import LOCATION
 from .product_materials_fields import canonical_field
 from .product_materials_citations import evidence_catalog, referenced_sources, resolve_citation
+from .model_catalog import live_id
 
 # Extracción de datos con latencia baja; independiente del modelo elegido para el chat.
 # https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-5-flash-lite
@@ -176,7 +177,7 @@ class MaterialsAnalyzer:
         diagnostic = {'stage': 'request'}
         try:
             response = requests.post(
-                f'https://aiplatform.googleapis.com/v1/projects/{project}/locations/{LOCATION}/publishers/google/models/{ANALYSIS_MODEL}:generateContent',
+                f'https://aiplatform.googleapis.com/v1/projects/{project}/locations/{LOCATION}/publishers/google/models/{live_id(ANALYSIS_MODEL)}:generateContent',
                 headers={'Authorization': 'Bearer ' + token}, timeout=(10, 180),
                 json={'systemInstruction': {'parts': [{'text': SYSTEM}]},
                       'contents': [{'role': 'user', 'parts': parts}],

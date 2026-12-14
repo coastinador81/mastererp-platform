@@ -1,4 +1,5 @@
 import { ChatGPTPlanExplanation } from './ChatGPTPlanExplanation';
+import { TermsLabel } from './TermsLabel';
 import type { ReactNode } from 'react';
 import { useAuthSession } from '../hooks/useSession';
 import { CHATGPT_PLAN_CONSENT, AI_CLAUSE_TEXT, AI_CLAUSE_TITLE, CONSENT_DOCUMENTS, currentConsent, formatConsentDate } from '../model/legal';
@@ -22,24 +23,16 @@ export function ProfileStepTerms({ hidden, part }: { hidden: boolean; part?: 'ge
       </p>
       <div className="uon-terms-list">
         {part !== 'ai' && <><TermsCheck id="terms" checked={terms.terms} consents={consents} stepFocus>
-          Acepto las{' '}
-          <a href="/terminos" target="_blank" rel="noopener">
-            Condiciones del servicio
-          </a>{' '}
-          de Uonify.
+          <TermsLabel id="terms" />
         </TermsCheck>
         <TermsCheck id="privacy" checked={terms.privacy} consents={consents}>
-          He leído la{' '}
-          <a href="/privacidad" target="_blank" rel="noopener">
-            Política de privacidad
-          </a>
-          .
+          <TermsLabel id="privacy" />
         </TermsCheck></>}
         {part !== 'general' && <><div className="uon-terms-clause" id="uon-terms-clause">
           <strong>{AI_CLAUSE_TITLE}</strong> {AI_CLAUSE_TEXT}
         </div>
         <TermsCheck id="ai-third-party" checked={terms['ai-third-party']} consents={consents} describedBy="uon-terms-clause">
-          Acepto la cláusula «Modelos de IA de terceros».
+          <TermsLabel id="ai-third-party" />
         </TermsCheck></>}
       </div>
       {provider === 'chatgpt' && part !== 'general' ? <div className="uon-inline-plan-permission">

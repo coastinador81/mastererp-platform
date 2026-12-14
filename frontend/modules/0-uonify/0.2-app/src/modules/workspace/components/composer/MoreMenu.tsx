@@ -1,15 +1,17 @@
-import { useLayoutEffect, useRef, type ChangeEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ChangeEvent, type RefObject } from 'react';
+import { Paperclip } from 'lucide-react';
 import { useComposerStore } from '../../hooks/composerStore';
 import { useDismissOnPointerDown } from '../../hooks/useDismiss';
 import { FILE_UPLOADS_READY, MAX_ATTACHMENT_BYTES } from '../../model/composerOptions';
 import { moreMenuPosition, toBox } from '../../model/placement';
+import { DOCUMENT_ACCEPT, PHOTO_ACCEPT } from '../../hooks/composerDocuments';
 
 const MORE_LABEL = FILE_UPLOADS_READY ? 'Añadir archivos y más' : 'Más opciones';
 
 /**
- * «+» del compositor (composer-tools.js): empezar «Crea una imagen de …» y, cuando
- * exista la subida (FILE_UPLOADS_READY), añadir fotos o archivos (hasta 10 MB cada
- * uno), que se ven como fichas bajo el texto y se pueden quitar.
+ * «+» del compositor (composer-tools.js): añadir fotos o archivos (hasta 10 MB cada
+ * uno), que se ven como fichas bajo el texto y se pueden quitar. 13-12 (dueño): fuera
+ * «Crear una imagen»; la pieza se elige en el selector de modelos de la barra.
  */
 export function MoreButton({ buttonRef, menuId }: { buttonRef: RefObject<HTMLButtonElement | null>; menuId: string }) {
   const open = useComposerStore(state => state.moreOpen);
@@ -27,27 +29,34 @@ export function MoreButton({ buttonRef, menuId }: { buttonRef: RefObject<HTMLBut
       data-tooltip-align="start"
       onClick={() => useComposerStore.getState().setMoreOpen(!open)}
     >
-      ＋
+      {/* 14-12 (dueño): clip, el icono que todo el mundo reconoce para adjuntar. */}
+      <Paperclip size={18} strokeWidth={1.8} aria-hidden="true" />
     </button>
   );
 }
 
 export interface MoreMenuProps {
   formRef: RefObject<HTMLFormElement | null>;
-  draftRef: RefObject<HTMLTextAreaElement | null>;
   buttonRef: RefObject<HTMLButtonElement | null>;
   menuId: string;
 }
 
-export function MoreMenu({ formRef, draftRef, buttonRef, menuId }: MoreMenuProps) {
+export function MoreMenu({ formRef, buttonRef, menuId }: MoreMenuProps) {
   const open = useComposerStore(state => state.moreOpen);
   const menu = useRef<HTMLDivElement>(null);
   const photos = useRef<HTMLInputElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const close = () => useComposerStore.getState().setMoreOpen(false);
 
-  // Solo lo cierra un clic fuera del compositor.
-  useDismissOnPointerDown(open, [formRef], close);
+  // 14-12 (dueño): se cierra al pulsar en cualquier otro sitio, también dentro del chat (antes solo fuera del
+  // compositor) y con Escape. El propio botón no cuenta como fuera: su clic ya lo abre y lo cierra.
+  useDismissOnPointerDown(open, [menu, buttonRef], close);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { close(); buttonRef.current?.focus(); } };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, buttonRef]);
 
   // Justo encima del botón «+», como el panel de uso sobre el suyo.
   useLayoutEffect(() => {
@@ -74,17 +83,10 @@ export function MoreMenu({ formRef, draftRef, buttonRef, menuId }: MoreMenuProps
     event.target.value = '';
     if (accepted.length) store.addAttachments(accepted);
   };
-  const run = (action: 'photos' | 'files' | 'image') => {
+  const run = (action: 'photos' | 'files') => {
     close();
     if (action === 'photos') photos.current?.click();
     if (action === 'files') files.current?.click();
-    if (action === 'image') {
-      const text = 'Crea una imagen de ';
-      useComposerStore.getState().setDraft(text);
-      const draft = draftRef.current;
-      draft?.focus();
-      requestAnimationFrame(() => draft?.setSelectionRange(text.length, text.length));
-    }
   };
 
   return (
@@ -104,11 +106,10 @@ export function MoreMenu({ formRef, draftRef, buttonRef, menuId }: MoreMenuProps
           <button type="button" role="menuitem" data-more-action="photos" onClick={() => run('photos')}>Añadir fotos</button>
           <button type="button" role="menuitem" data-more-action="files" onClick={() => run('files')}>Añadir archivos</button>
         </>}
-        <button type="button" role="menuitem" data-more-action="image" onClick={() => run('image')}>Crear una imagen</button>
       </div>
       {FILE_UPLOADS_READY && <>
-        <input ref={photos} type="file" accept="image/*" multiple hidden onChange={addFiles} />
-        <input ref={files} type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xlsx,.xls,image/*" multiple hidden onChange={addFiles} />
+        <input ref={photos} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={addFiles} />
+        <input ref={files} type="file" accept={`${DOCUMENT_ACCEPT},${PHOTO_ACCEPT}`} multiple hidden onChange={addFiles} />
       </>}
     </>
   );

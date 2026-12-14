@@ -13,6 +13,7 @@ from dataclasses import dataclass
 import json
 import logging
 import re
+from .model_catalog import live_id
 
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
@@ -184,7 +185,7 @@ class VertexTranscribeProvider:
                 close_timeout=2, max_size=MAX_UPSTREAM_MESSAGE, max_queue=4)
             stage = 'setup'
             model = (f'projects/{identity.project_id}/locations/{LOCATION}'
-                     f'/publishers/google/models/{MODEL}')
+                     f'/publishers/google/models/{live_id(MODEL)}')
             await websocket.send(json.dumps({'setup': {
                 'model': model,
                 'generationConfig': {'responseModalities': ['TEXT']},

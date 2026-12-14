@@ -16,7 +16,7 @@ export function ActivationComplete({ state, intent, busy, onContinue }: Props) {
     <dl className="activation-complete-summary">
       {!compact && <div><dt>Tu cuenta</dt><dd>Ya puedes utilizar las herramientas de Uonify con tu acceso activo.</dd></div>}
       <div><dt>{state.drive.connected ? 'Google Drive conectado' : 'Google Drive para más adelante'}</dt><dd>{compact ? state.drive.connected ? 'Elige tus archivos cuando los necesites.' : 'Conéctalo cuando necesites tus archivos.' : state.drive.connected ? 'Uony podrá trabajar con los documentos e imágenes que elijas para tus productos.' : 'Podrás conectarlo cuando quieras aportar tus documentos e imágenes.'}</dd></div>
-      <div><dt>IA de Google preparada</dt><dd>{compact ? `Proyecto ${state.cloud.projectName || state.cloud.projectId || 'de tu cuenta'} comprobado para trabajar con Uony.` : `El proyecto ${state.cloud.projectName || state.cloud.projectId || 'de tu cuenta'} está comprobado para que Uony pueda utilizar la IA de Google.`}</dd></div>
+      <div><dt>IA de Google preparada</dt><dd>{compact ? `Proyecto ${state.cloud.projectName || 'de tu cuenta'} comprobado para trabajar con Uony.` : `El proyecto ${state.cloud.projectName || 'de tu cuenta'} está comprobado para que Uony pueda utilizar la IA de Google.`}</dd></div>
     </dl>
     <div className="activation-complete-next">
       <h3>{intent.trim() ? 'Continuamos con tu petición' : 'Tu siguiente paso'}</h3>

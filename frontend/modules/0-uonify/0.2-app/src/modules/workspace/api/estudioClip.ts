@@ -1,4 +1,5 @@
 import { ApiError, api } from '@/shared/api/client';
+import { apiUrl } from '@/shared/api/config';
 import { estudioCardOf, type EstudioCard } from '../model/estudioCard';
 
 /**
@@ -68,7 +69,7 @@ export interface ClipPreview { fileId: string }
  * filtro de contenido; no hay nada que reproducir y Google puede cobrarlo). Una confirmación que caducó sin despacho
  * llega como `failed` (terminal y sin coste: «Crear» no la renueva); no tiene un estado propio. */
 export type ClipQuoteJobState = 'quoted' | 'expired' | 'unconfirmed' | 'queued' | 'creating' | 'generated_delivery_pending'
-  | 'generated_delivery_failed' | 'google_no_video' | 'ready' | 'failed';
+  | 'generated_delivery_failed' | 'google_no_video' | 'ready' | 'failed' | 'stalled';
 /** `jobId` solo cuando ya hay trabajo; es un token para sondear y entregar, nunca se muestra. */
 export interface ClipQuoteJob { quoteId: string; status: ClipQuoteJobState; jobId?: string }
 
@@ -92,7 +93,7 @@ const base = (threadId: string) => `/uony/threads/${encodeURIComponent(threadId)
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 const STATES: ClipStatusState[] = ['queued', 'creating', 'ready', 'failed', 'generated_delivery_pending', 'generated_delivery_failed'];
 const QUOTE_STATES: ClipQuoteJobState[] = ['quoted', 'expired', 'unconfirmed', 'queued', 'creating', 'generated_delivery_pending',
-  'generated_delivery_failed', 'google_no_video', 'ready', 'failed'];
+  'generated_delivery_failed', 'google_no_video', 'ready', 'failed', 'stalled'];
 // Sin jobId: sin trabajo todavía, o (`expired`) autorizada sin confirmar con la cotización caducada.
 const WITHOUT_JOB: ClipQuoteJobState[] = ['quoted', 'expired'];
 
@@ -180,6 +181,38 @@ export async function clipPreview(jobId: string, signal?: AbortSignal): Promise<
   return p;
 }
 
+/** La pieza en el Google Cloud del cliente (11-12-2026): se ve y se descarga desde su bucket, sin esperar a Drive. */
+export interface ClipCloud { mimeType: string; fileName: string; folderUrl: string; driveFileId: string | null }
+
+/** 6) GET /api/uony/estudio/clips/{jobId}/cloud — tipo, carpeta de su consola de Cloud y, si ya la guardó, su Drive. */
+export async function clipCloud(jobId: string, signal?: AbortSignal, title?: string): Promise<ClipCloud> {
+  // El título da nombre legible a la pieza en su carpeta de tipo del Cloud (video/, imagen/, voz/, musica/).
+  const query = title?.trim() ? `?title=${encodeURIComponent(title.trim().slice(0, 120))}` : '';
+  const c = await api.get<Partial<ClipCloud> | null>(`/uony/estudio/clips/${encodeURIComponent(jobId)}/cloud${query}`, { signal });
+  if (!c || !text(c.mimeType) || !text(c.fileName) || typeof c.folderUrl !== 'string'
+    || !c.folderUrl.startsWith('https://console.cloud.google.com/')) throw bad(c);
+  const drive = typeof c.driveFileId === 'string' && /^[A-Za-z0-9_-]{10,128}$/.test(c.driveFileId) ? c.driveFileId : null;
+  return { mimeType: c.mimeType, fileName: c.fileName, folderUrl: c.folderUrl, driveFileId: drive };
+}
+
+/** URL de la pieza servida desde el bucket del cliente (misma sesión). `download`: la baja como archivo. */
+export function clipMediaUrl(jobId: string, download = false, title?: string): string {
+  const named = download && title?.trim() ? `&title=${encodeURIComponent(title.trim().slice(0, 120))}` : '';
+  return apiUrl(`/uony/estudio/clips/${encodeURIComponent(jobId)}/media${download ? `?download=1${named}` : ''}`);
+}
+
+/** Piezas que el cliente borró de su Biblioteca (boceto v3, 11-12-2026), por su cotización. */
+export async function hiddenEstudioPieces(signal?: AbortSignal): Promise<string[]> {
+  const data = await api.get<{ quoteIds?: unknown } | null>('/uony/estudio/pieces/hidden', { signal });
+  const ids = data && Array.isArray(data.quoteIds) ? data.quoteIds : [];
+  return ids.filter((id): id is string => typeof id === 'string');
+}
+
+/** Borra una pieza: sale de la Biblioteca, ya no se puede reutilizar y sus archivos se borran de su Google Cloud. */
+export async function deleteEstudioPiece(quoteId: string, signal?: AbortSignal): Promise<void> {
+  await api.delete(`/uony/estudio/pieces/${encodeURIComponent(quoteId)}`, { signal });
+}
+
 /** Código de error card-safe del backend (409 `creative_input_not_owned`, 400 `not_authorizable`/`not_confirmable`, etc.). */
 export function estudioClipErrorCode(error: unknown): string | null {
   if (error instanceof ApiError) {
@@ -200,6 +233,8 @@ export interface EstudioClipClient {
   /** Estado de la cotización de la tarjeta del chat y de su trabajo (sin efectos). */
   quoteJob(threadId: string, quoteId: string, signal?: AbortSignal): Promise<ClipQuoteJob>;
   preview(jobId: string, signal?: AbortSignal): Promise<ClipPreview>;
+  /** La pieza en su Google Cloud. Opcional: sin él (maquetas, pruebas antiguas) se sigue el camino de Drive. */
+  cloud?(jobId: string, signal?: AbortSignal, title?: string): Promise<ClipCloud>;
 }
 
 /** Cliente REAL (rutas HTTP del contrato v1). */
@@ -211,4 +246,5 @@ export const httpEstudioClipClient: EstudioClipClient = {
   latest: clipLatest,
   quoteJob: clipQuoteJob,
   preview: clipPreview,
+  cloud: clipCloud,
 };

@@ -161,9 +161,9 @@ def _other_table_version():
 
 
 def test_the_8_second_text_video_with_veo_31_fast_is_priced_from_the_table_without_a_file():
-    # S4: sin fichero de operador y sin reiniciar. La tabla se observó el 28-10, hace más de un día, y vale.
-    c, now = FakeConnection(), datetime.now(timezone.utc)
+    # S4: sin fichero de operador y sin reiniciar. La tabla vale aunque su observación tenga más de un día.
     observed = date.fromisoformat(current_price_table().price(VEO_FAST).observed_at)
+    c, now = FakeConnection(), datetime.combine(observed + timedelta(days=3), datetime.min.time(), timezone.utc)
     assert now.date() - observed > timedelta(days=1)
     card = _quote(c, now)
     (row,) = c.state['quotes'].values()
@@ -262,7 +262,7 @@ def test_text_quote_persists_once_with_an_empty_manifest():
     assert operation['requestSnapshot']['inputManifest'] == []
     assert operation['requestSnapshot']['body']['parameters'] == {
         'sampleCount': 1, 'durationSeconds': 8, 'resolution': '720p', 'aspectRatio': '16:9',
-        'generateAudio': True, 'personGeneration': 'disallow'}
+        'generateAudio': True, 'personGeneration': 'allow_adult'}
     generation = [item for item in row['quote_snapshot']['costs'] if item['component'] == 'generation']
     assert [item['maxUsd'] for item in generation] == ['0.80']
     # Idempotente por issue_request_id: misma cotización, una sola fila.
@@ -276,14 +276,14 @@ def test_card_is_card_safe_and_carries_only_the_spanish_summary():
     card = _quote(c, now)
     assert card['kind'] == 'plan' and card['threadId'] == THREAD
     assert card['title'] == BRIEF['titleEs']
-    assert card['scenes'] == [{'index': 1, 'title': BRIEF['summaryEs']}]
+    assert card['scenes'] == [{'index': 1, 'title': BRIEF['summaryEs'], 'subtitle': 'Auto (Uony)'}]
     assert card['meta'] == {'format': 'Vídeo rápido', 'scenes': 1, 'durationSec': 8,
                             'aspect': '16:9', 'resolution': '720p',
                             'engineLabel': 'Vídeo con IA de Google'}
     assert card['payer'] == 'customer_google_project'
     assert _leak(card) is None
     text = json.dumps(card, ensure_ascii=False)
-    for internal in ('USD', 'gs://', 'veo-', 'Veo', 'No people', BRIEF['scene'], BRIEF['sound'],
+    for internal in ('USD', 'gs://', 'veo-', 'Veo', 'Any person shown', BRIEF['scene'], BRIEF['sound'],
                      AUDITED_PROJECT, SUBJECT):
         assert internal not in text
 
@@ -306,7 +306,7 @@ def test_a_price_table_that_does_not_validate_gives_no_price_and_writes_nothing(
     ({'settings': 'no-pilot'}, 'pilot_only', None),
     ({'thread_id': 'hilo-del-chat'}, 'quote_failed', None),
     ({'brief': {**BRIEF, 'summaryEs': 'Mira https://example.com'}}, 'brief_invalid', {'summaryEs': 'invalid'}),
-    ({'brief': {**BRIEF, 'aspectRatio': '9:16'}}, 'brief_invalid', {'aspectRatio': 'invalid'}),
+    ({'brief': {**BRIEF, 'aspectRatio': '4:3'}}, 'brief_invalid', {'aspectRatio': 'invalid'}),
     # La clave que no es del esquema no se repite: cuenta como 'brief'.
     ({'brief': {**BRIEF, 'extra': 'campo'}}, 'brief_invalid', {'brief': 'not_allowed'}),
 ])
@@ -324,16 +324,15 @@ def test_gates_and_brief_are_checked_before_any_sql(kwargs, error, fields):
     assert c.statements == []
 
 
-def test_a_brief_with_people_is_refused_before_any_sql_and_says_which_field():
-    # Hallazgo M2: la plantilla prohíbe personas y la petición va con personGeneration='disallow'.
-    # Antes se cotizaba con precio y la tarjeta prometía una mujer que la instrucción niega.
+def test_a_brief_with_minors_is_refused_before_any_sql_and_says_which_field():
+    # Solo personas adultas (personGeneration='allow_adult'): la tarjeta no puede prometer un niño que Veo bloquea.
     c, now = FakeConnection(), datetime.now(timezone.utc)
-    brief = {**BRIEF, 'scene': 'A woman walks her dog on a sunny beach',
-             'summaryEs': 'Una mujer pasea a su perro por la playa'}
+    brief = {**BRIEF, 'scene': 'A girl walks her dog on a sunny beach',
+             'summaryEs': 'Una niña pasea a su perro por la playa'}
     with pytest.raises(ClipsOnlyTextQuoteError) as caught:
         _quote(c, now, brief=brief)
     assert caught.value.detail == {'error': 'brief_invalid', 'message': 'No se pudo preparar ese vídeo.',
-                                   'fields': {'scene': 'people'}}
+                                   'fields': {'scene': 'minors'}}
     assert c.statements == [] and c.state == {'threads': [], 'plans': [], 'quotes': {}}
 
 
@@ -348,7 +347,7 @@ def test_the_scene_title_fits_the_interface_guard_even_with_an_emoji():
     c, now = FakeConnection(), datetime.now(timezone.utc)
     fits = '\U0001F98A ' + 'z' * 117                   # 119 puntos de código y 120 unidades UTF-16
     card = _quote(c, now, brief={**BRIEF, 'summaryEs': fits})
-    assert card['scenes'] == [{'index': 1, 'title': fits}] and _ui_length(card['scenes'][0]['title']) == 120
+    assert card['scenes'] == [{'index': 1, 'title': fits, 'subtitle': 'Auto (Uony)'}] and _ui_length(card['scenes'][0]['title']) == 120
     too_long = fits + 'z'                              # 120 puntos de código, que pydantic admite, y 121 unidades
     c = FakeConnection()
     with pytest.raises(ClipsOnlyTextQuoteError) as caught:
@@ -415,3 +414,33 @@ def test_orchestration_rejects_a_director_that_returns_inputs():
             c, user=USER, thread_id=THREAD, brief=BRIEF,
             compile_batch=lambda brief, *, project: with_inputs,
             issue_request_id=uuid4(), now=now)
+
+
+def test_high_quality_text_video_uses_veo_31_and_says_so_on_the_card():
+    """11-12: calidad alta = Veo 3.1 (0,40 $/s); la tarjeta dice «Vídeo de calidad» y nunca el modelo."""
+    from app.creative_clips_only_text_direction import compile_clips_only_text_batch, text_video_model
+    assert text_video_model('alta') == 'veo-3.1-generate-001'
+    assert text_video_model('media') == text_video_model('baja') == 'veo-3.1-fast-generate-001'
+    brief = {**BRIEF, 'quality': 'alta'}
+    c = FakeConnection()
+    card = quote_clips_only_text_video(c, settings=_settings(), user=USER, thread_id=THREAD, brief=brief)
+    (row,) = c.state['quotes'].values()
+    (operation,) = row['quote_snapshot']['execution']['requestOperations']
+    assert operation['model'] == 'veo-3.1-generate-001'
+    assert card['meta']['format'] == 'Vídeo de calidad' and card['scenes'][0]['subtitle'] == 'Auto (Uony)'
+
+
+@pytest.mark.parametrize('seconds, veo_usd, total', [(4, '0.40', '0.42'), (6, '0.60', '0.62')])
+def test_a_shorter_vertical_shot_is_priced_by_its_seconds(seconds, veo_usd, total):
+    # 12-12 (dueño): cada plano dura 4, 6 u 8 s y puede ser vertical; la tarifa es por segundo.
+    observed = date.fromisoformat(current_price_table().price(VEO_FAST).observed_at)
+    c, now = FakeConnection(), datetime.combine(observed + timedelta(days=3), datetime.min.time(), timezone.utc)
+    card = _quote(c, now, brief={**BRIEF, 'durationSeconds': seconds, 'aspectRatio': '9:16'})
+    (row,) = c.state['quotes'].values()
+    assert card['meta']['durationSec'] == seconds and card['meta']['aspect'] == '9:16'
+    assert card['maxEur'] is not None and row['max_total_usd'] == Decimal(total)
+    costs = {item['service']: item['maxUsd'] for item in row['quote_snapshot']['costs']}
+    assert costs['google_veo'] == veo_usd
+    (operation,) = row['quote_snapshot']['execution']['requestOperations']
+    params = operation['requestSnapshot']['body']['parameters']
+    assert params['durationSeconds'] == seconds and params['aspectRatio'] == '9:16'

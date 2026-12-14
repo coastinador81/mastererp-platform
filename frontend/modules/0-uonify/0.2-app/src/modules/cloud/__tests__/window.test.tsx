@@ -45,8 +45,12 @@ it('abre antes de la API y conserva Uonify aunque Google rompa la referencia a l
   child.closed = true; // COOP puede indicarlo sin que el usuario haya cerrado Google.
   expect(result.current.pending?.mode).toBe('authorization');
   expect(window.location.href).toBe(original);
-  await waitFor(() => expect(done).toHaveBeenCalledWith('authorization'));
-  expect(result.current.pending).toBeNull();
+  // Calling onComplete precedes awaiting it and committing React's final state.
+  // Wait for the completed UI state as well, rather than only the mock invocation.
+  await waitFor(() => {
+    expect(done).toHaveBeenCalledWith('authorization');
+    expect(result.current.pending).toBeNull();
+  });
   expect(child.close).toHaveBeenCalled();
   expect(window.focus).toHaveBeenCalled();
 });

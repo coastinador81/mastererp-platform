@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { Icon, registerIcon } from '@/shared/ui';
 import { drivePreviewUrl, driveFileViewUrl, type EstudioCard, type EstudioItem, type EstudioScene, type EstudioTag, type EstudioSceneState } from '../model/estudioCard';
@@ -6,6 +6,8 @@ import { sendPrompt } from '../hooks/conversation';
 import { focusComposer } from '../hooks/actions';
 import { EstudioViewer } from './EstudioViewer';
 import '../styles/conversation-estudio-cards.css';
+import '../styles/estudio-responsive.css';
+import { prefetchEstudioMedia, useEstudioMediaSrc } from '../model/estudioMediaCache';
 
 // El pin de ubicación no está en el set de serie; se registra una vez al cargar.
 registerIcon('map-pin', '<path d="M20 10c0 4.4-8 12-8 12s-8-7.6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>');
@@ -13,14 +15,33 @@ registerIcon('map-pin', '<path d="M20 10c0 4.4-8 12-8 12s-8-7.6-8-12a8 8 0 0 1 1
 const TAG_ICON: Record<EstudioTag['type'], string | null> = { persona: null, producto: 'package', lugar: 'map-pin', estilo: 'palette' };
 // `entregando`/`entregaPendiente` (F10): el vídeo ya se generó (y se cobró), queda la entrega al Drive. Rótulos
 // HONESTOS: NUNCA «sin coste» (ese solo en `fallida`, fallo sin gasto). Literales aprobados por el dueño (29-10-2026).
-const STATE_LABEL: Record<EstudioSceneState, string> = { enCola: 'En cola', creandose: 'Creando', lista: 'Lista', fallida: 'No creada · sin coste', incierta: 'Sin confirmar · sin coste', entregando: 'Guardándose en tu Drive', entregaPendiente: 'Guardado pendiente' };
+const STATE_LABEL: Record<EstudioSceneState, string> = { enCola: 'En cola', creandose: 'Creando', lista: 'Lista', fallida: 'No creada · sin coste', incierta: 'Sin confirmar · sin coste', entregando: 'Guardándose en tu Google Cloud', entregaPendiente: 'Guardado pendiente' };
 
 // Motor de Google SIEMPRE genérico al cliente (D-PROTECCION-INGENIERIA-INVERSA,
 // decisión del dueño 23-10): nunca el modelo/versión exactos en pantalla. Defensa
 // en profundidad: aunque el backend mande engineLabel con el nombre real, aquí se
 // muestra el genérico según el medio de la tarjeta.
+function isImage(card: EstudioCard): boolean {
+  // La imagen de Nano Banana (10-12) viaja como tarjeta «plan»/«creating»/«result» con formato «Imagen».
+  return card.kind === 'images' || (card.meta ?? card.imageMeta)?.format === 'Imagen';
+}
+function isAudio(card: EstudioCard): boolean {
+  // Voz en off y música (10-12): tarjeta «plan»/«creating»/«result» con formato «Voz en off» o «Música».
+  const format = (card.meta ?? card.imageMeta)?.format;
+  return format === 'Voz en off' || format === 'Música';
+}
+// 11-12: el titular de «creando» dice qué pieza se crea (antes decía «vídeo» también en imagen y audio).
+function creatingLabel(card: EstudioCard): string {
+  const format = (card.meta ?? card.imageMeta)?.format;
+  if (format === 'Voz en off') return 'Creando tu voz en off';
+  if (format === 'Música') return 'Creando tu música';
+  return isImage(card) ? 'Creando tu imagen' : 'Creando tu vídeo';
+}
 function engineLabel(card: EstudioCard): string {
-  return card.kind === 'images' ? 'Imagen con IA de Google' : 'Vídeo con IA de Google';
+  // Montaje (11-12-2026): no es IA; la suite de montaje nunca se nombra al cliente.
+  if ((card.meta ?? card.imageMeta)?.format === 'Montaje') return 'Montaje de Uonify';
+  if (isAudio(card)) return 'Audio con IA de Google';
+  return isImage(card) ? 'Imagen con IA de Google' : 'Vídeo con IA de Google';
 }
 
 // El precio llega como decimal con punto («0.36», máquina) o ya con coma; se muestra con coma decimal (ES).
@@ -105,13 +126,23 @@ export interface EstudioPlanState { busy?: boolean; note?: string }
  *  (ConversationClipCard), por decisión del dueño del 02-12-2026: `publish: false` quita «Publicar» de la tarjeta y de
  *  su vista ampliada, porque ahí no haría nada (ese vídeo aún no tiene forma de publicarse), y `note` añade una línea
  *  bajo los metadatos. Sin ellas, la tarjeta de resultado es la de siempre. */
-export interface EstudioResultState { publish?: boolean; note?: string }
+export interface EstudioResultState {
+  publish?: boolean;
+  note?: string;
+  /** «Guardar en Drive» (11-12-2026): opcional, la pieza ya está en su Google Cloud. */
+  onSaveDrive?: () => void;
+  driveSaving?: boolean;
+  driveMessage?: string | null;
+}
 
 /** Tarjeta del Estudio en el chat. Los datos vienen del backend (card-safe); las
  *  acciones usan las rutas del clip, la conversación (sendPrompt) o abren el visor; nada se simula. */
 export function ConversationEstudioCard({ card, active, handlers, planState, resultState }: { card: EstudioCard; active: boolean; handlers?: EstudioCardHandlers; planState?: EstudioPlanState; resultState?: EstudioResultState }) {
   const [viewer, setViewer] = useState(false);
   const [playing, setPlaying] = useState(false);
+  // 12-12-2026: la pieza se baja en segundo plano; al volver a verla (aquí, en el visor o en la Biblioteca) sale al instante.
+  const cardMedia = useEstudioMediaSrc(card.mediaUrl);
+  useEffect(() => { prefetchEstudioMedia([card.mediaUrl]); }, [card.mediaUrl]);
   const onCreate = handlers?.onCreate;
   const canCreate = active && !!onCreate && typeof card.maxEur === 'string' && !planState?.busy && !planState?.note;
   const openViewer = () => setViewer(true);
@@ -150,7 +181,7 @@ export function ConversationEstudioCard({ card, active, handlers, planState, res
     return (
       <section className="estudio-card" aria-label={`Creando: ${card.title}`} aria-live="polite">
         <p className="estudio-creating-head"><Icon name="loader" size={16} className="estudio-spin" />
-          Creando tu vídeo{card.progress ? ` · escena ${card.progress.current} de ${card.progress.total}` : ''}</p>
+          {creatingLabel(card)}{card.progress ? ` · escena ${card.progress.current} de ${card.progress.total}` : ''}</p>
         <div className="estudio-items">
           {card.items?.map(item => (
             <div key={item.index} className="estudio-item">
@@ -216,16 +247,25 @@ export function ConversationEstudioCard({ card, active, handlers, planState, res
   // APAÑO: abrir la VISTA del archivo en Drive (no el enlace `uc?export=download`, que fuerza authuser=0 y da 403 si
   // el clip vive en el Drive de otra cuenta). Desde la vista de Drive el cliente descarga con su cuenta correcta.
   const downloadHref = card.downloadUrl ?? (canPlay ? driveFileViewUrl(card.previewFileId as string) : undefined);
+  // 11-12-2026 (dueño): la pieza se ve directamente desde su Google Cloud (sin esperar a Drive).
+  const media = cardMedia;
   return (
     <section className="estudio-card" aria-label={`Resultado: ${card.title}`}>
       <div className="estudio-player">
-        {playing && canPlay && !viewer ? (
+        {media && viewer ? (
+          // Con el visor ampliado abierto no hay un segundo reproductor en la tarjeta (el dueño lo leía como «dos vídeos»).
+          <span className="estudio-player-title">{card.title}</span>
+        ) : media ? (
+          card.mediaKind === 'image' ? <img className="estudio-media" src={media} alt={card.title} />
+            : card.mediaKind === 'audio' ? <audio className="estudio-media-audio" src={media} controls preload="metadata" aria-label={card.title} />
+              : <video className="estudio-media" src={media} controls playsInline preload="metadata" aria-label={card.title} />
+        ) : playing && canPlay && !viewer ? (
           // Reproducción INLINE: el MISMO embed nativo de Drive del visor, dentro de la tarjeta. No abre modal.
           // Al abrir el visor ampliado (`viewer`) se desmonta este iframe: nunca dos reproductores de Drive a la vez
           // (el dueño confundía el reproductor del modal + este de fondo con «dos vídeos / dos cobros»).
           <iframe className="estudio-viewer-drive" src={drivePreviewUrl(card.previewFileId as string)} title={card.title} allow="autoplay" />
         ) : (
-          <button type="button" className="estudio-player-trigger" onClick={playInline} disabled={!canPlay} aria-label="Reproducir el vídeo aquí">
+          <button type="button" className="estudio-player-trigger" onClick={playInline} disabled={!canPlay} aria-label={isImage(card) ? 'Ver la imagen aquí' : isAudio(card) ? 'Escuchar el audio aquí' : 'Reproducir el vídeo aquí'}>
             {first?.posterUrl ? <img src={first.posterUrl} alt="" /> : null}
             <span className="estudio-player-play"><Icon name="play" size={22} /></span>
             <span className="estudio-player-title">{card.title}</span>
@@ -248,12 +288,25 @@ export function ConversationEstudioCard({ card, active, handlers, planState, res
         </div>
       ) : null}
       {card.meta ? <p className="estudio-meta">{card.version ? `Versión ${card.version} · ` : ''}{metaLine(card)}</p> : null}
-      {resultState?.note ? <p className="estudio-foot">{resultState.note}</p> : null}
+      {resultState?.note && !media ? <p className="estudio-foot">{resultState.note}</p> : null}
+      {media && resultState?.driveMessage ? <p className="estudio-foot" role="status">{resultState.driveMessage}</p> : null}
       {active ? (
         <div className="estudio-actions">
           {resultState?.publish === false ? null
             : <button type="button" className="estudio-primary" onClick={onPublish ?? (() => sendPrompt('Sí, publícalo.'))}>Publicar</button>}
-          <button type="button" className="estudio-secondary" disabled={!downloadHref} onClick={() => { if (downloadHref) window.open(downloadHref, '_blank', 'noopener'); }}><Icon name="download" size={14} /> Descargar</button>
+          {media && downloadHref ? (
+            <a className="estudio-secondary" href={downloadHref} download><Icon name="download" size={14} /> Descargar</a>
+          ) : (
+            <button type="button" className="estudio-secondary" disabled={!downloadHref} onClick={() => { if (downloadHref) window.open(downloadHref, '_blank', 'noopener'); }}><Icon name="download" size={14} /> Descargar</button>
+          )}
+          {media ? (canPlay ? (
+            <a className="estudio-secondary" href={driveFileViewUrl(card.previewFileId as string)} target="_blank" rel="noopener noreferrer"><Icon name="check" size={14} /> Ver en Drive</a>
+          ) : resultState?.onSaveDrive ? (
+            <button type="button" className="estudio-secondary" disabled={resultState.driveSaving} onClick={resultState.onSaveDrive}><Icon name="upload-cloud" size={14} /> {resultState.driveSaving ? 'Guardando en Drive…' : 'Guardar en Drive'}</button>
+          ) : null) : null}
+          {card.cloudFolderUrl ? (
+            <a className="estudio-secondary" href={card.cloudFolderUrl} target="_blank" rel="noopener noreferrer"><Icon name="external-link" size={14} /> Abrir carpeta en Cloud</a>
+          ) : null}
           <button type="button" className="estudio-secondary" onClick={onChange}><Icon name="refresh-cw" size={14} /> Cambiar una escena</button>
           {/* «Abrir en Estudio» RETIRADO (29-10, decisión del dueño): el Estudio vive en el chat (no hay vista de módulo
               ni deep-link de la pieza), así que no tiene destino; y el modal ampliado debe abrirse SOLO con el botón ⤢.

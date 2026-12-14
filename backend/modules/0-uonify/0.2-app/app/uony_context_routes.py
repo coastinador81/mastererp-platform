@@ -11,6 +11,8 @@ from .uony_context import ContextRequest, HISTORY_LIMIT, MODEL_INPUT_LIMITS, clo
 
 # Capa 2: the meter never names the provider (owner's list of fixed texts).
 UNMEASURED='No he podido medir el contexto ahora. Puedes seguir trabajando y volver a consultarlo.'
+# 14-12: Google dio el acceso por caducado (invalid_grant/401). Reintentar no sirve: hay que volver a conectar.
+EXPIRED='Tu conexión con Google ha caducado. Vuelve a conectarla desde el chat para que Uony siga trabajando y pueda medir el contexto.'
 
 
 def routes(settings,database,cloud,provider,incidents=None,materials=None):
@@ -43,7 +45,7 @@ def routes(settings,database,cloud,provider,incidents=None,materials=None):
             if type(count) is not int or count<0:
                 raise CloudError('invalid_response')
         except CloudError as error:
-            return {**result,'reason':error.code,'message':UNMEASURED}
+            return {**result,'reason':error.code,'message':EXPIRED if error.code=='reauthorize' else UNMEASURED}
         return {**result,'status':'measured','usedTokens':count,'remainingTokens':max(0,limit-count),
                 'usageRatio':count/limit,'measurement':'google_count_tokens',
                 'measuredAt':datetime.now(timezone.utc).isoformat()}

@@ -119,12 +119,12 @@ describe('cuenta y cierre de sesión', () => {
     server.use(http.post(mock('/auth/logout'), () => HttpResponse.json({ message: 'no' }, { status: 503 })));
     renderAuthApp('/espacio');
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('ready'));
-    await act(() => signOut());
+    await act(() => signOut('this'));
     expect(hard).not.toHaveBeenCalled();
     expect(screen.getByTestId('status')).toHaveTextContent('ready');
     server.resetHandlers();
     sessionStorage.setItem(STORAGE_KEYS.pendingPrompt, 'petición');
-    await act(() => signOut());
+    await act(() => signOut('this'));
     expect(hard).toHaveBeenCalledWith('/');
     expect(sessionStorage.getItem(STORAGE_KEYS.pendingPrompt)).toBeNull();
   });
@@ -133,7 +133,7 @@ describe('cuenta y cierre de sesión', () => {
     signedInReady();
     renderAuthApp('/espacio');
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('ready'));
-    await act(() => signOut());
+    await act(() => signOut('this'));
     expect(hard).toHaveBeenCalledWith('/');
   });
 });

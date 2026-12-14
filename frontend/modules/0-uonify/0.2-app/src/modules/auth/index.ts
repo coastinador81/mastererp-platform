@@ -13,6 +13,7 @@ export { AccountDeletionControl } from './components/AccountDeletionControl';
 export { openAccountDeletion } from './flows/accountDeletion';
 export { AuthDialogs } from './components/AuthDialogs';
 export { useAccountSummary, useAuthLinks } from './hooks/useAccountSummary';
+export { trustedAuthUrl } from './model/authUrl';
 
 // Integración con el espacio (prototipo: window.UonifyAuth)
 export { requirePrompt, ensureWorkspaceReady, takePendingPrompt } from './flows/entry';
@@ -25,6 +26,9 @@ export { useConsents, useChatGPTPlan, type AcceptedConsent } from './hooks/useCo
 export { connectChatGPTPlan, disconnectChatGPTPlan, type PlanConnectResult } from './flows/chatgptPlan';
 export { CONSENT_DOCUMENTS, CHATGPT_PLAN_TERMS, CHATGPT_BILLING_ROWS, type ConsentDocument } from './model/legal';
 
+// Condiciones que cambian con la sesión abierta: se aceptan dentro de la tarjeta que las necesita (cloud)
+export { UpdatedTerms } from './components/UpdatedTerms';
+
 export type { AccountSummary, AuthLinks } from './model/session';
 export type { AuthProvider, AuthUser, ChatGPTPlanStatus, ConsentId, ConsentRecord, PlanId, Profile, SessionStatus } from './model/types';
 
@@ -35,3 +39,5 @@ export { useAccessTransition } from './hooks/useAccessTransition';
 export { ConversationActivationGate, ConversationActivationAccess } from './components/ConversationActivation';
 export type { FirstIntentDelivery } from './model/activation';
 export { acknowledgePendingPrompt, readPendingPrompt } from './flows/entry';
+
+export { isManualWorkspacePath } from './model/workspaceAccess';

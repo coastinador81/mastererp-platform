@@ -65,6 +65,10 @@ def main():
     database = Database(settings.database)
     database.migrate()
     stripe = StripeProvider(settings)
+    # Vigilante de modelos de Google (decisión del dueño, 10-12-2026): un hilo aparte, una pasada
+    # al día, para no tocar la infraestructura de DEV. Sin model-watch.json no hace nada.
+    from .run_model_watch import start_background
+    start_background(settings, database)
     while True:
         tick(database, stripe)
         time.sleep(30)

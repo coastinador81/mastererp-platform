@@ -1,10 +1,11 @@
 """Controles conocidos de conexión; mostrarlos nunca concede ni revoca permisos."""
 
-PROVIDERS = {'amazon': 'Amazon', 'cloud': 'Google Cloud', 'drive': 'Google Drive', 'blender': 'Blender local',
-             'erp': 'ERP · Finanzas'}
+PROVIDERS = {'amazon': 'Amazon', 'amazon-vendor': 'Amazon Vendor Central', 'cloud': 'Google Cloud',
+             'drive': 'Google Drive', 'blender': 'Blender local', 'erp': 'ERP · Finanzas'}
 # Clave de cada proveedor en el estado de la cuenta; la del ERP la pone el worker (observe).
-STATUS_KEYS = {'amazon': 'amazonConnection', 'cloud': 'googleCloud', 'drive': 'drive', 'blender': 'blenderLocal',
-               'erp': 'erp'}
+# Amazon Vendor (AMZ-11): tarjeta propia; la base solo la acepta desde la migración 150.
+STATUS_KEYS = {'amazon': 'amazonConnection', 'amazon-vendor': 'amazonVendorConnection', 'cloud': 'googleCloud',
+               'drive': 'drive', 'blender': 'blenderLocal', 'erp': 'erp'}
 AMAZON_ACTION = {'provider': 'amazon', 'action': 'manage'}
 DECLARATIONS = [{
     'name': 'show_amazon_connection',
@@ -16,7 +17,7 @@ DECLARATIONS = [{
     'parameters': {'type': 'OBJECT', 'properties': {}},
 }, {
     'name': 'show_connection',
-    'description': 'Muestra controles reales de conexión en esta conversación para Amazon, Google Cloud, Google Drive, Blender local o ERP · Finanzas. No conecta, desconecta ni concede permisos.',
+    'description': 'Muestra controles reales de conexión en esta conversación para Amazon, Amazon Vendor Central (cuenta de proveedor de Amazon; solo si la persona habla de Vendor o de proveedor), Google Cloud, Google Drive, Blender local o ERP · Finanzas. No conecta, desconecta ni concede permisos.',
     'parameters': {'type': 'OBJECT', 'properties': {'provider': {'type': 'STRING', 'enum': list(PROVIDERS)}}, 'required': ['provider']},
 }]
 

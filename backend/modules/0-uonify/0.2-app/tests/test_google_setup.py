@@ -1,4 +1,6 @@
 """The first Google call is fake; no test talks to a customer provider."""
+import re
+from datetime import datetime, timezone
 from uuid import uuid4
 from psycopg.types.json import Jsonb
 from conftest import client_for, login
@@ -6,6 +8,7 @@ from test_subscription import complete
 from test_google_cloud import Cloud, connect, allow
 from test_google_drive import Drive
 from app.google_cloud_provider import CloudError
+from app.google_setup_operations import new_project
 
 BASE = '/api/connections/google-cloud'
 
@@ -30,17 +33,18 @@ class SetupCloud(Cloud):
     def project(self, token, identifier):
         return self.saved.get(identifier)
 
-    def create_project(self, token, identifier):
+    def create_project(self, token, identifier, display_name='Uonify'):
         assert identifier not in self.created
         self.created.append(identifier)
+        self.names = getattr(self,'names',[]) + [display_name]
         if not self.async_create:
-            self.saved[identifier] = {'id':identifier,'name':'Uonify','resource':'projects/777'}
+            self.saved[identifier] = {'id':identifier,'name':display_name,'resource':'projects/777'}
         return 'operations/cp.123'
 
     def operation(self, token, name):
         if self.done or not self.async_create:
             identifier = self.created[0]
-            self.saved[identifier] = {'id':identifier,'name':'Uonify','resource':'projects/777'}
+            self.saved[identifier] = {'id':identifier,'name':self.names[0],'resource':'projects/777'}
         return self.done or not self.async_create
 
     def billing_info(self, token, identifier):
@@ -110,6 +114,9 @@ def test_create_resume_uses_same_project_and_one_consented_probe(environment):
         assert first.status_code == 200, first.text
         operation = first.json()['operation']
         assert operation['status'] == 'preparing' and operation['projectId'].startswith('uonify-')
+        day = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+        assert re.fullmatch('uonify-' + day.replace('-','') + '-[0-9a-f]{14}', operation['projectId'])
+        assert len(operation['projectId']) <= 30 and cloud.names == ['Uonify ' + day]
         assert cloud.probes == 0 and len(cloud.created) == 1
         assert client.post(BASE+'/setup',json={'requestId':request['requestId']}).json()['operation']['status'] == 'preparing'
         cloud.done = True
@@ -277,11 +284,11 @@ def test_interrupted_creation_retries_only_the_reserved_id_after_confirmed_absen
     config,google,db = environment
     cloud = SetupCloud()
     actual_create, attempts = cloud.create_project, []
-    def interrupted(token, identifier):
-        attempts.append(identifier)
+    def interrupted(token, identifier, display_name):
+        attempts.append((identifier,display_name))
         if len(attempts) == 1:
             raise CloudError('google_unavailable')
-        return actual_create(token,identifier)
+        return actual_create(token,identifier,display_name)
     cloud.create_project = interrupted
     with client_for(config,google,cloud=cloud) as client:
         start(client,google,cloud)
@@ -292,3 +299,12 @@ def test_interrupted_creation_retries_only_the_reserved_id_after_confirmed_absen
         final = client.post(BASE+'/setup',json={'requestId':request['requestId']}).json()['operation']
         assert final['status'] == 'ready' and final['projectId'] == first['projectId']
         assert len(set(attempts)) == 1 and len(cloud.created) == cloud.probes == 1
+
+
+def test_new_project_carries_uonify_and_date_within_google_limits():
+    identifier, name = new_project(datetime(2026,12,31,23,59,tzinfo=timezone.utc))
+    assert name == 'Uonify 2026-12-31' and 4 <= len(name) <= 30
+    assert re.fullmatch(r"[A-Za-z0-9 '!-]{4,30}", name)
+    assert re.fullmatch(r'uonify-20261231-[0-9a-f]{14}', identifier)
+    assert re.fullmatch(r'[a-z][a-z0-9-]{4,28}[a-z0-9]', identifier)
+    assert new_project()[0] != new_project()[0]

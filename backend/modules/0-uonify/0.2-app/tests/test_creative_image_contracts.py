@@ -38,7 +38,7 @@ def test_image_output_skips_internal_thought_parts():
     assert len(output[0].sha256) == 64
     assert (output[0].width_pixels, output[0].height_pixels) == (32, 24)
     with pytest.raises(ValueError, match='modelo distinto'):
-        image_completed(response, MODELS[1])
+        image_completed({**response, 'modelVersion': 'gemini-2.5-flash'}, MODELS[0])
 
 
 def test_reference_image_edit_contract_is_built_without_provider_call():
@@ -82,3 +82,19 @@ def test_jpeg_and_webp_dimensions_are_read_from_bytes():
             (height - 1).to_bytes(3, 'little'))
     webp = b'RIFF' + (len(vp8x) + 4).to_bytes(4, 'little') + b'WEBP' + vp8x
     assert image_dimensions(webp, 'image/webp') == (width, height)
+
+
+def test_a_different_image_model_version_is_accepted_but_never_another_kind():
+    """11-12: Vertex puede devolver en modelVersion otro id de imagen (el endpoint fija el modelo)."""
+    png = b64encode(b'\x89PNG\r\n\x1a\n' + b'\x00\x00\x00\rIHDR' + (2).to_bytes(4, 'big') + (3).to_bytes(4, 'big')
+                    + b'\x08\x02\x00\x00\x00' + b'\x00' * 4).decode()
+    base = {'candidates': [{'finishReason': 'STOP', 'content': {'parts': [
+        {'inlineData': {'mimeType': 'image/png', 'data': png}}]}}]}
+    with pytest.raises(ValueError, match='modelo distinto'):
+        image_completed({**base, 'modelVersion': 'gemini-2.5-flash'}, MODELS[0])
+    with pytest.raises(ValueError, match='modelo distinto'):
+        image_completed(base, MODELS[0])
+    try:
+        image_completed({**base, 'modelVersion': 'gemini-3.1-flash-image'}, 'gemini-nano-banana-2.1')
+    except ValueError as error:
+        assert 'modelo distinto' not in str(error)

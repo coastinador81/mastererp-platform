@@ -129,12 +129,10 @@ def _validate(binding: ExecutionBinding, usage: InfrastructureUsageCeiling,
     return binding_sha
 
 
-def infrastructure_cost_ceilings(
-        binding: ExecutionBinding, usage: InfrastructureUsageCeiling,
-        rates: InfrastructureRateSnapshot, *, now: datetime
-        ) -> tuple[CostCeiling, ...]:
-    """Calcula líneas exactas; no añade generación ni autoriza ejecución."""
-    binding_sha = _validate(binding, usage, rates, now)
+def infrastructure_amounts(usage: InfrastructureUsageCeiling,
+                           rates: InfrastructureRateSnapshot) -> dict[str, Decimal]:
+    """Importes sin redondear de storage, transferencia y Transcoder para un uso y unas tarifas. Los usa la
+    cotización (infrastructure_cost_ceilings) y la estimación del panel de Estudio, con la misma fórmula."""
     storage_raw = (
         Decimal(usage.stored_bytes) / GIB
         * Decimal(usage.retention_days) / MONTH_DAYS
@@ -146,6 +144,19 @@ def infrastructure_cost_ceilings(
     transfer_raw = Decimal(usage.transfer_bytes) / GIB * rates.transfer_gib_usd
     transcoder_raw = (Decimal(usage.transcoder_hd_output_seconds) / Decimal(60)
                       * rates.transcoder_hd_minute_usd)
+    return {'google_cloud_storage': storage_raw, 'google_cloud_transfer': transfer_raw,
+            'google_transcoder': transcoder_raw}
+
+
+def infrastructure_cost_ceilings(
+        binding: ExecutionBinding, usage: InfrastructureUsageCeiling,
+        rates: InfrastructureRateSnapshot, *, now: datetime
+        ) -> tuple[CostCeiling, ...]:
+    """Calcula líneas exactas; no añade generación ni autoriza ejecución."""
+    binding_sha = _validate(binding, usage, rates, now)
+    amounts = infrastructure_amounts(usage, rates)
+    storage_raw, transfer_raw, transcoder_raw = (
+        amounts['google_cloud_storage'], amounts['google_cloud_transfer'], amounts['google_transcoder'])
     usage_payload = asdict(usage)
     usage_payload['craft_compute_max_usd'] = str(usage.craft_compute_max_usd)
 

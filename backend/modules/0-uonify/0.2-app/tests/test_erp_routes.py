@@ -10,7 +10,7 @@ import pytest
 from conftest import client_for, login
 from test_google_cloud import allow
 from test_subscription import complete
-from app import mastererp_api, mastererp_store
+from app import erp_routes, mastererp_api, mastererp_store
 from app.mastererp_refs import REF, remember, resolve
 from app.mastererp_types import COLLECTIONS, ErpCredential, ErpError
 
@@ -85,6 +85,9 @@ def fakes(monkeypatch):
     connection = Connection(erp.tenant)
     monkeypatch.setattr(mastererp_api, 'http_client', lambda: httpx.Client(transport=httpx.MockTransport(erp)))
     monkeypatch.setattr(mastererp_api, 'RETRY_PAUSE', (0, 0))
+    monkeypatch.setattr(erp_routes, 'spaces', lambda config, credential, tenant: {
+        'context': {'modules': ['erp.finance'], 'companies': [{'id': credential.company_id}]},
+    })
     monkeypatch.setattr(mastererp_store, 'credential_provider', connection)
     monkeypatch.setattr(mastererp_store, 'mark', connection.mark)
     return erp, connection
@@ -96,15 +99,32 @@ def clean(response):
     return response.json()
 
 
-def test_routes_need_session_subscription_and_the_erp_connection(environment, fakes):
+def test_ecommerce_context_cannot_open_finance_documents(environment, fakes, monkeypatch):
+    config, provider, db = environment
+    erp, connection = fakes
+    monkeypatch.setattr(erp_routes, 'spaces', lambda config, credential, tenant: {
+        'context': {'modules': ['digital_sales.ecommerce'], 'companies': [{'id': credential.company_id}]},
+    })
+    with client_for(config, provider, legacy_sync=False) as client:
+        login(client, provider)
+        complete(client)
+        allow(db)
+        response = client.get('/api/erp/compras')
+        assert response.status_code == 403
+        assert clean(response)['error'] == 'erp_denied'
+        assert not erp.requests
+
+
+def test_routes_need_session_and_erp_authorization_without_uony_subscription(environment, fakes):
     erp, connection = fakes
     config, provider, db = environment
     with client_for(config, provider, legacy_sync=False) as client:
         assert client.get('/api/erp/compras').json()['error'] == 'session_required'
         login(client, provider)
-        complete(client)
-        assert client.get('/api/erp/compras').json()['error'] == 'subscription_required'
-        allow(db)
+        assert client.get('/api/billing/workspace-access').json()['status'] == 'onboarding_required'
+        assert client.get('/api/erp/compras').status_code == 200
+        assert len(erp.requests) == 1
+        successful_requests = tuple(erp.requests)
         for code, status in (('erp_reconnect', 401), ('erp_not_linked', 403), ('erp_selection_required', 409),
                              ('erp_changed', 409), ('erp_unavailable', 503)):
             connection.error = code
@@ -114,7 +134,7 @@ def test_routes_need_session_subscription_and_the_erp_connection(environment, fa
         connection.error, calls = None, connection.calls
         response = client.get('/api/erp/pedidos')
         assert response.status_code == 404 and response.json()['error'] == 'erp_not_found'
-        assert connection.calls == calls and erp.requests == [] and connection.marks == []
+        assert connection.calls == calls and tuple(erp.requests) == successful_requests and connection.marks == []
 
 
 def test_list_and_record_only_show_opaque_refs_and_cursors(environment, fakes, caplog):

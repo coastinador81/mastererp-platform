@@ -25,7 +25,7 @@ import requests
 from cryptography.fernet import Fernet
 from fastapi import APIRouter, HTTPException, Request
 
-from .creative_clips_only_drive_delivery import (ClipsOnlyDriveDeliveryError,
+from .creative_clips_only_drive_delivery import (DELIVERABLE_MIMES, ClipsOnlyDriveDeliveryError,
                                                  deliver_clip_to_drive)
 from .creative_clips_only_drive_delivery_store import (
     ClipsOnlyDriveDeliveryStoreError, clips_only_get_delivery,
@@ -33,19 +33,23 @@ from .creative_clips_only_drive_delivery_store import (
     clips_only_resolve_adopted_clip)
 from .creative_clips_only_live_provider import ClipsOnlyIdentity
 from .creative_clips_only_token_provider import clips_only_token_provider
-from .google_cloud_provider import SCOPE
+from .google_cloud_provider import SCOPE, CloudError
 from .onboarding import require_user
 from .security import require_origin
 
 _DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
 
 
-def _clip_name(job_id: str) -> str:
+def _clip_name(job_id: str, mime_type: str = "video/mp4") -> str:
     """Nombre de archivo simple y card-safe para el clip en el Drive del cliente. El nombre VISIBLE es
     decisión UX del dueño/Frontend-app; aquí solo un nombre simple garantizado (lo valida _safe_name del
     núcleo). Se sanea el job_id (UUID) para no arrastrar caracteres no admitidos."""
     safe = re.sub(r"[^A-Za-z0-9_-]", "", str(job_id))[:40]
-    return f"uony-clip-{safe or 'estudio'}.mp4"
+    if mime_type == "video/mp4":
+        return f"uony-clip-{safe or 'estudio'}.mp4"
+    if mime_type == "audio/mpeg":
+        return f"uony-audio-{safe or 'estudio'}.mp3"
+    return f"uony-imagen-{safe or 'estudio'}.{DELIVERABLE_MIMES.get(mime_type, 'png')}"
 
 
 def routes(settings, database, cloud, drive):
@@ -116,10 +120,18 @@ def routes(settings, database, cloud, drive):
             identity = ClipsOnlyIdentity(
                 user_id=owner_id, google_subject=owner["google_subject"],
                 project_id=cloud_row["project_id"])
-            cloud_token = clips_only_token_provider(
-                connection_loader=lambda _id: dict(cloud_row), cipher=cipher, cloud=cloud)(identity)
-            drive_token = drive.refresh(
-                cipher.decrypt(drive_row["refresh_encrypted"].encode()).decode())
+            try:
+                cloud_token = clips_only_token_provider(
+                    connection_loader=lambda _id: dict(cloud_row), cipher=cipher, cloud=cloud)(identity)
+                drive_token = drive.refresh(
+                    cipher.decrypt(drive_row["refresh_encrypted"].encode()).decode())
+            except CloudError:
+                # 11-12 (prueba real en ai-dev): un permiso caducado de Google (invalid_grant) daba un 500 sin
+                # cuerpo y la tarjeta se quedaba «guardándose» para siempre. Ahora pide reconectar, sin perder nada.
+                raise HTTPException(409, detail={
+                    "error": "drive_not_ready",
+                    "message": "Tu permiso de Google ha caducado. Vuelve a conectar Google Drive para guardar tu pieza; "
+                               "ya está creada y no se te cobrará de nuevo."}) from None
             # C-PREV-1 (Consultor+REA): simetría del guard anti-CRLF (invariante REA) sobre el drive_token,
             # local al camino clips-only. El cloud_token ya lo aplica clips_only_token_provider; el drive_token
             # se acuña directo con drive.refresh, así que aquí aplicamos el MISMO guard: str no vacío, sin \r/\n.
@@ -147,7 +159,7 @@ def routes(settings, database, cloud, drive):
         session = requests.Session()
         try:
             receipt = deliver_clip_to_drive(
-                receipt=adopted.receipt, name=_clip_name(job_id),
+                receipt=adopted.receipt, name=_clip_name(job_id, adopted.receipt.mime_type),
                 reserved_file_id=reserved, cloud_token=cloud_token,
                 drive_token=drive_token, provider=drive, session=session)
         except ClipsOnlyDriveDeliveryError:

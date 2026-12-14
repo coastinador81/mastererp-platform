@@ -23,6 +23,11 @@ class StoredConfirmableReader:
     operationId/requestSnapshot/requestSha256). El quote_snapshot es inmutable (ligado por quote_sha256),
     así que el sha confirmado solo puede ser el de una operación REALMENTE cotizada = anti-mutación en DB."""
 
+    # 'running' también (11-12, prueba real en ai-dev): el worker reclama el trabajo ~70 ms después de
+    # authorize y pasa ~4 s en el preflight ANTES del gate; el «Crear» del cliente (confirmations) llega
+    # ~130 ms después de authorize, o sea CON el trabajo ya en 'running'. Si se rechazaba, el gate nunca
+    # abría y el trabajo moría en claim_limit_reached («no creada»). Sigue siendo seguro: solo mientras
+    # dispatch_authorized=false (aún no hubo POST a Google) y el sha debe ser el de la cotización aprobada.
     def confirmable(self, c, *, user_id: str, job_id: str,
                     request_sha256: str) -> ConfirmableGeneration | None:
         row = c.execute(
@@ -32,7 +37,8 @@ class StoredConfirmableReader:
                JOIN creative_execution_quotes q
                  ON q.user_id=a.user_id AND q.id=a.quote_id
                WHERE j.user_id=%s AND j.id=%s
-                 AND j.status IN ('queued','held') AND j.dispatch_authorized=false
+                 AND j.status IN ('queued','held','running')
+                 AND j.dispatch_authorized=false
                  AND EXISTS (
                      SELECT 1 FROM creative_execution_steps s
                      WHERE s.user_id=j.user_id AND s.job_id=j.id

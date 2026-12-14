@@ -47,7 +47,7 @@ from .creative_composite_quote import canonical_sha256
 from .creative_google_capabilities import ModelId
 from .creative_request_fingerprint import fingerprint
 from .creative_planning import AUDITED_PROJECT
-from .creative_veo_first_frame import VeoFrameGcsReference, veo_first_frame_request
+from .creative_veo_first_frame import FRAME_MODELS, VeoFrameGcsReference, veo_first_frame_request
 from .creative_video_batch import VideoBatch
 from .creative_video_contracts import (VERIFIED_VIDEO_ASPECTS,
                                         VERIFIED_VIDEO_DURATIONS, VideoRequest)
@@ -71,8 +71,7 @@ _DIRECTOR_SOURCE_SHA256 = canonical_sha256(
 # reconstrucción del worker (loader `_veo`, `path.group(3) != model`) fallaría → VERIFY_RECONSTRUCT_INVALID.
 # Pasar el value hace el endpoint correcto e invariante a la versión de Python. Sigue siendo catálogo (guard H8).
 _FRAME_MODEL = ModelId.VEO_31_FAST.value
-# Duración inicial confirmada por el dueño («8 s/720p para empezar»); el binding clips-only solo
-# admite 8 s. Ampliar = cambio de config → Consultor.
+# Duración por defecto del plano; 12-12 (dueño): el cliente puede pedir 4, 6 u 8 s (el máximo del modelo).
 _DURATION_SECONDS = 8
 _SHOT_UNIT = 'shot-01'
 
@@ -133,7 +132,8 @@ def _animation_prompt(direction: ShotDirection) -> str:
         'Do not invent brands, proof, testimonials or interface states.')
 
 
-def _assemble_frame_batch(request: VideoRequest, *, project: str) -> VideoBatch:
+def _assemble_frame_batch(request: VideoRequest, *, project: str,
+                          seconds: int = _DURATION_SECONDS, model: str = _FRAME_MODEL) -> VideoBatch:
     """VideoBatch de 1 plano primer-fotograma (F3). Replica la canonicalización de
     ``prepare_video_batch`` para que ``batch_sha256``/``request_hashes`` cuadren aguas abajo.
 
@@ -147,17 +147,18 @@ def _assemble_frame_batch(request: VideoRequest, *, project: str) -> VideoBatch:
     import json
     from hashlib import sha256
     hashes = (fingerprint(request).sha256,)
-    canonical = json.dumps({'project': project, 'model': _FRAME_MODEL,
-                            'requestedSeconds': _DURATION_SECONDS,
+    canonical = json.dumps({'project': project, 'model': model,
+                            'requestedSeconds': seconds,
                             'requestHashes': hashes},
                            sort_keys=True, separators=(',', ':'))
     return VideoBatch(
-        project, _FRAME_MODEL, _DURATION_SECONDS, _DURATION_SECONDS, 0,
+        project, model, seconds, seconds, 0,
         (request,), hashes, sha256(canonical.encode()).hexdigest(), None)
 
 
 def _direction_strategy_sha256(photo: VeoFrameGcsReference, aspect_ratio: str,
-                               direction: ShotDirection, prompt: str) -> str:
+                               direction: ShotDirection, prompt: str,
+                               seconds: int = _DURATION_SECONDS) -> str:
     """Hash canónico de ESTA dirección (= strategy_sha256). No es un StrategyBinding."""
     return canonical_sha256({
         'schemaVersion': 1,
@@ -165,7 +166,7 @@ def _direction_strategy_sha256(photo: VeoFrameGcsReference, aspect_ratio: str,
         'directorVersion': _DIRECTOR_VERSION,
         'photo': {'sha256': photo.sha256, 'generation': photo.generation, 'uri': photo.uri},
         'aspectRatio': aspect_ratio,
-        'durationSeconds': _DURATION_SECONDS,
+        'durationSeconds': seconds,
         'direction': direction.model_dump(mode='json'),
         'prompt': prompt,
     })
@@ -173,7 +174,8 @@ def _direction_strategy_sha256(photo: VeoFrameGcsReference, aspect_ratio: str,
 
 def compile_clips_only_animation_batch(
         photo: VeoFrameGcsReference, *, project: str, aspect_ratio: str,
-        guidance: str) -> DirectedVideoBatch:
+        guidance: str, duration_seconds: int = _DURATION_SECONDS,
+        model: str | None = None) -> DirectedVideoBatch:
     """Dirección «animar la foto»: 1 plano reference_to_video (primer fotograma Veo 3.1 Fast).
 
     ``photo``: owned_input resuelto a identidad GCS (uri+generation+sha256). ``project`` ==
@@ -187,17 +189,21 @@ def compile_clips_only_animation_batch(
         raise ClipsOnlyDirectionError('El proyecto Google no coincide con la capacidad auditada.')
     if aspect_ratio not in VERIFIED_VIDEO_ASPECTS:
         raise ClipsOnlyDirectionError('Proporción de vídeo no verificada (solo 16:9 o 9:16).')
-    if _DURATION_SECONDS not in VERIFIED_VIDEO_DURATIONS:  # invariante de config
+    if duration_seconds not in VERIFIED_VIDEO_DURATIONS:
         raise ClipsOnlyDirectionError('Duración de clip no verificada.')
+    # 12-12 (dueño, como Flow): el Veo que eligió el cliente, si sabe animar una imagen; si no, Veo 3.1 Fast.
+    frame_model = model if model in FRAME_MODELS else _FRAME_MODEL
     direction = _animation_shot(guidance)
     prompt = _animation_prompt(direction)
     # F1: output_uri se difiere a la reserva §6 (despacho). Requiere veo_first_frame_request con
     # output_uri opcional (espejo de veo_request). El builder valida la identidad §H de la foto.
     request = veo_first_frame_request(
-        project, _FRAME_MODEL, prompt, photo, output_uri=None,
-        aspect_ratio=aspect_ratio, duration_seconds=_DURATION_SECONDS)
-    batch = _assemble_frame_batch(request, project=project)
-    strategy_sha256 = _direction_strategy_sha256(photo, aspect_ratio, direction, prompt)
+        project, frame_model, prompt, photo, output_uri=None,
+        aspect_ratio=aspect_ratio, duration_seconds=duration_seconds)
+    batch = _assemble_frame_batch(request, project=project, seconds=duration_seconds, model=frame_model)
+    strategy_sha256 = _direction_strategy_sha256(photo, aspect_ratio, direction, prompt, duration_seconds)
+    if frame_model != _FRAME_MODEL:   # el modelo elegido distingue la estrategia; con Fast queda la de siempre
+        strategy_sha256 = canonical_sha256({'strategy': strategy_sha256, 'model': frame_model})
     return DirectedVideoBatch(
         _DIRECTOR_VERSION, _DIRECTOR_SOURCE_SHA256, (direction,), batch,
         (), strategy_sha256, False)

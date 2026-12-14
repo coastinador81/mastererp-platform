@@ -6,6 +6,7 @@ concurrently. Nothing in an ADK event commits a product or a conversation.
 """
 
 import asyncio
+from .model_catalog import live_id
 
 from .google_cloud_provider import CloudError
 from .uony_form_guard import FORM_READY_REPLY, FORM_REPAIR_INSTRUCTION, form_ready_reply, requests_missing_form, without_unrequested_form, question_from_unrequested_form
@@ -19,7 +20,7 @@ def _model_for_request(token, project, model, types, model_type=None):
     from google.oauth2.credentials import Credentials
 
     return model_type(
-        model=model,
+        model=live_id(model),
         api_version='v1',
         use_interactions_api=False,
         retry_options=types.HttpRetryOptions(attempts=1),
@@ -96,7 +97,7 @@ class AdkGeminiProvider(UonyProvider):
                 if repair_form:
                     usage['formRepairCalls'] += 1
                 response = None
-                request = LlmRequest(model=model, contents=list(contents), config=config)
+                request = LlmRequest(model=live_id(model), contents=list(contents), config=config)
                 usage['attemptedCalls'] += 1
                 async for item in model_client.generate_content_async(request, stream=False):
                     if response is not None:

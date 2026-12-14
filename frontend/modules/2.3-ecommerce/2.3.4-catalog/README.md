@@ -19,9 +19,11 @@ preferido de la relación canónica producto-proveedor en Catálogo. El dato lle
 por `catalogo.productos_pagina`; Inventario lee la misma relación preferida,
 sin duplicar el maestro de proveedores ni asignar proveedores automáticamente.
 
-Inventario técnico: el shell está en `../src/EcommerceApp.jsx`, la sesión y
-el cliente autenticado en `frontend/app-shell/src/session.jsx`, los permisos
-de rutas en `../src/access.mjs` y los enlaces hash en `detailRoutes.mjs`.
+Inventario técnico: el shell está en
+`../../0-uonify/0.2-app/src/modules/ecommerce/OrdersWorkspace.tsx`; el backend
+de Uonify custodia la sesión y las credenciales. Los permisos de rutas están
+en `../src/access.mjs` y el mapa canónico en `../src/navigation.mjs`. Los
+enlaces hash anteriores se traducen desde la entrada de compatibilidad.
 Los componentes existentes de iconos, badges y espacio de trabajo se reutilizan.
 El área usa React/JavaScript, no tiene hooks de catálogo ni tipos TypeScript
 previos compartidos. El controlador mantiene efectos cancelables lógicamente

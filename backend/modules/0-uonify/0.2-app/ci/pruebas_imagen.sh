@@ -31,18 +31,18 @@ mkdir "$TRABAJO"
 # Carpeta nueva (si ya existe, para aquí, antes de la trampa que la borra al salir).
 secretos=$SECRETOS
 mkdir -m 0711 "$secretos"
-RED=uonify-ci-interna DB=uonify-ci-db API=uonify-ci-api CONV=uonify-ci-conv
+RED=uonify-ci-interna DB=uonify-ci-db API=uonify-ci-api CONV=uonify-ci-conv DBT=uonify-ci-db-pytest
 
 limpiar() {
   local codigo=$?
   if [ "$codigo" -ne 0 ]; then
-    for c in "$DB" "$API" "$CONV"; do
+    for c in "$DB" "$DBT" "$API" "$CONV"; do
       docker container inspect "$c" >/dev/null 2>&1 || continue
       echo "--- últimas líneas de $c (solo datos de prueba)"
       docker logs --tail 80 "$c" 2>&1 || true
     done
   fi
-  docker rm -f "$CONV" "$API" "$DB" >/dev/null 2>&1 || true
+  docker rm -f "$CONV" "$API" "$DB" "$DBT" >/dev/null 2>&1 || true
   docker network rm "$RED" >/dev/null 2>&1 || true
   rm -rf "$secretos"
 }
@@ -255,6 +255,52 @@ filas > "$TRABAJO/schema_migrations.4"
 cmp -s "$TRABAJO/schema_migrations.4" "$MANIFIESTO" || fallo "el worker de conversación cambió schema_migrations"
 echo "Humo del worker de conversación: en verde; latido a los $latido ms, renovado a los $renovado ms;" \
   "parada con código $parada_conv"
+
+# 6b. Pruebas pytest de una lista explícita (primera pieza de F1.10; tests/ entero aún no es puerta), en
+#     un contenedor nuevo de esta imagen y contra esta base desechable: tests/conftest.py crea y borra un
+#     esquema test_<uuid> por prueba, así que no toca public. Sin caché de pytest (raíz de solo lectura).
+#     Amazon Vendor (AMZ-11), la regresión de Seller, el borrado de cuenta y el acceso con Google (web y app).
+# Los que no estén en la imagen se omiten (por ejemplo, en un commit anterior a Vendor); se anota cuáles corren.
+mapfile -t PYTEST_LISTA < <(docker run --rm --entrypoint sh "$IMAGEN" -c 'ls tests/test_amazon_vendor_oauth.py \
+  tests/test_amazon_vendor_read.py tests/test_amazon_vendor_listing.py tests/test_amazon_vendor_operations.py tests/test_amazon_vendor_aplus.py tests/test_amazon_vendor_logistics.py tests/test_amazon_vendor_edi.py tests/test_amazon_oauth.py tests/test_amazon_provider.py tests/test_amazon_catalog.py \
+  tests/test_amazon_chat.py tests/test_account_deletion*.py tests/test_access.py tests/test_auth_entrar.py tests/test_auth_one_tap.py \
+  tests/test_mastererp_connection.py tests/test_cognito_login.py tests/test_erp_recovery.py \
+  tests/test_security_cookies.py tests/test_model_catalog.py tests/test_model_watch.py tests/test_model_tiers.py tests/test_drive_revoked.py tests/test_uony_relay.py tests/test_uony_listing_text.py tests/test_uony_model_choice.py tests/test_uony_admission_budget.py tests/test_drive_read_document.py tests/test_uony_photo_parts.py tests/test_creative_estudio_models.py \
+  tests/test_identity_link_history.py tests/test_cognito_email.py tests/test_ecommerce_routes.py 2>/dev/null')
+[ "${#PYTEST_LISTA[@]}" -gt 0 ] || fallo "ningún fichero de la lista de pytest está en la imagen"
+echo "Pytest de la lista: ${PYTEST_LISTA[*]}"
+# Base propia para pytest (alias dbpytest): cada prueba aplica la cadena entera en su esquema y el WAL no cabe
+# en el 1 GB de la base del humo («No space left on device»). Más espacio y WAL corto; datos desechables.
+docker run -d --name "$DBT" --network "$RED" --network-alias dbpytest --read-only \
+  --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID \
+  --security-opt no-new-privileges:true --shm-size 128m \
+  --tmpfs /var/lib/postgresql/data:size=4g --tmpfs /var/run/postgresql:size=1m --tmpfs /tmp:size=64m \
+  -v "$secretos/postgres-password:/run/secrets/postgres-password:ro" \
+  -e POSTGRES_USER=uonify -e POSTGRES_DB=uonify -e POSTGRES_PASSWORD_FILE=/run/secrets/postgres-password \
+  "$IMAGEN_PG" postgres -c fsync=off -c full_page_writes=off -c synchronous_commit=off -c max_wal_size=128MB \
+  -c min_wal_size=32MB -c checkpoint_timeout=30s -c log_min_error_statement=panic >/dev/null
+listo=0
+for _ in $(seq 1 90); do
+  if docker exec "$DBT" pg_isready -q -h 127.0.0.1 -U uonify -d uonify; then listo=1; break; fi
+  sleep 1
+done
+[ "$listo" = 1 ] || fallo "el PostgreSQL de pytest no está listo tras 90 s"
+inicio=$(date +%s%N)
+# Las pruebas usan el origen por defecto: con dev.uonify.com el Host no está en TrustedHostMiddleware
+# (app/main.py:100) y cada petición da 400 antes de la ruta. Docker se queda con el último -e repetido.
+docker run --rm "${backend[@]}" -e PGHOST=dbpytest -e UONIFY_ORIGIN=http://127.0.0.1:5173 "$IMAGEN" timeout 720 python -m pytest -p no:cacheprovider -vv -o addopts= --tb=short -rfE \
+  "${PYTEST_LISTA[@]}" > "$TRABAJO/pytest.txt" 2>&1 || {
+  pytest_codigo=$?
+  # Con pipefail, un grep sin líneas (pytest cortado por timeout o caído al importar) pararía aquí sin
+  # llamar a fallo: entonces se enseña el final de la salida.
+  grep -E '^(E |/app/|FAILED|ERROR|.*[0-9]+ (passed|failed))' "$TRABAJO/pytest.txt" | tail -n 400 ||
+    tail -n 80 "$TRABAJO/pytest.txt" || true
+  if [ "$pytest_codigo" = 124 ]; then
+    fallo "pytest superó los 720 s"
+  fi
+  fallo "pytest de la lista no pasa (código $pytest_codigo)"
+}
+echo "Pytest de la lista (${#PYTEST_LISTA[@]} ficheros) en verde en $(ms "$inicio") ms: $(tail -n 1 "$TRABAJO/pytest.txt")"
 
 # 7. Prueba negativa: con un checksum aplicado distinto, migrate() tiene que negarse a arrancar
 #    (app/database.py:23-24). Solo toca esta base desechable.

@@ -29,7 +29,11 @@ async function loadSession(): Promise<AuthSession> {
       lastKnownAccount = null;
     }
     return session;
-  } catch {
+  } catch (error) {
+    // Un corte (p. ej. 503 durante una publicación) no cierra la sesión: si ya había una
+    // abierta se conserva en pantalla y la consulta se reintenta. Solo una respuesta
+    // explícita del servidor (authenticated: false) muestra la sesión cerrada.
+    if (currentSession().authenticated) throw error;
     return SIGNED_OUT;
   }
 }
@@ -39,13 +43,17 @@ export const sessionQuery = {
   queryFn: loadSession,
   staleTime: USE_MOCKS ? Infinity : 30_000,
   gcTime: Infinity,
-  retry: false,
+  retry: 2,
+  retryDelay: (attempt: number) => 1_500 * (attempt + 1),
   refetchOnWindowFocus: 'always',
+  // Mantiene viva la sesión deslizante aunque la pestaña quede abierta sin cambiar de foco.
+  refetchInterval: 30 * 60_000,
 } as const;
 
 /** Sesión actual (la pide al backend la primera vez). */
 export function ensureSession(): Promise<AuthSession> {
-  return queryClient.fetchQuery(sessionQuery);
+  // Si el servidor no responde, se sigue con la sesión que ya se conocía.
+  return queryClient.fetchQuery(sessionQuery).catch(() => currentSession());
 }
 
 export function currentSession(): AuthSession {

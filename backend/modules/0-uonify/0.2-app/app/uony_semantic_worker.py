@@ -149,8 +149,13 @@ def _drive_token(worker, user, job, body, context):
     if cached and cached[0] > monotonic():
         token = cached[1]
     else:
-        token = worker.materials.drive.refresh(worker.materials.cipher.decrypt(
-            row['refresh_encrypted'].encode()).decode())
+        try:
+            token = worker.materials.drive.refresh(worker.materials.cipher.decrypt(
+                row['refresh_encrypted'].encode()).decode())
+        except CloudError as error:
+            if error.code == 'reauthorize':
+                _mark_reauthorize(worker, user, row)
+            raise
         if len(worker.materials._tokens) >= 256:
             worker.materials._tokens.clear()
         worker.materials._tokens[cache_key] = (monotonic() + 240, token)
@@ -158,3 +163,13 @@ def _drive_token(worker, user, job, body, context):
         worker.validate(c, job, body)
         validate_drive_result(worker, c, user, job, context)
     return token
+
+
+def _mark_reauthorize(worker, user, row):
+    """Google revoked this credential (invalid_grant): the Drive card must say
+    «Volver a autorizar», not «Conectado», or the customer cannot reconnect.
+    Only the exact credential that failed, as the intake routes do."""
+    with worker.database.connect() as c:
+        c.execute('''UPDATE google_drive_connections SET status='reauthorize'
+            WHERE user_id=%s AND google_subject=%s AND refresh_encrypted=%s''',
+                  (user['id'], row['google_subject'], row['refresh_encrypted']))

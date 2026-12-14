@@ -24,9 +24,11 @@ from .uony_erp_focus import validate_erp_result
 from .uony_read_intent import counted
 from .uony_semantic_worker import validate_drive_result
 from .uony_voice_truth import accurate_voice_reply
+from .uony_listing_text import clean_listing
 
 
-def finish(worker, job, body, context, reply, usage, agent_model=None, agent_effort=None, *, voice_model):
+def finish(worker, job, body, context, reply, usage, agent_model=None, agent_effort=None, *, voice_model,
+           voice=False):
     from .product_guide import finalise_tools, introduction
     from .product_proposals import prepare as prepare_product_proposal
     usage={**(usage or {}),**counted(context)}  # Plan B's calls, in the job's usage.
@@ -37,8 +39,17 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
         # recovery/direct replies keep the model resolved at enqueue, because the
         # agent never generated for them.
         if agent_model:
-            reason=('El agente de Uony respondió por voz con el modelo rápido.' if agent_model==voice_model
-                    else 'El agente de Uony respondió con el modelo más capaz.')
+            # Se guarda el modelo de Google que respondió DE VERDAD (calidad o «Avanzado» ya
+            # traducidos por model_catalog), y «por voz» solo si el turno vino de la voz.
+            from .model_catalog import live_id
+            from .model_naming import display_name
+            relay=(usage or {}).get('relayModel')
+            chosen=display_name(live_id(agent_model))
+            agent_model=relay if isinstance(relay,str) and relay else live_id(agent_model)
+            reason=('El agente de Uony respondió por voz con el modelo rápido.' if voice
+                    else f'El agente de Uony respondió con {display_name(agent_model)} porque '
+                         f'{chosen} no empezó a responder a tiempo.' if relay
+                    else f'El agente de Uony respondió con {display_name(agent_model)}.')
             c.execute('''UPDATE uony_requests SET model=%s,effort=%s,selection_reason=%s
                 WHERE user_id=%s AND request_id=%s''',(agent_model,agent_effort,reason,user['id'],job['request_id']))
         validate_drive_result(worker,c,user,job,context)
@@ -54,6 +65,37 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
         # Vídeo desde texto: la cotización del propio servidor, con el issue_request_id estable del turno. Acceso
         # directo (BusinessTools siempre lo tiene): si el atributo cambia, el turno falla con ruido, no sin tarjeta.
         text_video=context.text_video.commit(c,settings=worker.settings,user=user,request_id=job['request_id'])
+        # Imagen (paso 1, 10-12): igual que el vídeo. BusinessTools solo deja preparar una de las dos por mensaje.
+        text_video=text_video or context.text_image.commit(c,settings=worker.settings,user=user,
+                                                           request_id=job['request_id'])
+        # Voz en off y música (paso 2, 10-12): igual. Solo una pieza preparada por mensaje.
+        text_video=text_video or context.voiceover.commit(c,settings=worker.settings,user=user,
+                                                          request_id=job['request_id'])
+        text_video=text_video or context.music.commit(c,settings=worker.settings,user=user,
+                                                      request_id=job['request_id'])
+        # Vídeo de un plano desde su imagen de partida (piloto automático, 10-12): igual.
+        text_video=text_video or context.shot_video.commit(c,settings=worker.settings,user=user,
+                                                           request_id=job['request_id'])
+        # Versiones x1-x4 (boceto v3, 12-12): la misma imagen o vídeo cotizado otra vez por cada versión elegida.
+        if text_video is not None and hasattr(context,'next_piece'):
+            from .creative_estudio_variants import with_variants
+            chosen=context.next_piece()
+            text_video,variants=with_variants(context,text_video,count=getattr(chosen,'count',1),
+                commit=lambda tool,variant:tool.commit(c,settings=worker.settings,user=user,request_id=variant))
+            if variants:
+                from .creative_estudio_variants import save_variants
+                save_variants(c,user['id'],text_video.card['quoteId'],variants)
+        # Montaje de las piezas listas (11-12): tarjeta «Para montar», sin coste; arranca con el clic «Montar».
+        text_video=text_video or context.montage.commit(c,settings=worker.settings,user=user,
+                                                        request_id=job['request_id'])
+        # Proyectos con escenas (11-12): guarda el proyecto o sus cambios y enlaza la pieza del turno a su escena.
+        projects=getattr(context,'estudio_projects',None)
+        if projects is not None:
+            kind=('video' if context.text_video.prepared or context.shot_video.prepared else
+                  'imagen' if context.text_image.prepared else 'voz' if context.voiceover.prepared else
+                  'musica' if context.music.prepared else None)
+            card=text_video.card if text_video and kind else None
+            projects.commit(c,user,piece_kind=kind,quote_id=card.get('quoteId') if isinstance(card,dict) else None)
         # A model-produced create/update is only a proposal. A separate
         # owner-bound typed decision may apply it after customer review.
         proposal=prepare_product_proposal(c,user,body.threadId,body.requestId,context.pending)
@@ -136,7 +178,7 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
             followup=worker.requirements.get_for(c,user,form['context']['sku'])['evaluation'].get('connectionActions',[])
             actions=list({action['provider']:action for action in actions+followup}.values())
         drive=getattr(context,'drive_read',None)
-        reply=accurate_voice_reply(reply,status['liveVoice'])
+        reply=accurate_voice_reply(clean_listing(reply),status['liveVoice'])
         estudio_card=text_video.card if text_video else None
         c.execute("""UPDATE uony_requests SET status='success',reply=%s,usage=%s,
             product_changes=%s,connection_actions=%s,conversation_form=%s,

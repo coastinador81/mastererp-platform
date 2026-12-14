@@ -65,7 +65,9 @@ export function useContextUsage() {
   const data = available && stable && !pending && !query.isError && !query.isFetching ? query.data : undefined;
   const summary = contextSummary(data);
   const loading = available && (!stable || query.isFetching || (query.isPending && !pending));
-  return { data, summary, loading, pending, canRetry: available && stable && !pending,
+  // 14-12: con la conexión de Google caducada, «Volver a medir» no arregla nada; el mensaje pide volver a conectarla.
+  const expired = data?.reason === 'reauthorize';
+  return { data, summary, loading, pending, canRetry: available && stable && !pending && !expired,
     message: pending ? 'El contexto se actualizará cuando Uony termine.' :
       !available ? 'Elige una IA conectada para consultar el contexto.' :
       loading ? 'Midiendo el contexto…' :

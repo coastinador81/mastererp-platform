@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { copyText } from '../clipboard';
 import { cleanPayer, payerError } from '../payer.mjs';
 import { formatVes } from '../exchange-rate.mjs';
 import { colors, radii, spacing } from '../theme';
@@ -12,11 +13,6 @@ type Props={configuration?:StoreConfiguration;method:PaymentMethod;phase:'instru
 const recipientFor=(method:PaymentMethod,configuration?:StoreConfiguration):PaymentRecipient|null|undefined=>method==='mobile'?configuration?.paymentDetails?.mobilePayment:configuration?.paymentDetails?.bankTransfer;
 const amount=(total:number,configuration?:StoreConfiguration)=>{const rate=Number(configuration?.exchangeRate?.rate);return Number.isFinite(rate)&&rate>0?total*rate:null;};
 
-async function copyText(value:string){
-  if(typeof navigator!=='undefined'&&navigator.clipboard){await navigator.clipboard.writeText(value);return;}
-  if(typeof document==='undefined')throw new Error('Clipboard unavailable');
-  const field=document.createElement('textarea');field.value=value;field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();const copied=document.execCommand('copy');field.remove();if(!copied)throw new Error('Clipboard unavailable');
-}
 
 export function PaymentDetailsStep({configuration,method,phase,reference,payer,total,onReference,onPayer}:Props){
   const brand=useBrand();

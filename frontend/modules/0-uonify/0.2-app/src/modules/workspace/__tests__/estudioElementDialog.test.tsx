@@ -28,6 +28,7 @@ function fakeClient(initial: EstudioElement[]) {
       stored = [...stored, created];
       return created;
     }),
+    photo: vi.fn(async () => new Blob(['foto'], { type: 'image/jpeg' })),
   };
   return client;
 }
@@ -52,17 +53,15 @@ it('la vista enseña las pestañas con su contador, las tarjetas con tipo y foto
   expect(screen.getByRole('heading', { level: 2, name: 'Elementos' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Todos 3' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByRole('tab', { name: 'Personajes 1' })).toBeInTheDocument();
-  expect(screen.getByRole('tab', { name: 'Estilos 0' })).toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: /Estilos/ })).not.toBeInTheDocument();
+  expect(within(panel).getByText('@Ana')).toBeInTheDocument();
   expect(within(panel).getByText('Personaje · 3 fotos')).toBeInTheDocument();
   expect(within(panel).getByText('Producto u objeto · 2 fotos')).toBeInTheDocument();
-  expect(screen.queryByText(/piezas|con voz/)).not.toBeInTheDocument();
+  expect(within(panel).queryByText(/piezas|con voz/)).not.toBeInTheDocument();
   const user = userEvent.setup();
   await user.click(screen.getByRole('tab', { name: 'Lugares 1' }));
   expect(within(screen.getByRole('tabpanel')).queryByText('Ana')).not.toBeInTheDocument();
   expect(within(screen.getByRole('tabpanel')).getByText('Salón')).toBeInTheDocument();
-  await user.keyboard('{ArrowRight}');
-  expect(screen.getByRole('tab', { name: 'Estilos 0' })).toHaveFocus();
-  expect(screen.getByText('No tienes estilos todavía.')).toBeInTheDocument();
   // La tarjeta de la Biblioteca enseña hasta cuatro y lleva a la vista.
   const card = within(screen.getByRole('complementary', { name: 'Biblioteca' })).getByRole('region', { name: 'Elementos' });
   expect(within(card).getByRole('link', { name: 'Ver todos' })).toHaveAttribute('href', '/espacio/estudio/elementos');
@@ -103,7 +102,7 @@ it('el diálogo valida en el cliente antes de enviar nada', async () => {
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:foto-2');
   // Personaje: aviso de que, de momento, solo inventados.
   await user.click(within(dialog).getByRole('button', { name: 'Personaje' }));
-  expect(within(dialog).getByText('De momento, solo personajes inventados: para una persona real hará falta su permiso.')).toBeInTheDocument();
+  expect(within(dialog).getByText('Para usar a una persona real necesitas su permiso. Solo personas adultas.')).toBeInTheDocument();
   expect(client.create).not.toHaveBeenCalled();
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -137,7 +136,7 @@ it('enseña en llano el error del servidor junto al campo o arriba, y deja reint
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: 'Nuevo elemento' }));
   const dialog = screen.getAllByRole('dialog')[0];
-  await user.click(within(dialog).getByRole('button', { name: 'Estilo' }));
+  await user.click(within(dialog).getByRole('button', { name: 'Lugar' }));
   await user.type(within(dialog).getByLabelText('Nombre'), 'Luz cálida');
   await user.upload(fileInput(), [photo()]);
   await user.click(within(dialog).getByRole('button', { name: 'Guardar elemento' }));
@@ -152,7 +151,7 @@ it('en la pantalla principal, la tarjeta de la Biblioteca abre el mismo diálogo
   render(<MemoryRouter initialEntries={['/espacio/estudio']}><EstudioView elementsClient={client} /></MemoryRouter>);
   const card = await screen.findByRole('region', { name: 'Elementos' });
   expect(await within(card).findByText('Ana')).toBeInTheDocument();
-  expect(screen.getByText('0 vídeos · 3 elementos')).toBeInTheDocument();
+  expect(screen.getByText('0 piezas · 3 elementos')).toBeInTheDocument();
   await userEvent.setup().click(within(card).getByRole('button', { name: 'Nuevo' }));
   expect(screen.getAllByRole('dialog')[0]).toHaveAccessibleName('Nuevo elemento');
 });

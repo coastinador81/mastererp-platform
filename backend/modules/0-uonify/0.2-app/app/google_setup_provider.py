@@ -4,6 +4,7 @@ import requests
 from .google_cloud_provider import CloudError
 from .google_setup_diagnostics import response_error
 from .uony_models import FLASH
+from .model_catalog import live_id
 
 
 def _request(token, method, url, body=None, params=None, missing=False, quota_project=None):
@@ -50,9 +51,9 @@ def project(token, identifier):
     return {'id':identifier,'name':data.get('displayName',identifier),'resource':data['name']}
 
 
-def create_project(token, identifier):
+def create_project(token, identifier, display_name='Uonify'):
     data = _request(token,'POST','https://cloudresourcemanager.googleapis.com/v3/projects',
-                    {'projectId':identifier,'displayName':'Uonify'})
+                    {'projectId':identifier,'displayName':display_name})
     return data.get('name')
 
 
@@ -82,7 +83,7 @@ def enable_vertex(token, resource):
 def check_model_access(token, identifier):
     """Free CountTokens readiness check; never generates or confirms an answer."""
     try:
-        data=_request(token,'POST',f'https://aiplatform.googleapis.com/v1/projects/{identifier}/locations/global/publishers/google/models/{FLASH}:countTokens',
+        data=_request(token,'POST',f'https://aiplatform.googleapis.com/v1/projects/{identifier}/locations/global/publishers/google/models/{live_id(FLASH)}:countTokens',
             {'contents':[{'role':'user','parts':[{'text':'Responde únicamente: Listo.'}]}]},quota_project=identifier)
     except CloudError as error:
         if error.code=='not_found':
@@ -97,7 +98,7 @@ def check_model_access(token, identifier):
 def probe_model(token, identifier):
     """Exactly one bounded generate request, without tools or customer material."""
     try:
-        data = _request(token,'POST',f'https://aiplatform.googleapis.com/v1/projects/{identifier}/locations/global/publishers/google/models/{FLASH}:generateContent',
+        data = _request(token,'POST',f'https://aiplatform.googleapis.com/v1/projects/{identifier}/locations/global/publishers/google/models/{live_id(FLASH)}:generateContent',
             {'contents':[{'role':'user','parts':[{'text':'Responde únicamente: Listo.'}]}],
              'generationConfig':{'maxOutputTokens':128,'thinkingConfig':{'thinkingLevel':'MEDIUM'}}},quota_project=identifier)
     except CloudError as error:

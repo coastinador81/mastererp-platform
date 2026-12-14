@@ -21,7 +21,7 @@ export default function BcvRateBadge({runtime, enabled = true}) {
     let timer;
     const load = async () => {
       try {
-        const next=await request.current(`${runtime.api}/v1/exchange-rates/current`,{headers:{'X-Tenant-Id':runtime.tenant}});
+        const next=await request.current(`${runtime.api}/v1/exchange-rates/current`,{headers:{'X-Tenant-Id':runtime.tenant},cache:'no-store'});
         if (active) {
           setRate(next);
           sessionStorage.setItem(`mastererp.bcv-rate:${runtime.tenant}`, JSON.stringify(next));

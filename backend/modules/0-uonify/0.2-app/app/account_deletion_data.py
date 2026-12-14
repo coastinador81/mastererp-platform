@@ -56,9 +56,10 @@ PRIVATE_TABLES = (
     'drive_onboarding_preferences', 'drive_popup_flows', 'drive_oauth_attempts',
     'cloud_popup_flows', 'cloud_oauth_attempts', 'amazon_oauth_attempts',
     'erp_popup_flows', 'erp_oauth_attempts', 'uony_erp_refs',
-    'google_drive_connections', 'google_cloud_connections', 'amazon_connections', 'erp_connections',
+    'google_drive_connections', 'google_cloud_connections', 'amazon_connections',
+    'amazon_vendor_connections', 'erp_identity_link_attempts', 'erp_connections',
     'billing_subscriptions', 'billing_checkouts', 'subscription_selections',
-    'access_periods', 'consent_acceptances', 'onboarding_profiles', 'sessions',
+    'access_periods', 'consent_acceptances', 'onboarding_profiles', 'sessions', 'auth_identities',
 )
 
 
@@ -69,13 +70,15 @@ def counts(connection, user_id):
                                          .format(sql.Identifier(table)), (user_id,)).fetchone()['n']
     result['connections'] = sum(connection.execute(sql.SQL('SELECT count(*) n FROM {} WHERE user_id=%s')
         .format(sql.Identifier(table)), (user_id,)).fetchone()['n'] for table in (
-            'google_drive_connections', 'google_cloud_connections', 'amazon_connections', 'blender_agents'))
+            'google_drive_connections', 'google_cloud_connections', 'amazon_connections',
+            'amazon_vendor_connections', 'blender_agents'))
     return result
 
 
 def blockers(connection, user_id):
     result = []
     checks = (
+        ('identity_link', 'erp_identity_link_attempts', "status IN ('applying','uncertain')"),
         ('google_setup', 'google_setup_operations', "lease_until>now()"),
         ('google_costs', 'google_billing_sync', "lease_until>now()"),
         ('materials', 'product_material_jobs', "status='queued' OR (status='running' AND lease_until>now())"),

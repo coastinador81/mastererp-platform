@@ -36,13 +36,18 @@ def required_scope(config):
     return next(scope for scope in config.scopes if scope.endswith('/identity.spaces.read'))
 
 
-def authorization_url(config, origin, state, nonce, verifier):
+def authorization_url(config, origin, state, nonce, verifier, *, identity_provider=None):
     """URL del Hosted UI: code + PKCE S256, state y nonce por intento."""
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()
-    return config.hosted_ui + '/oauth2/authorize?' + urlencode({
+    params = {
         'response_type': 'code', 'client_id': config.client_id,
         'redirect_uri': config.redirect_uri(origin), 'scope': ' '.join(config.scopes),
-        'state': state, 'nonce': nonce, 'code_challenge': challenge, 'code_challenge_method': 'S256'})
+        'state': state, 'nonce': nonce, 'code_challenge': challenge, 'code_challenge_method': 'S256'}
+    if identity_provider is not None:
+        if identity_provider not in ('Google', 'COGNITO'):
+            raise ValueError('Unsupported identity provider')
+        params['identity_provider'] = identity_provider
+    return config.hosted_ui + '/oauth2/authorize?' + urlencode(params)
 
 
 def _token(config, form):
@@ -176,17 +181,23 @@ def _claims(config, token):
     return claims
 
 
-def validate_id_token(config, id_token, nonce):
+def validated_id_claims(config, id_token, nonce):
     """id_token del canje: firma, iss exacto, aud == client_id, token_use 'id', exp futuro y el
-    nonce del intento comparado en tiempo constante (C3). Devuelve {sub, email}."""
+    nonce del intento comparado en tiempo constante (C3). Devuelve claims verificados."""
     claims = _claims(config, id_token)
-    sub, claimed, email = claims.get('sub'), claims.get('nonce'), claims.get('email')
+    sub, claimed = claims.get('sub'), claims.get('nonce')
     if (claims.get('aud') != config.client_id or claims.get('token_use') != 'id'
             or not isinstance(claimed, str) or not isinstance(nonce, str) or not nonce
             or not hmac.compare_digest(claimed.encode(), nonce.encode())
             or not isinstance(sub, str) or not 0 < len(sub) <= 128):
         raise ErpError('erp_invalid')
-    return {'sub': sub, 'email': email if isinstance(email, str) and len(email) <= 320 else ''}
+    return claims
+
+
+def validate_id_token(config, id_token, nonce):
+    claims = validated_id_claims(config, id_token, nonce)
+    email = claims.get('email')
+    return {'sub': claims['sub'], 'email': email if isinstance(email, str) and len(email) <= 320 else ''}
 
 
 def check_access_token(config, access_token):

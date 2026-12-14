@@ -52,7 +52,7 @@ export function IntegratedProfileDialog() {
   };
   const logout = async () => {
     patchProfile({ saving: true });
-    try { await signOut(); } finally { patchProfile({ saving: false }); }
+    try { await signOut('this'); } finally { patchProfile({ saving: false }); }
   };
   return (
     <dialog ref={ref} className={clsx("uon-profile-dialog", pending && "uon-setup-dialog")} aria-labelledby={title} onKeyDown={onKeyDown}>

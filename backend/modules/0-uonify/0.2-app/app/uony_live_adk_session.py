@@ -13,6 +13,7 @@ import base64
 from contextlib import aclosing, suppress
 import logging
 from uuid import uuid4
+from .model_catalog import live_id
 
 from google import genai
 from google.adk.agents import LlmAgent
@@ -271,7 +272,7 @@ class AdkLiveProvider(VertexLiveProvider):
             stage = 'adk_setup'
             client = genai.Client(vertexai=True, project=identity.project_id,
                 location=self.location, credentials=oauth_credentials.Credentials(token=token))
-            model = TappedGemini(model=self.model, client=client)
+            model = TappedGemini(model=live_id(self.model), client=client)
             session = await adk_live_session(model, client,
                 live_instruction(identity.context, drive=True), identity.user_id)
             logger.warning('Live route selected route=adk')

@@ -1,5 +1,6 @@
 """Petición y salida de imagen de los tres modelos auditados, sin transporte HTTP."""
 
+import logging
 from base64 import b64decode, b64encode
 from binascii import Error as Base64Error
 from dataclasses import dataclass
@@ -159,9 +160,17 @@ def image_dimensions(data: bytes, mime_type: str) -> tuple[int, int]:
 
 def image_completed(response: dict, model: str) -> tuple[ImageOutput, ...]:
     """Entrega solo inlineData final; los parts thought de Gemini no son resultado."""
-    if (model not in IMAGE_MODELS or not isinstance(response, dict)
-            or response.get('modelVersion') != model):
+    if model not in IMAGE_MODELS or not isinstance(response, dict):
         raise ValueError('Respuesta de un modelo distinto o no comprobado.')
+    version = response.get('modelVersion')
+    if version != model:
+        # 11-12 (prueba real en ai-dev): Vertex puede devolver en modelVersion el id interno del modelo de imagen
+        # (el endpoint ya fija el modelo). Se admite otro id de IMAGEN de Google y se registra; nunca otro tipo.
+        from .model_naming import capability_of
+        if not isinstance(version, str) or capability_of(version) != 'imagen':
+            raise ValueError('Respuesta de un modelo distinto o no comprobado.')
+        logging.getLogger('uonify.creative').warning(
+            'image_model_version_differs requested=%s returned=%s', model, version)
     candidates = response.get('candidates')
     if not isinstance(candidates, list) or len(candidates) != 1:
         raise ValueError('La respuesta no contiene una candidata de imagen única.')

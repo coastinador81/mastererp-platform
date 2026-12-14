@@ -141,9 +141,13 @@ def test_diagnostics_respect_origin_owner_project_lease_and_stale_eligibility(en
         with db.connect() as connection:
             assert connection.execute('SELECT lease_until>now() AS active FROM google_setup_operations WHERE id=%s',(first['id'],)).fetchone()['active']
             connection.execute('UPDATE google_setup_operations SET lease_until=NULL WHERE id=%s',(first['id'],))
-            connection.execute("UPDATE google_cloud_connections SET project_id='changed-project'")
+            # Una preparación posterior es la selección vigente: la anterior ya no se revisa.
+            newer=uuid4()
+            connection.execute('''INSERT INTO google_setup_operations(id,user_id,google_subject,mode,project_id,project_name)
+                SELECT %s,user_id,google_subject,'existing','changed-project','changed-project'
+                FROM google_setup_operations WHERE id=%s''',(newer,first['id']))
         assert diagnose(client,first).status_code==409
-        with db.connect() as connection: connection.execute("UPDATE google_cloud_connections SET project_id='customer-project'")
+        with db.connect() as connection: connection.execute('DELETE FROM google_setup_operations WHERE id=%s',(newer,))
         assert diagnose(client,first).json()['operation']['canRetryModel']
         with db.connect() as connection:
             saved=connection.execute('SELECT * FROM google_setup_operations WHERE id=%s',(first['id'],)).fetchone()

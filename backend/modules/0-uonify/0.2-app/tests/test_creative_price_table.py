@@ -37,6 +37,7 @@ from app.creative_planning import AUDITED_PROJECT
 from app.creative_price_table import (CRAFT_CLIP, EUR_PER_USD, GCS_CLASS_A, GCS_CLASS_B,
                                       GCS_STORAGE, GCS_TRANSFER, PRICES, QUOTE_TTL,
                                       STORAGE_PRICING_URL, TRANSCODER_HD, VEO_FAST, VEO_STANDARD,
+                                      CHIRP_HD, IMAGE_INPUT, IMAGE_OUTPUT_1K, IMAGE_TEXT_OUTPUT, LYRIA_CLIP,
                                       TablePrice, _current_or_stop, _payload, build_price_table,
                                       current_price_table, price_table_sha256,
                                       quote_priced_with_current_table, quote_window_ok,
@@ -67,14 +68,20 @@ def _with_price(key, usd):
 def test_every_price_carries_its_source_date_evidence_and_unit():
     table = current_price_table()
     assert table.valid is True and table.sha256 == price_table_sha256()
-    # Solo lo que pide la cotización del vídeo de 8 s, y Veo 3.1 (ya en creative_pricing): nada sin evidencia.
+    # Lo que pide la cotización del vídeo de 8 s, Veo 3.1 (ya en creative_pricing) y, desde el 10-12, la imagen
+    # de Nano Banana 2.1, el clip de Lyria 3 y la voz Chirp 3 HD del Estudio: nada sin evidencia.
+    # Desde el 11-12 también Nano Banana 3 (calidad alta) y Nano Banana 2 Lite (calidad baja).
+    lyria = 'lyria-3-clip-preview'
+    images = ('gemini-nano-banana-2.1', 'gemini-nano-banana-3', 'gemini-3.1-flash-lite-image')
     assert {item.key for item in table.prices} == {
-        VEO_FAST, VEO_STANDARD, GCS_STORAGE, GCS_CLASS_A, GCS_CLASS_B, GCS_TRANSFER, TRANSCODER_HD}
+        VEO_FAST, VEO_STANDARD, GCS_STORAGE, GCS_CLASS_A, GCS_CLASS_B, GCS_TRANSFER, TRANSCODER_HD,
+        LYRIA_CLIP + lyria, CHIRP_HD,
+        *(prefix + model for model in images for prefix in (IMAGE_INPUT, IMAGE_TEXT_OUTPUT, IMAGE_OUTPUT_1K))}
     for item in table.prices:
         assert isinstance(item.usd, Decimal) and item.usd > 0
         assert item.unit.startswith('USD por ')
         assert item.source.startswith('https://cloud.google.com/')
-        assert date.fromisoformat(item.observed_at) <= NOW.date()
+        assert date.fromisoformat(item.observed_at) <= date(2026, 12, 10)
         assert len(item.evidence) > 40 and len(item.evidence_sha256) == 64
     assert table.price(VEO_FAST).usd == Decimal('0.10')
     assert 'por segundo' in table.price(VEO_FAST).unit
@@ -116,7 +123,7 @@ def test_the_fingerprint_is_the_canonical_hash_of_the_whole_table():
 
 # La huella de la tabla, fijada (consultor-google, 29-11): cambiar una cifra, una fuente, una evidencia, el cambio a
 # euros o la vigencia obliga a cambiar esta línea en el mismo PR, con el veto del Consultor y la revisión de REA.
-PRICE_TABLE_SHA256 = '38c5509c0120a75377ca5f40a4f38521bc0cb206558968a4dd1b754f000b7c92'
+PRICE_TABLE_SHA256 = '428f0a781ab087325aa862795e76795050b790a16634286177c308785c40b812'
 
 
 def test_the_price_table_fingerprint_is_pinned():
@@ -274,10 +281,15 @@ def test_the_quote_window_still_expires():
 
 
 def test_a_service_without_a_price_in_the_table_fails_closed():
+    # Desde el 10-12 Lyria 3 tiene precio; Omni y Gemini TTS siguen sin él y fallan cerrados.
     request = music_request(PROJECT, 'Calm piano for a product video')
-    with pytest.raises(GoogleMaximumUnavailable, match='tabla vigente'):
+    ceiling = google_generation_cost_ceiling(_binding_for(request), '22222222-2222-4222-8222-222222222222',
+                                             request, table_generation_rates(now=NOW), now=NOW)
+    assert ceiling.max_usd == Decimal('0.04')
+    rates = replace(table_generation_rates(now=NOW), lyria_30s_clip_usd=None)
+    with pytest.raises(ValueError):
         google_generation_cost_ceiling(_binding_for(request), '22222222-2222-4222-8222-222222222222',
-                                       request, table_generation_rates(now=NOW), now=NOW)
+                                       request, rates, now=NOW)
 
 
 def test_only_quotes_whose_every_line_carries_the_current_version_are_current():

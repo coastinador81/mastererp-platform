@@ -41,6 +41,8 @@ from .creative_storage_transport import (StorageTransportError,
                                          download_verified)
 
 _VIDEO_MIME = 'video/mp4'
+# Lo que el Estudio entrega a Drive: el clip y, desde el paso 1 (10-12), la imagen de Nano Banana.
+DELIVERABLE_MIMES = {'video/mp4': 'mp4', 'image/png': 'png', 'image/jpeg': 'jpg', 'audio/mpeg': 'mp3'}
 # Tope de sanidad del clip entregado; un clip clips-only (≤8 s/720p) es MUY inferior. Alinea con el techo
 # de import_generated_video_once (250 MB) y queda por debajo del tope de deliver_final_to_drive (1 GiB).
 _MAX_CLIP_BYTES = 256 * 1024 * 1024
@@ -95,8 +97,8 @@ def deliver_clip_to_drive(
     Devuelve el recibo card-safe (fileId del cliente). No abre transacciones; no reserva; no re-POSTea."""
     if not isinstance(receipt, StorageReceipt):
         raise ClipsOnlyDriveDeliveryError('El recibo del clip adoptado no es canónico.')
-    if receipt.mime_type != _VIDEO_MIME:
-        raise ClipsOnlyDriveDeliveryError('El clip adoptado no es video/mp4.')
+    if receipt.mime_type not in DELIVERABLE_MIMES:
+        raise ClipsOnlyDriveDeliveryError('La pieza adoptada no es un vídeo ni una imagen entregable.')
     if (not isinstance(receipt.byte_size, int) or isinstance(receipt.byte_size, bool)
             or not 0 < receipt.byte_size <= _MAX_CLIP_BYTES):
         raise ClipsOnlyDriveDeliveryError('El tamaño del clip adoptado no es admisible.')
@@ -131,7 +133,7 @@ def deliver_clip_to_drive(
     try:
         drive_receipt = deliver_final_to_drive(
             folder_id=folder_id, file_id=reserved_file_id, name=safe,
-            mime=_VIDEO_MIME, content=bytes(content), upload_fn=_upload)
+            mime=receipt.mime_type, content=bytes(content), upload_fn=_upload)
     except DriveDeliveryError as error:
         raise ClipsOnlyDriveDeliveryError('La entrega al Drive del cliente falló.') from error
 

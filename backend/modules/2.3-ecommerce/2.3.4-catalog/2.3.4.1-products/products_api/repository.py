@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Any
 
 
@@ -19,6 +20,15 @@ class ProductsRepository:
         ).fetchone()["value"]
         return {**product, **relations}
 
+    def require_category_write(self) -> None:
+        allowed = self.connection.execute(
+            "SELECT plataforma.has_current_tenant_capability('erp.catalog','catalog.categories.write') AS allowed"
+        ).fetchone()["allowed"]
+        if allowed is not True:
+            error = PermissionError("Category media write denied")
+            error.sqlstate = "42501"
+            raise error
+
     def require_write(self) -> None:
         allowed = self.connection.execute(
             "SELECT plataforma.has_current_tenant_capability('erp.catalog','catalog.products.write') AS allowed"
@@ -31,7 +41,7 @@ class ProductsRepository:
     def create(self, payload: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
         product = self.connection.execute(
             """SELECT catalogo.producto_crear(%s,%s,%s,%s,%s,%s,%s,%s,%s) AS value""",
-            (payload["name"], payload.get("description", ""), payload["price"], payload.get("status", "ACTIVE"),
+            (payload["name"], payload.get("description", ""), Decimal(str(payload["price"])), payload.get("status", "ACTIVE"),
              payload.get("category_ref"), payload.get("image_url"), payload.get("attributes", {}),
              payload.get("external_reference"), idempotency_key),
         ).fetchone()["value"]

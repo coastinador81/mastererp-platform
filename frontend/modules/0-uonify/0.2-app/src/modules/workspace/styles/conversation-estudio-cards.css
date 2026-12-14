@@ -38,9 +38,13 @@
 /* Creándose (IA trabajando → aqua). */
 .estudio-creating-head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; color: #008376; font-size: 13px; font-weight: 700; }
 .estudio-items { margin-top: 4px; }
-.estudio-item { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+/* 14-12: el estado («Guardándose en tu Google Cloud», «No creada · sin coste»…) va bajo el texto. Al lado, en el chat
+   estrecho de Estudio, se comía el ancho y el título salía con una palabra por línea. */
+.estudio-item { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 8px 0; }
+.estudio-item > .estudio-thumb { grid-row: span 2; }
+.estudio-item > .estudio-state { grid-column: 2; min-width: 0; flex-wrap: wrap; }
 .estudio-item-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.estudio-item-main strong { font-size: 13.5px; font-weight: 650; }
+.estudio-item-main strong { font-size: 13.5px; font-weight: 650; overflow-wrap: anywhere; }
 .estudio-item-main span { font-size: 12px; color: var(--muted); }
 .estudio-thumb { display: grid; place-items: center; flex: 0 0 auto; width: 62px; height: 38px; border-radius: 8px; background: #eef2f7; color: var(--muted); overflow: hidden; }
 .estudio-thumb.is-ready { background: #1b2430; color: #fff; }
@@ -114,3 +118,14 @@
   .estudio-viewer-tools { flex-wrap: wrap; }
   .estudio-viewer-actions { justify-content: stretch; }
 }
+
+/* Pieza servida desde el Google Cloud del cliente (11-12-2026): reproductor nativo, sin esperar a Drive. */
+.estudio-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0b1119; }
+.estudio-media-audio { position: absolute; left: 16px; right: 16px; top: 50%; width: calc(100% - 32px); transform: translateY(-50%); }
+a.estudio-secondary { text-decoration: none; }
+
+/* Versiones x2–x4 de una pieza (boceto v3, 12-12-2026): una tarjeta por versión y «Crear las N» debajo. */
+.estudio-versions { display: grid; gap: 10px; }
+.estudio-version-label { margin: 0 0 4px; color: var(--muted, #5f6b7a); font-size: 12px; font-weight: 650; }
+.estudio-versions-actions { margin-top: 2px; }
+.estudio-versions-cost { flex-basis: 100%; margin: 0; color: var(--ink); font-size: 13px; }

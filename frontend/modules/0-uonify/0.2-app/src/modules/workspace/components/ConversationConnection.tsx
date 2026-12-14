@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AccountDeletionControl, currentAccountEmail, useSession } from '@/modules/auth';
-import { AmazonConversationConnection } from '@/modules/amazon';
+import { AmazonConversationConnection, AmazonVendorConversationConnection } from '@/modules/amazon';
 import { CONNECTION_READY, GoogleCloudConnection } from '@/modules/cloud';
 import { DriveConnectionSettings } from '@/modules/drive';
 import { BlenderConnectionSettings } from '@/modules/blender';
@@ -25,7 +25,7 @@ interface CardOptions {
   onDismiss?: () => void;
 }
 interface Props extends CardOptions { provider: ConnectionProvider; account: string }
-type LocalProvider = Exclude<ConnectionProvider, 'amazon' | 'account' | 'erp'>;
+type LocalProvider = Exclude<ConnectionProvider, 'amazon' | 'amazon-vendor' | 'account' | 'erp'>;
 interface Snapshot {
   status?: string;
   connection?: { status: string; projectId?: string | null; checks?: { ready: boolean } | null };
@@ -49,6 +49,7 @@ function AccountConnection({ provider, account, ...options }: Props) {
   }
   if (provider === 'account') return <AccountDeletionControl account={account} presentation="conversation" />;
   if (provider === 'erp') return <ErpConversationConnection />;
+  if (provider === 'amazon-vendor') return <AmazonVendorConversationConnection account={account} />;
   return provider === 'amazon' ? <AmazonConversationConnection account={account} /> : <ConnectionCard provider={provider} account={account} {...options} />;
 }
 
@@ -72,6 +73,13 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
   const [busy, setBusy] = useState(false);
   // La tarjeta de Google avisa mientras su «conectado» guardado no está confirmado.
   const [doubt, setDoubt] = useState<'checking' | 'failed' | null>(null);
+  // La tarjeta de Google avisa mientras Uonify espera algo del cliente (condiciones, datos de la cuenta): no es Google quien falla.
+  // Da el título de lo que pide; vacío mientras todavía no lo sabe, y entonces la cabecera no da la conexión por buena.
+  const [held, setHeld] = useState<string | null>(null);
+  // La tarjeta de Google avisa mientras enseña un proyecto por preparar o preparándose.
+  const [preparing, setPreparing] = useState<'pending' | 'running' | null>(null);
+  // Frase con la que se recoge: la de la propia tarjeta de Google cuando la da (p. ej., un proyecto recién preparado).
+  const [readyText, setReadyText] = useState<string | null>(null);
   const [request, setRequest] = useState(expandRequest);
   if (request !== expandRequest) {
     setRequest(expandRequest); setOpened(true); setExpanded(true); setSettled(false);
@@ -84,6 +92,8 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
     shown.current = expandRequest;
     requestAnimationFrame(() => panel.current?.focus());
   }, [expandRequest]);
+  // El panel tiene desplazamiento propio: en cada fase de la preparación, su título queda a la vista sin buscarlo.
+  useEffect(() => { if (preparing) panel.current?.querySelector('.cld-preparation > header')?.scrollIntoView?.({ block: 'nearest' }); }, [preparing]);
   const previous = useRef<string | null>(null);
   const id = useId();
   const status = state.data?.connection?.status ?? state.data?.status;
@@ -120,10 +130,16 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
     void cache.invalidateQueries({ queryKey: ['uony-services', account] });
     if (provider === 'cloud') void cache.invalidateQueries({ queryKey: ['uony-options', account] });
     onSettled?.();
-    requestAnimationFrame(() => trigger.current?.focus());
+    // Una preparación puede terminar mientras el cliente escribe en otro sitio: el foco no se le quita.
+    const elsewhere = document.activeElement && document.activeElement !== document.body && !panel.current?.contains(document.activeElement);
+    if (!elsewhere) requestAnimationFrame(() => trigger.current?.focus());
   };
-  const label = state.isPending || (connected && doubt === 'checking') ? 'Comprobando conexión' : state.isError || (connected && doubt === 'failed') ? 'No se pudo comprobar'
-    : provider === 'cloud' && connected && !ready ? 'Proyecto por configurar'
+  const settleCloud = (message: string) => { setReadyText(message); settle(); };
+  const label = state.isPending ? 'Comprobando conexión' : state.isError ? 'No se pudo comprobar'
+    : connected && held !== null ? held || 'Comprobando conexión'
+    : connected && doubt === 'checking' ? 'Comprobando conexión' : connected && doubt === 'failed' ? 'No se pudo comprobar'
+    : provider === 'cloud' && connected && preparing ? preparing === 'running' ? 'Preparando el proyecto' : 'Proyecto por preparar'
+      : provider === 'cloud' && connected && !ready ? 'Proyecto por configurar'
       : connected ? 'Conectado' : status === 'offline' ? 'Equipo sin conexión' : status === 'reauthorize' ? 'Requiere autorización' : 'Sin conectar';
   return <section className="conversation-connection-card" aria-label={`Conexión con ${app.name} en esta conversación`}>
     <header className="conversation-connection-header">
@@ -133,7 +149,7 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
         : expanded && <button type="button" ref={trigger} className="conversation-connection-close" aria-label={`Cerrar configuración de ${app.name}`} aria-expanded={expanded} aria-controls={id} disabled={busy} onClick={toggle}><Icon name="x" /></button>}
     </header>
     {!expanded && <>
-      {settled && ready ? <p className="conversation-connection-ready" role="status">{CONNECTION_READY}</p> : <p>{provider === 'cloud' ? connected ? 'Gestiona tu cuenta de Google y el proyecto de IA sin salir de esta conversación.' : 'Configura tu cuenta de Google y el proyecto para trabajar con Uony.' : provider === 'drive' ? connected ? 'Tu Drive está conectado. Gestiona el acceso sin salir de esta conversación.' : 'Autoriza Drive aquí. Elegirás tus materiales cuando prepares un producto.' : 'Consulta y gestiona tu equipo. El trabajo 3D vive en la ficha del producto.'}</p>}
+      {settled && ready ? <p className="conversation-connection-ready" role="status">{provider === 'cloud' ? readyText ?? CONNECTION_READY : `Listo: ${app.name} está conectado. Ya puedes seguir.`}</p> : <p>{provider === 'cloud' ? connected ? 'Gestiona tu cuenta de Google y el proyecto de IA sin salir de esta conversación.' : 'Configura tu cuenta de Google y el proyecto para trabajar con Uony.' : provider === 'drive' ? connected ? 'Tu Drive está conectado. Gestiona el acceso sin salir de esta conversación.' : 'Autoriza Drive aquí. Elegirás tus materiales cuando prepares un producto.' : 'Consulta y gestiona tu equipo. El trabajo 3D vive en la ficha del producto.'}</p>}
       <button type="button" ref={trigger} className="conversation-connection-manage" aria-controls={id} aria-expanded={false} onClick={toggle}>Gestionar {app.name}</button>
     </>}
     {opened && <div id={id} ref={panel} className="conversation-connection-panel" tabIndex={-1} hidden={!expanded} onKeyDown={event => {
@@ -142,7 +158,7 @@ function ConnectionCard({ provider, account, initiallyExpanded = false, expandRe
       // La que el cliente abrió se retira entera, como con su aspa; las demás se recogen.
       if (!onDismiss) toggle(); else if (!busy) onDismiss();
     }}>
-      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} onReady={settle} checkPermission onUnconfirmed={setDoubt} visible={expanded && inView} /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} />}
+      {provider === 'cloud' ? <GoogleCloudConnection account={account} onBusyChange={setBusy} onReady={settleCloud} onPreparing={setPreparing} short checkPermission onUnconfirmed={setDoubt} onHeld={setHeld} visible={expanded && inView} /> : provider === 'drive' ? <DriveConnectionSettings account={account} onBusyChange={setBusy} onConnected={settle} /> : <BlenderConnectionSettings account={account} onBusyChange={setBusy} onConnected={settle} />}
     </div>}
   </section>;
 }

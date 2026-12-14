@@ -90,10 +90,22 @@ def spaces(config, credential_or_token, tenant_id: str | None = None, *, client:
         raise _invalid('spaces')
     result = {'spaces': _names(found), 'context': None if tenant_id is None else {
         'tenant_id': params['tenant_id'], 'modules': list(context['modules']),
-        'permissions': list(context['permissions']), 'companies': _names(context['companies'])}}
+        'permissions': list(context['permissions']), 'companies': _company_names(context['companies'])}}
     if result['context'] is not None and 'module_catalog' in context:
         result['context']['module_catalog'] = [dict(item) for item in context['module_catalog']]
     return result
+
+
+def read_orders(config, credential, order_id=None, filters=None):
+    tenant, company = credential_scope(credential)
+    path = f'/v1/companies/{company}/orders'
+    if order_id is not None:
+        order_id = uuid_text(order_id)
+        if order_id is None:
+            raise ErpError('erp_invalid')
+        path += '/' + order_id
+    return _get(None, config.admin_api + path, credential.access_token, filters or {},
+                tenant, 'orders', tenant_header='X-Tenant-Id')
 
 
 def list_records(config, credential: ErpCredential, kind: str, after: str | None = None, limit: int = 10,
@@ -158,13 +170,13 @@ def _search(q):
     return ' '.join(''.join(c if c.isprintable() else ' ' for c in q).split())[:QUERY_CHARS].strip() or None
 
 
-def _get(client, url, token, params, tenant, operation):
+def _get(client, url, token, params, tenant, operation, *, tenant_header='X-MasterERP-Tenant-Id'):
     """GET con un único reintento, solo ante 503 o tiempo agotado. Devuelve el cuerpo JSON (dict)."""
     if not isinstance(token, str) or not token:
         raise ErpError('erp_reconnect')
     headers = {'Authorization': 'Bearer ' + token, 'Accept': 'application/json'}
     if tenant:
-        headers['X-MasterERP-Tenant-Id'] = tenant
+        headers[tenant_header] = tenant
     _QUIET_HOSTS.add(httpx.URL(url).host)
     http = client if client is not None else http_client()
     try:
@@ -288,6 +300,18 @@ def _named(values):
 
 def _names(values):
     return [{'id': uuid_text(value['id']), 'name': value['name']} for value in values]
+
+
+def _company_names(values):
+    companies = _names(values)
+    for source, company in zip(values, companies):
+        currency = source.get('base_currency_code')
+        if isinstance(currency, str) and len(currency) == 3 and currency.isascii() and currency.isalpha():
+            company['base_currency_code'] = currency.upper()
+        country = source.get('country_code')
+        if isinstance(country, str) and len(country) == 2 and country.isascii() and country.isalpha():
+            company['country_code'] = country.upper()
+    return companies
 
 
 def _context(context, tenant):

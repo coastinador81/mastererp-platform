@@ -1,4 +1,20 @@
-# Operations frontend
+# Componentes de Ecommerce y entrada de compatibilidad
+
+Esta versión integra las trece secciones administrativas en el espacio Ecommerce
+de Uonify, incluido Inventario y sus ajustes de stock. La composición está en
+`../0-uonify/0.2-app/src/modules/ecommerce`; aquí permanecen los componentes
+canónicos y el mapa compartido de navegación. No se copia su lógica de negocio.
+
+`src/main.jsx` ya no monta una aplicación independiente. Limpia la sesión local
+antigua mediante el helper existente y redirige a `ai-dev.uonify.com`. La entrada
+conserva rutas y fichas admitidas, pero no parámetros OAuth, tokens ni selección
+de tenant/empresa. `workspace-entry.test.mjs` comprueba ese contrato. El workflow
+de compatibilidad espera la publicación correcta de Uonify para el mismo commit
+antes de adquirir credenciales AWS y publicar la redirección.
+
+El Storefront público no cambia de entrada por esta transición. Las secciones
+históricas siguientes describen el origen de los componentes y no acreditan una
+segunda aplicación administrativa vigente.
 
 ## Catálogo administrativo modernizado
 
@@ -12,8 +28,8 @@ acotados; no cambia hosting ni permisos.
 > Organización vigente: Ecommerce integra Pedidos, Tiendas, Website, Catálogo, Contenido y Marketplaces. Nodos y Preparación pertenecen a Inventario; Rutas de reparto a Transporte. Se conserva el frontend administrativo existente y sus contratos. Los apartados históricos conservados describen el contrato/estado previo cuando difieran; no modifican el mapa nuevo.
 
 
-Objetivo específico: Administrar E-commerce y su operación de pedidos,
-preparación, rutas y nodos desde una aplicación autenticada independiente.
+Objetivo específico: aportar las capacidades canónicas de Ecommerce al espacio
+autenticado de Uonify y mantener los enlaces administrativos anteriores.
 
 Responsabilidad: E-commerce administrativo, pedidos, preparación, rutas,
 nodos, catálogo e inventario. El Storefront comprador y Digital Sales conservan

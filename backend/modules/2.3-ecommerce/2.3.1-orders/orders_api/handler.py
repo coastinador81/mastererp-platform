@@ -153,6 +153,11 @@ def _request(event: dict[str, Any], repository: OrdersRepository) -> tuple[int, 
         key = _header(event, "idempotency-key")
         if key is not None and not 1 <= len(key) <= 100:
             raise HttpError(400, "Invalid Idempotency-Key", code="invalid_request")
+        if "return_items" in payload:
+            items = payload["return_items"]
+            if (payload["status"] != "CANCELLED" or payload["reason"] != "FAILED_DELIVERY_RETURN_RECEIVED"
+                    or not key or not isinstance(items, list) or not 1 <= len(items) <= 100):
+                raise HttpError(400, "Indica las cantidades y la evidencia de recepción.", code="invalid_return_receipt")
         payload["_idempotency_key"] = key
         return 200, repository.transition(company_id, order_id, payload)
     if method == "POST" and not order_id:
@@ -171,6 +176,14 @@ def _sql_error(error: Exception) -> HttpError:
     if state == "22023" and message == "Explicit exchange rate, date and source required":
         return HttpError(400, "Para confirmar este pedido se requiere una tasa de cambio, su fecha y su fuente.",
                          code="exchange_rate_required")
+    if state == "23514" and message == "Physical return required before cancelling failed delivery":
+        return HttpError(409, "La mercadería de la entrega fallida debe volver al nodo antes de cancelar.",
+                         code="physical_return_required")
+    if state == "23514" and message == "Failed delivery receipt exceeds remaining quantities":
+        return HttpError(409, "Las cantidades superan lo que queda pendiente de registrar.",
+                         code="invalid_return_quantities")
+    if state == "23514" and message == "Only the recorded return quantities may close this order":
+        return HttpError(409, "Quedan unidades pendientes de este retorno.", code="physical_return_required")
     mapping = {"22023": (400, "invalid_request"), "22P02": (400, "invalid_request"),
                "22007": (400, "invalid_request"), "22008": (400, "invalid_request"), "23514": (409, "invalid_transition"),
                "23505": (409, "idempotency_conflict"), "40001": (409, "stale_version"),

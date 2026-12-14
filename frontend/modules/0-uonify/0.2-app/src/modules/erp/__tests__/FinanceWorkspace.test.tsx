@@ -28,7 +28,11 @@ vi.mock('@/shared/mocks/utils', async importOriginal => ({
   latency: () => Promise.resolve(),
 }));
 const erpServer = setupServer(...erpHandlers);
-beforeAll(() => erpServer.listen({ onUnhandledRequest: 'bypass' }));
+beforeAll(async () => {
+  erpServer.listen({ onUnhandledRequest: 'bypass' });
+  // Separa la primera compilación de la ruta del tiempo de espera de las interacciones.
+  await import('../components/FinanceWorkspace');
+}, 30_000);
 afterAll(() => erpServer.close());
 
 beforeEach(() => {
@@ -202,7 +206,7 @@ test('Resumen: indicadores sin cifras, tablas vacías y filtros con «Aplicar fi
   expect(within(indicators).getAllByText('—')).toHaveLength(6);
   expect(screen.getByText('Sin información de proveedores')).toBeInTheDocument();
   expect(screen.getByText('Sin información de reservas')).toBeInTheDocument();
-  const scope = screen.getByRole('status');
+  const scope = screen.getByText('Resumen general', { selector: '[role="status"] > span' }).parentElement;
   expect(scope).toHaveTextContent('Resumen general Todos los nodos');
   expect(scope).toHaveTextContent('Todas las fechas · Bolívares (Bs.)');
   await user.selectOptions(screen.getByRole('combobox', { name: 'Nodo' }), 'b');

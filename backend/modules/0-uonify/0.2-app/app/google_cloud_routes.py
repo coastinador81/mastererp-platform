@@ -4,15 +4,16 @@ from cryptography.fernet import Fernet
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import Field
-from psycopg.types.json import Jsonb
 from .security import SESSION_COOKIE, digest, random_token, require_origin, set_cookie, clear_cookie, limit_start
-from .google_account import same_account, connection_matches, require_same_connection
+from .google_account import authorize_service_account, connection_matches, require_same_connection
 from .onboarding import require_user, StrictBody
 from .access import workspace_access
 from .google_cloud_provider import CloudError
 from .cloud_popup import finish_popup, popup_status
 from .onboarding_setup import preparation_user, preparation_allowed
 from .google_setup_access import authorization_renewed
+from .google_setup_activation import current_operation
+from .uony_models import FLASH
 
 COOKIE = 'uonify_cloud_oauth'
 MESSAGES = {
@@ -127,7 +128,7 @@ def routes(settings, database, provider):
                 if user['id'] != attempt['user_id']:
                     return finish(request, 'invalid_state')
                 identity = provider.exchange(code,attempt['nonce'],cipher.decrypt(attempt['verifier_encrypted'].encode()).decode())
-                if not same_account(user, identity['subject']):
+                if not authorize_service_account(connection, user, identity['subject']):
                     return finish(request, 'account_mismatch')
                 connection.execute('''INSERT INTO google_cloud_connections(user_id,google_subject,email,refresh_encrypted,scope)
                     VALUES(%s,%s,%s,%s,%s) ON CONFLICT(user_id) DO UPDATE SET
@@ -140,6 +141,10 @@ def routes(settings, database, provider):
                     (user['id'],identity['subject'],identity['email'],cipher.encrypt(identity['refresh'].encode()).decode(),identity['scope']))
                 selected=connection.execute('SELECT project_id FROM google_cloud_connections WHERE user_id=%s',(user['id'],)).fetchone()
                 authorization_renewed(connection,user,selected['project_id'])
+                # El proyecto en preparación aún no es el activo: su autorización también queda renovada.
+                candidate=current_operation(connection,user)
+                if candidate and candidate['project_id']!=selected['project_id']:
+                    authorization_renewed(connection,user,candidate['project_id'])
         except HTTPException:
             return finish(request, 'session_or_subscription')
         except Exception:
@@ -160,9 +165,16 @@ def routes(settings, database, provider):
             if not project:
                 raise HTTPException(403, detail={'error':'project_forbidden','message':'Ese proyecto no está disponible para la cuenta conectada.'})
             checks = provider.check(token, project)
-            connection.execute('''UPDATE google_cloud_connections SET project_id=%s,project_name=%s,project_check=%s,
-                checked_at=now(),status='connected' WHERE user_id=%s''', (project['id'],project['name'],Jsonb(checks),user['id']))
-            return {'connection': public_connection(connection, user)}
+            # Elegir un proyecto solo lo consulta («Preparar este proyecto», H2): el activo no cambia aquí.
+            # Pasa a activo cuando su preparación llega a «Listo» (google_setup_activation).
+            connection.execute("UPDATE google_cloud_connections SET status='connected' WHERE user_id=%s AND status<>'connected'",
+                               (user['id'],))
+            tested = connection.execute('''SELECT 1 FROM uony_model_checks WHERE user_id=%s AND project_id=%s
+                AND google_subject=%s AND model=%s AND effort='medium' ''',
+                (user['id'],project['id'],user['google_subject'],FLASH)).fetchone()
+            return {'connection': public_connection(connection, user),
+                    'candidate': {'projectId': project['id'], 'projectName': project['name'], 'checks': checks,
+                                  'prepared': bool(checks.get('ready') and tested)}}
         except CloudError as error:
             if error.code == 'reauthorize':
                 connection.execute("UPDATE google_cloud_connections SET status='reauthorize' WHERE user_id=%s", (user['id'],))

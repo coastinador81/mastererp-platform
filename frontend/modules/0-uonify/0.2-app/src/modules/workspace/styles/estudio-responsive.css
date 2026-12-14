@@ -1,0 +1,37 @@
+/* 14-12-2026 (dueño): responsive y modo oscuro de Estudio, revisados en el navegador a 1440, 1024, 800 y ~600 px. */
+
+/* Portátil (≤1180 px): con la Biblioteca y el chat abiertos, el centro se quedaba en ~270 px. */
+@media (max-width: 1180px) {
+  .estudio-view > .estudio-library { flex-basis: 256px; padding: 20px 14px; }
+  .estudio-view .estudio-library-actions { grid-template-columns: 1fr; }
+  .estudio-view > .estudio-stage { padding: 20px 18px 28px; }
+  .estudio-view .estudio-stage-titles h2 { font-size: 18px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .estudio-view > .estudio-library.is-collapsed { flex-basis: auto; padding: 20px 10px; }
+}
+
+/* Móvil y ventanas estrechas (≤760 px): primero la pieza que se ve y debajo la Biblioteca entera, con un solo
+   desplazamiento; antes la Biblioteca tenía su propia barra de 40 % de alto y tapaba los Elementos. */
+@media (max-width: 760px) {
+  .estudio-view > .estudio-stage, .estudio-view > .module-empty { order: -1; }
+  .estudio-view > .estudio-library { max-height: none; overflow: visible; border-top: 1px solid var(--line); border-bottom: 0; }
+  .estudio-view .estudio-library-actions { grid-template-columns: 1fr 1fr; }
+  .estudio-view .estudio-stage-head { flex-wrap: wrap; }
+  .estudio-view .estudio-stage-titles { flex: 1 1 160px; }
+  .estudio-view > .estudio-library.is-collapsed { padding: 10px 16px; }
+}
+
+/* Seguro: la tarjeta del chat se lee bien aunque esta hoja cargue antes que la suya. */
+.estudio-card .estudio-item > .estudio-state { grid-column: 2; }
+
+/* Modo oscuro: superficies de Estudio que usaban colores claros fijos. */
+html[data-uonify-theme="dark"] :is(.estudio-library-filters, .estudio-library-progress, .estudio-library-icon, .estudio-stage-icon,
+  .estudio-thumb, .estudio-elements-card, .estudio-element-chip.is-new, .estudio-elements-tabs button.is-selected,
+  .estudio-element-type, .estudio-tag, .estudio-image-frame, .estudio-versions, .estudio-version.is-current, .estudio-progress) {
+  border-color: var(--line); background: var(--soft); color: var(--text);
+}
+html[data-uonify-theme="dark"] :is(.estudio-library-item.is-selected, .estudio-elements-card.is-active, .estudio-element-type.is-selected,
+  .estudio-element-types button[aria-pressed="true"]) {
+  border-color: var(--blue); background: var(--active); color: var(--ink);
+}
+html[data-uonify-theme="dark"] .estudio-library-progress strong { color: var(--ink); }
+html[data-uonify-theme="dark"] .estudio-thumb.is-ready { background: #0b1220; color: #fff; }

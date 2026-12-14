@@ -2,10 +2,12 @@
 import logging
 from cryptography.fernet import Fernet
 from fastapi import HTTPException
+from .uony_photo_parts import attach_photos
 from .access import workspace_access
 from .google_cloud_provider import CloudError
 from .products import find
 from .uony_context import cloud_selection, conversation_context
+from .model_catalog import CHAT_CHOICE_SLOT, set_chat_choice
 from .uony_assignments import focus_snapshot
 from .uony_projects import check_thread
 from .product_memory import project as product_memory
@@ -16,7 +18,7 @@ from .uony_voice_truth import voice_status
 from .uony_semantic_decision import restore_decision
 from .uony_semantic_worker import resolve_request, _drive_token
 from .uony_call_accounting import CallAccounting
-from .uony_call_policy import CallPolicy, typed_reason
+from .uony_call_policy import ALLOWED_AGENT_MODELS, CallPolicy, typed_reason
 from .uony_live_provenance import voice_action_allowed
 from .uony_drive_scope import attach_to_job
 from .uony_read_intent import ReadIntentCheck, counted
@@ -58,6 +60,16 @@ ADK_ALLOWED_TOOLS = frozenset({
     'get_creative_preparation',
     # Vídeo desde texto (paso 5, 28-11): valida el brief en memoria; la cotización va en finish(), bajo el lease.
     'prepare_text_video',
+    'prepare_image',  # Imagen (paso 1, 10-12): igual que el vídeo desde texto, cotización en finish().
+    'prepare_voiceover', 'prepare_music',  # Voz en off y música (paso 2, 10-12): igual.
+    'prepare_shot_video',  # Vídeo de un plano desde su imagen (10-12): igual que la imagen.
+    'prepare_montage',  # Montaje de las piezas listas (11-12): tarjeta «Para montar» en finish(), sin coste.
+    'get_estudio_progress',  # Piloto automático (10-12): lectura de las piezas del hilo.
+    'list_estudio_photos',  # Fotos del cliente como referencia (11-12): solo lectura.
+    'list_estudio_elements',  # Elementos del Estudio (@nombre) como referencia (11-12): solo lectura.
+    # Proyectos con escenas (11-12): validan o leen; guardan en finish() bajo el lease, sin coste.
+    'save_estudio_project', 'edit_estudio_scene', 'get_estudio_projects',
+    'set_ai_model',  # Cambiar la IA desde el chat (11-12): solo guarda la preferencia del selector.
     'request_drive_scope', 'list_drive_folders', 'list_drive_files', 'get_drive_item',
     'count_drive_folders', 'read_drive_document',
     'get_finance_context', 'list_finance_documents', 'get_finance_document',  # ERP: GET, nunca en voz (C5).
@@ -97,8 +109,12 @@ AGENT_EFFORT = 'medium'
 VOICE_AGENT_MODEL = 'gemini-3.5-flash'
 
 
-def agent_model_for(handoff):
-    return VOICE_AGENT_MODEL if handoff else AGENT_MODEL
+def agent_model_for(handoff, selected=None):
+    """Escrito: la calidad que eligió el cliente (alta, media o baja; decisión del dueño de
+    10-12-2026), que model_catalog traduce al modelo de Google de hoy. Voz: el rápido fijo."""
+    if handoff:
+        return VOICE_AGENT_MODEL
+    return selected if selected in ALLOWED_AGENT_MODELS else AGENT_MODEL
 
 
 class ConversationWorker:
@@ -143,6 +159,8 @@ class ConversationWorker:
             raise HTTPException(404,detail={'error':'thread_not_found',
                 'message':'La conversación ya no está disponible.'})
         cloud,selected,_=cloud_selection(c,user,body.model,body.effort)
+        # «Avanzado»: el modelo elegido sustituye a la calidad media solo en esta petición.
+        set_chat_choice(body.model if selected==CHAT_CHOICE_SLOT else None)
         if cloud['project_id']!=job['project_id'] or cloud['google_subject']!=job['google_subject']:
             raise HTTPException(409,detail={'error':'google_changed',
                 'message':'La conexión de Google cambió. Esta petición no se enviará con otra cuenta o proyecto.'})
@@ -231,6 +249,15 @@ class ConversationWorker:
                     else:  # C5: la credencial del ERP, solo en encargos escritos de este worker.
                         attach_erp(self,user,job,body,context)
                         context.text_video.enable(self.settings,user)  # Vídeo desde texto: solo por escrito.
+                        context.text_image.enable(self.settings,user)  # Imagen: solo por escrito.
+                        context.voiceover.enable(self.settings,user)  # Voz en off: solo por escrito.
+                        context.music.enable(self.settings,user)  # Música: solo por escrito.
+                        context.shot_video.enable(self.settings,user)  # Plano desde imagen: solo por escrito.
+                        context.montage.enable(self.settings,user)  # Montaje: solo por escrito.
+                        context.estudio_progress.enable(self.settings,user)  # Piloto automático: lectura.
+                        context.estudio_photos.enable(self.settings,user)  # Fotos del cliente: lectura.
+                        attach_photos(c,user,history,context.estudio_photos,body.photoIds)  # Uony ve las fotos del «+».
+                        context.estudio_projects.enable(self.settings,user)  # Proyectos con escenas.
                     # A written Drive order reaches the agent, which asks the server
                     # for its scope (request_drive_scope); no regex answers it and
                     # no second click is required («Consultor google», F0).
@@ -311,10 +338,10 @@ class ConversationWorker:
                         nonlocal provider_started
                         provider_started=True
                     # Hallazgo B: written orders retry transient errors within 60 s (policy above), each attempt logged first.
-                    ledger=policy and accounting.ledger(agent_model_for(handoff),policy,started)
+                    ledger=policy and accounting.ledger(agent_model_for(handoff,selected),policy,started)
                     live=ProvisionalText(self.queue,job) if policy else None  # F1-S (lote 8): written turns.
                     reply,usage=provider.generate(token,cloud['project_id'],history,context,
-                        model=agent_model_for(handoff),effort=AGENT_EFFORT,
+                        model=agent_model_for(handoff,selected),effort=AGENT_EFFORT,
                         on_attempt=reserve,on_complete=accounting.complete,
                         policy=policy,ledger=ledger,
                         instruction=erp_instruction(context,focus_instruction(context.get('driveFocus'))),
@@ -338,8 +365,9 @@ class ConversationWorker:
                         model=selected,effort=body.effort)
                 self.queue.provider_return(job)
                 self.finish(job,body,context,reply,usage,
-                    agent_model=agent_model_for(handoff) if job['engine']==ADK else None,
-                    agent_effort=AGENT_EFFORT if job['engine']==ADK else None)
+                    agent_model=agent_model_for(handoff,selected) if job['engine']==ADK else None,
+                    agent_effort=AGENT_EFFORT if job['engine']==ADK else None,
+                    voice=bool(handoff))
         except LeaseLost:
             return
         except EngineUnavailable:
@@ -374,7 +402,8 @@ class ConversationWorker:
                           provider_started,uncertain_if_started=True)
             except LeaseLost:return
 
-    def finish(self, job, body, context, reply, usage, agent_model=None, agent_effort=None):
+    def finish(self, job, body, context, reply, usage, agent_model=None, agent_effort=None,
+               voice=False):
         """Aplica lo preparado y guarda la respuesta del turno (uony_conversation_finish)."""
         finish_turn(self, job, body, context, reply, usage, agent_model, agent_effort,
-                    voice_model=VOICE_AGENT_MODEL)
+                    voice_model=VOICE_AGENT_MODEL, voice=voice)

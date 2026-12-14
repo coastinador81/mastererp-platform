@@ -22,10 +22,16 @@ it('adapta servicios al catálogo efectivo sin ocultar capacidades nativas de Uo
   ]);
   const status = (id: string) => catalog.find(entry => entry.id === id)?.status;
   expect(status('erp')).toBe('active');
+  expect(status('ecommerce')).toBe('unavailable');
   expect(status('logistica')).toBe('soon');
-  expect(status('estudio')).toBe('suspended');
+  // Estudio es propio de Uonify: no lo apaga el módulo de MasterERP (dueño, 11-12-2026).
+  expect(status('estudio')).toBe('active');
   expect(status('producto')).toBe('unavailable');
   expect(status('nexus')).toBe('active');
+});
+it('Estudio sigue activo aunque la empresa de MasterERP no tenga contratado video.creation', () => {
+  const catalog = serviceCatalogForModules([{ code: 'video.creation', status: 'not_acquired' }, { code: 'uonify.core', status: 'available' }]);
+  expect(catalog.find(entry => entry.id === 'estudio')?.status).toBe('active');
 });
 it('un servicio en «Próximamente» no se activa por tener contratado su módulo', () => {
   const catalog = serviceCatalogForModules([{ code: 'erp.transport', status: 'available' }]);
@@ -44,46 +50,50 @@ it('el menú deja a la vista los servicios que funcionan y los «Próximamente»
   expect(desplegable).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(desplegable);
   expect(screen.getByRole('button', { name: 'Ocultar próximos' })).toHaveAttribute('aria-expanded', 'true');
-  for (const name of ['Analítica', 'Captura y auditoría', 'Academy', 'Logística', 'Fábrica y proveedores']) {
+  for (const name of ['Analítica', 'Academy', 'Logística', 'Fábrica y proveedores']) {
     expect(screen.getByRole('button', { name: new RegExp(`^${name}`) })).toBeDisabled();
   }
-  expect(screen.getAllByText('Próximamente')).toHaveLength(5);
+  expect(screen.queryByRole('button', { name: /Captura y auditoría/ })).not.toBeInTheDocument();
+  expect(screen.getAllByText('Próximamente')).toHaveLength(4);
   // Un servicio disponible abre su ruta.
   fireEvent.click(screen.getByRole('button', { name: 'Producto' }));
   expect(navigate).toHaveBeenCalledWith('/espacio/producto', undefined);
 });
-it('el menú muestra Sistemas con su icono y abre la gestión de infraestructura', () => {
+it('el menú muestra Monitor con el icono del inspector y abre la supervisión de la red', () => {
   setUi({ servicesOpen: true });
   render(<MemoryRouter><ServicesMenu trigger={{ current: null }} /></MemoryRouter>);
-  const sistemas = screen.getByRole('link', { name: 'Abrir Sistemas, gestión de infraestructura' });
-  expect(sistemas).toHaveTextContent('Sistemas');
-  expect(sistemas).toHaveAttribute('href', 'https://argos-dev.uonify.com/');
+  const monitor = screen.getByRole('link', { name: 'Abrir Monitor, supervisión de la red y los sistemas' });
+  expect(monitor).toHaveTextContent('Monitor');
+  expect(monitor).toHaveAttribute('href', 'https://argos-dev.uonify.com/');
+  expect(screen.queryByRole('link', { name: /Abrir Sistemas/ })).not.toBeInTheDocument();
   // El icono es decorativo: la etiqueta del enlace ya lo nombra.
-  const icono = sistemas.querySelector('img');
-  expect(icono).toHaveAttribute('src', '/assets/product-icons/sistemas.png');
+  const icono = monitor.querySelector('img');
+  expect(icono).toHaveAttribute('src', '/assets/product-icons/auditoria.png');
   expect(icono).toHaveAttribute('alt', '');
 });
-it('el menú muestra Ecommerce con su icono y abre la tienda online', () => {
+it('el menú abre Ecommerce dentro de Espacios', () => {
+  const navigate = vi.fn(); workspaceRefs.navigate = navigate;
   setUi({ servicesOpen: true });
   render(<MemoryRouter><ServicesMenu trigger={{ current: null }} /></MemoryRouter>);
-  const ecommerce = screen.getByRole('link', { name: 'Abrir Ecommerce, tu tienda online' });
+  const ecommerce = screen.getByRole('button', { name: 'Ecommerce' });
   expect(ecommerce).toHaveTextContent('Ecommerce');
-  expect(ecommerce).toHaveAttribute('href', 'https://ecom-dev.uonify.com/');
+  fireEvent.click(ecommerce);
+  expect(navigate).toHaveBeenCalledWith('/espacio/ecommerce/resumen', undefined);
   const icono = ecommerce.querySelector('img');
   expect(icono).toHaveAttribute('src', '/assets/product-icons/ecommerce.png');
   expect(icono).toHaveAttribute('alt', '');
 });
-it('mientras se prepara la cuenta, el menú no ofrece abrir Sistemas ni Ecommerce', () => {
+it('mientras se prepara la cuenta, el menú no ofrece abrir aplicaciones externas', () => {
   setUi({ servicesOpen: true });
   render(<MemoryRouter><ServicesMenu trigger={{ current: null }} preparing /></MemoryRouter>);
-  expect(screen.queryByRole('link', { name: /Abrir Sistemas|Abrir Ecommerce/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /Abrir Monitor|Abrir Ecommerce/ })).not.toBeInTheDocument();
 });
 it('Nexus consulta el estado real y ofrece configurar Google', async () => {
   vi.spyOn(api, 'get').mockResolvedValue({ accountEmail: 'owner@example.test', googleCloud: 'disconnected', drive: 'disconnected', projectReady: false });
   render(<QueryClientProvider client={new QueryClient()}><LiveNexus /></QueryClientProvider>);
   expect(await screen.findByText('Google Cloud')).toBeInTheDocument();
   expect(screen.getByText('Google Drive')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Configurar Google Cloud' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Conectar Google Cloud' })).toBeInTheDocument();
   expect(api.get).toHaveBeenCalledWith('/uony/services');
 });
 it('Producto tiene su entrada sin presentar acciones simuladas como reales', () => {
@@ -114,4 +124,12 @@ it('la pestaña «GPSR por marca» monta el editor de marcas de la Configuració
   fireEvent.click(screen.getByRole('button', { name: /GPSR por marca/ }));
   expect(await screen.findByRole('button', { name: 'Añadir marca' })).toBeInTheDocument();
   expect(screen.getByText('Datos de seguridad por marca')).toBeInTheDocument();
+});
+
+it('el lanzador permite abrir Ecommerce mientras se prepara Uony', () => {
+  const navigate = vi.fn(); workspaceRefs.navigate = navigate;
+  setUi({ servicesOpen: true });
+  render(<MemoryRouter><ServicesMenu trigger={{ current: null }} preparing /></MemoryRouter>);
+  fireEvent.click(screen.getByRole('button', { name: 'Ecommerce' }));
+  expect(navigate).toHaveBeenCalledWith('/espacio/ecommerce/resumen', undefined);
 });

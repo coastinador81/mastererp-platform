@@ -1,3 +1,4 @@
+import { ecommerceSectionPath } from '../../ecommerce/navigation';
 /**
  * Servicios de Uonify y su correspondencia con las rutas del espacio de trabajo.
  * Origen: `services` de app-shell.js del prototipo. En el PROTO el servicio activo
@@ -7,6 +8,7 @@
  */
 export type ServiceId =
   | 'erp'
+  | 'ecommerce'
   | 'producto'
   | 'analitica'
   | 'auditoria'
@@ -29,6 +31,7 @@ export interface ServiceInfo {
 }
 
 export const SERVICES: Record<ServiceId, ServiceInfo> = {
+  ecommerce: { name: 'Ecommerce', icon: 'ecommerce.png', description: 'Consulta los pedidos de tu empresa.' },
   erp: { name: 'ERP', icon: 'erp.png', description: 'Inventario, compras, ventas y finanzas coordinados en un mismo lugar.', title: 'Conecta tu operación', detail: 'Empieza vinculando las fuentes con las que trabaja tu empresa.', capabilities: ['Inventario y existencias por almacén', 'Compras, ventas y proveedores', 'Finanzas y tesorería', 'Informes de operación'] },
   producto: { name: 'Producto', icon: 'catalogo.png', description: 'Crea, importa y prepara tus fichas de producto para cada canal.' },
   analitica: { name: 'Analítica', icon: 'analitica.png', description: 'Consulta el rendimiento de tus productos, canales y operaciones.', title: 'Reúne tus datos', detail: 'Conecta tus canales para ver sus resultados en una misma vista.', capabilities: ['Rendimiento por producto y canal', 'Ventas, márgenes y tendencias', 'Alertas cuando algo cambia', 'Informes listos para compartir'] },
@@ -94,8 +97,10 @@ export function catalogIconSrc(id: CatalogServiceId): string {
   return serviceIcon(id);
 }
 
-const ACTIVE_CATALOG: CatalogServiceId[] = ['producto', 'estudio', 'erp', 'nexus', 'agentes'];
-const SOON_CATALOG: CatalogServiceId[] = ['analitica', 'auditoria', 'academy', 'logistica', 'fabrica'];
+const ACTIVE_CATALOG: CatalogServiceId[] = ['producto', 'estudio', 'erp', 'ecommerce', 'nexus', 'agentes'];
+// Dueño (10-12-2026): «Captura y auditoría» se retira del menú; la revisión de fichas vive en la
+// pestaña «Auditoría IA» de Producto y su icono pasa a Monitor.
+const SOON_CATALOG: CatalogServiceId[] = ['analitica', 'academy', 'logistica', 'fabrica'];
 
 /**
  * Fuente única de los servicios que muestran el lanzador del espacio (ServicesMenu)
@@ -112,9 +117,12 @@ export const SERVICE_CATALOG: ServiceCatalogEntry[] = [...ACTIVE_CATALOG, ...SOO
   status: ACTIVE_CATALOG.includes(id) ? 'active' : 'soon',
 }));
 
-/** Aplicaciones del equipo que el menú de servicios abre en su propio dominio. */
+/**
+ * Aplicaciones del equipo que el menú de servicios abre en su propio dominio.
+ * Monitor (antes «Sistemas», dueño 10-12-2026) abre Argos con el icono del inspector.
+ */
 export interface ExternalAppEntry {
-  id: 'sistemas' | 'ecommerce';
+  id: 'monitor';
   name: string;
   href: string;
   iconSrc: string;
@@ -123,15 +131,16 @@ export interface ExternalAppEntry {
 }
 
 export const EXTERNAL_APPS: readonly ExternalAppEntry[] = [
-  { id: 'sistemas', name: 'Sistemas', href: 'https://argos-dev.uonify.com/', iconSrc: '/assets/product-icons/sistemas.png', label: 'Abrir Sistemas, gestión de infraestructura' },
-  { id: 'ecommerce', name: 'Ecommerce', href: 'https://ecom-dev.uonify.com/', iconSrc: '/assets/product-icons/ecommerce.png', label: 'Abrir Ecommerce, tu tienda online' },
+  { id: 'monitor', name: 'Monitor', href: 'https://argos-dev.uonify.com/', iconSrc: '/assets/product-icons/auditoria.png', label: 'Abrir Monitor, supervisión de la red y los sistemas' },
 ];
 
 const SERVICE_MODULES: Partial<Record<CatalogServiceId, readonly string[]>> = {
   producto: ['erp.catalog', 'digital_sales.product_content', 'digital_sales.marketplaces', 'digital_sales.ecommerce'],
   erp: ['erp.'],
+  ecommerce: ['digital_sales.ecommerce'],
   logistica: ['erp.transport', 'erp.operations', 'digital_sales.ecommerce'],
-  estudio: ['video.creation'],
+  // Estudio no depende de MasterERP (dueño, 11-12-2026): es un servicio propio de Uonify que paga el proyecto de
+  // Google del cliente; su API decide el acceso. «video.creation» no contratado no lo marca «No incluido».
 };
 
 /**
@@ -158,6 +167,7 @@ export function servicePath(service: ServiceId | null, view: string = DEFAULT_VI
   if (!service) return WORKSPACE_PATH;
   const base = `${WORKSPACE_PATH}/${service}`;
   if (service === 'producto') return view === NEW_PRODUCT_VIEW ? `${base}/${PRODUCT_NEW_SEGMENT}` : base;
+  if (service === 'ecommerce') return ecommerceSectionPath('summary');
   if (service === 'nexus' && isNexusChannel(view)) return `${base}/${view}`;
   return base;
 }

@@ -73,8 +73,14 @@ def main():
             frames = ' <- '.join(
                 '%s:%d:%s' % (os.path.basename(f.filename), f.lineno, f.name)
                 for f in traceback.extract_tb(error.__traceback__)[-6:])
-            logging.error('Clips-only worker failure: %s | %s | %s',
-                          code, type(error).__name__, frames)
+            cause = error.__cause__
+            # 11-12: la causa (solo clase y, si es un ValueError propio, su mensaje en español sin datos).
+            cause_text = ('%s: %s' % (type(cause).__name__, str(cause)[:160])
+                          if isinstance(cause, ValueError) else
+                          (type(cause).__name__ if cause is not None
+                           else getattr(error, 'cause_class', '-')))
+            logging.error('Clips-only worker failure: %s | %s | %s | cause=%s',
+                          code, type(error).__name__, frames, cause_text)
             stop.wait(3)
 
 

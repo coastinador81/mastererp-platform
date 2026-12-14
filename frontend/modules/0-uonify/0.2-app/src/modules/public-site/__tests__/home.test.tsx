@@ -156,13 +156,13 @@ describe('portada', () => {
     await user.click(trigger);
     const panel = document.getElementById('tools-panel')!;
     // Enfoca la primera herramienta (Producto); la fuente única pone nombre, orden y estado. Sin
-    // sesión, los 5 servicios activos abren «Iniciar sesión» y los 5 en «Próximamente» están
-    // deshabilitados (orden del dueño, 04-12-2026).
+    // sesión, los 5 servicios activos abren «Iniciar sesión» y los 4 en «Próximamente» están
+    // deshabilitados (orden del dueño, 04-12-2026; Captura y auditoría retirada el 10-12).
     expect(within(panel).getByRole('button', { name: 'Producto' })).toHaveFocus();
     expect(within(panel).getAllByRole('button')).toHaveLength(10);
-    expect(within(panel).getAllByRole('button').filter(button => !(button as HTMLButtonElement).disabled)).toHaveLength(5);
+    expect(within(panel).getAllByRole('button').filter(button => !(button as HTMLButtonElement).disabled)).toHaveLength(6);
     expect(within(panel).getByRole('link', { name: /Conocer Uonify/ })).toHaveAttribute('href', '/productos');
-    expect(within(panel).getAllByText('Próximamente')).toHaveLength(5);
+    expect(within(panel).getAllByText('Próximamente')).toHaveLength(4);
     await user.keyboard('{Escape}');
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
@@ -187,10 +187,11 @@ describe('portada', () => {
     expect(within(panel).getByRole('link', { name: 'Producto' })).toHaveAttribute('href', '/espacio?service=producto');
     expect(within(panel).getByRole('link', { name: 'Estudio' })).toHaveAttribute('href', '/espacio?service=estudio');
     expect(within(panel).getByRole('link', { name: 'Agentes' })).toHaveAttribute('href', '/espacio?service=agentes');
-    // 5 servicios activos y «Conocer Uonify»; los 5 en «Próximamente» no enlazan.
-    expect(within(panel).getAllByRole('link')).toHaveLength(6);
+    // 5 servicios activos y «Conocer Uonify»; los 4 en «Próximamente» no enlazan.
+    expect(within(panel).getByRole('link', { name: 'Ecommerce' })).toHaveAttribute('href', '/espacio?service=ecommerce');
+    expect(within(panel).getAllByRole('link')).toHaveLength(7);
     for (const button of within(panel).getAllByRole('button')) expect(button).toBeDisabled();
-    expect(within(panel).getAllByRole('button')).toHaveLength(5);
+    expect(within(panel).getAllByRole('button')).toHaveLength(4);
   });
 
   test('lleva el pie global: Partners y Clientes; Términos y condiciones, Idioma y Ayuda', async () => {

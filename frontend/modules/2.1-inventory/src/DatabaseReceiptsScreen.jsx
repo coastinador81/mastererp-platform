@@ -142,7 +142,8 @@ export default function DatabaseReceiptsScreen({
   const [countMessage, setCountMessage] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const isPending = view === 'recepciones-pendientes';
-  const isReceived = view === 'recepciones-recibidas';
+  const isEntries = view === 'entradas';
+  const isReceived = isEntries || view === 'recepciones-recibidas';
 
   useEffect(() => {
     if ((!isPending && !isReceived) || session.status !== 'signed-in' || !session.tenantId || !session.companyId) {
@@ -153,6 +154,7 @@ export default function DatabaseReceiptsScreen({
     }
     const controller = new AbortController();
     setLoading(true);
+    setOrders([]);
     setLoadError('');
     setSelectedId('');
     setSelectedOrder(null);
@@ -258,17 +260,18 @@ export default function DatabaseReceiptsScreen({
 
   const invalidDateRange = Boolean(dateFrom && dateTo && dateFrom > dateTo);
   const selectedNode = nodes.find(node => node.id === selectedNodeId);
-  const nodeAssociationMissing = Boolean(selectedNodeId && orders.length && !orders.some(order => order.node_id || order.node));
+  const nodeAssociationMissing = Boolean(selectedNodeId && orders.length && !orders.some(order => order.node_id || (!isEntries && order.node)));
   const rows = useMemo(() => orders.filter(order => {
     const status = orderStatusKey(order.status);
     if (!status || status === 'borrador' || (isPending && status === 'completada') || (isReceived && status !== 'completada') || (selectedStatus && status !== selectedStatus)) return false;
-    if (selectedNodeId && order.node_id !== selectedNodeId && normalizeNodeName(order.node) !== normalizeNodeName(nodeLabel(selectedNode || {}))) return false;
+    if (isEntries && selectedNodeId && order.node_id !== selectedNodeId) return false;
+    if (!isEntries && selectedNodeId && order.node_id !== selectedNodeId && normalizeNodeName(order.node) !== normalizeNodeName(nodeLabel(selectedNode || {}))) return false;
     const haystack = `${orderReference(order)} ${order.supplier || ''} ${order.status || ''} ${orderNodeLabel(order, nodes)} ${order.origin || ''} ${order.currency || ''}`.toLocaleLowerCase('es');
     return (!search || haystack.includes(search.trim().toLocaleLowerCase('es')))
       && (!dateFrom || order.date >= dateFrom)
       && (!dateTo || order.date <= dateTo);
-  }), [orders, nodes, search, dateFrom, dateTo, selectedNodeId, selectedNode, selectedStatus, isPending, isReceived]);
-  const title = isPending ? 'Órdenes pendientes de recepción' : 'Recepciones recibidas';
+  }), [orders, nodes, search, dateFrom, dateTo, selectedNodeId, selectedNode, selectedStatus, isPending, isReceived, isEntries]);
+  const title = isEntries ? 'Entradas' : isPending ? 'Órdenes pendientes de recepción' : 'Recepciones recibidas';
   const tableColumnCount = isPending ? 8 : 9;
   const currentReceiptStatus = orderStatusKey(selectedOrder?.status);
   // Completada solo se obtiene al cerrar el conteo y adjuntar la factura; cambiar el estado no contabiliza la recepción.
@@ -419,16 +422,17 @@ export default function DatabaseReceiptsScreen({
         <label className="inventory-status-filter"><span>Estado de la orden</span><select value={selectedStatus} onChange={event => setSelectedStatus(event.target.value)}><option value="">Todos los estados</option>{RECEIPT_STATUSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label className="inventory-product-date-filter"><span>Orden desde</span><input type="date" value={dateFrom} max={dateTo || undefined} onChange={event => setDateFrom(event.target.value)}/></label>
         <label className="inventory-product-date-filter"><span>Orden hasta</span><input type="date" value={dateTo} min={dateFrom || undefined} onChange={event => setDateTo(event.target.value)}/></label>
-        <label className="inventory-product-date-filter"><span>Filtrar por nodo</span><select value={selectedNodeId} onChange={event => setSelectedNodeId(event.target.value)} disabled={nodesLoading || !nodes.length}><option value="">Todos los nodos</option>{nodes.map(node => <option key={node.id} value={node.id}>{nodeLabel(node)}</option>)}</select></label>
+        <label className="inventory-product-date-filter"><span>{isEntries ? 'Nodo' : 'Filtrar por nodo'}</span><select value={selectedNodeId} onChange={event => setSelectedNodeId(event.target.value)} disabled={nodesLoading || !nodes.length}><option value="">Todos los nodos</option>{nodes.map(node => <option key={node.id} value={node.id}>{nodeLabel(node)}</option>)}</select></label>
         <button type="button" onClick={() => { setDateFrom(''); setDateTo(''); setSelectedNodeId(''); setSelectedStatus(''); }} disabled={!dateFrom && !dateTo && !selectedNodeId && !selectedStatus}>Restablecer filtros</button>
         <span className="inventory-products-scope">{loading ? 'Consultando…' : `${rows.length} órdenes`}</span>
       </div>
       {nodesLoading && <p className="inventory-products-scope" role="status">Cargando nodos de la empresa…</p>}
+      {isEntries && !nodesLoading && !nodesError && !nodes.length && <p className="inventory-products-scope">No hay nodos disponibles para esta empresa.</p>}
       {nodesError && <p className="inventory-date-error" role="alert">{nodesError}</p>}
       {nodeAssociationMissing && <p className="inventory-date-error" role="alert">Compras aún no devuelve el nodo asociado a las órdenes; no se puede aplicar este filtro hasta actualizar ese servicio.</p>}
       {invalidDateRange && <p className="inventory-date-error" role="alert">La fecha inicial debe ser anterior o igual a la fecha final.</p>}
       {loadError && <p className="inventory-date-error" role="alert">{loadError}</p>}
-      <div className="inventory-table-scroll" role="region" aria-label="Órdenes de compra pendientes de recepción" tabIndex={0}>
+      <div className="inventory-table-scroll" role="region" aria-label={title} tabIndex={0}>
         <table><caption className="inventory-sr-only">{isPending ? 'Órdenes pendientes de recepción' : 'Recepciones completadas'}, leídas desde Compras</caption>
           <thead><tr><th scope="col">#</th><th scope="col">Orden de compra</th><th scope="col">Fecha</th><th scope="col">Proveedor</th><th scope="col">Nodo</th><th scope="col">Origen</th>{!isPending && <th scope="col">Importe</th>}<th scope="col">Estado</th><th scope="col">Recepción</th></tr></thead>
           <tbody>{loading

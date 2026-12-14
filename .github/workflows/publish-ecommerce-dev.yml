@@ -4,34 +4,27 @@ on:
   push:
     branches: [dev]
     paths:
-      - 'frontend/modules/2.3-ecommerce/**'
-      - 'frontend/modules/2.2-finance/src/FinanceAssistant.jsx'
-      - 'frontend/modules/2.2-finance/src/FinanceIcon.jsx'
-      - 'frontend/modules/2.2-finance/src/UonifyChatLink.jsx'
-      - 'frontend/modules/2.2-finance/src/assets/brands/uonify-isotipo.svg'
-      - 'frontend/modules/2.1-inventory/2.1.2-nodes/**'
-      - 'frontend/modules/2.1-inventory/2.1.3-preparation/**'
-      - 'frontend/modules/2.10-transport/2.10.5-routes/**'
-      - 'frontend/app-shell/src/session.jsx'
-      - 'frontend/app-shell/src/shell.css'
+      - 'frontend/modules/2.3-ecommerce/src/main.jsx'
+      - 'frontend/modules/2.3-ecommerce/src/workspace-entry*'
+      - 'frontend/modules/2.3-ecommerce/src/navigation.mjs'
+      - 'frontend/modules/2.3-ecommerce/index.html'
+      - 'frontend/modules/2.3-ecommerce/package*.json'
+      - 'frontend/modules/2.3-ecommerce/vite.config.*'
       - 'frontend/shared/auth/**'
-      - 'frontend/shared/module-launcher/**'
-      - 'frontend/shared/status-badge/**'
-      - 'frontend/shared/loading-state/**'
-      - 'frontend/shared/workspace/**'
-      - 'frontend/shared/ui/**'
-      - 'frontend/modules/0-uonify/auth-config.json'
       - '.github/workflows/publish-ecommerce-dev.yml'
       - '.github/actions/publish-frontend/**'
 permissions:
   contents: read
+  actions: read
   id-token: write
 concurrency:
   group: mastererp-dev-ecommerce-frontend
   cancel-in-progress: true
 jobs:
   publish:
+    if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: frontend/modules/2.3-ecommerce
@@ -43,8 +36,26 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/modules/2.3-ecommerce/package-lock.json
       - run: npm ci
-      - run: node --test ../../shared/ui/application-theme.test.mjs src/access.test.mjs ../../shared/auth/cognito.test.mjs
+      - run: node --test src/workspace-entry.test.mjs src/access.test.mjs ../../shared/auth/cognito.test.mjs
       - run: npm run build
+      - name: Esperar la publicación del espacio canónico de este commit
+        timeout-minutes: 45
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 18); do
+            run=$(gh run list -R "$GITHUB_REPOSITORY" -w release-uonify-dev.yml -b dev \
+              --event push --commit "$GITHUB_SHA" --limit 10 --json databaseId \
+              --jq '.[0].databaseId // empty')
+            if [[ "$run" =~ ^[0-9]+$ ]]; then
+              gh run watch "$run" -R "$GITHUB_REPOSITORY" --exit-status --interval 30
+              exit 0
+            fi
+            sleep 10
+          done
+          echo '::error::No hay publicación canónica de Uonify para este commit; se conserva la entrada anterior.'
+          exit 1
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::277352717693:role/mastererp-dev-ecommerce-frontend-github-role

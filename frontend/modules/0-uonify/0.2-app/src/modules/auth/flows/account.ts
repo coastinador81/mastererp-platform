@@ -1,7 +1,7 @@
 import { settingsPath } from '@/modules/settings';
-import { toast } from '@/shared/ui';
+import { dialog, toast } from '@/shared/ui';
 import { queryClient } from '@/shared/api/queryClient';
-import { logout } from '../api/authApi';
+import { logout, type LogoutScope } from '../api/authApi';
 import { SIGNED_OUT } from '../model/session';
 import { clearAuthStorage } from '../model/storage';
 import { clearDeletedAccountStorage, notifyDeletedAccount, ACCOUNT_DELETED_KEY } from '../model/deletedAccountStorage';
@@ -36,7 +36,7 @@ const SIGN_OUT_ERROR = 'No se pudo cerrar la sesión. Inténtalo de nuevo.';
 let signingOut = false;
 
 /** Salida local compartida; el borrado confirmado ya revocó la sesión en servidor. */
-export async function completeSignOut(deletedAccount?: string, broadcast = true): Promise<void> {
+export async function completeSignOut(deletedAccount?: string, broadcast = true, returnTo = HOME_PATH): Promise<void> {
   setSession(SIGNED_OUT);
   clearAuthStorage();
   window.dispatchEvent(new CustomEvent('uonify:identity-changed', { detail: { email: null } }));
@@ -47,7 +47,7 @@ export async function completeSignOut(deletedAccount?: string, broadcast = true)
     if (broadcast) notifyDeletedAccount(deletedAccount);
   }
   setSession(SIGNED_OUT);
-  navigation.hard(HOME_PATH);
+  navigation.hard(returnTo);
 }
 
 if (typeof window !== 'undefined') window.addEventListener('storage', event => {
@@ -64,15 +64,34 @@ if (typeof window !== 'undefined') window.addEventListener('storage', event => {
  * deja limpio el estado de todos los módulos (prototipo: signOut). No desconecta
  * el plan de ChatGPT: eso se hace en Configuración › Conexiones.
  */
-export async function signOut(): Promise<void> {
+export async function signOut(scope?: LogoutScope): Promise<void> {
   if (signingOut) return;
+  const chosen = scope ?? await askSignOutScope();
+  if (!chosen) return;
   signingOut = true;
   try {
-    await logout();
-    await completeSignOut();
+    const returnTo = await logout(chosen);
+    await completeSignOut(undefined, true, returnTo);
   } catch {
     toast.error(SIGN_OUT_ERROR);
   } finally {
     signingOut = false;
   }
+}
+
+/** Pregunta dónde cerrar la sesión: solo aquí o en todos los navegadores. Cancelar no cierra nada. */
+function askSignOutScope(): Promise<LogoutScope | null> {
+  return new Promise(resolve => {
+    dialog.open({
+      title: '¿Dónde quieres cerrar la sesión?',
+      description: 'Puedes salir solo de este navegador o de todos los navegadores y dispositivos donde tengas Uonify abierto.',
+      size: 'sm',
+      actions: [
+        { label: 'Cancelar', variant: 'outline', value: null },
+        { label: 'En todos los navegadores', variant: 'outline', value: 'all' },
+        { label: 'Solo en este navegador', variant: 'primary', value: 'this' },
+      ],
+      onClose: result => resolve(result === 'this' || result === 'all' ? result : null),
+    });
+  });
 }

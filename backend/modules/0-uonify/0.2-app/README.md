@@ -1,11 +1,89 @@
 # Aplicación Uonify
 
+## Login central activo — 11 de diciembre de 2026
+
+Google y correo entran por el mismo cliente Cognito. La migración 156 está
+aplicada en DEV y el selector privado `login-provider` contiene `cognito_google`.
+La identidad canónica se conserva por emisor y subject, nunca por coincidencia
+de correo. Ver [contrato y operación](LOGIN_COGNITO.md) para evidencia y pruebas.
+
+El flujo de vinculación del piloto se retira del código y del registro de rutas.
+Se conserva su historial SQL y el bloqueo de baja para operaciones inciertas;
+no se borran migraciones, identidades ni permisos. La retirada pasó 52 pruebas
+locales de backend y 17 del frontend, además de TypeScript, lint y contrato.
+Este cambio de código no modifica por sí solo los servicios desplegados.
+
+## Google One Tap — compatibilidad del modo Google anterior
+
+El aviso de Google arriba a la derecha, en la app y en la web pública. El
+frontend sirve `/one-tap.js`; la web pública lo carga desde la app
+(`<script src="https://ai-dev.uonify.com/one-tap.js" defer>`).
+`GET /api/auth/google/one-tap/start` (CORS solo para `Settings.one_tap_origins`)
+crea un intento de un uso en `oauth_attempts` (estado `onetap_…`, nonce, cookie
+`uonify_oauth` del navegador). Google devuelve el ID token y el navegador lo envía
+en un formulario de nivel superior a `POST /api/auth/google/one-tap`, que exige
+Origin permitido, mismo sitio, intento del mismo navegador y valida con
+`google-auth` firma, `aud`, `iss`, `exp`, nonce y correo verificado. Abre la
+sesión de siempre (mismo `users.id` por `google_subject`, nunca por correo).
+Apagado con `UONIFY_LOGIN_PROVIDER=cognito_google`: allí el acceso es Cognito.
+En la consola de Google, el cliente OAuth necesita como orígenes JavaScript la
+app y la web pública que lo muestren.
+
 Antes de trabajar aquí, leer el [README de 0-uonify](../README.md): sus Reglas comunes y sus reglas de backend valen para esta carpeta y aquí no se repiten.
 
 Objetivo específico: el backend de la app de Uonify que se sirve en https://dev.uonify.com (API y workers).
 
 Responsabilidad: Uony (chat y voz), Estudio y postproducción ArtCraft, producto (ficha, materiales y GPSR), conexiones (Drive, Google Cloud y Amazon), cuenta y cobro, alta y consola de administración.
 Estado: desde el 24-11-2026 (F1.8 y F1.9), `api`, `materials-worker`, `billing-worker` y `clips-worker` corren en DEV la imagen de esta CI, `sha256:4a6f1c9c…` (`git-1aa5284…`, run 45394883427). Su `/app` es el de git en `1aa5284`, sin `.pyc`. Lo que entró después en `app/` y `tests/` (`bbe0be0`, del ERP) no está en esa imagen. La CI (`uonify-backend-ci.yml`) construye y prueba la imagen desde git en cada PR y cada push a `dev` (F1.5a); en cada push a `dev` con todo en verde, la sube a ECR como `git-<sha>` (F1.5b). Despliega el dueño desde su Mac, por digest. El sello de REA (F1.7) lo canceló el dueño el 24-11. Falta la línea CONV: la CI prueba la imagen también como `conversation-worker` y la sube a `uonify-dev/conv` con el mismo digest que a `api` y `/clips`, pero en DEV `conversation-worker` sigue con la imagen del 10-11 (`erp-20261110c`, `sha256:f83b0ea9…`) hasta que el dueño despliegue ese digest (ver Pendientes).
+
+## Modelos de Google al día solos — 10 de diciembre de 2026
+
+Decisión del dueño: cuando Google saca o retira un modelo, Uonify lo incorpora sin tocar el código.
+
+- `app/model_catalog.py`: el código pide una **función** (`chat.agente`, `chat.ligero`,
+  `chat.razonamiento`, `voz.vivo`, `voz.transcripcion`, `video.rapido`, `video.calidad`,
+  `video.omni`, `imagen.rapida`, `imagen.estandar`, `imagen.calidad`, `voz.narracion`,
+  `musica.clip`) con `resolve_model()`, o traduce un id base con `live_id()` justo al llamar a
+  Google. La base de cada función es el id de siempre; BD, comprobaciones por cuenta
+  (`uony_model_checks`) y listas blancas siguen guardando el id base. Sin estado vivo, todo es la
+  base: el comportamiento no cambia.
+- `app/model_watch.py`: el vigilante. Descubre los modelos con `v1beta1/publishers/google/models`,
+  lee retiradas y sustitutos de la página de ciclo de vida de Google, hace una prueba de humo con
+  la misma petición de producción (texto, voz en directo, imagen, voz en off y Veo; Omni, Lyria
+  y la transcripción solo se avisan) con un tope de gasto mensual, y guarda el estado vivo en
+  Redis (`uonify:model-catalog:v1`). Las funciones de Uony pasan al modelo probado más nuevo; las
+  del Estudio solo cambian cuando su modelo se retira (a 30 días) o desaparece, porque su precio
+  y su contrato están fijados al id base (`canonical_model()` da ese id para un sucesor).
+- Un 404 de Google sobre un modelo vivo lo aparta al momento (`report_unavailable`).
+- Corre como un hilo del `billing-worker` (`app/run_model_watch.py`), una pasada al día; también
+  `python -m app.run_model_watch --once`. Se activa con el secreto `model-watch.json`
+  (`{"userId": "<cuenta con Google Cloud conectado>", "monthlyBudgetUsd": 5}`), en SSM
+  `/uonify/dev/run/model-watch.json`. Sin él, no hace nada.
+- Pendiente: `clips-worker` no tiene `UONIFY_SESSION_REDIS_URL` (usa `env-common`), así que hoy
+  el motor de clips siempre usa la base; para que el Estudio cambie solo al retirarse Veo 3.1
+  (no antes del 4-05-2027) hay que darle esa variable en infrastructure.
+
+### Calidades alta, media y baja — 10 de diciembre de 2026
+
+Decisión del dueño: el cliente nunca elige modelo, elige calidad; Uonify asigna el modelo.
+
+- `app/model_naming.py` reconoce cada id por capacidad (chat, imagen, vídeo, Omni, voz en off,
+  música, voz en directo), también los nombres de elemento de Gemini 4 (`gemini-4-carbon`...).
+  El vigilante anterior solo conocía patrones `gemini-X.Y-flash/pro` y por eso no vio Gemini 4.
+- `app/model_pricing.py` lee la página pública de precios de Vertex (tarifa estándar, la fila en
+  vigor hoy). Los ids que el listado de Vertex omite (Veo, Lyria) se confirman uno a uno.
+- `app/model_tiers.py`: manda la generación (corrección del dueño: imagen = Nano Banana 3 /
+  2.1 / 2 Lite). Orden «más avanzado» = fecha de lanzamiento de Google (o el día en que el
+  vigilante lo vio), versión y precio. Alta = el más avanzado, media = el siguiente, baja = el
+  más barato del resto. Un modelo nuevo sube solo a alta. Solo GA si la capacidad tiene GA con
+  precio. Se prueban
+  solo los modelos que ocuparían una calidad. El dueño puede fijar uno con `qualityPins` en
+  `model-watch.json` (`{"chat": {"alta": "gemini-4-neon"}}`).
+- `model_catalog.resolve_quality(capacidad, calidad, admitidos)` da el id de hoy; con
+  `admitidos` devuelve el más cercano en precio que el contrato del llamador sabe usar. Los
+  tres huecos de Uony son calidades del chat (Pro = alta, Flash = media, Flash-Lite = baja) y
+  `live_id()` los traduce solo; el selector ya muestra «Calidad alta/media/baja».
+- Sin precios legibles, todo sigue como antes (las funciones de siempre deciden).
 
 ## Contrato y estado de esta capa
 
@@ -42,7 +120,7 @@ Hasta que su código se separe en 0.2.1, 0.2.2… (ver Reglas comunes, sección 
 | Uony: cerebro y voz | `uony_*` (93; la voz, `uony_live_*`), `conversation_forms.py`, `connection_tools.py`, `run_conversation_worker.py` | `/api/uony`; voz en `/api/uony/live` |
 | Estudio y postproducción ArtCraft | `creative_*` (192), `craft_*`, `run_clips_only_worker.py`, `recover_clip_from_staging_cli.py`, `requeue_failed_internal_step_cli.py` | `/api/uony/threads/{thread_id}/creative-*` y `…/estudio`; `/api/uony/estudio` |
 | Producto: ficha, materiales y GPSR | `product_*` (63), `products.py`, `brands.py`, `brand_gpsr_store.py`, `gpsr_capture.py`, `drive_*` (lectores de materiales), `native_blend_reader.py`, `run_material_worker.py` | `/api/products`, `/api/brands`, `/api/uony/product-intakes` |
-| Conexiones: Drive, Google Cloud y Amazon | `google_*` (18), `amazon_*` (16), `incident_*`, `blender_*`, `cloud_popup.py`, `run_amazon_gateway.py` | `/api/connections/*`, `/api/product-incidents`, `/api/blender-agent` |
+| Conexiones: Drive, Google Cloud y Amazon | `google_*` (18), `amazon_*` (17), `incident_*`, `blender_*`, `cloud_popup.py`, `run_amazon_gateway.py` | `/api/connections/*`, `/api/product-incidents`, `/api/blender-agent` |
 | Cuenta y cobro | `account_*`, `billing_*`, `subscription.py`, `stripe_provider.py`, `access.py` | `/api/billing`, `/api/account/deletion` |
 | Alta | `onboarding*`, `auth.py`, `google.py` | `/api/onboarding`, `/api/auth` |
 | Consola de administración | `admin_*` | `/api/admin/auth`, `/api/admin/customers` |
@@ -86,7 +164,8 @@ Las 78 versiones están en `requirements.lock`, un fichero de bloqueo generado: 
 - Viven en database `modules/0-uonify/0.2-app/migrations` (D4): 140 ficheros, de `001_identity.sql` a `143_erp_connections.sql`. El puente de database las valida y las publica, y la CI del backend las aplica dos veces en un PostgreSQL desechable; ninguna CI las aplica en DEV y nunca van a la RDS compartida.
 - Las aplica nuestro código al arrancar: la API en su `lifespan` (`app/main.py:69`) y cada worker al empezar (por ejemplo, `app/run_conversation_worker.py:27`). `Database.migrate()` (`app/database.py:14-27`) toma un bloqueo consultivo, recorre en orden `migrations/*.sql` junto a `app/` (línea 18) y guarda el sha256 de cada fichero en `schema_migrations`.
 - ⚠ Una migración aplicada no se edita nunca: si cambia su sha256, el proceso no arranca («Una migración aplicada ha cambiado», `app/database.py:23-24`). Cada corrección es una migración nueva.
-- `migrations.lock` fija hasta la 148 (`148_uony_requests_estudio_card.sql`, 145 ficheros): la tarjeta del Estudio se guarda con su turno en `uony_requests.estudio_card`. Su `commit` (`f72dd2e`) es el de la fusión del PR #40 de database. Su `tarball_sha256` es el del paquete que publicó el puente. La siguiente es la 149. Su PR en database se fusiona el mismo día que el PR del código que la usa, y ese PR de platform sube `migrations.lock` al commit de fusión del de database cuando su `publicar` ya está en verde (sección «CI del backend»).
+- `migrations.lock` fija hasta la 153 (`153_baja_cuenta_motor_creativo.sql`, 150 ficheros). Incluye la 149, la conexión de Amazon Vendor de solo lectura (AMZ-11) en `amazon_vendor_connections`, con la llave cifrada, y la columna `partner` en `amazon_oauth_attempts`; y la 150, la tarjeta de Amazon Vendor en la conversación con Uony. Su `commit` (`64065c8`) es el de la fusión del PR #44 de database. Su `tarball_sha256` es el del paquete que publicó el puente. La siguiente es la 154. Su PR en database se fusiona el mismo día que el PR del código que la usa, y ese PR de platform sube `migrations.lock` al commit de fusión del de database cuando su `publicar` ya está en verde (sección «CI del backend»).
+- ⚠ «Preparar este proyecto» (H2, 07-12-2026) usa la 151 (`google_setup_operations.project_check`): sin ella en la imagen, preparar un proyecto falla al guardar sus comprobaciones, así que no se despliega con `migrations.lock` por debajo de la 151. El proyecto activo es la fila de `google_cloud_connections` y solo lo cambia `app/google_setup_activation.py`, al pasar la prueba de IA o al elegir a propósito un proyecto ya preparado; elegir en la lista (`PUT /api/connections/google-cloud/project`) solo lo consulta.
 - ⚠ La baja de cuenta (07-12-2026) cuenta con la 152, que pasa a `ON DELETE CASCADE` 38 FK de 23 tablas, y con la 153, que da a `creative_candidate_inspections` su excepción de baja sin cambiar ninguna FK: no se despliega con `migrations.lock` por debajo de la 153, y `tests/test_account_deletion_cobertura.py` falla sin ellas. Qué cubre la baja ya no es «`PRIVATE_TABLES` igual a las tablas con `user_id`», sino el invariante de esa prueba: cada tabla con `user_id` está en `PRIVATE_TABLES` o cae en cascada hasta `users` o hasta una de ellas, y las que tienen el guardia de baja de Craft caen antes que `users`. Una tabla nueva con `user_id` necesita una de las dos cosas. La misma prueba exige que ninguna FK `NO ACTION` o `RESTRICT` frene la baja: la hija cae antes que su padre o en la misma sentencia a un nivel de cascada no mayor. Por eso, en `PRIVATE_TABLES`, ocho registros del motor creativo (consumos de cabeza de plan, publicaciones, revisiones, proyectos nativos de candidatos, linaje de piezas, cuarentenas, revisiones de proyecto nativo e intentos) caen antes que `uony_creative_plans`: sus FK `NO ACTION` no pasan a cascada para que «Borrar conversación», que también borra planes, no cambie. Las fichas en conversación van tras `product_material_jobs` y Elementos (`RESTRICT` a propósito) antes que `uony_projects`.
 - ⚠ `PGHOST` solo apunta a la base propia (`db` en el compose; `app/settings.py:176`). Contra otra base, el arranque crearía allí todas nuestras tablas, también las de conversaciones, que la base del equipo no admite (database `documentation/onboarding-data-model.md:9`).
 
@@ -106,6 +185,14 @@ Las 78 versiones están en `requirements.lock`, un fichero de bloqueo generado: 
 - Lo que el backend manda a la interfaz (respuestas de Uony, mensajes y tarjetas) también es «lo que se ve»: cambiarlo necesita la aprobación visual del dueño.
 - Vídeo desde texto en el chat escrito (paso 5, dueño 28-11-2026): Uony rellena el brief con `prepare_text_video` (`app/creative_text_video_tool.py`), que solo lo valida en memoria; `finish()` (`app/uony_conversation_finish.py`) cotiza bajo el lease del turno, con un `issue_request_id` estable, guarda la tarjeta «Para crear» y escribe la respuesta. El modelo no tiene herramienta para autorizar ni confirmar: «Crear» es el clic del cliente (`authorize` y `confirmations` del motor 090). Solo en turnos escritos y para la lista piloto del Estudio. La tarjeta recupera su estado con `GET /api/uony/threads/{hilo}/creative-clips/quotes/{quoteId}/job`, de solo lectura (`app/creative_clips_only_clip_status.py`). Sin trabajo dice `quoted` o `expired`; con trabajo, el estado del clip salvo tres casos: `expired` (sin jobId) si el trabajo autorizado no llegó a confirmarse y la cotización caducó, porque «Crear» daría 400; `failed` si la confirmación pasó de la hora del gate sin despacho, como cualquier fallo antes de llamar a Google: terminal y sin coste, porque confirmations no la renueva; y `google_no_video` si hubo POST y la adopción dejó la prueba de que Google no dio el vídeo y ninguna de que lo diera. Las dos pruebas son los motivos que registra el runner de adopción, en `app/creative_adoption_reasons.py`, que comparten quien los escribe y quien los lee: `NO_VIDEO_REASONS` (la operación terminó con error o con el filtro de contenido, terminó sin un vídeo utilizable o el staging seguía sin el clip pasada la ventana de render) y `VIDEO_LOCATED_REASONS` (los de después de localizar el vídeo). Sin prueba en ningún sentido (la consulta sin red, un 5xx o un 404 de Google, el token caído, el tope de intentos tras un render lento) sigue `generated_delivery_failed` («Tu vídeo se creó · Guardado pendiente», con «Comprobar de nuevo», en la tarjeta): el clip pagado puede existir y el operador lo recupera con `requeue_failed_internal_step` (ver Pendientes). Un motivo nuevo de una de las dos pruebas va en su lista, y la ventana de la confirmación es la del gate; lo fijan `tests/test_creative_clips_only_quote_job.py` y `tests/test_creative_adoption_video_proof.py`. La tarjeta guardada tiene que caber en la 148 (`uony_estudio_card_valid`), o el turno entero falla en el UPDATE: lo fija `tests/test_uony_estudio_card_148.py`, con una réplica de la función que cita el sha256 de la 148. Un cambio en la proyección de `app/creative_estudio_card.py`, en `_text_plan_card` o en esa función pone al día la réplica en el mismo PR. Un hilo del chat que no cabe en la tarjeta (64 hexadecimales seguidos) no prepara ningún vídeo: la herramienta contesta el fallo de siempre y el turno no escribe ninguna tarjeta. ⚠ `app/uony_provider.py` está fijado por huella en el piloto semántico (`app/uony_semantic_model.py`): antes de desplegar con `semantic-model-pilot.json` montado, hay que recalificarlo (nueva huella en `sourceHashes`, `qualifiedAt` y la prueba real por la UI).
 - ⚠ Orden de publicación del vídeo desde texto (crítica del escéptico, «Orden 6 → 7-8»): primero la web que pinta la tarjeta del chat con el «Crear» del motor 090 (paso 6, rama `uonify/paso-video-tarjeta`), o las dos en la misma ventana, y después la `api` y el `conversation-worker` con este código. Si la web no puede publicarse, este backend espera, y la orden de despliegue que recibe el dueño lleva este mismo orden. Al revés, la web de hoy pinta la tarjeta guardada con «Crear» activo, que solo escribe «Sí, crea la pieza.» en el chat, y con «o contesta «sí»»: ninguna de las dos crea nada (el 090 solo acepta la confirmación `client_explicit`) y Uony contesta que pulse «Crear», un bucle sin gasto pero con un texto falso. Esa web, además, no copia `estudioCard` al entregar el turno (la tarjeta sale al recargar) y aún monta `?estudio=clip`. La web nueva con el backend de antes es segura: todavía no hay tarjetas.
+- Imagen con IA de Google en el chat escrito (paso 1 de «Activar imagen, voz y música en Estudio», dueña 10-12-2026): Uony rellena el brief con `prepare_image` (`app/creative_text_image_tool.py`, gemela de `prepare_text_video`); `finish()` cotiza con `app/creative_estudio_image.py` (alias `imagen.rapida` de `app/model_catalog.py`, 1 imagen a 1K, proporción 1:1, 4:5, 3:4, 4:3, 16:9 o 9:16, operación `image_generation`, límites en `app/creative_media_limits.py`) y guarda la tarjeta «Para crear» con formato «Imagen». «Crear», el grafo, la confirmación y el worker son los del clip. Diferencia: `generateContent` devuelve los bytes en la respuesta, así que la generación los sube create-only al staging v2 de su intento con su manifiesto (`app/creative_inline_media_staging.py`) y solo entonces cierra el paso; `storage_adopt` adopta desde ese manifiesto, que lleva la geometría que exige el 089, sin consultar a Google (`app/creative_inline_media_adoption.py`). Una subida fallida tras el cobro queda para la recuperación (nunca re-POST); sin manifiesto, la adopción falla con `inline_staging_absent`. Entrega a Drive y vista previa aceptan `image/png` e `image/jpeg`. Pruebas: `tests/test_creative_estudio_image_quote.py` y `tests/test_creative_estudio_image_storage.py` (Cloud Storage simulado).
+- Voz en off y música con IA de Google en el chat escrito (paso 2, dueña 10-12-2026): `prepare_voiceover` y `prepare_music` (`app/creative_audio_tools.py`); `finish()` cotiza con `app/creative_estudio_audio.py`. Voz: Chirp 3 HD es-ES (Kore, Aoede, Charon, Puck), guion en español de hasta 5.000 bytes, MP3, cobro por caracteres, operación `voice_generation`. Música: Lyria 3 Clip, 30 s instrumentales, instrucción en inglés solo en el servidor, sin voces ni artistas reales, operación `music_generation`. La cadena común de las tres piezas síncronas (draft, binding `media_generation`, techos, gate §H) está en `app/creative_estudio_media.py`; staging, adopción y entrega a Drive son las de la imagen, con `audio/mpeg`. Tarjeta con formato «Voz en off» o «Música» y motor «Audio con IA de Google». Una sola pieza preparada por mensaje (`ESTUDIO_PIECES` en `app/blender_tools.py`). Pruebas: `tests/test_creative_estudio_audio.py`.
+- Piloto automático del Estudio (dueña, 10-12-2026): Uony pregunta una vez si lo hace todo él o si el cliente elige en cada fase, ofrece el alcance (fotos, storyboard, vídeo plano a plano, voz en off, música) y hace solo lo elegido. El storyboard lo escribe en el chat con una fila por plano; cada plano empieza por su imagen de partida y después su vídeo. En automático encadena una pieza por mensaje y, para saber cuál sigue, lee `get_estudio_progress` (`app/creative_estudio_progress_tool.py`, solo lectura: tipo de pieza y estado en español, sin modelos ni importes). Cada pieza se sigue creando con el clic «Crear» del cliente. Instrucciones en `app/uony_provider.py`.
+- Proyectos con escenas del Estudio (11-12-2026, boceto «Estudio v3»): un proyecto agrupa escenas ordenadas (título, indicación, 4/6/8 s y Elementos) y cada escena enlaza sus piezas del motor 090 por su cotización; cada pieza nueva es una versión y `chosen` marca la elegida. Nada cotiza ni gasta: el estado de cada pieza se lee con `quote_job_status`. Almacén y estados en `app/creative_estudio_projects.py`; API en `/api/uony/estudio/projects` (`app/creative_estudio_projects_routes.py`, contrato en su cabecera); Uony usa `save_estudio_project`, `edit_estudio_scene`, `get_estudio_projects` y `use_estudio_scene` (`app/creative_estudio_project_tool.py`), que escriben en `finish()` bajo el lease y enlazan la pieza del turno a su escena. ⚠ Las tres tablas (`creative_estudio_projects`, `creative_estudio_scenes`, `creative_estudio_scene_pieces`) las crea `ensure_schema` al primer uso porque el puente de database no es alcanzable desde la nube; su SQL es el de la futura migración (pendiente de llevarla a database). Caen en cascada con `users`. Las piezas ocultas en `creative_estudio_hidden_pieces` (si existe) no salen. Pruebas: `tests/test_creative_estudio_projects.py`.
+- Montaje del Estudio en el chat (11-12-2026): `prepare_montage` (`app/creative_estudio_montage_tool.py`) recibe los números de las piezas LISTAS del hilo (los de `get_estudio_progress`); `finish()` las resuelve, guarda el montaje en Redis y devuelve la tarjeta «Para montar» (formato «Montaje», sin coste, id opaco en `quoteId`). El clic «Montar» llama a `POST /api/uony/estudio/montages/{id}/start` (`app/creative_estudio_montage_route.py`), que en un hilo de fondo (`app/creative_estudio_montage_runner.py`) baja las piezas adoptadas de GCS, las mide (`app/creative_estudio_media_probe.py`), las sube al cubo temporal `uonify-dev-montaje-medida-…/ejecuciones/estudio/`, arma el evento del contrato de la Lambda (`app/creative_estudio_montage_plan.py`: vídeos e imágenes seguidos en V1, voz en A1, música en A2 más baja y con fundido) e invoca `uonify-dev-montaje-medida`; el MP4 va a la carpeta «Uonify» de su Drive. Permiso del rol del host: política `uonify-dev-estudio-montaje` (s3 Get/Put en ese prefijo y lambda:InvokeFunction). Pruebas: `tests/test_creative_estudio_montage.py` (valida el evento con el `contrato.py` real de la Lambda).
+- Vídeo de un plano desde su imagen de partida (10-12-2026): `prepare_shot_video` (`app/creative_estudio_shot_video.py`) toma el número de la imagen ya lista (el de `get_estudio_progress`), registra la imagen adoptada como input propio `generated` (PNG o JPEG, sin copia: el objeto ya está en `creative/users/{dueño}/assets/…`, generación fijada) y cotiza con el motor de «animar la foto» (Veo 3.1 Fast, primer fotograma, 8 s, 16:9, el único formato con precio auditado). `clips_only_record_owned_input` admite ahora `origin='generated'` para imágenes PNG/JPEG. Pruebas: `tests/test_creative_estudio_shot_video.py`.
+- Redes sociales en Nexus (dueño 11-12-2026, «conectores activos de TikTok, Facebook, Instagram, LinkedIn, Threads y X», más YouTube del boceto v3 de Estudio; migración 158): `app/social_networks.py` (OAuth de cada red y cuenta donde se publica), `app/social_publish.py` (subida del MP4 a cada API) y `app/social_routes.py` en `/api/connections/social`. Las credenciales de las apps viven en `social-apps.json` de `/run/uonify` (`youtube`, `tiktok`, `meta` para Facebook e Instagram, `threads`, `linkedin`, `x`, y `stagingBucket`/`stagingRegion` para el enlace temporal que pide Threads); sin el fichero o sin una red dentro, esa red sale `app_pending` y no se puede conectar. Se relee en cada petición. Las direcciones de vuelta que se registran en cada red son `<origen>/api/connections/social/<red>/callback`. Tokens cifrados con la encryption-key, nunca en el navegador. Publicar (`POST /{red}/publications`) es un clic del cliente con `requestId`: el mismo clic nunca publica dos veces y ningún envío se reintenta. La pieza es `jobId` (pieza de Estudio, leída del bucket de Google Cloud del cliente con su conexión) o `fileId` (MP4 de su Drive), hasta 64 MB. YouTube y TikTok publican en privado (`private_only`) hasta que la red apruebe la app. Tablas `social_connections`, `social_oauth_attempts` y `social_publications`, todas en cascada desde `users`: las define la migración 158 (SQL en `/mnt/project-files/publicar/` hasta que se publique en database) y, mientras el puente no la lleve, las crea `app/social_schema.py` con `IF NOT EXISTS` la primera vez que se usa la ruta (el mismo criterio que las piezas ocultas de Estudio).
+- Amazon Vendor (AMZ-11, dueño 04-12-2026; migración 149): la misma app y el mismo gateway OAuth que Seller, con llave propia en `amazon_vendor_connections`. Cada intento lleva su tipo (`partner` de `amazon_oauth_attempts`) y el retorno guarda en la tabla que toca; el permiso se pide en `vendorcentral.amazon.es`. Rutas en `/api/connections/amazon-vendor` (`app/amazon_routes.py` con `partner='vendor'`) y lectura de un ASIN con `summaries` y `vendorDetails` en `/api/connections/amazon-vendor/catalog/{asin}` (`app/amazon_vendor_read.py`, mercados DE, ES, FR e IT). Nace solo de lectura: ninguna llamada Vendor escribe en Amazon sin una orden expresa del dueño para esa acción. Alta de productos (dueño 11-12-2026, «probar, no publicar»): `app/amazon_vendor_listing.py` en `/api/connections/amazon-vendor/listings` busca tipos de producto (`product-types`), da los campos obligatorios de un tipo con `LISTING_PRODUCT_ONLY` (`product-types/{tipo}`) y envía la ficha a Listings Items 2021-08-01 con el código de proveedor de cada tienda como `sellerId`. `validate` usa `mode=VALIDATION_PREVIEW`: Amazon revisa la ficha y no crea nada. `publish` es el mismo PUT sin `mode`, nunca se reintenta y está cerrado (403 `publish_disabled`) salvo que exista `amazon-vendor-publish-enabled` en `/run/uonify`, que solo se crea por orden expresa del dueño. Nexus lo prueba en la ficha de Amazon Vendor («Probar una ficha»). Operativa Vendor de solo lectura (dueño 11-12-2026, «acceso por API a todo Vendor»): `app/amazon_vendor_operations.py` lee pedidos de compra (`/purchase-orders`, Vendor Orders v1 con `orderingVendorCode`), envíos (`/shipments`, Vendor Shipments v1) e informes de Retail Analytics (`/reports`, Reports 2021-06-30: ventas, tráfico, inventario, previsión y Net PPM), con ventanas de hasta 31 días. Pedidos y envíos necesitan el rol «Inventory and Order Tracking»; los informes, «Brand Analytics». Nunca confirma pedidos ni envía envíos o facturas. Remesas, co-op, disputas y penalizaciones no tienen API en Amazon. Contenido A+ (dueño 11-12-2026, «no retrabajar»): `app/amazon_vendor_aplus.py` trae el A+ del servicio anterior `uonify-api-vendor` con el mismo contrato `/api/amazon/aplus/*` que ya usa la pestaña A+ de la ficha, pero con la conexión Vendor de cada usuario. Leer (`list`, `search`, `detail`, `image-proxy`) está abierto; escribir (subir imágenes, crear o actualizar el borrador, enlazarlo al ASIN con `asinSet` y enviarlo a revisión) está cerrado con el mismo `amazon-vendor-publish-enabled` y nunca se reintenta. Logística Vendor (dueño 11-12-2026, «sobre todo logística y etiquetas»): `app/amazon_vendor_logistics.py` en `/api/connections/amazon-vendor/logistics` lee las etiquetas de transporte en PDF (`labels`, GetShipmentLabels), el estado de confirmación y recepción de cada línea de pedido (`order-status`, getPurchaseOrdersStatus) y el estado de una transacción (`transactions/{id}`). Confirmar pedidos (`acknowledgements`), el aviso de envío ASN (`shipment-confirmations`) y crear envíos para pedir recogida y etiquetas (`shipments`) comprueban los campos obligatorios, se envían una sola vez y están cerrados con el mismo `amazon-vendor-publish-enabled`. Direct Fulfillment queda para más adelante. EDI (dueño 11-12-2026, dentro de la misma conexión Vendor, sin conector aparte): `app/amazon_vendor_edi.py` trae de la Lambda anterior `uonify-edi` el fichero de stock y precios `RETAIL_FEED_<código>_<AAAAMMDD>_01.TXT` (EAN con dígito de control, SKU, título, stock, precio y moneda) en `/api/connections/amazon-vendor/edi/retail-feed/preview`. Solo lo prepara para revisarlo y descargarlo; el envío por SFTP a `eu-sftp.amazonsedi.com` necesita credenciales EDI propias y llegará cerrado con `amazon-vendor-publish-enabled`. Solo la usan las cuentas de `amazon-vendor-pilot-users.json` en `/run/uonify` (sin fichero, nadie) hasta la revisión de ciberseguridad. A diferencia de las demás listas piloto, si este fichero está mal escrito no impide arrancar: Vendor queda sin nadie y `app.settings` deja un aviso que no copia nada del fichero. Un mismo id de Amazon no puede ser a la vez Seller y Vendor: el retorno OAuth no dice de qué portal llegó el permiso, así que el gateway rechaza (`invalid_response`), antes del canje y al guardar, un id ya guardado como el otro tipo. El inicio desde Amazon (`intents`) sigue siendo solo de Seller hasta verificar en la primera autorización el dominio real de Vendor Central y el formato del `selling_partner_id` del grupo, que nunca sale del servidor. ⚠ Este código necesita la 149 en la imagen: sin ella falla también el borrado de cuenta (`amazon_vendor_connections` está en `PRIVATE_TABLES`), así que no se despliega con `migrations.lock` por debajo de la 149. Uony muestra la tarjeta de Vendor en la conversación con `show_connection` y el proveedor `amazon-vendor` (`app/connection_tools.py`; estado `amazonVendorConnection` en `services()`, sin el id del grupo). La base solo guarda esa tarjeta desde la 150 (`uony_connection_actions_valid`): ⚠ sin la 150 en la imagen, el turno en que Uony la enseñe falla al guardarse, así que tampoco se despliega con `migrations.lock` por debajo de la 150.
 - Uony primero (dueño, 18-10-2026): la conversación con Uony es la vía principal para iniciar, completar y revisar cualquier operación, sobre este mismo backend; un flujo no está terminado sin probar su recorrido conversacional por la UI real.
 
 ## Comprobaciones de esta carpeta
@@ -273,3 +360,54 @@ Las 7 migraciones de más de 500 líneas están en la lista de database.
 - Vigilancia de precios (S4): avisar si Google cambia su página de precios, para abrir el PR de `app/creative_price_table.py`. Aún no existe. En infrastructure, el compose y la prueba de la sincronización desde Parameter Store aún mencionan `creative-clips-only-rate-snapshots.json`, que el backend ya no lee.
 - Import roto (visto el 21-11 al preparar F1.5a; no lo ve el humo): `app/products.py:35` importa `.product_variants`, que no existe ni ha existido en git, así que guardar una ficha con `variants` daría un error 500. Lo decide el dueño; la congelación, levantada el 25-11, ya no lo frena.
 - Tarjeta del chat sin prueba en ningún sentido (H1 de la revisión del paso 5, ronda 2): si la adopción falla sin la prueba de que el vídeo existe ni la de que Google no lo dio, la lectura por cotización devuelve hoy `generated_delivery_failed`. Lo deciden el dueño y REA: (a) mantenerlo («Guardado pendiente», con «Comprobar de nuevo»), coherente con `_parent_generation_exactly_one_succeeded` y con la recuperación del operador; o (b) un estado propio que la web (pieza 6) pinte con su texto ya existente, `CHAT_CLIP_UNKNOWN`, y «Comprobar de nuevo». Con REA, además: `veo_poll_output_invalid` cuenta como «Sin vídeo», pero también sale con una salida que no se puede verificar (más de un vídeo, otro formato o fuera del prefijo); separar los dos casos cambia el motivo que se escribe en el ledger.
+
+
+### Contexto de MasterERP para Finanzas y Ecommerce
+
+La sesión de Uonify usa la conexión de MasterERP del usuario. El backend consulta
+`/v1/uonify/spaces` con su credencial custodiada e incluye en el selector las empresas que
+MasterERP devuelve para el tenant elegido si está habilitado `erp.finance` o si están
+habilitados `digital_sales.ecommerce` y `operations.orders.read`. La selección se revalida en
+el servidor antes de guardarse. El selector del espacio Finanzas sigue exigiendo
+`erp.finance` y sus APIs aplican los permisos financieros específicos.
+
+Al cargar el selector desde una sesión de Uonify, un vínculo heredado en
+`account_mismatch` puede recuperarse con la credencial original custodiada. El servidor
+renueva esa credencial y exige que el token firmado por Cognito conserve el mismo
+identificador de cuenta. Después vuelve a consultar los espacios y empresas autorizados.
+Si la credencial dejó de ser válida, la recuperación exige autorizar la cuenta original.
+
+El piloto de lectura en `/espacio/ecommerce/pedidos` monta el componente de Pedidos
+de Ecommerce. Sus enlaces de ficha usan rutas del shell. El subdominio de compatibilidad
+conserva sus enlaces con hash. Ambas entradas consultan la misma API canónica de Pedidos.
+
+Uonify ofrece GET de listado y ficha bajo `/api/ecommerce/v1/companies/{company}/orders`.
+El servidor obtiene la credencial de la sesión y verifica tenant, empresa, módulo y permiso
+antes de llamar a Pedidos, que aplica nuevamente su autorización. Si cambia la selección
+durante una consulta, el servidor rechaza la respuesta anterior. La pantalla vuelve a montar
+el listado o la ficha con el contexto vigente. Los controles de escritura quedan fuera del
+piloto y el Storefront público mantiene su propia entrada.
+
+Verificación en DEV pendiente de despliegue. Abrir listado y ficha directamente, recargar,
+volver al listado y repetir con una empresa con Finanzas y otra sin Finanzas. Comprobar que
+un rol de solo lectura pueda consultar, que un rol sin `operations.orders.read` sea rechazado
+y que al cambiar de empresa una ficha anterior no muestre datos del contexto previo.
+
+
+## Acceso manual a MasterERP sin activación de Uony
+
+Los adaptadores mastererp_oauth, erp_routes y ecommerce_routes exigen la sesión
+normal de require_user, incluida la guarda de baja pendiente; dejan de usar la
+guarda de suscripción de google_drive_oauth. Credenciales del ERP, pertenencia,
+contexto de empresa, permisos, origen, idempotencia y listas de rutas admitidas
+siguen comprobándose en sus capas existentes. El estado accessAllowed de la
+conexión significa sesión admisible para consultar MasterERP; no acceso concedido
+a todos los datos ni activación de IA. No se cambian identidades ni onboarding.
+
+workspace_access y las guardas de texto/voz de Uony no cambian: el chat y las
+operaciones de IA conservan su acceso y configuración propios. Las conexiones
+de Google conservan también sus requisitos; no se altera su facturación.
+Pruebas preparadas en test_erp_recovery, test_erp_routes y
+test_mastererp_connection; repetir además test_ecommerce_routes para validar
+rechazos por permisos, empresa ajena y origen. No se ha aplicado SQL, ejecutado
+estas pruebas ni desplegado esta revisión. No requiere migración.

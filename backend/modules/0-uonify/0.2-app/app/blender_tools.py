@@ -1,4 +1,5 @@
 """Uony solo puede consultar la escena autorizada o pedir una vista previa acotada."""
+import logging
 import json
 import re
 import unicodedata
@@ -12,6 +13,22 @@ from .creative_planning import CreativeTools, DECLARATIONS as CREATIVE_DECLARATI
 from .creative_preparation_tools import CreativePreparationTools, DECLARATIONS as PREPARATION_DECLARATIONS
 from .creative_text_video_tool import (DECLARATION as TEXT_VIDEO_DECLARATION, PENDING_REPLY as TEXT_VIDEO_PENDING,
                                        READS_AFTER_VIDEO, TOOL_NAME as TEXT_VIDEO_TOOL, TextVideoTools)
+from .creative_text_image_tool import (DECLARATION as TEXT_IMAGE_DECLARATION, PENDING_REPLY as TEXT_IMAGE_PENDING,
+                                       TOOL_NAME as TEXT_IMAGE_TOOL, TextImageTools)
+from .creative_estudio_photos import (DECLARATION as ESTUDIO_PHOTOS_DECLARATION, TOOL_NAME as ESTUDIO_PHOTOS_TOOL,
+                                      ELEMENTS_DECLARATION as ESTUDIO_ELEMENTS_DECLARATION,
+                                      ELEMENTS_TOOL_NAME as ESTUDIO_ELEMENTS_TOOL, EstudioPhotosTools)
+from .creative_estudio_progress_tool import (DECLARATION as ESTUDIO_PROGRESS_DECLARATION, TOOL_NAME as ESTUDIO_PROGRESS_TOOL,
+                                             EstudioProgressTools)
+from .creative_estudio_shot_video import (DECLARATION as SHOT_VIDEO_DECLARATION, PENDING_REPLY as SHOT_VIDEO_PENDING,
+                                          TOOL_NAME as SHOT_VIDEO_TOOL, ShotVideoTools)
+from .creative_audio_tools import (MUSIC_DECLARATION, MUSIC_PENDING, MUSIC_TOOL, VOICE_DECLARATION, VOICE_PENDING,
+                                   VOICE_TOOL, MusicTools, VoiceoverTools)
+from .creative_estudio_montage_tool import (DECLARATION as MONTAGE_DECLARATION, PENDING_REPLY as MONTAGE_PENDING,
+                                            TOOL_NAME as MONTAGE_TOOL, MontageTools)
+from .creative_estudio_project_tool import (DECLARATIONS as ESTUDIO_PROJECT_DECLARATIONS, NAMES as ESTUDIO_PROJECT_TOOLS,
+                                            USE_TOOL as ESTUDIO_SCENE_TOOL, EstudioProjectTools, pop_scene,
+                                            with_scene_params)
 from .products import find, fail
 from .product_guide import DECLARATION as GUIDE_DECLARATION
 from .incident_guide import IncidentTools, DECLARATIONS as INCIDENT_DECLARATIONS
@@ -19,10 +36,23 @@ from .product_materials_guide import MaterialTools, DECLARATIONS as MATERIAL_DEC
 from .product_intake import IntakeTools, DECLARATION as INTAKE_DECLARATION
 from .product_memory import ProductLinkTools, LINK_DECLARATION
 from .uony_assignment_tool import AssignmentTools, DECLARATION as ASSIGNMENT_DECLARATION
+from .uony_model_choice_tool import ModelChoiceTools, DECLARATION as MODEL_CHOICE_DECLARATION, TOOL_NAME as MODEL_CHOICE_TOOL
 from .drive_read_tools import DriveReadTools, DRIVE_READ_DECLARATIONS, DRIVE_READ_NAMES
 from .finance_read_tools import FinanceReadTools, FINANCE_READ_DECLARATIONS, FINANCE_READ_NAMES
 from .blender_metrics import record
+from .creative_estudio_next_piece import apply_next_piece, kind_mismatch, load_next_piece
 from . import blender_store as store
+
+# Piezas del Estudio que Uony prepara en el chat escrito (cotización en finish()): herramienta →
+# (atributo, respuesta provisional, error y mensaje si queda otra herramienta pendiente).
+ESTUDIO_PIECES={
+    TEXT_VIDEO_TOOL:('text_video',TEXT_VIDEO_PENDING,'video_pending','Presenta primero el vídeo preparado.'),
+    TEXT_IMAGE_TOOL:('text_image',TEXT_IMAGE_PENDING,'image_pending','Presenta primero la imagen preparada.'),
+    VOICE_TOOL:('voiceover',VOICE_PENDING,'voiceover_pending','Presenta primero la voz en off preparada.'),
+    MUSIC_TOOL:('music',MUSIC_PENDING,'music_pending','Presenta primero la música preparada.'),
+    SHOT_VIDEO_TOOL:('shot_video',SHOT_VIDEO_PENDING,'shot_pending','Presenta primero el vídeo del plano preparado.'),
+    MONTAGE_TOOL:('montage',MONTAGE_PENDING,'montage_pending','Presenta primero el montaje preparado.'),
+}
 
 DECLARATIONS=[
  {'name':'get_blender_status','description':'Consulta el estado real del Blender local vinculado y su último trabajo. Una escena guardada puede ser anterior; mira status y lastSeenAt.','parameters':{'type':'OBJECT','properties':{}}},
@@ -55,7 +85,7 @@ def form_requested(user_text):
 
 
 class BusinessTools(ProductTools):
-    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION]+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
+    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,with_scene_params(TEXT_IMAGE_DECLARATION),VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,ESTUDIO_PHOTOS_DECLARATION,ESTUDIO_ELEMENTS_DECLARATION,with_scene_params(SHOT_VIDEO_DECLARATION),MONTAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION,MODEL_CHOICE_DECLARATION]+ESTUDIO_PROJECT_DECLARATIONS+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
 
     def __init__(self,status,database,user,active,request_id,incidents=None,materials=None,thread_id=None,user_text=''):
         super().__init__(status,database,user,active)
@@ -79,12 +109,36 @@ class BusinessTools(ProductTools):
         self.creative_preparation_requested=False
         # Vídeo desde texto (paso 5, 28-11): cerrado hasta que el worker lo habilita en un turno escrito.
         self.text_video=TextVideoTools(thread_id)
+        # Imagen con Nano Banana (paso 1, 10-12): mismas reglas que el vídeo desde texto.
+        self.text_image=TextImageTools(thread_id)
+        # Voz en off y música (paso 2, 10-12): mismas reglas.
+        self.voiceover=VoiceoverTools(thread_id)
+        self.music=MusicTools(thread_id)
+        self.shot_video=ShotVideoTools(thread_id)  # Vídeo de un plano desde su imagen (10-12).
+        self.montage=MontageTools(thread_id)  # Montaje de las piezas listas, sin coste (11-12).
+        # Piloto automático (10-12): Uony lee en qué punto están las piezas del hilo. Solo lectura.
+        self.estudio_progress=EstudioProgressTools(database,user,thread_id)
+        self.estudio_projects=EstudioProjectTools(database,user,thread_id)  # Proyectos con escenas (11-12).
+        self.estudio_photos=EstudioPhotosTools(database,user)  # Fotos del cliente como referencia (11-12).
+        self.model_choice=ModelChoiceTools(database,user)  # Cambiar la IA desde el chat (11-12).
         # Texto fijo que cierra el turno sin otra llamada al modelo (ADK y clásico); finish() pone el definitivo.
         self.final_reply=None
         self.incidents=IncidentTools(incidents,user['id'],request_id)
         self.materials=MaterialTools(materials,database,user)
         self.drive_read=DriveReadTools(materials)
         self.finance_read=FinanceReadTools(database,user['id'],thread_id)  # Sin credencial hasta attach_erp (worker).
+
+    def next_piece(self):
+        if not hasattr(self,'_next_piece'):
+            try:
+                with self.database.connect() as c:
+                    self._next_piece=load_next_piece(c,self.user['id'])
+            except Exception:  # Sin ajustes legibles manda lo que pida el cliente en el chat.
+                self._next_piece=None
+        return self._next_piece
+
+    def estudio_piece(self,name):
+        return getattr(self,ESTUDIO_PIECES[name][0])
 
     def spoken_forms(self,user_text):
         """A spoken job keeps the transcript's explicit form opt-in until F1."""
@@ -103,19 +157,49 @@ class BusinessTools(ProductTools):
     def call(self,name,args):
         if name in DRIVE_READ_NAMES:
             return self.drive_read.call(name,args)
+        if name==ESTUDIO_PROGRESS_TOOL:  # Solo lectura, como Drive: no prepara ninguna acción.
+            return self.estudio_progress.call(args)
+        if name in ESTUDIO_PROJECT_TOOLS:  # Proyectos con escenas: validan o leen; escriben en finish() sin coste.
+            return self.estudio_projects.call(name,args)
+        if name==MODEL_CHOICE_TOOL:  # Guarda la preferencia del selector; rige desde el siguiente mensaje.
+            return self.model_choice.call(args)
+        if name==ESTUDIO_ELEMENTS_TOOL:  # Solo lectura: los Elementos (@nombre) del cliente (11-12).
+            return self.estudio_photos.call(args,ESTUDIO_ELEMENTS_TOOL)
+        if name==ESTUDIO_PHOTOS_TOOL:  # Solo lectura: las fotos del cliente, numeradas.
+            return self.estudio_photos.call(args)
         if name in FINANCE_READ_NAMES:  # Solo lectura, como Drive: no prepara ninguna acción.
             return self.finance_read.call(name,args)
-        if name==TEXT_VIDEO_TOOL:  # Una sola acción por mensaje, como el plan creativo.
-            if (self.pending or self.intake.prepared or self.product_link.prepared or self.assignment.prepared or
+        if name in ESTUDIO_PIECES:  # Una sola acción por mensaje, como el plan creativo.
+            tool=self.estudio_piece(name)
+            others=[self.estudio_piece(other) for other in ESTUDIO_PIECES if other!=name]
+            if (any(other.prepared for other in others) or self.pending or self.intake.prepared or self.product_link.prepared or self.assignment.prepared or
                     self.conversation_forms.present() or self.materials.sku or self.incidents.result or
                     self.creative.prepared or self.guide_sku or self.connection_actions.present()):
                 return {'error':'one_change','message':'Presenta primero la acción ya preparada.'}
-            result=self.text_video.call(args,written=not self.get('liveHandoffIntent'))
+            # Proyectos (11-12): la escena de la pieza, si la hay. Solo en estas dos: el brief del vídeo desde
+            # texto ya tiene un campo `scene` propio.
+            args,scene=pop_scene(args) if name in (TEXT_IMAGE_TOOL,SHOT_VIDEO_TOOL) else (args,None)
+            if scene:
+                linked=self.estudio_projects.call(ESTUDIO_SCENE_TOOL,scene)
+                if linked.get('error'):
+                    return linked
+            # Ajustes de la próxima pieza (boceto v3): la proporción y la calidad elegidas en pantalla mandan.
+            if name in (TEXT_IMAGE_TOOL,TEXT_VIDEO_TOOL,SHOT_VIDEO_TOOL):
+                mismatch=kind_mismatch(name,self.next_piece(),video_tool=TEXT_VIDEO_TOOL)
+                if mismatch:
+                    return mismatch
+                args=apply_next_piece(name,args,self.next_piece(),image_tool=TEXT_IMAGE_TOOL,video_tool=TEXT_VIDEO_TOOL,
+                                      shot_tool=SHOT_VIDEO_TOOL)
+            result=tool.call(args,written=not self.get('liveHandoffIntent'))
+            if result.get('error'):  # 12-12: sin esto, un rechazo de la pieza no dejaba rastro en el registro.
+                logging.getLogger(__name__).info('Estudio piece refused tool=%s error=%s fields=%s',name,
+                                                 result.get('error'),sorted((result.get('fields') or {}).items()))
             if result.get('prepared'):
-                self.final_reply=TEXT_VIDEO_PENDING
+                self.final_reply=ESTUDIO_PIECES[name][1]
             return result
-        if self.text_video.prepared and name not in READS_AFTER_VIDEO:
-            return {'error':'video_pending','message':'Presenta primero el vídeo preparado.'}
+        for piece,(attribute,_pending,error,message) in ESTUDIO_PIECES.items():
+            if getattr(self,attribute).prepared and name not in READS_AFTER_VIDEO:
+                return {'error':error,'message':message}
         if name=='get_creative_preparation':
             if args != {}:
                 return {'error':'invalid_tool','message':'Esta consulta no recibe argumentos.'}

@@ -1,6 +1,6 @@
 """Conversación real: acceso, aislamiento, historial e idempotencia en PostgreSQL."""
 from uuid import UUID
-from typing import get_args
+from typing import Annotated, get_args
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import Field, model_validator
@@ -65,6 +65,8 @@ class Message(StrictBody):
     projectId: UUID | None = Field(default=None,strict=False)
     model: Model = 'auto'
     effort: Effort = 'medium'
+    # 12-12: las fotos que el cliente adjuntó con el «+» (ids opacos del Estudio); Uony las ve.
+    photoIds: list[Annotated[UUID, Field(strict=False)]] = Field(default_factory=list, max_length=6)
 
 
 def require_expected_focus(connection, user, body):
@@ -81,6 +83,8 @@ def require_expected_focus(connection, user, body):
 
 def services(connection,user):
     amazon=connection.execute('SELECT seller_id FROM amazon_connections WHERE user_id=%s',(user['id'],)).fetchone()
+    # Vendor (149): solo si hay conexión; el id del grupo nunca sale del servidor.
+    vendor=connection.execute('SELECT 1 FROM amazon_vendor_connections WHERE user_id=%s',(user['id'],)).fetchone()
     cloud=connection.execute('SELECT status,email,google_subject,project_id,project_check FROM google_cloud_connections WHERE user_id=%s',(user['id'],)).fetchone()
     drive=connection.execute('SELECT status,email,google_subject FROM google_drive_connections WHERE user_id=%s',(user['id'],)).fetchone()
     if cloud and not connection_matches(user, cloud):
@@ -94,6 +98,7 @@ def services(connection,user):
             'products':'integrated','driveAgent':'analysis_integrated','image':'not_integrated','video':'not_integrated','liveVoice':'not_integrated','amazon':'incidents_integrated',
             'amazonIncidents':'integrated','amazonPublication':'not_integrated',
             'amazonConnection':'connected' if amazon else 'disconnected','amazonSellerId':amazon['seller_id'] if amazon else None,
+            'amazonVendorConnection':'connected' if vendor else 'disconnected',
             'blenderLocal':blender_status(connection,user,include_usage=False)}
 
 

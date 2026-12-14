@@ -64,10 +64,12 @@ def test_cloud_binding_encryption_selection_and_disconnect(environment):
         assert client.get('/api/connections/google-cloud/projects').json()['projects'][0]['id']=='customer-project'
         assert client.put('/api/connections/google-cloud/project',json={'projectId':'another-project'}).status_code==403
         assert client.put('/api/connections/google-cloud/project',json={'projectId':'../../secrets'}).status_code==400
-        result=client.put('/api/connections/google-cloud/project',json={'projectId':'customer-project'})
-        assert result.json()['connection']['checks']['ready'] is False
-        assert result.json()['connection']['checks']['credits']=='unverified'
-        assert client.get('/api/connections/google-cloud').json()['connection']['projectId']=='customer-project'
+        result=client.put('/api/connections/google-cloud/project',json={'projectId':'customer-project'}).json()
+        assert result['candidate']['checks']['ready'] is False and result['candidate']['prepared'] is False
+        assert result['candidate']['checks']['credits']=='unverified'
+        # Elegir solo consulta el proyecto: Uony no cambia de proyecto hasta que su preparación diga «Listo».
+        assert result['connection']['projectId'] is None and result['connection']['checks'] is None
+        assert client.get('/api/connections/google-cloud').json()['connection']['projectId'] is None
         cloud.fail='reauthorize'
         assert client.get('/api/connections/google-cloud/projects').status_code==409
         assert client.get('/api/connections/google-cloud').json()['connection']['status']=='reauthorize'

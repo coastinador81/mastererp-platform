@@ -58,6 +58,13 @@ from .creative_google_preflight_client import GoogleCreativeHttpClient
 from .creative_google_preflight_receipt import google_preflight_receipt
 
 _REQUIRED_SERVICES = ("aiplatform.googleapis.com", "storage.googleapis.com")
+# La voz en off del Estudio (Chirp 3 HD) la sirve Cloud Text-to-Speech, no Vertex.
+_TTS_REQUIRED_SERVICES = ("storage.googleapis.com", "texttospeech.googleapis.com")
+
+
+def _required_services(request) -> tuple[str, ...]:
+    from .creative_cloud_tts_contracts import CloudTtsRequest
+    return _TTS_REQUIRED_SERVICES if isinstance(request, CloudTtsRequest) else _REQUIRED_SERVICES
 
 
 class ClipsOnlyLiveProviderError(ValueError):
@@ -176,7 +183,7 @@ class ClipsOnlyLiveProvider:
         try:
             preflight = creative_google_preflight(
                 GoogleCreativeHttpClient(self._session_factory()), token, catalog,
-                request.model, _REQUIRED_SERVICES, now=now)
+                request.model, _required_services(request), now=now)
             preflight_receipt = google_preflight_receipt(preflight, catalog, now=now)
         except ValueError as error:
             # F3-split: PRESERVA el código fino de CAPA 1 que porte creative_google_preflight (PROJECT_INACTIVE/

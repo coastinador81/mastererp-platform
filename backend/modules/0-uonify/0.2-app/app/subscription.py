@@ -2,7 +2,7 @@
 from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import Field
-from .onboarding import StrictBody, require_user, onboarding_state
+from .onboarding import StrictBody, require_user, onboarding_state, profile_required
 from .security import require_origin
 from .billing_sync import subscription_payload
 from .account_deletion_identity import trial_was_used
@@ -52,8 +52,9 @@ def routes(settings, database, stripe=None):
         require_origin(request, settings.origin)
         with database.connect() as connection:
             user = require_user(connection, request)
-            if onboarding_state(connection, user)['onboarding']['step'] != 'pending':
-                raise HTTPException(409, detail={'error': 'profile_required', 'message': 'Completa tus datos antes de elegir la suscripción.'})
+            state = onboarding_state(connection, user)
+            if state['onboarding']['step'] != 'pending':
+                raise profile_required(409, 'Completa tus datos antes de elegir la suscripción.', state)
             pending = connection.execute("SELECT interval FROM billing_checkouts WHERE user_id=%s AND status IN ('creating','open')", (user['id'],)).fetchone()
             if pending and pending['interval'] != body.interval:
                 raise HTTPException(409, detail={'error': 'checkout_open', 'message': 'Ya tienes un checkout abierto. Retoma esa modalidad antes de cambiarla.'})

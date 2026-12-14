@@ -17,7 +17,7 @@ Errores con {"error","message"} genéricos, en español llano y sin encadenar ca
 from __future__ import annotations
 
 import hashlib
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import requests
 from cryptography.fernet import Fernet
@@ -38,7 +38,8 @@ from .onboarding import require_user
 from .security import require_origin
 
 RUTA = "/api/uony/estudio/elements"
-TIPOS = ("character", "product", "place", "style")
+# 11-12-2026 (dueño): Estilo retirado; la luz, el ángulo y la cámara van en la indicación de cada plano.
+TIPOS = ("character", "product", "place")
 MAX_NOMBRE = 120
 MAX_FOTOS = 3
 # Firma mínima por tipo admitido: el tipo declarado por el navegador debe casar con los bytes.
@@ -214,5 +215,64 @@ def routes(settings, database, cloud):
         tipo, nombre, fotos = await _leer_peticion(request)
         elemento = await run_in_threadpool(_crear, request, tipo, nombre, fotos)
         return JSONResponse({"element": elemento}, status_code=201)
+
+    # Boceto v3 (11-12-2026): cada elemento se puede renombrar, cambiar de tipo y borrar. Borrar quita el elemento y
+    # su lista de fotos; las fotos siguen siendo del cliente (las piezas ya creadas no cambian).
+    def _elemento_propio(c, owner_id: str, element_id: str):
+        try:
+            eid = str(UUID(element_id))
+        except (ValueError, TypeError):
+            _fallar(404, "element_not_found", "Ese elemento no existe.")
+        row = c.execute("SELECT id,type,name FROM creative_elements WHERE user_id=%s AND id=%s",
+                        (owner_id, eid)).fetchone()
+        if not row:
+            _fallar(404, "element_not_found", "Ese elemento no existe.")
+        return row
+
+    @router.delete(RUTA + "/{element_id}")
+    def borrar(element_id: str, request: Request):
+        require_origin(request, settings.origin)
+        with database.connect() as c:
+            user = _active_user(c, require_user(c, request))
+            owner_id = str(user["id"])
+            row = _elemento_propio(c, owner_id, element_id)
+            c.execute("DELETE FROM creative_element_references WHERE user_id=%s AND element_id=%s",
+                      (owner_id, row["id"]))
+            c.execute("DELETE FROM creative_elements WHERE user_id=%s AND id=%s", (owner_id, row["id"]))
+        return {"id": str(row["id"]), "deleted": True}
+
+    @router.patch(RUTA + "/{element_id}")
+    async def editar(element_id: str, request: Request):
+        require_origin(request, settings.origin)
+        try:
+            body = await request.json()
+        except ValueError:
+            _invalido("Petición no válida.")
+        if not isinstance(body, dict) or not body or not set(body) <= {"name", "type"}:
+            _invalido("Petición no válida.")
+        tipo, nombre = body.get("type"), body.get("name")
+        if tipo is not None and tipo not in TIPOS:
+            _invalido("Elige Personaje, Producto u objeto o Lugar.")
+        if nombre is not None:
+            if not isinstance(nombre, str) or not nombre.strip() or len(nombre.strip()) > MAX_NOMBRE:
+                _invalido("Escribe un nombre de 1 a 120 caracteres.")
+            nombre = nombre.strip()
+
+        def _guardar():
+            with database.connect() as c:
+                user = _active_user(c, require_user(c, request))
+                owner_id = str(user["id"])
+                row = _elemento_propio(c, owner_id, element_id)
+                if nombre is not None and nombre.lower() != row["name"].strip().lower():
+                    _nombre_libre(c, owner_id, nombre)
+                nuevo_nombre, nuevo_tipo = nombre or row["name"], tipo or row["type"]
+                c.execute("UPDATE creative_elements SET name=%s,type=%s WHERE user_id=%s AND id=%s",
+                          (nuevo_nombre, nuevo_tipo, owner_id, row["id"]))
+                count = c.execute(
+                    "SELECT count(*) AS n FROM creative_element_references WHERE user_id=%s AND element_id=%s",
+                    (owner_id, row["id"])).fetchone()
+            return {"id": str(row["id"]), "type": nuevo_tipo, "name": nuevo_nombre, "photoCount": int(count["n"])}
+
+        return {"element": await run_in_threadpool(_guardar)}
 
     return router

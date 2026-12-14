@@ -1,8 +1,9 @@
-"""Conexión de Uony con ERP · Finanzas, como la de Drive: ventana OAuth (code + PKCE S256, state y
+"""Conexión de Uonify con MasterERP, como la de Drive: ventana OAuth (code + PKCE S256, state y
 nonce) contra el cliente web público de Cognito del ERP. El servidor canjea y custodia los tokens;
 la web solo ve el estado, el correo y los ids que necesita para elegir espacio y empresa. Solo
 lectura: los permisos los decide el ERP en cada llamada (Consultor C3, C4, C7 y C8)."""
 import logging
+from typing import Literal
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 from cryptography.fernet import Fernet, InvalidToken
@@ -11,8 +12,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import Field
 from .security import SESSION_COOKIE, digest, random_token, require_origin, set_cookie, clear_cookie, limit_start
 from .onboarding import require_user, StrictBody
-from .access import workspace_access
-from .google_drive_oauth import entitled
+from .onboarding import require_user as entitled
 from .mastererp_config import load_mastererp_config
 from .mastererp_types import ErpError
 from . import mastererp_api as api
@@ -24,13 +24,15 @@ logger = logging.getLogger(__name__)
 BASE = '/api/connections/erp'
 COOKIE = 'uonify_erp_oauth'
 FINANCE_MODULE = 'erp.finance'
+ECOMMERCE_MODULE = 'digital_sales.ecommerce'
+ORDERS_READ = 'operations.orders.read'
 UUID_PATTERN = r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 FAILURES = {
     'erp_reconnect': (409, 'Vuelve a conectar tu cuenta del ERP para continuar.'),
     'erp_not_linked': (409, 'Tu cuenta del ERP aún no tiene acceso a ningún espacio. Pide acceso a quien lo administra.'),
     'erp_selection_required': (409, 'Elige primero el espacio y la empresa del ERP.'),
     'erp_changed': (409, 'La conexión del ERP ha cambiado. Vuelve a intentarlo.'),
-    'erp_denied': (403, 'Tu cuenta del ERP no tiene Finanzas en ese espacio o en esa empresa.'),
+    'erp_denied': (403, 'Tu cuenta de MasterERP no tiene acceso a ese espacio o a esa empresa.'),
     'erp_not_found': (404, 'Ese espacio o esa empresa ya no está disponible.'),
     'erp_invalid': (400, 'Revisa los datos enviados.'),
     'erp_unavailable': (503, 'No podemos consultar el ERP ahora. Inténtalo de nuevo en unos minutos.'),
@@ -39,6 +41,7 @@ FAILURES = {
 
 class StartBody(StrictBody):
     popup: bool = False
+    service: Literal['erp', 'ecommerce'] = 'erp'
 
 
 class SelectionBody(StrictBody):
@@ -46,9 +49,61 @@ class SelectionBody(StrictBody):
     companyId: str | None = Field(default=None, pattern=UUID_PATTERN)
 
 
+def can_read_orders(context):
+    return ECOMMERCE_MODULE in context['modules'] and ORDERS_READ in context['permissions']
+
+
+def selectable_companies(context):
+    if not context:
+        return []
+    has_ecommerce_operations = (
+        ECOMMERCE_MODULE in context['modules']
+        and 'erp.operations' in context['modules']
+        and any(permission in context['permissions'] for permission in (
+            'operations.nodes.read', 'operations.routes.read', 'operations.preparation.read',
+        ))
+    )
+    has_store_access = (ECOMMERCE_MODULE in context['modules']
+                        and 'digital_sales.ecommerce.read' in context['permissions'])
+    has_catalog_access = (
+        ECOMMERCE_MODULE in context['modules'] and 'erp.catalog' in context['modules']
+        and any(permission in context['permissions'] for permission in (
+            'catalog.products.read', 'catalog.categories.read', 'catalog.attributes.read',
+            'catalog.brands.read', 'catalog.suppliers.read', 'catalog.inventory.read',
+        ))
+    )
+    if (FINANCE_MODULE in context['modules'] or can_read_orders(context)
+            or has_ecommerce_operations or has_store_access or has_catalog_access):
+        return context['companies']
+    return []
+
+
 def failure(error):
     status_code, message = FAILURES[error.code]
     return JSONResponse({'error': error.code, 'message': message}, status_code=status_code)
+
+
+def resolve_context(token, current, spaces):
+    """Canonical initial selection shared by connection and unified login."""
+    try:
+        found = [space['id'] for space in spaces(token)['spaces']]
+    except ErpError as error:
+        if error.code == 'erp_not_linked':
+            return 'not_linked', None, None
+        raise
+    if current and current['tenant_id'] and str(current['tenant_id']) in found:
+        return ('connected', str(current['tenant_id']),
+                str(current['company_id']) if current['company_id'] else None)
+    if len(found) != 1:
+        return 'connected', None, None
+    try:
+        context = spaces(token, found[0])['context']
+    except ErpError:
+        return 'connected', None, None
+    companies = selectable_companies(context)
+    if not companies:
+        return 'connected', None, None
+    return 'connected', found[0], companies[0]['id'] if len(companies) == 1 else None
 
 
 def routes(settings, database):
@@ -68,11 +123,25 @@ def routes(settings, database):
         return error.code
 
     def directory(user_id, tenant_id):
-        """Espacios y, del espacio elegido, las empresas con Finanzas, leídos con el token del servidor."""
+        """Espacios y, del espacio elegido, las empresas autorizadas para los espacios integrados, leídos con el token del servidor."""
         token, current = store.access_token(database, settings, user_id, config=config)
         try:
             try:
-                data = spaces(token, tenant_id)
+                try:
+                    data = spaces(token, tenant_id)
+                except ErpError as error:
+                    if error.code != 'erp_reconnect':
+                        raise
+                    # Only this read is retried, once, with a newly minted token.
+                    token, current = store.access_token(database, settings, user_id, config=config, force_refresh=True)
+                    try:
+                        data = spaces(token, tenant_id)
+                    except ErpError as retry_error:
+                        if retry_error.code == 'erp_reconnect':
+                            # A fresh token was rejected: don't label a valid refresh
+                            # credential as expired or invite repeated sign-ins.
+                            raise ErpError('erp_unavailable') from None
+                        raise
             except ErpError as error:
                 if not tenant_id or error.code not in ('erp_denied', 'erp_not_found'):
                     raise
@@ -81,9 +150,8 @@ def routes(settings, database):
             remember(user_id, current, error)
             raise
         context = data.get('context')
-        finance = bool(context and FINANCE_MODULE in context['modules'])
         # Módulos y permisos del contexto: la web solo los usa para enseñar u ocultar apartados.
-        return {'spaces': data['spaces'], 'companies': context['companies'] if finance else [],
+        return {'spaces': data['spaces'], 'companies': selectable_companies(context),
                 'modules': list(context['modules']) if context else [],
                 'permissions': list(context['permissions']) if context else [],
                 **({'module_catalog': list(context['module_catalog'])}
@@ -93,10 +161,10 @@ def routes(settings, database):
     def status(request: Request):
         with database.connect() as connection:
             user = require_user(connection, request)
-            allowed = workspace_access(connection, user)['status'] == 'allowed'
+            allowed = True  # Authenticated session; MasterERP authorizes modules and company below.
             row = store.load(connection, user['id'])
         listing, error = None, None
-        if allowed and row and row['status'] == 'connected':
+        if allowed and row and row['status'] in ('connected', 'account_mismatch'):
             try:
                 listing = directory(user['id'], str(row['tenant_id']) if row['tenant_id'] else None)
             except ErpError as failed:
@@ -110,8 +178,11 @@ def routes(settings, database):
     @router.post(BASE + '/start')
     def start(request: Request, body: StartBody = StartBody()):
         require_origin(request, settings.origin)
+        if settings.login_provider == 'cognito_google':
+            return JSONResponse({'error':'central_login_managed','message':'El acceso se gestiona desde el inicio de sesión.'},status_code=409)
         limit_start(database, request)
-        state = ('erp_popup_' if body.popup else 'erp_') + random_token()
+        prefix = 'erp_popup_' if body.popup else 'erp_ecommerce_' if body.service == 'ecommerce' else 'erp_'
+        state = prefix + random_token()
         browser, nonce, verifier = random_token(), random_token(), random_token()
         session = digest(request.cookies.get(SESSION_COOKIE, ''))
         expires = datetime.now(timezone.utc) + timedelta(minutes=10)
@@ -126,7 +197,8 @@ def routes(settings, database):
             if body.popup:
                 connection.execute('INSERT INTO erp_popup_flows(id,user_id,session_hash,expires_at) VALUES(%s,%s,%s,%s)',
                                    (digest(state), user['id'], session, expires))
-        response = JSONResponse({'authUrl': cognito.authorization_url(config, settings.origin, state, nonce, verifier),
+        options = {'identity_provider': 'Google'} if settings.login_provider == 'cognito_google' else {}
+        response = JSONResponse({'authUrl': cognito.authorization_url(config, settings.origin, state, nonce, verifier, **options),
                                  'flowId': digest(state) if body.popup else None})
         set_cookie(response, COOKIE, browser, 600, '/api/auth')
         return response
@@ -167,7 +239,7 @@ def routes(settings, database):
         except ErpError as error:
             return failure(error)
         context = data['context']
-        companies = context['companies'] if FINANCE_MODULE in context['modules'] else []
+        companies = selectable_companies(context)
         if company is None and len(companies) == 1:
             company = companies[0]['id']
         if not companies or (company is not None and company not in {item['id'] for item in companies}):
@@ -187,6 +259,8 @@ def routes(settings, database):
         require_origin(request, settings.origin)
         with database.connect() as connection:
             user = require_user(connection, request)
+            if settings.login_provider == 'cognito_google':
+                return JSONResponse({'error':'central_login_managed','message':'Para salir utiliza Cerrar sesión.'},status_code=409)
             refresh_encrypted = store.remove(connection, user['id'])
         if refresh_encrypted:
             try:
@@ -201,32 +275,13 @@ def routes(settings, database):
         response = finish_popup(database, request, request.query_params.get('state', ''), error)
         if response is None:
             # Vuelve a la app, no a «/?…»: la puerta de DEV deja «/» en la portada salvo las vueltas de APPQ.
-            response = RedirectResponse(settings.origin + '/espacio?service=erp&erp=' + (error or 'return'), status_code=303)
+            service = 'ecommerce' if request.query_params.get('state', '').startswith('erp_ecommerce_') else 'erp'
+            response = RedirectResponse(settings.origin + '/espacio?service=' + service + '&erp=' + (error or 'return'), status_code=303)
         clear_cookie(response, COOKIE, '/api/auth')
         return response
 
     def linked(token, current):
-        """(estado, espacio, empresa) según el ERP. Se conserva la elección previa de la misma cuenta
-        si su espacio sigue disponible; con un solo espacio y una sola empresa con Finanzas, se eligen."""
-        try:
-            found = [space['id'] for space in spaces(token)['spaces']]
-        except ErpError as error:
-            if error.code == 'erp_not_linked':
-                return 'not_linked', None, None
-            raise
-        if current and current['tenant_id'] and str(current['tenant_id']) in found:
-            return ('connected', str(current['tenant_id']),
-                    str(current['company_id']) if current['company_id'] else None)
-        if len(found) != 1:
-            return 'connected', None, None
-        try:
-            context = spaces(token, found[0])['context']
-        except ErpError:
-            return 'connected', None, None
-        companies = context['companies'] if FINANCE_MODULE in context['modules'] else []
-        if not companies:
-            return 'connected', None, None
-        return 'connected', found[0], companies[0]['id'] if len(companies) == 1 else None
+        return resolve_context(token, current, spaces)
 
     def link(request, user_id, current, tokens, nonce):
         identity = cognito.validate_id_token(config, tokens['id_token'], nonce)

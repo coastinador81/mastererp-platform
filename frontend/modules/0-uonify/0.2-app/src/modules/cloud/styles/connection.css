@@ -35,3 +35,10 @@
 .cld-identity-rule { margin: 16px 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); color: var(--text); font-size: 13px; }
 .cld-identity-rule p { margin: 8px 0; line-height: 1.6; overflow-wrap: anywhere; }
 .cld-identity-rule small { display: block; color: var(--muted); line-height: 1.6; }
+.cld-checks dd[data-tone="attention"] { color: var(--uon-auth-text); font-weight: 600; }
+.cld-checks dd[data-tone="active"] { color: var(--uon-auth-action); font-weight: 600; }
+.cld-consent { display: flex; align-items: flex-start; gap: 10px; margin: 18px 0 0; color: var(--uon-auth-text); font-size: 13px; line-height: 1.5; }
+.cld-consent input { flex: 0 0 18px; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--uon-auth-action); }
+.cld-connect .cld-consent input:focus-visible { outline: 2px solid var(--uon-auth-action); outline-offset: 3px; }
+.cld-connect .cld-actions a { margin: 0; min-width: 0; font-size: 12px; text-decoration: none; }
+.cld-actions a.uon-onboard-back { display: inline-flex; align-items: center; }

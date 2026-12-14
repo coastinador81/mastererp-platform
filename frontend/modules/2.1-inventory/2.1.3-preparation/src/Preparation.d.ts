@@ -1,0 +1,9 @@
+import type { ComponentProps, ComponentType } from 'react';
+import type Orders from '../../../2.3-ecommerce/2.3.1-orders/src/Orders.jsx';
+
+declare const View: ComponentType<{
+  runtime: ComponentProps<typeof Orders>['runtime'] & { orderHref?: (id: string) => string };
+  recordId?: string;
+}>;
+
+export default View;
