@@ -72,6 +72,15 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
   const holdPoint = useRef({ x: 0, y: 0 });
   const [dragArmed, setDragArmed] = useState(false);
   const dropPending = useRef(false);
+  // A long press owns the touch gesture until release; ordinary scrolling stays native.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !dragArmed) return;
+    const preventPageScroll = (event: TouchEvent) => {
+      if (event.cancelable) event.preventDefault();
+    };
+    document.addEventListener('touchmove', preventPageScroll, { passive: false });
+    return () => document.removeEventListener('touchmove', preventPageScroll);
+  }, [dragArmed]);
   const suppressProductTap = useCallback(() => {
     suppressProductTapRef.current = true;
     if (suppressTapTimer.current) clearTimeout(suppressTapTimer.current);
