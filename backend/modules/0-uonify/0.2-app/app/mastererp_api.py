@@ -93,6 +93,13 @@ def spaces(config, credential_or_token, tenant_id: str | None = None, *, client:
         'permissions': list(context['permissions']), 'companies': _company_names(context['companies'])}}
     if result['context'] is not None and 'module_catalog' in context:
         result['context']['module_catalog'] = [dict(item) for item in context['module_catalog']]
+    if result['context'] is not None:
+        for key in ('default_locale', 'preferred_locale'):
+            value = context.get(key)
+            if value is not None:
+                if not isinstance(value, str) or not re.fullmatch(r'[a-z]{2}(?:-[A-Z]{2})?', value):
+                    raise _invalid('spaces')
+                result['context'][key] = value
     return result
 
 

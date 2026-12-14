@@ -411,3 +411,23 @@ Pruebas preparadas en test_erp_recovery, test_erp_routes y
 test_mastererp_connection; repetir además test_ecommerce_routes para validar
 rechazos por permisos, empresa ajena y origen. No se ha aplicado SQL, ejecutado
 estas pruebas ni desplegado esta revisión. No requiere migración.
+
+
+## Proyección del idioma de MasterERP
+
+El cliente `mastererp_api.spaces` valida y conserva `default_locale` y
+`preferred_locale` opcionales. Las rutas de estado y selección proyectan solo
+esos datos a `connection.localization`; no envían tokens o identidades internas.
+Las versiones anteriores de la API sin estos campos conservan compatibilidad.
+
+Para el valor heredado `es` (alta antigua que ignoraba locale), el servidor puede
+recuperar la elección original de `admin_customer_intakes` del tenant ya
+autorizado. Solo una elección única y regional válida se utiliza; no se deduce
+idioma del país/dominio, no se sobrescribe un locale regional explícito y no se
+escriben datos. Esta transición permite respetar el alta original de Salas sin
+un backfill SQL implícito. Un conflicto de registros mantiene el valor de origen.
+
+Las pruebas unitarias `test_mastererp_api.py` y `test_mastererp_localization.py`
+se añaden a la QA local y a la lista explícita del CI backend. Pendientes de
+ejecución por Andrea. También hay cambios en la Lambda de espacios y el servicio
+de altas: la publicación de la imagen de Uonify por sí sola no los despliega.

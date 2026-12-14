@@ -28,10 +28,10 @@ const invitationKey = () => `mastererp.storefront.invitation:${storefrontScope()
 const returnKey = () => `mastererp.storefront.auth-return:${storefrontScope()}`;
 let consumedReturnPath = '';
 
-function rememberAuthReturn() {
+function rememberAuthReturn(destination?: string) {
   if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') return;
   consumedReturnPath = '';
-  sessionStorage.setItem(returnKey(), authReturnPathForLogin(window.location, sessionStorage.getItem(returnKey())));
+  sessionStorage.setItem(returnKey(), destination ? safeAuthReturnPath(destination) : authReturnPathForLogin(window.location, sessionStorage.getItem(returnKey())));
 }
 
 export function consumeAuthReturnPath() {
@@ -74,8 +74,8 @@ export function sessionEmail() {
 const nativeAuthPending = () => {
   Alert.alert('Acceso desde la app', 'El acceso seguro de la app todavía requiere configurar el retorno de Cognito. Mientras tanto, inicia sesión desde tienda-dev.uonify.com.');
 };
-export const startLogin = (provider?: 'Google') => Platform.OS === 'web'
-  ? (rememberAuthReturn(), login(effectiveAuthConfig, {
+export const startLogin = (provider?: 'Google', destination?: string) => Platform.OS === 'web'
+  ? (rememberAuthReturn(destination), login(effectiveAuthConfig, {
     ...(provider ? { identityProvider: provider } : {}),
     prompt: 'login',
   }))

@@ -13,7 +13,7 @@ export default function PointsPage() {
   const brand = useBrand();
 
   if (loading && !catalog) {
-    return <Screen><AppLoading title={t('A carregar a loja…', 'Cargando tienda…')} /></Screen>;
+    return <Screen><AppLoading title={t("storefront.e3ab55c7f6d42b3dc5d0")} /></Screen>;
   }
 
   return <Screen>
@@ -21,20 +21,20 @@ export default function PointsPage() {
       <View style={[styles.icon, { backgroundColor: brand.primarySoft }]}>
         <Ionicons name="star-outline" size={26} color={brand.primaryDark} />
       </View>
-      <Text accessibilityRole="header" style={styles.title}>{t('Os seus pontos', 'Tus puntos')}</Text>
-      {catalog && <Text style={[styles.status, { color: brand.primaryDark, backgroundColor: brand.primarySoft }]}>{t('Programa ainda não disponível', 'Programa todavía no disponible')}</Text>}
+      <Text accessibilityRole="header" style={styles.title}>{t("storefront.8432a837d1cd74cbb25c")}</Text>
+      {catalog && <Text style={[styles.status, { color: brand.primaryDark, backgroundColor: brand.primarySoft }]}>{t("storefront.fa801083bdfae4205367")}</Text>}
       <Text style={styles.message}>
         {catalog
           ? t(`O programa de pontos de ${catalog.store.name} ainda não está ativo. Pode continuar a comprar normalmente.`, `El programa de puntos de ${catalog.store.name} todavía no está activo. Puedes seguir comprando normalmente.`)
-          : error || t('Não foi possível carregar a informação da loja.', 'No pudimos cargar la información de esta tienda.')}
+          : error || t("storefront.63129e3cc94341fd3e36")}
       </Text>
       {catalog ? <Link href="/catalog" asChild>
         <Pressable style={StyleSheet.flatten([styles.button, { backgroundColor: brand.primary }])}>
-          <Text style={[styles.buttonText, { color: brand.onPrimary }]}>{t('Continuar a comprar', 'Seguir comprando')}</Text>
+          <Text style={[styles.buttonText, { color: brand.onPrimary }]}>{t("storefront.1787db3cfd7e3cf440fa")}</Text>
         </Pressable>
       </Link> : <Pressable accessibilityRole="button" onPress={() => void refreshCatalog()}
         style={[styles.button, { backgroundColor: brand.primary }]}>
-        <Text style={[styles.buttonText, { color: brand.onPrimary }]}>{t('Tentar novamente', 'Reintentar')}</Text>
+        <Text style={[styles.buttonText, { color: brand.onPrimary }]}>{t("storefront.eea48b48291770f153b1")}</Text>
       </Pressable>}
     </View>
   </Screen>;

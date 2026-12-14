@@ -15,6 +15,7 @@ from .repository import EcommerceRepository
 from .media import StoreMedia
 from .phone import normalize_phone, profile_country
 from .discovery import validate_discovery_configuration as _validate_discovery_configuration
+from .localization import validate_localization
 
 
 def _database_failure(error):
@@ -35,6 +36,7 @@ def _validate_payment_configuration(changes):
     configuration = changes["configuration"]
     if not isinstance(configuration, dict):
         raise HttpError(400, "Invalid store configuration", code="invalid_request")
+    validate_localization(configuration)
     support = configuration.get("customerSupport", {})
     if not isinstance(support, dict):
         raise HttpError(400, "Invalid customer support configuration", code="invalid_store_contact")
@@ -257,6 +259,7 @@ def _request(event, repository, public=False, media=None):
     if method == "POST" and not store_id:
         if not {"node_id", "domain", "name"} <= payload.keys():
             raise HttpError(400, "node_id, domain and name are required", code="invalid_request")
+        _validate_payment_configuration(payload.get("changes", {}))
         return 201, repository.configure(company_id, None, payload)
     if method == "PATCH" and store_id:
         if "version" not in payload or "changes" not in payload:

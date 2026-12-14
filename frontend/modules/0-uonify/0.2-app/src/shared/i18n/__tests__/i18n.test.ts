@@ -1,9 +1,9 @@
 import { AVAILABLE_LOCALES, DEFAULT_LOCALE, isAvailable, isLocale, getLocale, setLocale, t } from '@/shared/i18n';
 
 describe('andamiaje i18n', () => {
-  test('el español de España es el idioma por defecto y el único disponible hoy', () => {
+  test('admite español regional y portugués de Portugal, sin habilitar inglés sin catálogo', () => {
     expect(DEFAULT_LOCALE).toBe('es-ES');
-    expect([...AVAILABLE_LOCALES]).toEqual(['es-ES']);
+    expect([...AVAILABLE_LOCALES]).toEqual(['es-ES', 'es-VE', 'pt-PT']);
     expect(isAvailable('es-ES')).toBe(true);
     expect(isAvailable('en')).toBe(false);
     expect(isLocale('es-ES')).toBe(true);

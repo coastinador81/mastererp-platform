@@ -6,6 +6,9 @@ on:
     paths:
       - 'frontend/modules/2.3-ecommerce/2.3.2-stores/storefront/**'
       - 'frontend/shared/auth/**'
+      - 'frontend/shared/i18n/**'
+      - 'frontend/modules/2.3-ecommerce/src/messages/**'
+      - 'frontend/modules/2.3-ecommerce/src/message-catalogs.mjs'
       - '.github/workflows/publish-storefront-dev.yml'
       - '.github/actions/publish-frontend/**'
 permissions:

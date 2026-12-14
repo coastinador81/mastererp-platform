@@ -7,7 +7,7 @@ import type { LanguageCode } from '../../model/types';
 
 /**
  * Selector de idioma «mundito»: un globo con el idioma actual que despliega la
- * lista (Configuración → Cuenta). Español por defecto; el inglés aparece sin
+ * lista (Configuración → Cuenta). Español regional y portugués; el inglés aparece sin
  * poder elegirse hasta que exista la traducción de la app
  * (ver `LANGUAGE_OPTIONS`). El selector nunca va en la cabecera del chat.
  */

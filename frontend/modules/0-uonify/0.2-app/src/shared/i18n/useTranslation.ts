@@ -7,11 +7,14 @@
 import { useSyncExternalStore } from 'react';
 import { type Locale } from './locales';
 import { esES, type Messages } from './messages/es-ES';
+import { ptPT } from './messages/pt-PT';
 import { getLocale, setLocale, subscribeLocale } from './store';
 
 /** Catálogos cargados. Cada idioma nuevo se añade aquí con la forma de `Messages`. */
 const CATALOGS: Partial<Record<Locale, Messages>> = {
   'es-ES': esES,
+  'es-VE': esES,
+  'pt-PT': ptPT,
 };
 
 function catalogFor(locale: Locale): Messages {

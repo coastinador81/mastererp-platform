@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useBrand } from '../brand';
 import { formatStoreMoney } from '../money';
-import { isPortugueseStore, storeCopy as t } from '../storefront-copy';
+import { storeCopy as t, storeLocale } from '../storefront-copy';
 import { colors } from '../theme';
 import { AnimatedCheck } from './AnimatedCheck';
 import { CopyOrderNumber } from './CopyOrderNumber';
@@ -27,15 +27,15 @@ export function OrderSuccess({ id, number, total, currency, paid, payment, verif
   const displayedCurrency = currency ?? confirmedAmount?.currency;
   return <View style={styles.page}>
     {paid ? <AnimatedCheck /> : <View style={styles.received}><Ionicons name="receipt-outline" size={42} color={brand.primary}/></View>}
-    <Text accessibilityRole="header" style={[styles.title, { color: brand.primary }]}>{paid ? t('Pagamento confirmado!', '¡Pago confirmado!') : t('Encomenda recebida!', '¡Pedido recibido!')}</Text>
-    <Text accessibilityLiveRegion="polite" style={styles.copy}>{paid ? t('O servidor confirmou o pagamento da sua encomenda.', 'El servidor confirmó el pago de tu pedido.') : verification ? t('Recebemos a encomenda. O pagamento aguarda validação.', 'Recibimos el pedido. El pago está pendiente de validación.') : t('Recebemos a encomenda. O pagamento será efetuado na entrega ou recolha.', 'Recibimos el pedido. El pago se realizará al entregar o recoger.')}</Text>
+    <Text accessibilityRole="header" style={[styles.title, { color: brand.primary }]}>{paid ? t("storefront.692f5bc03532a784b270") : t("storefront.3ee44e9d09f922ae6043")}</Text>
+    <Text accessibilityLiveRegion="polite" style={styles.copy}>{paid ? t("storefront.c1cad21bd4bdabfc2cbc") : verification ? t("storefront.fa81f2b62c23474db5af") : t("storefront.115fa20bf6e431a6dc7a")}</Text>
     <View style={styles.summary}>
-      <View style={styles.row}><View style={styles.flex}><Text style={styles.label}>{t('Número da encomenda', 'Número de pedido')}</Text><Text selectable style={[styles.value, { color: brand.primary }]}>{number}</Text></View><CopyOrderNumber value={number} /></View>
-      {typeof displayedTotal === 'number' && Number.isFinite(displayedTotal) && displayedCurrency && <View style={styles.row}><Text style={styles.label}>{t('Total da encomenda', 'Total del pedido')}</Text><Text style={[styles.value, { color: brand.primary }]}>{formatStoreMoney(displayedTotal, displayedCurrency, isPortugueseStore ? 'pt-PT' : 'es-VE')}</Text></View>}
-      <View style={styles.row}><Text style={styles.label}>{t('Pagamento', 'Pago')}</Text><Text style={styles.payment}>{payment}</Text></View>
+      <View style={styles.row}><View style={styles.flex}><Text style={styles.label}>{t("storefront.0d752aea0490e6a9ea6c")}</Text><Text selectable style={[styles.value, { color: brand.primary }]}>{number}</Text></View><CopyOrderNumber value={number} /></View>
+      {typeof displayedTotal === 'number' && Number.isFinite(displayedTotal) && displayedCurrency && <View style={styles.row}><Text style={styles.label}>{t("storefront.30d9080fe19e9e70ec95")}</Text><Text style={[styles.value, { color: brand.primary }]}>{formatStoreMoney(displayedTotal, displayedCurrency, storeLocale())}</Text></View>}
+      <View style={styles.row}><Text style={styles.label}>{t("storefront.cd534c1948b25306732b")}</Text><Text style={styles.payment}>{payment}</Text></View>
     </View>
-    <Pressable accessibilityRole="link" style={[styles.primary, { backgroundColor: brand.primary }]} onPress={() => router.replace({ pathname: '/order/[id]', params: { id } })}><Ionicons name="cube-outline" size={18} color={brand.onPrimary} /><Text style={[styles.primaryText, { color: brand.onPrimary }]}>{t('Acompanhar encomenda', 'Seguir pedido')}</Text><Ionicons name="arrow-forward" size={18} color={brand.onPrimary} /></Pressable>
-    <Pressable accessibilityRole="link" style={styles.secondary} onPress={() => router.replace('/catalog')}><Text style={{ color: brand.primary, fontWeight: '700' }}>{t('Continuar a comprar', 'Seguir comprando')}</Text></Pressable>
+    <Pressable accessibilityRole="link" style={[styles.primary, { backgroundColor: brand.primary }]} onPress={() => router.replace({ pathname: '/order/[id]', params: { id } })}><Ionicons name="cube-outline" size={18} color={brand.onPrimary} /><Text style={[styles.primaryText, { color: brand.onPrimary }]}>{t("storefront.077beaf98f7f71358d7f")}</Text><Ionicons name="arrow-forward" size={18} color={brand.onPrimary} /></Pressable>
+    <Pressable accessibilityRole="link" style={styles.secondary} onPress={() => router.replace('/catalog')}><Text style={{ color: brand.primary, fontWeight: '700' }}>{t("storefront.5a9719937cff2ce81d16")}</Text></Pressable>
   </View>;
 }
 const styles = StyleSheet.create({

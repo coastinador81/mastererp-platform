@@ -29,8 +29,14 @@ export default function RootLayout() {
 function StorefrontContent() {
   const { secondary } = useBrand();
   const reducedMotion = useReducedMotion();
-  const { catalog, loading } = useStore();
+  const { catalog, loading, locale } = useStore();
   const storeName = catalog?.store.name?.trim();
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const previous = document.documentElement.lang;
+    document.documentElement.lang = locale;
+    return () => { document.documentElement.lang = previous; };
+  }, [locale]);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const root = document.documentElement;

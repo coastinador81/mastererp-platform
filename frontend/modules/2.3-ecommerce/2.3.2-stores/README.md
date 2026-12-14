@@ -51,3 +51,21 @@ Aplicar el [estándar UX/UI de MasterERP](../../../../docs/UX_UI_STANDARD.md) an
 
 Esta sección orienta el diseño; no acredita implementación ni añade requisitos funcionales. Ver la guía para composición aplicable, pruebas y variantes justificadas.
 <!-- ux-ui-standard:end -->
+
+
+## Configuración de idiomas de tienda (14-12-2026)
+
+La configuración JSON existente incorpora `localization` con `baseLocale`,
+`enabledLocales` y `messages` opcional (personalizaciones por idioma/ID).
+Actualmente admite es-ES, es-VE y pt-PT; el idioma base debe estar habilitado.
+La API valida POST y PATCH antes de persistir y conserva autorización/versionado.
+No requiere migración SQL, otra tabla ni endpoint. La configuración no selecciona
+país ni moneda. Los textos compartidos pertenecen a Platform/Ecommerce, no se
+duplican en cada tienda. Límite de personalizaciones: 500 entradas por idioma,
+4000 caracteres por entrada y 256 KiB total.
+
+El editor se integra en Configuración de tienda y permite comparar original con
+destino, personalizar, buscar pendientes y manejar lotes JSON. La traducción
+completa de administración y la propagación del idioma del alta siguen pendientes;
+esta primera integración no habilita una administración enteramente portuguesa.
+Ver `storefront/README.md` en frontend para comandos y pruebas pendientes.

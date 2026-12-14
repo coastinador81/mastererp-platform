@@ -8,11 +8,11 @@ import { useCartFeedback } from './CartFeedback';
 
 export function OrderSupportButton({ phone, number }: { phone?: string | null; number: string }) {
   const brand = useBrand(), feedback = useCartFeedback();
-  const url = orderSupportUrl(phone, number, t('Olá, preciso de ajuda com a encomenda', 'Hola, necesito ayuda con mi pedido'));
+  const url = orderSupportUrl(phone, number, t("storefront.f5c7bc521001f0827fbb"));
   if (!url) return null;
-  return <Pressable accessibilityRole="link" accessibilityLabel={t('Preciso de ajuda com a encomenda. Abrir WhatsApp.', 'Necesito ayuda con mi pedido. Abrir WhatsApp.')}
-    style={styles.button} onPress={() => void Linking.openURL(url).catch(() => feedback.showToast(t('Não foi possível abrir o WhatsApp.', 'No se pudo abrir WhatsApp.'), 'error'))}>
-    <Ionicons name="logo-whatsapp" size={20} color={brand.primary} /><Text style={[styles.label, { color: brand.primary }]}>{t('Preciso de ajuda com a encomenda', 'Necesito ayuda con mi pedido')}</Text>
+  return <Pressable accessibilityRole="link" accessibilityLabel={t("storefront.193b9a5f9bd2da23ecb5")}
+    style={styles.button} onPress={() => void Linking.openURL(url).catch(() => feedback.showToast(t("storefront.93c8fefcb39fa48d27a3"), 'error'))}>
+    <Ionicons name="logo-whatsapp" size={20} color={brand.primary} /><Text style={[styles.label, { color: brand.primary }]}>{t("storefront.efb484b5c8fef6db2cd2")}</Text>
   </Pressable>;
 }
 const styles = StyleSheet.create({

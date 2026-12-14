@@ -264,7 +264,7 @@ echo "Humo del worker de conversación: en verde; latido a los $latido ms, renov
 mapfile -t PYTEST_LISTA < <(docker run --rm --entrypoint sh "$IMAGEN" -c 'ls tests/test_amazon_vendor_oauth.py \
   tests/test_amazon_vendor_read.py tests/test_amazon_vendor_listing.py tests/test_amazon_vendor_operations.py tests/test_amazon_vendor_aplus.py tests/test_amazon_vendor_logistics.py tests/test_amazon_vendor_edi.py tests/test_amazon_oauth.py tests/test_amazon_provider.py tests/test_amazon_catalog.py \
   tests/test_amazon_chat.py tests/test_account_deletion*.py tests/test_access.py tests/test_auth_entrar.py tests/test_auth_one_tap.py \
-  tests/test_mastererp_connection.py tests/test_cognito_login.py tests/test_erp_recovery.py \
+  tests/test_mastererp_connection.py tests/test_mastererp_api.py tests/test_mastererp_localization.py tests/test_cognito_login.py tests/test_erp_recovery.py \
   tests/test_security_cookies.py tests/test_model_catalog.py tests/test_model_watch.py tests/test_model_tiers.py tests/test_drive_revoked.py tests/test_uony_relay.py tests/test_uony_listing_text.py tests/test_uony_model_choice.py tests/test_uony_admission_budget.py tests/test_drive_read_document.py tests/test_uony_photo_parts.py tests/test_creative_estudio_models.py \
   tests/test_identity_link_history.py tests/test_cognito_email.py tests/test_ecommerce_routes.py 2>/dev/null')
 [ "${#PYTEST_LISTA[@]}" -gt 0 ] || fallo "ningún fichero de la lista de pytest está en la imagen"

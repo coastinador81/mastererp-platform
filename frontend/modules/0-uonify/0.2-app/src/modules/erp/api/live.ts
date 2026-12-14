@@ -12,6 +12,7 @@ import { MastererpError } from './errors';
 export interface LiveStatus {
   status: 'connected' | 'disconnected' | 'reauthorize' | 'not_linked' | 'account_mismatch';
   email?: string | null;
+  localization?: { baseLocale: string; preferredLocale?: string | null };
   spaces?: Space[];
   tenantId?: string | null;
   companies?: Space[];

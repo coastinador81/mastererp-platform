@@ -4,6 +4,8 @@ import FinanceIcon from '../../../2.2-finance/src/FinanceIcon.jsx';
 import StatusBadge from '../../../../shared/status-badge/StatusBadge.jsx';
 import LoadingState from '../../../../shared/loading-state/LoadingState.jsx';
 import Toast from '../../../../shared/toast/Toast.jsx';
+import { StoreLanguageFields, storeLanguagesFromForm } from './StoreLanguageFields.jsx';
+import StoreTranslations from './StoreTranslations.jsx';
 import './payment-configuration.css';
 
 const call=(runtime,path,options={})=>runtime.request(runtime.api+path,{...options,headers:{'X-Tenant-Id':runtime.tenant,'Content-Type':'application/json',...(options.headers||{})}});
@@ -57,7 +59,7 @@ function PaymentSession({runtime}) {
     if(!nodes.some(node=>node.id===nodeId))return setError('Selecciona un nodo activo de esta empresa.');
     lock.current=true;setSaving(true);setError('');setMessage('');
     try{
-      const created=await call(runtime,`/v1/companies/${runtime.company}/stores`,{method:'POST',body:JSON.stringify({node_id:nodeId,domain,name,changes:{status:'DRAFT'}})});
+      const created=await call(runtime,`/v1/companies/${runtime.company}/stores`,{method:'POST',body:JSON.stringify({node_id:nodeId,domain,name,changes:{status:'DRAFT',configuration:{localization:storeLanguagesFromForm(form)}}})});
       if(!created?.id||created.status!=='DRAFT')throw new Error('Invalid store response');
       if(alive.current){setStores(rows=>[...rows,created].sort((a,b)=>a.name.localeCompare(b.name)));runtime.setStores?.(rows=>[...rows,created].sort((a,b)=>a.name.localeCompare(b.name)));await runtime.selectStore?.(created.id);setSelected(created);setCreating(false);setDirty(false);setMessage('Tienda creada en borrador. Configura pagos y entrega antes de activarla.');}
     }catch(reason){if(alive.current)setError(reason?.status===409?'Ya existe una tienda con ese dominio.':'No se pudo crear la tienda. Revisa el dominio, el nodo y tus permisos.');}
@@ -91,7 +93,7 @@ function PaymentSession({runtime}) {
     else delete paymentProviders.paypal;
     const discoveryProfile=value(form,'discoveryProfile')||'GENERAL';
     const discovery={...(selected.configuration?.discovery||{}),version:1,profile:discoveryProfile,homeTemplate:discoveryProfile==='GROCERY'?value(form,'discoveryHomeTemplate')||'STANDARD':'STANDARD'};
-    const configuration={...(selected.configuration||{}),customerSupport:{...(selected.configuration?.customerSupport||{}),whatsapp:supportWhatsApp||null},discovery,storefrontLayout:value(form,'storefrontLayout')||'standard',payments:{...(selected.configuration?.payments||{}),efectivo:cash,'al-recibir':cash,'pago-movil':mobile,transferencia:transfer,'punto-venta-entrega':posDelivery,'punto-venta-retiro':posPickup},paymentProviders,paymentDetails:{...(selected.configuration?.paymentDetails||{}),customMethods,mobilePayment:mobile?{document:value(form,'mobileDocument'),phone:value(form,'mobilePhone'),bankCode:value(form,'mobileBankCode'),bankName:value(form,'mobileBankName'),accountHolder:value(form,'mobileHolder')}:null,bankTransfer:transfer?{document:value(form,'transferDocument'),bankCode:value(form,'transferBankCode'),bankName:value(form,'transferBankName'),accountNumber:value(form,'transferAccount'),accountHolder:value(form,'transferHolder')}:null}};
+    const configuration={...(selected.configuration||{}),localization:storeLanguagesFromForm(form),customerSupport:{...(selected.configuration?.customerSupport||{}),whatsapp:supportWhatsApp||null},discovery,storefrontLayout:value(form,'storefrontLayout')||'standard',payments:{...(selected.configuration?.payments||{}),efectivo:cash,'al-recibir':cash,'pago-movil':mobile,transferencia:transfer,'punto-venta-entrega':posDelivery,'punto-venta-retiro':posPickup},paymentProviders,paymentDetails:{...(selected.configuration?.paymentDetails||{}),customMethods,mobilePayment:mobile?{document:value(form,'mobileDocument'),phone:value(form,'mobilePhone'),bankCode:value(form,'mobileBankCode'),bankName:value(form,'mobileBankName'),accountHolder:value(form,'mobileHolder')}:null,bankTransfer:transfer?{document:value(form,'transferDocument'),bankCode:value(form,'transferBankCode'),bankName:value(form,'transferBankName'),accountNumber:value(form,'transferAccount'),accountHolder:value(form,'transferHolder')}:null}};
     lock.current=true;setSaving(true);setError('');setMessage('');
     try{
       const logoFile=form.get('companyLogoFile');
@@ -107,6 +109,7 @@ function PaymentSession({runtime}) {
         const code=reason?.data?.error?.code;
         setError(code==='invalid_store_contact'
           ? 'Revisa el WhatsApp de atención: indica un teléfono válido con + y prefijo de país (por ejemplo, +351 para Portugal o +58 para Venezuela). Déjalo vacío si no quieres mostrar ayuda por WhatsApp.'
+          : code==='invalid_store_localization'?'Revisa los idiomas y las traducciones de la tienda. Los idiomas habilitados deben incluir el idioma base y los textos personalizados no pueden superar 256 KB.'
           : reason?.message==='INVALID_LOGO'?'El logo debe ser JPG, PNG o WEBP y pesar como máximo 2 MB.':'No se pudo guardar. Revisa los datos y tus permisos. Si la tienda cambió, actualiza antes de reintentar.');
       }
     }
@@ -158,6 +161,7 @@ function PaymentSession({runtime}) {
 function CreateStoreForm({nodes,saving,onSubmit,onCancel}){
   return <form onSubmit={onSubmit}><header className="node-form-heading"><div><small>NUEVA TIENDA</small><h2>Crear tienda en borrador</h2><p>El nodo inicial aporta inventario y retiro. Podrás publicar otros nodos desde Entrega por tienda.</p></div><StatusBadge status="DRAFT">Borrador</StatusBadge></header>
     <fieldset disabled={saving}><legend>Identidad y operación inicial</legend><div className="payment-fields"><Field name="name" label="Nombre de la tienda *" placeholder="Salas Correia QA" minLength={2} maxLength={160} required/><Field name="domain" label="Dominio de prueba *" placeholder="qa.salascorreia.pt" pattern="[a-z0-9.-]+" required/><label className="payment-field-wide">Nodo inicial *<select name="nodeId" required defaultValue=""><option value="" disabled>Selecciona un nodo</option>{nodes.map(node=><option key={node.id} value={node.id}>{node.name} · {node.code}</option>)}</select><small>La tienda puede publicar combinaciones adicionales de método y nodo después de crearla.</small></label></div></fieldset>
+    <fieldset disabled={saving}><legend>Idiomas</legend><StoreLanguageFields /></fieldset>
     {!nodes.length?<p className="notice error">No hay nodos disponibles. Crea o restaura un nodo antes de registrar la tienda.</p>:null}
     <div className="payment-form-actions"><button type="button" className="ops-button secondary" disabled={saving} onClick={onCancel}>Cancelar</button><button className="ops-button primary" disabled={saving||!nodes.length}>{saving?'Creando…':'Crear en borrador'}</button></div>
   </form>;
@@ -168,6 +172,7 @@ const initialCustom=config=>Array.isArray(config.paymentDetails?.customMethods)?
 function PaymentForm({store,domains,providers,writable,saving,deleting,onDelete,onDomain,onSubmit,onChange,onReset}){
   const config=store.configuration||{},mobile=config.paymentDetails?.mobilePayment||{},transfer=config.paymentDetails?.bankTransfer||{};
   const company=store.company_profile||{};
+  const [translationRevision,setTranslationRevision]=useState(0);
   const [storefrontLayout,setStorefrontLayout]=useState(config.storefrontLayout||'standard');
   const [discoveryProfile,setDiscoveryProfile]=useState(config.discovery?.profile||'GENERAL');
   const showHomeTemplate=storefrontLayout==='standard'&&discoveryProfile==='GROCERY';
@@ -175,11 +180,13 @@ function PaymentForm({store,domains,providers,writable,saving,deleting,onDelete,
   const toggle=key=>event=>setActive(current=>({...current,[key]:event.target.checked}));
   const changeCustom=(id,patch)=>{setCustom(rows=>rows.map(row=>row.id===id?{...row,...patch}:row));onChange();};
   const add=()=>{const id=`m-${Date.now().toString(36)}`;setCustom(rows=>[...rows,{id,name:'',instructions:'',enabled:true}]);setAdded(id);onChange();};
-  const reset=event=>{onReset(event);if(!event.defaultPrevented){setActive(initialFlags(config));setCustom(initialCustom(config));setStorefrontLayout(config.storefrontLayout||'standard');setDiscoveryProfile(config.discovery?.profile||'GENERAL');}};
+  const reset=event=>{onReset(event);if(!event.defaultPrevented){setTranslationRevision(value=>value+1);setActive(initialFlags(config));setCustom(initialCustom(config));setStorefrontLayout(config.storefrontLayout||'standard');setDiscoveryProfile(config.discovery?.profile||'GENERAL');}};
   const stripeConnection=providers.find(item=>item.provider_code==='stripe');
   const paypalConnection=providers.find(item=>item.provider_code==='paypal');
   return <form onSubmit={onSubmit} onChange={onChange} onReset={reset}><header className="node-form-heading"><div><small>CONFIGURACIÓN DE TIENDA</small><h2>{store.name}</h2><p>{store.domain}</p></div><StatusBadge status={store.status}>{storeStatus(store.status)}</StatusBadge></header>
     <DomainSettings store={store} domain={domains.find(item=>item.primary)||domains[0]} writable={writable} saving={saving} onSave={onDomain}/>
+    <fieldset disabled={!writable||saving}><legend>Idiomas</legend><StoreLanguageFields configuration={config} domain={store.domain} /></fieldset>
+    <fieldset disabled={!writable||saving}><legend>Traducciones del Storefront</legend><details><summary>Editar y traducir textos</summary><StoreTranslations key={translationRevision} configuration={config} domain={store.domain} /></details></fieldset>
     <fieldset disabled={!writable||saving}><legend>Identidad visible</legend><div className="payment-fields"><label className="payment-field-wide">Nombre de la tienda<input name="storeName" defaultValue={store.name} minLength={2} maxLength={120} required/><small>Se muestra en la cabecera del Storefront.</small></label><Field name="storePrimaryColor" label="Color principal" defaultValue={store.branding?.primaryColor||company.primary_color||'#0758b3'} type="color"/><Field name="storeSecondaryColor" label="Color secundario" defaultValue={store.branding?.secondaryColor||'#ffcf5a'} type="color"/></div></fieldset>
     <fieldset disabled={!writable||saving}><legend>Atención al cliente</legend><div className="payment-fields"><label className="payment-field-wide">WhatsApp para ayuda con pedidos<input name="supportWhatsApp" type="tel" autoComplete="tel" maxLength={40} defaultValue={config.customerSupport?.whatsapp||''} placeholder="+351912345678"/><small>Número público de esta tienda, con prefijo internacional. Se muestra en el detalle del pedido. Déjalo vacío para ocultar el botón.</small></label></div></fieldset>
     <fieldset disabled={!writable||saving}><legend>Diseño y descubrimiento del catálogo</legend><div className="payment-fields">

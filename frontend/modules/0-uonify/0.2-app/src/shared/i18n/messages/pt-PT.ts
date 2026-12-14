@@ -1,0 +1,57 @@
+import type { Messages } from './es-ES';
+
+export const ptPT = {
+  common: {
+    save: 'Guardar alterações', discard: 'Descartar', cancel: 'Cancelar',
+    retry: 'Tentar novamente', close: 'Fechar', loading: 'A carregar…',
+  },
+  language: {
+    label: 'Idioma', pick: 'Escolha o idioma da aplicação', comingSoon: 'indisponível',
+    current: 'Idioma atual: {name}',
+  },
+  erp: {
+    signIn: 'Inicie sessão para aceder a este espaço.',
+    renew: 'O seu acesso precisa de ser renovado. Inicie sessão novamente.',
+    notLinked: 'A sua identidade ainda não tem acesso atribuído no MasterERP.',
+    mismatch: 'A identidade não corresponde à conta existente. Entre com o email para manter o seu acesso.',
+    noSpace: 'Ainda não tem um espaço atribuído.',
+    chooseSpace: 'Selecione um espaço para continuar.',
+    chooseCompany: 'Selecione uma empresa para continuar.',
+    noCompany: 'Não existem empresas ativas autorizadas para este módulo.',
+    checking: 'A validar o espaço e as permissões…',
+    sessionChanged: 'A sua sessão do Uonify mudou. Inicie sessão novamente.',
+    unavailable: 'Não foi possível validar o acesso. Tente novamente.',
+    verificationFailed: 'Não foi possível verificar o acesso. Tente novamente.',
+    subscription: 'Precisa de um período experimental ou de uma subscrição válida para ligar as suas ferramentas.',
+    context: 'Espaço e empresa', space: 'Espaço', company: 'Empresa',
+    selectSpace: 'Selecione um espaço', selectCompany: 'Selecione uma empresa',
+    signInAgain: 'Iniciar sessão novamente', revalidate: 'Validar acesso novamente',
+  },
+  ecommerce: {
+    summary: 'Resumo', orders: 'Encomendas', preparation: 'Preparação', routes: 'Rotas', nodes: 'Nós',
+    payments: 'Configuração da loja', delivery: 'Entrega por loja', products: 'Produtos',
+    categories: 'Categorias', attributes: 'Atributos', brands: 'Marcas', suppliers: 'Fornecedores', inventory: 'Inventário',
+    administration: 'Administração', operations: 'Operações', stores: 'Lojas', catalog: 'Catálogo',
+    liveData: 'Dados reais de Ecommerce',
+    loading: 'A carregar operações…', loadingStores: 'A carregar lojas…',
+    storesError: 'Não foi possível carregar as lojas desta empresa.',
+    denied: 'A sua conta não tem acesso a esta secção neste espaço.',
+    checkMenu: 'Consulte o acesso no menu de Ecommerce.',
+    chooseCompany: 'Selecione uma empresa no menu de Ecommerce.',
+    pending: 'Pendente', collapse: 'Recolher menu', pin: 'Fixar menu', expand: 'Expandir e fixar menu',
+    menu: 'Menu de Ecommerce', shortcuts: 'Acessos de Ecommerce', openMenu: 'Abrir menu de Ecommerce',
+  },
+  workspace: {
+    applications: 'As minhas aplicações', intro: 'Trabalhe com os módulos do seu espaço. Não precisa de configurar a IA para os utilizar.',
+    loading: 'A consultar aplicações…', review: 'Reveja o acesso às suas aplicações',
+    session: 'Verifique a sua sessão e o espaço selecionado.', refresh: 'Atualizar acesso',
+    separate: 'A conversa com o Uony é preparada separadamente.', prepare: 'Preparar ou abrir o Uony',
+    returnChat: 'Voltar ao chat', returnChatHint: 'Voltar ao chat sem perder a conversa',
+    openServices: 'Abrir serviços do Uonify', services: 'Serviços do Uonify', region: 'Espaço de trabalho',
+  },
+  pages: { aplicaciones: 'As minhas aplicações', configuracion: 'Definições', facturacion: 'Faturação' },
+  services: {
+    ecommerce: 'Ecommerce', erp: 'ERP', producto: 'Produto', analitica: 'Análise', auditoria: 'Captura e auditoria',
+    agentes: 'Agentes', academy: 'Academy', logistica: 'Logística', fabrica: 'Fábrica e fornecedores', nexus: 'Nexus', estudio: 'Estúdio',
+  },
+} satisfies Messages;

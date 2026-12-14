@@ -19,7 +19,7 @@ export function AccountPage({ title, subtitle, children }: Props) {
         if (router.canGoBack()) router.back(); else router.replace('/account');
       }}>
         <Ionicons name="arrow-back" size={19} color={brand.primary} />
-        <Text style={[styles.backText, { color: brand.primary }]}>{t('A minha conta', 'Mi cuenta')}</Text>
+        <Text style={[styles.backText, { color: brand.primary }]}>{t("storefront.2bae4098db597223667b")}</Text>
       </Pressable>
       <View style={styles.heading}>
         <Text accessibilityRole="header" style={[styles.title, { color: brand.primary }]}>{title}</Text>

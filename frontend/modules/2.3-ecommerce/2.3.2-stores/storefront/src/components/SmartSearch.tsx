@@ -22,9 +22,9 @@ export function SmartSearch({ value, onChangeText, onSearch, placeholder = 'Busc
       {outline ? <Pressable accessibilityRole="button" accessibilityLabel="Pesquisar" onPress={onSearch}>
         <Ionicons name="search-outline" size={14} color={brand.onPrimary} />
       </Pressable> : <Ionicons name="search-outline" size={home ? 18 : 20} color={home ? brand.primaryDark : '#69726e'} />}
-      <TextInput value={value} onChangeText={onChangeText} onSubmitEditing={onSearch} returnKeyType="search" placeholder={placeholder} placeholderTextColor={outline ? brand.onPrimary : '#6B7280'} style={[styles.input, home && styles.homeInput, outline && [styles.outlineInput,{color:brand.onPrimary}]]} accessibilityLabel={outline ? placeholder : t('Pesquisar produtos ou marcas', 'Buscar productos o ingredientes')} />
+      <TextInput value={value} onChangeText={onChangeText} onSubmitEditing={onSearch} returnKeyType="search" placeholder={placeholder} placeholderTextColor={outline ? brand.onPrimary : '#6B7280'} style={[styles.input, home && styles.homeInput, outline && [styles.outlineInput,{color:brand.onPrimary}]]} accessibilityLabel={outline ? placeholder : t("storefront.68ec216e12da4185dc27")} />
       {outline && value.length > 0 ? <Pressable accessibilityRole="button"
-        accessibilityLabel={t('Limpar pesquisa', 'Limpiar búsqueda')} hitSlop={8}
+        accessibilityLabel={t("storefront.1423cfdb31ae89bc2994")} hitSlop={8}
         onPress={() => onChangeText('')}>
         <Ionicons name="close" size={14} color={brand.onPrimary} />
       </Pressable> : null}

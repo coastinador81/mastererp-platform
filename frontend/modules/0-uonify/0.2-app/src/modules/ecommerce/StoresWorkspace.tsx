@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from '@/shared/i18n';
 import DeliveryConfiguration from '../../../../../2.3-ecommerce/2.3.2-stores/src/DeliveryConfiguration.jsx';
 import PaymentConfiguration from '../../../../../2.3-ecommerce/2.3.2-stores/src/PaymentConfiguration.jsx';
 import type { StoreSummary, StoreWorkspaceRuntime } from '../../../../../2.3-ecommerce/2.3.2-stores/src/storeWorkspace';
@@ -6,6 +7,7 @@ import type { StoreSummary, StoreWorkspaceRuntime } from '../../../../../2.3-eco
 type BaseRuntime = Pick<StoreWorkspaceRuntime, 'api' | 'tenant' | 'company' | 'request' | 'permissions'> & { invalidateReads?: () => void };
 
 export function StoresWorkspace({ runtime, section }: { runtime: BaseRuntime; section: 'payments' | 'delivery' }) {
+  const { t } = useTranslation();
   const { api, tenant, company, request, permissions } = runtime;
   const [stores, setStores] = useState<StoreSummary[]>([]);
   const [store, setStore] = useState('');
@@ -50,10 +52,10 @@ export function StoresWorkspace({ runtime, section }: { runtime: BaseRuntime; se
     }
   }
 
-  if (state === 'loading') return <p className="product-pim-loading" role="status">Cargando tiendas…</p>;
+  if (state === 'loading') return <p className="product-pim-loading" role="status">{t('ecommerce.loadingStores')}</p>;
   if (state === 'error') return <div role="alert">
-    <p>No pudimos cargar las tiendas de esta empresa.</p>
-    <button className="ops-button secondary" onClick={() => { setState('loading'); void refresh(); }}>Reintentar</button>
+    <p>{t('ecommerce.storesError')}</p>
+    <button className="ops-button secondary" onClick={() => { setState('loading'); void refresh(); }}>{t('common.retry')}</button>
   </div>;
 
   const storeRuntime = { ...runtime, stores, store, setStores, selectStore, refresh: (force = false) => {

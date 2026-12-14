@@ -5,7 +5,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { createPayPalOrder, createStripeCheckoutSession, loadAddresses, loadCatalog, loadDeliveryMethods, loadDeliveryQuote, loadPaymentMethods, submitCheckout } from '../api';
 import { startLogin } from '../auth';
 import { PaymentDetailsStep } from '../components/PaymentDetailsStep';
-import { PaymentMethods, paymentLabel } from '../components/PaymentMethods';
+import { PaymentMethods, paymentLabel, paymentMethodConfigured } from '../components/PaymentMethods';
 import { storeCopy as t } from '../storefront-copy';
 import { OrderSuccess } from '../components/OrderSuccess';
 import { FastCheckoutSection } from '../components/FastCheckoutSection';
@@ -17,6 +17,8 @@ import {cartLineKey,cartLinePrice,cartLineAvailability,type CustomerAddress,type
 import { useBrand } from '../brand';
 import { isDeliveryQuoteCurrent } from '../checkout-confirmation.mjs';
 import {addressOptionTitle} from '../checkoutDelivery.mjs';
+import { readCheckoutDraft, writeCheckoutDraft, clearCheckoutDraft } from '../checkout-draft.mjs';
+import { storefrontScope } from '../config';
 import { formatStoreMoney, storeCurrency } from '../money';
 
 type ResourceStatus='idle'|'loading'|'ready'|'error';
@@ -24,6 +26,7 @@ const EMPTY_PAYER:PayerDetails={bankCode:'',document:'',phone:'',holder:''};
 const savedPayer=(saved:CustomerPaymentMethod[],method:PaymentMethod):PayerDetails=>{const match=saved.find(item=>item.method===method);return match?{bankCode:match.bankCode,document:match.document,phone:match.phone||'',holder:match.holder||''}:EMPTY_PAYER;};
 export function CheckoutExperience(){
   const router=useRouter(),{cart,catalog,authenticated,clearCart,selectedNode}=useStore();
+  const [restoredChoices] = useState(() => readCheckoutDraft(typeof sessionStorage === 'undefined' ? null : sessionStorage, storefrontScope(), selectedNode));
   const { setCheckoutBusy } = useAssistantControls();
   const submitLock = useRef(false);
   const providerRedirect = useRef(false);
@@ -33,7 +36,7 @@ export function CheckoutExperience(){
   const brand=useBrand();
   const[addresses,setAddresses]=useState<CustomerAddress[]>([]),[selected,setSelected]=useState<CustomerAddress|null>(null),[deliverySelected,setDeliverySelected]=useState(false);
   const[deliveryMethods,setDeliveryMethods]=useState<DeliveryMethod[]>([]),[selectedDelivery,setSelectedDelivery]=useState<DeliveryMethod|null>(null);
-  const[method,setMethod]=useState<PaymentMethod>('cash'),[paymentChosen,setPaymentChosen]=useState(false),[reference,setReference]=useState(''),[error,setError]=useState(''),[submitting,setSubmitting]=useState(false),[receipt,setReceipt]=useState<{ id: string; number: string; total: number; currency: string } | null>(null);
+  const[method,setMethod]=useState<PaymentMethod>((restoredChoices?.payment || 'cash') as PaymentMethod),[paymentChosen,setPaymentChosen]=useState(Boolean(restoredChoices?.payment)),[reference,setReference]=useState(''),[error,setError]=useState(''),[submitting,setSubmitting]=useState(false),[receipt,setReceipt]=useState<{ id: string; number: string; total: number; currency: string } | null>(null);
   const[payer,setPayer]=useState<PayerDetails>(EMPTY_PAYER),[savedMethods,setSavedMethods]=useState<CustomerPaymentMethod[]>([]),[quotedFee,setQuotedFee]=useState<number|null>(null),[quoteStatus,setQuoteStatus]=useState<ResourceStatus>('idle'),[quoteError,setQuoteError]=useState('');
   const lastPrivateLoadKey=useRef(''),lastDeliveryLoadKey=useRef('');
   const [quoteAttempt, setQuoteAttempt] = useState(0);
@@ -45,7 +48,7 @@ export function CheckoutExperience(){
   const total = subtotal + (deliveryFee ?? 0);
   const refreshAddresses=useCallback(async()=>{if(!authenticated)return;setAddressStatus('loading');try{const items=await loadAddresses();setAddresses(items);setSelected(current=>items.find(item=>item.id===current?.id)||items.find(item=>item.default)||items[0]||null);setAddressStatus('ready');}catch{setAddressStatus('error');}},[authenticated]);
   const refreshPaymentMethods=useCallback(async()=>{if(!authenticated)return;setPaymentStatus('loading');try{setSavedMethods(await loadPaymentMethods());setPaymentStatus('ready');}catch{setPaymentStatus('error');}},[authenticated]);
-  const refreshDeliveryMethods=useCallback(async()=>{if(!selectedNode)return;setDeliveryStatus('loading');try{const items=await loadDeliveryMethods(selectedNode);setDeliveryMethods(items);setSelectedDelivery(current=>items.find(item=>item.id===current?.id)||null);setDeliverySelected(false);setDeliveryStatus('ready');}catch{setDeliveryStatus('error');}},[selectedNode]);
+  const refreshDeliveryMethods=useCallback(async()=>{if(!selectedNode)return;setDeliveryStatus('loading');try{const items=await loadDeliveryMethods(selectedNode);setDeliveryMethods(items);const requested=selectedDelivery?.id || (restoredChoices?.node===selectedNode ? restoredChoices.delivery : '');const restored=items.find(item=>item.id===requested)||null;setSelectedDelivery(restored);setDeliverySelected(Boolean(restored));setDeliveryStatus('ready');}catch{setDeliveryStatus('error');}},[selectedNode,selectedDelivery,restoredChoices]);
   useFocusEffect(useCallback(()=>{if(selectedNode&&lastDeliveryLoadKey.current!==selectedNode){lastDeliveryLoadKey.current=selectedNode;void refreshDeliveryMethods();}const privateKey=authenticated?'authenticated':'anonymous';if(lastPrivateLoadKey.current!==privateKey){lastPrivateLoadKey.current=privateKey;void refreshAddresses();void refreshPaymentMethods();}},[authenticated,selectedNode,refreshAddresses,refreshDeliveryMethods,refreshPaymentMethods]));
   useEffect(() => {
     let active = true;
@@ -74,23 +77,32 @@ export function CheckoutExperience(){
         if (!active) return;
         const message = reason instanceof Error ? reason.message : '';
         setQuoteError(message === 'outside_coverage'
-          ? t('A morada está fora da cobertura. Escolhe outra morada ou opção de entrega.', 'La dirección está fuera de cobertura. Elige otra dirección u opción de entrega.')
+          ? t("storefront.0f5b682856d84578172c")
           : message.includes('Geocoded delivery locations')
-            ? t('Esta opção ainda não tem uma localização válida. Escolhe outra opção de entrega.', 'Este método todavía no tiene una ubicación operativa válida. Elige otra opción de entrega.')
-            : t('Não foi possível calcular a tarifa. Tenta novamente ou altera a entrega.', 'No pudimos calcular la tarifa. Reintenta o cambia tu opción de entrega.'));
+            ? t("storefront.0d77be5e1bfb2fb59cb8")
+            : t("storefront.1f538921c60dc6e2fc80"));
         setQuoteStatus('error');
       }
     });
     return () => { active = false; };
   }, [authenticated, selectedNode, selectedDelivery, selected, subtotal, quoteAttempt, quoteFingerprint]);
 
+  const loginForCheckout=()=>{
+    writeCheckoutDraft(typeof sessionStorage==='undefined' ? null : sessionStorage,storefrontScope(),{
+      node:selectedNode,delivery:deliverySelected ? selectedDelivery?.id : '',payment:paymentChosen ? method : '',
+    });
+    return startLogin(undefined,'/checkout');
+  };
+  useEffect(()=>{
+    if(!cart.length)clearCheckoutDraft(typeof sessionStorage==='undefined' ? null : sessionStorage,storefrontScope());
+  },[cart.length]);
   const chooseMethod=(value:PaymentMethod)=>{setMethod(value);setPaymentChosen(true);setReference('');setPayer(savedPayer(savedMethods,value));setError('');};
   const quoteReady = isDeliveryQuoteCurrent(quoteStatus, quoteFor, quoteFingerprint, quotedFee);
   const validAddress = selectedDelivery?.type === 'PICKUP' || Boolean(selected?.address?.trim() && Number.isFinite(selected.latitude) && Number.isFinite(selected.longitude));
   const deliveryReady = Boolean(authenticated && selectedNode && deliverySelected && selectedDelivery && deliveryStatus === 'ready' && validAddress && quoteReady);
-  const referenceError = needsReference(method) && !/^[0-9]{4,40}$/.test(reference.trim()) ? t('Indica uma referência de pagamento válida.', 'Indica una referencia de pago válida.') : '';
+  const referenceError = needsReference(method) && !/^[0-9]{4,40}$/.test(reference.trim()) ? t("storefront.0b3f28142d1cc4e18061") : '';
   const paymentError = referenceError || payerError(method, cleanPayer(method, payer));
-  const paymentReady = paymentChosen && !paymentError;
+  const paymentReady = paymentChosen && paymentMethodConfigured(method,catalog?.store.configuration) && !paymentError;
   const disableRemovalPrevention = usePreventRemove(submitting);
 
   useEffect(() => {
@@ -113,12 +125,12 @@ export function CheckoutExperience(){
 
   const confirm = async () => {
     if (submitLock.current) return;
-    if (!authenticated) return startLogin();
+    if (!authenticated) return loginForCheckout();
     if (!deliveryReady) {
       setDeliveryOpen(true);
-      return setError(t('Revê a entrega e aguarda uma cotação válida.', 'Revisa la entrega y espera una cotización válida.'));
+      return setError(t("storefront.669f88ef254e63104c28"));
     }
-    if (!paymentReady) { setPaymentOpen(true); return setError(paymentError || t('Seleciona um método de pagamento.', 'Selecciona un método de pago.')); }
+    if (!paymentReady) { setPaymentOpen(true); return setError(paymentError || t("storefront.06e97af3a46a2e654912")); }
     submitLock.current = true;
     providerRedirect.current = false;
     setCheckoutBusy(true);
@@ -126,7 +138,7 @@ export function CheckoutExperience(){
     try {
       const current = await loadCatalog(selectedNode);
       const invalid = cart.find(line => !Number.isInteger(line.quantity) || line.quantity < 1 || cartLineAvailability(current, line) < line.quantity);
-      if (invalid) return setError(t('A disponibilidade mudou. Revê os produtos no carrinho.', 'La disponibilidad cambió. Revisa los productos en el carrito.'));
+      if (invalid) return setError(t("storefront.d76b56d2039f63589e60"));
       const order = await submitCheckout(cart, selected, method, reference.trim(), cleanPayer(method, payer), selectedNode, selectedDelivery);
       if (!order || typeof order.id !== 'string' || !order.id.trim() || typeof order.number !== 'string' || !order.number.trim() || !Number.isFinite(order.total) || !/^[A-Z]{3}$/.test(order.currency)) throw new Error('invalid_order_response');
       if (method === 'paypal' || method === 'stripe') {
@@ -137,14 +149,15 @@ export function CheckoutExperience(){
         window.location.assign(url);
         return;
       }
+      clearCheckoutDraft(typeof sessionStorage==='undefined' ? null : sessionStorage,storefrontScope());
       setReceipt(order); clearCart();
     } catch (reason) {
       const status = typeof reason === 'object' && reason && 'status' in reason ? Number(reason.status) : 0;
       const code = typeof reason === 'object' && reason && 'code' in reason ? String(reason.code) : '';
       setError(code === 'duplicate_payment_reference'
-        ? t('Esta referência já foi utilizada. Verifica-a antes de tentar novamente.', 'Esta referencia ya fue utilizada. Verifícala antes de reintentar.')
-        : status === 409 ? t('A entrega ou a disponibilidade mudou. Revê a compra.', 'La entrega o disponibilidad cambió. Revisa la compra.')
-        : t('Não foi possível criar o pedido ou iniciar o pagamento. Tenta novamente.', 'No se pudo crear el pedido o iniciar el pago. Intenta nuevamente.'));
+        ? t("storefront.9f4b53238a2892fd968a")
+        : status === 409 ? t("storefront.db16d6a9e2dfe6a8cf30")
+        : t("storefront.fcff531d5a6e5c495065"));
     } finally {
       if (!providerRedirect.current) {
         submitLock.current = false; setSubmitting(false); setCheckoutBusy(false);
@@ -155,14 +168,14 @@ export function CheckoutExperience(){
   const deliveryContent = <>
 <DeliveryStep authenticated={authenticated} addressStatus={addressStatus} deliveryStatus={deliveryStatus} addresses={addresses} methods={deliveryMethods} selectedAddress={selected} selectedMethod={selectedDelivery} deliverySelected={deliverySelected} onAddress={value=>{setSelected(value);setQuotedFee(null);setQuoteError('');setQuoteStatus('idle');}} onMethod={value=>{setDeliverySelected(Boolean(value));setSelectedDelivery(value);setQuotedFee(null);setQuoteError('');setQuoteStatus('idle');}} onManage={()=>router.push('/addresses')} onRetryAddresses={()=>void refreshAddresses()} onRetryMethods={()=>{lastDeliveryLoadKey.current='';void refreshDeliveryMethods();}}/>
     {deliverySelected && <View accessibilityLiveRegion="polite">
-      {quoteStatus === 'loading' && <ResourceNotice icon="time-outline" text={t('A calcular a tarifa…', 'Calculando la tarifa…')}/>}
-      {quoteStatus === 'ready' && quotedFee !== null && <ResourceNotice icon="checkmark-circle-outline" text={quotedFee === 0 ? t('Tarifa calculada: sem custo.', 'Tarifa calculada: sin costo.') : t('Tarifa calculada: ', 'Tarifa calculada: ') + formatStoreMoney(quotedFee, currency)}/>}
+      {quoteStatus === 'loading' && <ResourceNotice icon="time-outline" text={t("storefront.daf7b2be59e8165323f8")}/>}
+      {quoteStatus === 'ready' && quotedFee !== null && <ResourceNotice icon="checkmark-circle-outline" text={quotedFee === 0 ? t("storefront.d54314e2df1020a3ba71") : t("storefront.6853637334be97330b35") + formatStoreMoney(quotedFee, currency)}/>}
       {quoteStatus === 'error' && <ResourceError text={quoteError} onRetry={() => { setError(''); setQuoteStatus('loading'); setQuoteAttempt(value => value + 1); }}/>}
     </View>}
   </>;
   const paymentContent = <>
-    {paymentStatus === 'loading' && <ResourceNotice icon="time-outline" text={t('A carregar métodos guardados…', 'Cargando métodos guardados…')} />}
-    {paymentStatus === 'error' && <ResourceError text={t('Não foi possível carregar os métodos guardados. Podes escolher um método e preencher os dados.', 'No se pudieron cargar los métodos guardados. Puedes elegir un método e ingresar los datos.')} onRetry={() => void refreshPaymentMethods()} />}
+    {paymentStatus === 'loading' && <ResourceNotice icon="time-outline" text={t("storefront.7a271226b876e76361ae")} />}
+    {paymentStatus === 'error' && <ResourceError text={t("storefront.5d675a1e948eab510b38")} onRetry={() => void refreshPaymentMethods()} />}
     <PaymentMethods configuration={catalog?.store.configuration} method={paymentChosen ? method : undefined} onMethod={chooseMethod} />
     {paymentChosen && needsPayer(method) && <>
       <PaymentDetailsStep configuration={catalog?.store.configuration} method={method} phase="instructions" reference={reference} payer={payer} total={total} onReference={setReference} onPayer={setPayer} />
@@ -171,46 +184,46 @@ export function CheckoutExperience(){
     {paymentChosen && needsReference(method) && !needsPayer(method) && <CustomPaymentStep method={method} configuration={catalog?.store.configuration} reference={reference} onReference={setReference} />}
     {paymentChosen && paymentError && <Text accessibilityRole="alert" style={styles.error}>{paymentError}</Text>}
   </>;
-  if (receipt) return <Screen background={colors.canvas}><OrderSuccess {...receipt} paid={false} payment={method === 'cash' && selectedDelivery?.type === 'PICKUP' ? t('Pagamento na recolha', 'Pago al recoger') : paymentLabel(method, catalog?.store.configuration)} verification={needsReference(method)} /></Screen>;
-  if(!cart.length)return <Screen><View style={styles.success}><Ionicons name="cart-outline" size={52} color={brand.primary}/><Text style={styles.successTitle}>{t('O teu carrinho está vazio', 'Tu carrito está vacío')}</Text><Pressable style={[styles.primary,{backgroundColor:brand.primary}]} onPress={()=>router.replace('/catalog')}><Text style={styles.primaryText}>{t('Ver produtos', 'Ver productos')}</Text></Pressable></View></Screen>;
+  if (receipt) return <Screen background={colors.canvas}><OrderSuccess {...receipt} paid={false} payment={method === 'cash' && selectedDelivery?.type === 'PICKUP' ? t("storefront.874e4acb1c42fa46005f") : paymentLabel(method, catalog?.store.configuration)} verification={needsReference(method)} /></Screen>;
+  if(!cart.length)return <Screen><View style={styles.success}><Ionicons name="cart-outline" size={52} color={brand.primary}/><Text style={styles.successTitle}>{t("storefront.1980ec19c5cfd4e54469")}</Text><Pressable style={[styles.primary,{backgroundColor:brand.primary}]} onPress={()=>router.replace('/catalog')}><Text style={styles.primaryText}>{t("storefront.d65978ca1faaf81196fb")}</Text></Pressable></View></Screen>;
   return <Screen><View style={styles.fastPage}>
-    <Text accessibilityRole="header" style={[styles.fastTitle, { color: brand.primaryDark }]}>{t('Finalizar compra', 'Finalizar compra')}</Text>
+    <Text accessibilityRole="header" style={[styles.fastTitle, { color: brand.primaryDark }]}>{t("storefront.49fc1de45e9c722304b7")}</Text>
     <View pointerEvents={submitting ? 'none' : 'auto'} style={styles.fastSections}>
-      <FastCheckoutSection title={t('Entrega', 'Entrega')} icon="storefront-outline" open={deliveryOpen} complete={deliveryReady}
-        summary={[selectedDelivery?.name, selectedDelivery?.type === 'PICKUP' ? catalog?.store.nodes.find(node => node.id === selectedNode)?.name : selected?.address].filter(Boolean).join(' · ') || t('Seleciona como receber a compra', 'Selecciona cómo recibir tu compra')}
+      <FastCheckoutSection title={t("storefront.fa23b96a65dd60829971")} icon="storefront-outline" open={deliveryOpen} complete={deliveryReady}
+        summary={[selectedDelivery?.name, selectedDelivery?.type === 'PICKUP' ? catalog?.store.nodes.find(node => node.id === selectedNode)?.name : selected?.address].filter(Boolean).join(' · ') || t("storefront.00875f9e202930f9349e")}
         onToggle={() => setDeliveryOpen(open => !open)}>
         {deliveryContent}
       </FastCheckoutSection>
-      <FastCheckoutSection title={t('Pagamento', 'Pago')} icon="card-outline" open={paymentOpen} complete={paymentReady}
-        summary={paymentChosen ? paymentLabel(method, catalog?.store.configuration) : t('Seleciona um método de pagamento', 'Selecciona un método de pago')}
+      <FastCheckoutSection title={t("storefront.242253a1940413131186")} icon="card-outline" open={paymentOpen} complete={paymentReady}
+        summary={paymentChosen ? paymentLabel(method, catalog?.store.configuration) : t("storefront.3d08e4552bd289cd113d")}
         onToggle={() => setPaymentOpen(open => !open)}>{paymentContent}</FastCheckoutSection>
       <Summary cart={cart} subtotal={subtotal} deliveryFee={quoteReady ? deliveryFee : null} currency={currency} compact initiallyOpen />
     </View>
     <View style={styles.fastTotal}>
-      <View style={styles.row}><Text style={styles.totalLabel}>{t('Total estimado', 'Total estimado')}</Text><Text accessibilityLiveRegion="polite" style={[styles.total, { color: brand.primaryDark }]}>{quoteReady ? formatStoreMoney(total, currency) : t('A calcular', 'Calculando')}</Text></View>
-      <Text style={styles.deliveryNote}>{t('Os preços e a disponibilidade são verificados pelo servidor ao confirmar.', 'El servidor verifica precios y disponibilidad al confirmar.')} {method === 'stripe' || method === 'paypal' ? t('O pagamento continua no serviço seguro selecionado.', 'El pago continúa en el servicio seguro seleccionado.') : ''}</Text>
+      <View style={styles.row}><Text style={styles.totalLabel}>{t("storefront.4a0a7e4c930edead8db7")}</Text><Text accessibilityLiveRegion="polite" style={[styles.total, { color: brand.primaryDark }]}>{quoteReady ? formatStoreMoney(total, currency) : t("storefront.337c7e471891a50c9b1c")}</Text></View>
+      <Text style={styles.deliveryNote}>{t("storefront.75592477239da682386b")} {method === 'stripe' || method === 'paypal' ? t("storefront.b6001878e5d9d909d34a") : ''}</Text>
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-      {!authenticated ? <ContinueButton label={t('Iniciar sessão para continuar', 'Iniciar sesión para continuar')} onPress={() => void startLogin()} /> :
+      {!authenticated ? <ContinueButton label={t("storefront.e93a3589ae6967628001")} onPress={() => void loginForCheckout()} /> :
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: submitting || !deliveryReady || !paymentReady, busy: submitting }}
           disabled={submitting || !deliveryReady || !paymentReady} style={[styles.primary, { backgroundColor: brand.primary }, (submitting || !deliveryReady || !paymentReady) && styles.disabled]}
           onPress={() => void confirm()}><Ionicons name="lock-closed-outline" size={18} color={brand.onPrimary} />
-          <Text style={[styles.primaryText, { color: brand.onPrimary }]}>{submitting ? t('A preparar o pedido…', 'Preparando el pedido…') : method === 'stripe' || method === 'paypal' ? t('Confirmar e continuar para pagamento', 'Confirmar y continuar al pago') : 'Confirmar pedido'}</Text></Pressable>}
+          <Text style={[styles.primaryText, { color: brand.onPrimary }]}>{submitting ? t("storefront.b754907ef9dc4800537f") : method === 'stripe' || method === 'paypal' ? t("storefront.2bd0c9b628769ee53185") : 'Confirmar pedido'}</Text></Pressable>}
     </View>
   </View></Screen>;
 }
 
 function ContinueButton({label,onPress,disabled=false}:{label:string;onPress:()=>void;disabled?:boolean}){const brand=useBrand();return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} style={[styles.primary,{backgroundColor:brand.primary},disabled&&styles.disabled]} onPress={onPress}><Text style={styles.primaryText}>{label}</Text><Ionicons name="arrow-forward" size={19} color={colors.surface}/></Pressable>;}
 function DeliveryStep({authenticated,addressStatus,deliveryStatus,addresses,methods,selectedAddress,selectedMethod,deliverySelected,onAddress,onMethod,onManage,onRetryAddresses,onRetryMethods}:{authenticated:boolean;addressStatus:ResourceStatus;deliveryStatus:ResourceStatus;addresses:CustomerAddress[];methods:DeliveryMethod[];selectedAddress:CustomerAddress|null;selectedMethod:DeliveryMethod|null;deliverySelected:boolean;onAddress:(item:CustomerAddress)=>void;onMethod:(item:DeliveryMethod|null)=>void;onManage:()=>void;onRetryAddresses:()=>void;onRetryMethods:()=>void}){
-  const brand=useBrand(),pickup=selectedMethod?.type==='PICKUP',selectedLabel=selectedMethod?.name||(pickup?t('Levantamento em loja', 'Retiro en tienda'):'Método de entrega'),selectedDescription=selectedMethod?.description||(pickup?t('Levanta a compra no estabelecimento selecionado.', 'Retira tu compra en el nodo seleccionado.'):t('Recebe a compra numa morada guardada.', 'Recibe tu compra en una dirección guardada.'));
-  return <><Text style={styles.sectionTitle}>{t('Como queres receber a compra?', '¿Cómo quieres recibir tu compra?')}</Text><Text style={styles.hint}>{t('Escolhe a entrega e, se necessário, uma morada.', 'Primero elige el método de entrega. Después, si corresponde, selecciona una dirección.')}</Text>
+  const brand=useBrand(),pickup=selectedMethod?.type==='PICKUP',selectedLabel=selectedMethod?.name||(pickup?t("storefront.53a626d3550fc2dabf73"):'Método de entrega'),selectedDescription=selectedMethod?.description||(pickup?t("storefront.91484c06c6e64d5df9e8"):t("storefront.4cdac670e60937fe4d45"));
+  return <><Text style={styles.sectionTitle}>{t("storefront.60dbc17f9b434d796957")}</Text><Text style={styles.hint}>{t("storefront.61be226e8f22e24c13d7")}</Text>
     <Text style={styles.selectionLabel}>MÉTODO DE ENTREGA</Text>
-    {deliveryStatus==='loading'?<ResourceNotice icon="time-outline" text={t('A carregar opções de entrega…', 'Cargando opciones de entrega…')}/>:deliveryStatus==='error'?<ResourceError text={t('Não foi possível carregar as opções de entrega.', 'No pudimos cargar las opciones de entrega.')} onRetry={onRetryMethods}/>:!deliverySelected?<><Text style={styles.choiceHint}>Elige una opción para continuar.</Text>{methods.map(item=><Pressable key={item.id} accessibilityRole="radio" accessibilityState={{checked:false}} style={styles.addressCard} onPress={()=>onMethod(item)}><Ionicons name="radio-button-off" size={21} color={brand.primary}/><View style={styles.flex}><Text style={styles.addressTitle}>{item.name}</Text><Text style={styles.addressText}>{item.description||(item.type==='PICKUP'?t('Levanta a compra no estabelecimento selecionado.', 'Retira tu compra en el nodo seleccionado.'):t('Recebe a compra numa morada guardada.', 'Recibe tu compra en una dirección guardada.'))}</Text></View></Pressable>)}</>:<><View style={[styles.methodSummary,{borderColor:brand.primary,backgroundColor:brand.primarySoft}]}><Ionicons name={pickup?'storefront-outline':'bicycle-outline'} size={22} color={brand.primaryDark}/><View style={styles.flex}><Text style={styles.addressTitle}>{selectedLabel}</Text><Text style={styles.addressText}>{selectedDescription}</Text></View><Pressable onPress={()=>onMethod(null)} accessibilityRole="button"><Text style={[styles.changeText,{color:brand.primaryDark}]}>{t('Alterar', 'Cambiar método')}</Text></Pressable></View>
-      {pickup?null:!authenticated?<ResourceNotice icon="lock-closed-outline" text={t('Inicia sessão para consultar as moradas e continuar a compra.', 'Inicia sesión para consultar tus direcciones y continuar la compra.')}/>:addressStatus==='loading'?<ResourceNotice icon="time-outline" text={t('A carregar moradas…', 'Cargando tus direcciones…')}/>:addressStatus==='error'?<ResourceError text={t('Não foi possível carregar as moradas. Tenta novamente.', 'No pudimos cargar tus direcciones. No asumiremos que tu lista está vacía.')} onRetry={onRetryAddresses}/>:<><View style={styles.addressSectionHeading}><View style={styles.flex}><Text style={styles.selectionLabel}>{t('MORADA DE ENTREGA', 'DIRECCIÓN DE ENTREGA')}</Text><Text style={styles.addressSectionHint}>{t('Seleciona onde queres receber o pedido.', 'Selecciona el lugar donde quieres recibir este pedido.')}</Text></View></View>{addresses.map(item=><Pressable key={item.id} accessibilityRole="radio" accessibilityState={{checked:selectedAddress?.id===item.id}} style={[styles.addressCard,selectedAddress?.id===item.id&&{borderColor:brand.primary,backgroundColor:brand.primarySoft}]} onPress={()=>onAddress(item)}><Ionicons name={selectedAddress?.id===item.id?'radio-button-on':'radio-button-off'} size={21} color={brand.primary}/><View style={styles.flex}><Text style={styles.addressTitle}>{addressOptionTitle(item)}</Text><Text style={styles.addressText}>{[item.address,item.unit,item.zone].filter(Boolean).join(', ')}</Text></View></Pressable>)}{!addresses.length?<Text style={styles.error}>{t('Ainda não tens uma morada com localização guardada.', 'Aún no tienes una dirección con ubicación guardada.')}</Text>:null}<Pressable style={styles.backButton} onPress={onManage}><Ionicons name="location-outline" size={19} color={brand.primaryDark}/><Text style={styles.backText}>{addresses.length?t('Gerir moradas', 'Administrar direcciones'):t('Adicionar morada com localização', 'Agregar dirección con ubicación')}</Text></Pressable></>}</>}</>;
+    {deliveryStatus==='loading'?<ResourceNotice icon="time-outline" text={t("storefront.3f845fb8f43cd258f9c9")}/>:deliveryStatus==='error'?<ResourceError text={t("storefront.449325f757864237ed41")} onRetry={onRetryMethods}/>:!deliverySelected?<><Text style={styles.choiceHint}>Elige una opción para continuar.</Text>{methods.map(item=><Pressable key={item.id} accessibilityRole="radio" accessibilityState={{checked:false}} style={styles.addressCard} onPress={()=>onMethod(item)}><Ionicons name="radio-button-off" size={21} color={brand.primary}/><View style={styles.flex}><Text style={styles.addressTitle}>{item.name}</Text><Text style={styles.addressText}>{item.description||(item.type==='PICKUP'?t("storefront.91484c06c6e64d5df9e8"):t("storefront.4cdac670e60937fe4d45"))}</Text></View></Pressable>)}</>:<><View style={[styles.methodSummary,{borderColor:brand.primary,backgroundColor:brand.primarySoft}]}><Ionicons name={pickup?'storefront-outline':'bicycle-outline'} size={22} color={brand.primaryDark}/><View style={styles.flex}><Text style={styles.addressTitle}>{selectedLabel}</Text><Text style={styles.addressText}>{selectedDescription}</Text></View><Pressable onPress={()=>onMethod(null)} accessibilityRole="button"><Text style={[styles.changeText,{color:brand.primaryDark}]}>{t("storefront.fc9c3596e79d3c3f21ee")}</Text></Pressable></View>
+      {pickup?null:!authenticated?<ResourceNotice icon="lock-closed-outline" text={t("storefront.10a3d4bcc3129f2ecf4c")}/>:addressStatus==='loading'?<ResourceNotice icon="time-outline" text={t("storefront.c88d0e6156dd62ac6bd2")}/>:addressStatus==='error'?<ResourceError text={t("storefront.28c3abcdbf18ba3b9397")} onRetry={onRetryAddresses}/>:<><View style={styles.addressSectionHeading}><View style={styles.flex}><Text style={styles.selectionLabel}>{t("storefront.38d071a2b67649233da7")}</Text><Text style={styles.addressSectionHint}>{t("storefront.ed9fa4db2ac8069ff5ad")}</Text></View></View>{addresses.map(item=><Pressable key={item.id} accessibilityRole="radio" accessibilityState={{checked:selectedAddress?.id===item.id}} style={[styles.addressCard,selectedAddress?.id===item.id&&{borderColor:brand.primary,backgroundColor:brand.primarySoft}]} onPress={()=>onAddress(item)}><Ionicons name={selectedAddress?.id===item.id?'radio-button-on':'radio-button-off'} size={21} color={brand.primary}/><View style={styles.flex}><Text style={styles.addressTitle}>{addressOptionTitle(item)}</Text><Text style={styles.addressText}>{[item.address,item.unit,item.zone].filter(Boolean).join(', ')}</Text></View></Pressable>)}{!addresses.length?<Text style={styles.error}>{t("storefront.6465e304f03baccdf082")}</Text>:null}<Pressable style={styles.backButton} onPress={onManage}><Ionicons name="location-outline" size={19} color={brand.primaryDark}/><Text style={styles.backText}>{addresses.length?t("storefront.5faaa77636586c1cbf36"):t("storefront.9f773727972944ebfaad")}</Text></Pressable></>}</>}</>;
 }
 function ResourceNotice({icon,text}:{icon:keyof typeof Ionicons.glyphMap;text:string}){return <View style={styles.resourceNotice}><Ionicons name={icon} size={20} color={colors.muted}/><Text style={styles.resourceText}>{text}</Text></View>;}
-function ResourceError({text,onRetry}:{text:string;onRetry:()=>void}){const brand=useBrand();return <View style={styles.resourceError}><Text style={styles.resourceErrorText}>{text}</Text><Pressable style={styles.retryButton} onPress={onRetry}><Ionicons name="refresh" size={17} color={brand.primaryDark}/><Text style={[styles.retryText,{color:brand.primaryDark}]}>{t('Tentar novamente', 'Reintentar')}</Text></Pressable></View>;}
-function CustomPaymentStep({method,configuration,reference,onReference}:{method:PaymentMethod;configuration?:StoreConfiguration;reference:string;onReference:(value:string)=>void}){const custom=configuration?.paymentDetails?.customMethods?.find(item=>method===`custom:${item.id}`);return <><Text style={styles.sectionTitle}>{custom?.name||t('Dados de pagamento', 'Datos de pago')}</Text><Text style={styles.hint}>{custom?.instructions||t('Segue as instruções da loja e indica a referência.', 'Sigue las instrucciones de la tienda y registra la referencia.')}</Text><Text style={styles.fieldLabel}>{t('Número de referência', 'Número de referencia')}</Text><TextInput value={reference} onChangeText={value=>onReference(value.replace(/\D/g,''))} inputMode="numeric" maxLength={40} placeholder="Ej. 12345678" placeholderTextColor={colors.muted} style={styles.simpleInput}/></>;}
-function Summary({cart,subtotal,deliveryFee,currency,compact=false,initiallyOpen=false}:{cart:ReturnType<typeof useStore>['cart'];subtotal:number;deliveryFee:number|null;currency:string;compact?:boolean;initiallyOpen?:boolean}){const[open,setOpen]=useState(initiallyOpen);const brand=useBrand();const money=(value:number)=>formatStoreMoney(value,currency);const count=cart.reduce((sum,line)=>sum+line.quantity,0),detail=!compact||open;return <View style={[styles.summary,compact&&styles.summaryCompact]}>{compact?<Pressable style={styles.summaryTrigger} onPress={()=>setOpen(value=>!value)} accessibilityRole="button" accessibilityState={{expanded:open}}><View><Text style={styles.summaryCaption}>{count} {count===1?t('produto', 'producto'):t('produtos', 'productos')}</Text><Text style={styles.summaryTitleCompact}>{t('O seu pedido', 'Tu compra')}</Text></View><View style={styles.summaryTriggerTotal}><Text style={[styles.total,{color:brand.primaryDark}]}>{money(subtotal+(deliveryFee ?? 0))}</Text><Ionicons name={open?'chevron-up':'chevron-down'} size={18} color={colors.muted}/></View></Pressable>:<Text style={styles.summaryTitle}>{t('O seu pedido', 'Tu compra')}</Text>}{detail?<View style={compact&&styles.summaryDetail}>{cart.map(line=><View key={cartLineKey(line)} style={styles.row}><Text style={styles.item}>{line.quantity} × {line.product.name}{line.variant?` · ${line.variant.label || Object.values(line.variant.values||{}).join(' / ')}`:''}</Text><Text style={styles.itemPrice}>{money(cartLinePrice(line)*line.quantity)}</Text></View>)}<View style={styles.divider}/><View style={styles.row}><Text style={styles.item}>Subtotal</Text><Text style={styles.itemPrice}>{money(subtotal)}</Text></View><View style={styles.row}><Text style={styles.item}>Entrega</Text><Text style={styles.itemPrice}>{deliveryFee==null ? t('Seleciona um método', 'Selecciona un método') : money(deliveryFee)}</Text></View>{compact?null:<View style={styles.row}><Text style={styles.totalLabel}>Total</Text><Text style={[styles.total,{color:brand.primaryDark}]}>{money(subtotal+(deliveryFee ?? 0))}</Text></View>}<Text style={styles.deliveryNote}>Los precios se validarán nuevamente al confirmar.</Text></View>:null}</View>;}
+function ResourceError({text,onRetry}:{text:string;onRetry:()=>void}){const brand=useBrand();return <View style={styles.resourceError}><Text style={styles.resourceErrorText}>{text}</Text><Pressable style={styles.retryButton} onPress={onRetry}><Ionicons name="refresh" size={17} color={brand.primaryDark}/><Text style={[styles.retryText,{color:brand.primaryDark}]}>{t("storefront.585d2dbecff9f65894f1")}</Text></Pressable></View>;}
+function CustomPaymentStep({method,configuration,reference,onReference}:{method:PaymentMethod;configuration?:StoreConfiguration;reference:string;onReference:(value:string)=>void}){const custom=configuration?.paymentDetails?.customMethods?.find(item=>method===`custom:${item.id}`);return <><Text style={styles.sectionTitle}>{custom?.name||t("storefront.28b15aa5f045445d11a0")}</Text><Text style={styles.hint}>{custom?.instructions||t("storefront.e491454755e1c028cdd4")}</Text><Text style={styles.fieldLabel}>{t("storefront.920ccf4668b5baa0b03e")}</Text><TextInput value={reference} onChangeText={value=>onReference(value.replace(/\D/g,''))} inputMode="numeric" maxLength={40} placeholder="Ej. 12345678" placeholderTextColor={colors.muted} style={styles.simpleInput}/></>;}
+function Summary({cart,subtotal,deliveryFee,currency,compact=false,initiallyOpen=false}:{cart:ReturnType<typeof useStore>['cart'];subtotal:number;deliveryFee:number|null;currency:string;compact?:boolean;initiallyOpen?:boolean}){const[open,setOpen]=useState(initiallyOpen);const brand=useBrand();const money=(value:number)=>formatStoreMoney(value,currency);const count=cart.reduce((sum,line)=>sum+line.quantity,0),detail=!compact||open;return <View style={[styles.summary,compact&&styles.summaryCompact]}>{compact?<Pressable style={styles.summaryTrigger} onPress={()=>setOpen(value=>!value)} accessibilityRole="button" accessibilityState={{expanded:open}}><View><Text style={styles.summaryCaption}>{count} {count===1?t("storefront.b8cbd641c066a47bb2b4"):t("storefront.1a2c8f9d32f426f7c224")}</Text><Text style={styles.summaryTitleCompact}>{t("storefront.43d97311c980e11531a8")}</Text></View><View style={styles.summaryTriggerTotal}><Text style={[styles.total,{color:brand.primaryDark}]}>{money(subtotal+(deliveryFee ?? 0))}</Text><Ionicons name={open?'chevron-up':'chevron-down'} size={18} color={colors.muted}/></View></Pressable>:<Text style={styles.summaryTitle}>{t("storefront.43d97311c980e11531a8")}</Text>}{detail?<View style={compact&&styles.summaryDetail}>{cart.map(line=><View key={cartLineKey(line)} style={styles.row}><Text style={styles.item}>{line.quantity} × {line.product.name}{line.variant?` · ${line.variant.label || Object.values(line.variant.values||{}).join(' / ')}`:''}</Text><Text style={styles.itemPrice}>{money(cartLinePrice(line)*line.quantity)}</Text></View>)}<View style={styles.divider}/><View style={styles.row}><Text style={styles.item}>Subtotal</Text><Text style={styles.itemPrice}>{money(subtotal)}</Text></View><View style={styles.row}><Text style={styles.item}>Entrega</Text><Text style={styles.itemPrice}>{deliveryFee==null ? t("storefront.b484d28b39484d58a482") : money(deliveryFee)}</Text></View>{compact?null:<View style={styles.row}><Text style={styles.totalLabel}>Total</Text><Text style={[styles.total,{color:brand.primaryDark}]}>{money(subtotal+(deliveryFee ?? 0))}</Text></View>}<Text style={styles.deliveryNote}>Los precios se validarán nuevamente al confirmar.</Text></View>:null}</View>;}
 
 const styles=StyleSheet.create({
   fastPage: { paddingTop: 18, paddingBottom: 24, gap: 14 },

@@ -44,7 +44,7 @@ function UnavailableProduct() {
   const close = () => canDismiss ? router.dismiss() : router.replace('/');
   return <ProductOverlay enabled={matching}><SafeAreaView edges={[]} style={[styles.overlay, matching && { justifyContent: 'flex-end', paddingTop: layout.top, bottom: layout.bottom - 8, paddingBottom: 8 }]}>
     <View style={[styles.sheet, panelStyle]}>
-      <View style={styles.topBar}><View /><Pressable onPress={close} style={[styles.iconButton, { backgroundColor: brand.primarySoft }]} accessibilityRole="button" accessibilityLabel={t('Fechar detalhes', 'Cerrar detalle')}><Ionicons name="close" size={22} color={brand.primaryDark} /></Pressable></View>
+      <View style={styles.topBar}><View /><Pressable onPress={close} style={[styles.iconButton, { backgroundColor: brand.primarySoft }]} accessibilityRole="button" accessibilityLabel={t("storefront.2b7aba2ec67963d20103")}><Ionicons name="close" size={22} color={brand.primaryDark} /></Pressable></View>
       <View style={styles.empty}><Text style={[styles.emptyTitle, { color: brand.primaryDark }]}>Producto no disponible</Text><Text style={styles.emptyText}>No encontramos este producto en el catálogo actual.</Text><Pressable onPress={close}><Text style={[styles.backLink, { color: brand.primaryDark }]}>Volver a la tienda</Text></Pressable></View>
     </View>
   </SafeAreaView></ProductOverlay>;
@@ -176,7 +176,7 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
     const nextIds = nextFavorite ? [...ids, product.id] : ids.filter(itemId => itemId !== product.id);
     try { if (typeof localStorage !== 'undefined') localStorage.setItem(favoritesKey(), JSON.stringify(nextIds)); } catch { /* Keep the favorite active for this screen when storage is unavailable. */ }
     setFavoriteState({ id: product.id, value: nextFavorite });
-    feedback.showToast(nextFavorite ? t('Guardado nos favoritos','Agregado a favoritos') : t('Removido dos favoritos','Quitado de favoritos'));
+    feedback.showToast(nextFavorite ? t("storefront.e7a284c026a532b1063e") : t("storefront.e67eb6c684b78af35100"));
   };
   const addProductToCart = () => {
     if (!available || addingRef.current) return false;
@@ -301,7 +301,7 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
       <View style={styles.topBar}>
         <View style={styles.headerButton} />
         <Text style={styles.topTitle} numberOfLines={1}>{category?.name || product.name}</Text>
-        <Pressable style={styles.headerButton} onPress={close} hitSlop={6} accessibilityRole="button" accessibilityLabel="Cerrar detalle">
+        <Pressable style={styles.headerButton} onPress={close} hitSlop={6} accessibilityRole="button" accessibilityLabel={t("storefront.ecfe694c1339e1e7cdea")}>
           <Ionicons name="close" size={20} color={brand.primaryDark} />
         </Pressable>
       </View>
@@ -316,12 +316,12 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
             </View>)}
           </ScrollView>
           <FavoriteButton style={styles.favoriteButton} selected={isFavorite} color={brand.primaryDark}
-            label={isFavorite ? t('Remover dos favoritos','Quitar de favoritos') : t('Guardar nos favoritos','Añadir a favoritos')}
+            label={isFavorite ? t("storefront.5ec42997ca4cbe0baaa1") : t("storefront.7e2f668fbb1b3d1c8f9b")}
             onPress={toggleFavorite} />
         </View>
         {images.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbnails}>
           {images.map((uri, index) => <Pressable key={uri} accessibilityRole="button"
-            accessibilityLabel={`${t('Ver fotografia', 'Ver fotografía')} ${index + 1}`}
+            accessibilityLabel={`${t("storefront.d37a5ba7364b11ad59a6")} ${index + 1}`}
             accessibilityState={{ selected: index === activeImage }}
             onPress={() => { setActiveImage(index); galleryRef.current?.scrollTo({ x: index * imageWidth, animated: true }); }}
             style={[styles.thumbnail, { width: (imageWidth - 20) / 3, borderColor: index === activeImage ? brand.primary : 'transparent' }]}>
@@ -329,7 +329,7 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
           </Pressable>)}
         </ScrollView>}
         <View style={styles.productInfo}>
-          {related === '1' && <Text style={styles.metaText}>{t('Também pode gostar deste produto', 'También te puede interesar este producto')}</Text>}
+          {related === '1' && <Text style={styles.metaText}>{t("storefront.97cfb818757f7f51f0fb")}</Text>}
           <View style={styles.detailHeading}>
             <View style={styles.detailIdentity}>
               <Text accessibilityRole="header" style={styles.title}>{product.name}</Text>
@@ -344,19 +344,19 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
           <View style={styles.quantityRow}>
             <Pressable style={styles.stepButton} disabled={!available || orderQuantity >= maxQuantity}
               onPress={() => setQuantity(value => Math.min(maxQuantity, value + 1))}
-              accessibilityRole="button" accessibilityLabel={t('Aumentar quantidade','Aumentar cantidad')}>
+              accessibilityRole="button" accessibilityLabel={t("storefront.db703b8a2d21461ce0b3")}>
               <Ionicons name="add-circle-outline" size={24} color={!available || orderQuantity >= maxQuantity ? colors.muted : brand.primaryDark} />
             </Pressable>
             <Text accessibilityLiveRegion="polite" style={[styles.quantity, { borderColor: brand.primaryDark }]}>{orderQuantity}</Text>
             <Pressable style={styles.stepButton} disabled={!available || orderQuantity <= 1}
               onPress={() => setQuantity(value => Math.max(1, value - 1))}
-              accessibilityRole="button" accessibilityLabel={t('Diminuir quantidade','Disminuir cantidad')}>
+              accessibilityRole="button" accessibilityLabel={t("storefront.c1e5452c04ead5b15418")}>
               <Ionicons name="remove-circle-outline" size={24} color={!available || orderQuantity <= 1 ? colors.muted : brand.primaryDark} />
             </Pressable>
-            {!available && <Text style={styles.metaText}>{t('Esgotado', 'Agotado')}</Text>}
+            {!available && <Text style={styles.metaText}>{t("storefront.68c508bb2ccb4d1152cb")}</Text>}
           </View>
           {variants.length > 0 && <View style={styles.presentationOptions}>
-            <Text style={styles.metaText}>{t('Apresentação', 'Presentación')}</Text>
+            <Text style={styles.metaText}>{t("storefront.796509bfef74470ab7cc")}</Text>
             <View style={styles.presentationRow}>
               {[...(hasBasePresentation(product) ? [undefined] : []), ...variants].map(option => <Pressable key={option?.key || 'base'}
                 accessibilityRole="button" accessibilityState={{ selected: option?.key === selectedVariant?.key }}
@@ -371,21 +371,21 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
           </View>}
           <View style={styles.descriptionBlock}>
             <Text style={styles.description} numberOfLines={descriptionExpanded ? undefined : 3}>
-              {product.description?.trim() || t('Sem detalhes adicionais publicados.', 'Sin detalles adicionales publicados.')}
+              {product.description?.trim() || t("storefront.183eb849a9ebd117ece8")}
             </Text>
             {product.description && product.description.trim().length > 110 && <Pressable style={styles.readMore}
               accessibilityRole="button" accessibilityState={{ expanded: descriptionExpanded }}
               onPress={() => setDescriptionExpanded(value => !value)}>
-              <Text style={styles.readMoreText}>{descriptionExpanded ? t('Ler menos', 'Leer menos') : t('Ler mais', 'Leer más')}</Text>
+              <Text style={styles.readMoreText}>{descriptionExpanded ? t("storefront.4c74a5f28e1fd55e5fa0") : t("storefront.ce15347ee94a9a12bdb0")}</Text>
               <Ionicons name={descriptionExpanded ? 'chevron-up' : 'chevron-down'} size={14} color={brand.primaryDark} />
             </Pressable>}
           </View>
           <Pressable style={[styles.addButton, { backgroundColor: brand.primary }, (!available || adding) && styles.disabled]}
             disabled={!available || adding} onPress={() => addProductToCart()} accessibilityRole="button"
-            accessibilityLabel={available ? `${t('Adicionar','Agregar')} ${orderQuantity} ${t('ao carrinho','al carrito')}` : t('Produto esgotado','Producto agotado')}
+            accessibilityLabel={available ? `${t("storefront.88852ef02331ef944332")} ${orderQuantity} ${t("storefront.0f5349d40c8f80f10cbd")}` : t("storefront.0a7f8c4a6367bff6bc5e")}
             accessibilityState={{ disabled: !available || adding, busy: adding }}>
             {adding && <ActivityIndicator size="small" color={brand.onPrimary} />}
-            <Text style={[styles.addText, { color: brand.onPrimary }]}>{!available ? t('Produto esgotado','Producto agotado') : adding ? t('A adicionar…','Agregando…') : t('Adicionar ao carrinho','Agregar al carrito')}</Text>
+            <Text style={[styles.addText, { color: brand.onPrimary }]}>{!available ? t("storefront.0a7f8c4a6367bff6bc5e") : adding ? t("storefront.a4f370d52672b57c6efb") : t("storefront.6470fb5715412e3c5a04")}</Text>
           </Pressable>
         </View>
         {recommendations}

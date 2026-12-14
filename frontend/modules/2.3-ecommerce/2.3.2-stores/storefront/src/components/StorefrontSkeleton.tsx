@@ -59,7 +59,7 @@ export function OrdersSkeleton() {
 
 /** Static placeholders avoid decorative loops while the private profile loads. */
 export function ProfileSkeleton() {
-  return <View accessibilityRole="progressbar" accessibilityLabel={t('A carregar o perfil', 'Cargando perfil')} style={{ gap: 16 }}>
+  return <View accessibilityRole="progressbar" accessibilityLabel={t("storefront.c76fc8789fc926070d6e")} style={{ gap: 16 }}>
     <View style={{ padding: 16, borderRadius: 18, backgroundColor: '#fff', gap: 16 }}>
       <Block style={{ width: '50%', height: 24, borderRadius: 8 }}/>
       {[0, 1, 2].map(item => <View key={item} style={{ gap: 8 }}><Block style={{ width: '40%', height: 14, borderRadius: 6 }}/><Block style={{ width: '100%', height: 50, borderRadius: 12 }}/></View>)}

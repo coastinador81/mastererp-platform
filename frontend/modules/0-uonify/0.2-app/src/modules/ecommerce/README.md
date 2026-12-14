@@ -63,3 +63,10 @@ el contenido y los tokens de las pantallas canónicas sin duplicarlas ni
 modificar sus datos, permisos o contratos. Esta adaptación está limitada a
 `.ecommerce-workbench`: no cambia el hosting independiente `ecom-dev`.
 La presencia del cambio en Git no acredita su publicación en `ai-dev`.
+
+
+El menú y el selector de contexto usan el locale de `shared/i18n`, derivado del
+contexto autorizado y la preferencia individual. El runtime comunica `locale`
+a las pantallas canónicas sin cambiar APIs ni rutas. Las pantallas internas de
+Ecommerce con textos literales aún requieren migración: tener el locale en el
+runtime no traduce esos literales automáticamente.

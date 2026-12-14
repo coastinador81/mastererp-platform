@@ -3,7 +3,8 @@ import { completeLoginIfNeeded, isAuthenticated } from '../auth';
 import { loadCatalog } from '../api';
 import { readCatalogCache, writeCatalogCache } from '../catalog-cache.mjs';
 import { storefrontScope } from '../config';
-import { cartLineKey, mergeCartLines, resolveCartVariant, type CartLine, type Product, type ProductVariant, type StorefrontCatalog } from '../types';
+import { configureStoreLocalization, storeLocalization, localePreferenceKey } from '../storefront-copy';
+import { cartLineAvailability, cartLineKey, mergeCartLines, resolveCartVariant, type CartLine, type Product, type ProductVariant, type StorefrontCatalog } from '../types';
 
 type StoreState = {
   catalog: StorefrontCatalog | null;
@@ -14,6 +15,9 @@ type StoreState = {
   sessionError: string;
   error: string;
   selectedNode: string;
+  locale: string;
+  enabledLocales: string[];
+  selectLocale: (locale: string) => void;
   selectNode: (id: string) => Promise<void>;
   add: (product: Product, quantity?: number, variant?: ProductVariant) => void;
   setQuantity: (id: string, quantity: number) => void;
@@ -42,7 +46,11 @@ const friendlyCatalogError = (reason: unknown, fallback = 'No se pudo abrir la t
 };
 
 export function StoreProvider({ children }: PropsWithChildren) {
-  const initialCatalog = useMemo(() => cachedCatalog(), []);
+  const initialCatalog = useMemo(() => {
+    const cached = cachedCatalog();
+    configureStoreLocalization(cached?.store.configuration);
+    return cached;
+  }, []);
   const initialSelectedNode = useMemo(() => initialNode() || initialCatalog?.store.node_id || '', [initialCatalog]);
   const [catalog, setCatalog] = useState<StorefrontCatalog | null>(initialCatalog);
   const [cart, setCart] = useState<CartLine[]>(initialCart);
@@ -52,6 +60,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
   const [sessionError, setSessionError] = useState('');
   const [error, setError] = useState('');
   const [selectedNode, setSelectedNode] = useState(initialSelectedNode);
+  const [localization, setLocalization] = useState(storeLocalization);
 
   const catalogRequest = useRef(0);
 
@@ -63,6 +72,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
     if (!options.background) setLoading(true);
     setError('');
     const publish = (next: StorefrontCatalog) => {
+      setLocalization(configureStoreLocalization(next.store.configuration));
       setCatalog(next);
       setSelectedNode(next.store.node_id);
       setLoading(false);
@@ -124,6 +134,14 @@ export function StoreProvider({ children }: PropsWithChildren) {
 
   const value = useMemo<StoreState>(() => ({
     catalog, cart, authenticated, loading, sessionLoading, sessionError, error, selectedNode,
+    locale: localization.locale,
+    enabledLocales: localization.enabledLocales,
+    selectLocale: locale => {
+      if (!localization.enabledLocales.includes(locale)) return;
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem(localePreferenceKey(), locale); }
+      catch { /* The preference still works without browser storage. */ }
+      setLocalization(configureStoreLocalization(catalog?.store.configuration, locale));
+    },
     add: (product, quantity = 1, variant) => setCart(lines => {
       const resolvedVariant = resolveCartVariant(product, variant);
       const key = cartLineKey({ product, variant: resolvedVariant });
@@ -147,10 +165,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
       await requestCatalog(id, {
         errorMessage: 'No se pudo cambiar el nodo.',
         onComplete: next => {
-          const unavailable = cart.filter(line => {
-            const product = next.products.find(item => item.id === line.product.id);
-            return !product || product.available < line.quantity;
-          });
+          const unavailable = cart.filter(line => cartLineAvailability(next, line) < line.quantity);
           if (unavailable.length) {
             const names = unavailable.map(line => `“${line.product.name}”`).join(', ');
             setError(`${names} ${unavailable.length === 1 ? 'no está disponible' : 'no están disponibles'} en este nodo. Puedes cambiar de nodo o ajustar el carrito.`);
@@ -164,7 +179,7 @@ export function StoreProvider({ children }: PropsWithChildren) {
       try { setAuthenticated(await completeLoginIfNeeded()); }
       finally { setSessionLoading(false); }
     },
-  }), [authenticated, cart, catalog, error, loading, refreshCatalog, requestCatalog, selectedNode, sessionError, sessionLoading]);
+  }), [authenticated, cart, catalog, error, loading, localization, refreshCatalog, requestCatalog, selectedNode, sessionError, sessionLoading]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

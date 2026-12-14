@@ -6,10 +6,12 @@ import {useCallback, useRef, useState, type ComponentRef} from 'react';
 import { colors, contentWidth, radii, spacing } from '../theme';
 import { useStore } from '../store/StoreProvider';
 import { HeaderMenu } from './HeaderMenu';
+import { StoreLanguageSelector } from './StoreLanguageSelector';
 import { isTumandaitoStore, StoreWordmarkBlock } from './StoreWordmark';
 import { useBrand } from '../brand';
 import { useCartFeedback } from './CartFeedback';
 import { resolveStorefrontLayout } from '../storefront-layout';
+import { storeCopy as t } from '../storefront-copy';
 
 export function StoreHeader() {
   const router = useRouter();
@@ -26,7 +28,7 @@ export function StoreHeader() {
   const cartArrivalTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const count = cart.reduce((total, line) => total + line.quantity, 0);
   const storeName = catalog?.store.name || '';
-  const selectedNodeName = catalog?.store.nodes.find(item=>item.id===selectedNode)?.name||'Seleccionar nodo';
+  const selectedNodeName = catalog?.store.nodes.find(item=>item.id===selectedNode)?.name||t("storefront.6ebdb28b9ef776b9dffc");
   const configuredLogoUrl = catalog?.store.branding?.logoUrl;
   const testNode = isTumandaitoStore(storeName);
   const visibleNodeName = testNode ? selectedNodeName.replace(/^nodo\s+/i, '').trim() : selectedNodeName;
@@ -57,9 +59,10 @@ export function StoreHeader() {
           {showConfiguredLogo && <Image source={{ uri: logoUrl }} style={styles.composedLogo} resizeMode="contain" />}
           <Text numberOfLines={1} style={[styles.composedName, { color: ink }]}>{storeName}</Text>
         </Pressable>
-        <Pressable style={styles.composedAction} accessibilityRole="link" accessibilityLabel="Pesquisar" hitSlop={6} onPress={() => router.push({ pathname: '/catalog', params: { search: '1' } })}><Feather name="search" size={16} color={ink} /></Pressable>
+        <Pressable style={styles.composedAction} accessibilityRole="link" accessibilityLabel={t("storefront.90b55adfd5a7c628c69d")} hitSlop={6} onPress={() => router.push({ pathname: '/catalog', params: { search: '1' } })}><Feather name="search" size={16} color={ink} /></Pressable>
         <HeaderMenu compact />
-        <View ref={cartTargetRef} onLayout={measureCartTarget}><Pressable accessibilityRole="link" style={[styles.composedAction, cartArrived && styles.composedCartArrived]} accessibilityLabel={`Carrinho, ${count} produtos`} hitSlop={7} onPress={() => router.push('/cart')}>
+        <StoreLanguageSelector />
+        <View ref={cartTargetRef} onLayout={measureCartTarget}><Pressable accessibilityRole="link" style={[styles.composedAction, cartArrived && styles.composedCartArrived]} accessibilityLabel={t("storefront.6ba7511797b93bc89b16", {count})} hitSlop={7} onPress={() => router.push('/cart')}>
           <Feather name="shopping-cart" size={17} color={ink} />
           {count > 0 && <Text style={styles.composedCount}>{count}</Text>}
         </Pressable>
@@ -73,20 +76,21 @@ export function StoreHeader() {
     <View style={styles.shell}>
       <View style={[styles.header, testNode && styles.testHeader]}>
         {compact ? <HeaderMenu /> : null}
-        <Pressable style={[styles.brand, testNode && styles.testBrand]} onPress={() => router.push('/')} accessibilityLabel="Ir al inicio">
+        <Pressable style={[styles.brand, testNode && styles.testBrand]} onPress={() => router.push('/')} accessibilityLabel={t("storefront.f71c7a3ffdd59b013021")}>
           {showConfiguredLogo ? <View style={styles.logoMark}><Image source={{uri:logoUrl}} style={styles.logo} resizeMode="contain" /></View> : null}
           <View style={styles.brandCopy}>{storeName ? <StoreWordmarkBlock name={storeName} /> : <View style={styles.nameLoading} />}</View>
         </Pressable>
         {compact ? null : <View style={styles.nav}>
-          <Link href="/" asChild><Pressable><Text style={[styles.link, pathname === '/' && styles.active, pathname === '/' && { color: brand.primary }]}>Inicio</Text></Pressable></Link>
-          <Link href="/catalog" asChild><Pressable><Text style={[styles.link, pathname === '/catalog' && styles.active, pathname === '/catalog' && { color: brand.primary }]}>Catálogo</Text></Pressable></Link>
+          <Link href="/" asChild><Pressable><Text style={[styles.link, pathname === '/' && styles.active, pathname === '/' && { color: brand.primary }]}>{t("storefront.2bec8065e454f112f838")}</Text></Pressable></Link>
+          <Link href="/catalog" asChild><Pressable><Text style={[styles.link, pathname === '/catalog' && styles.active, pathname === '/catalog' && { color: brand.primary }]}>{t("storefront.5afe9984c7fc875e9e85")}</Text></Pressable></Link>
         </View>}
         <View style={[styles.actions, compact && styles.actionsCompact]}>
-          <Pressable style={[styles.actionButton, { backgroundColor: brand.primarySoft }]} onPress={() => router.push('/notifications')} accessibilityRole="link" accessibilityLabel="Notificaciones">
+          <StoreLanguageSelector />
+          <Pressable style={[styles.actionButton, { backgroundColor: brand.primarySoft }]} onPress={() => router.push('/notifications')} accessibilityRole="link" accessibilityLabel={t("storefront.4deafccaf6b627de6351")}>
             <Ionicons name="notifications-outline" size={21} color={brand.primaryDark} />
           </Pressable>
           <View ref={cartTargetRef} onLayout={measureCartTarget}>
-            <Pressable style={[styles.actionButton, { backgroundColor: brand.primary }, cartArrived && [styles.cartArrived,{backgroundColor:brand.primary,borderColor:brand.secondary}]]} onPress={() => router.push('/cart')} accessibilityRole="link" accessibilityLabel={`Carrito con ${count} productos`}>
+            <Pressable style={[styles.actionButton, { backgroundColor: brand.primary }, cartArrived && [styles.cartArrived,{backgroundColor:brand.primary,borderColor:brand.secondary}]]} onPress={() => router.push('/cart')} accessibilityRole="link" accessibilityLabel={t("storefront.6ba7511797b93bc89b16", {count})}>
               <Ionicons name="cart-outline" size={21} color={brand.onPrimary} />
               {count > 0 ? <View style={[styles.badge, { backgroundColor: brand.secondary }]}><Text style={[styles.badgeText,{color:brand.onSecondary}]}>{count}</Text></View> : null}
             </Pressable>
@@ -98,16 +102,16 @@ export function StoreHeader() {
           style={[styles.deliveryStrip, { backgroundColor: brand.primarySoft }, testNode && styles.testNodeStrip]}
           disabled={loading || (catalog?.store.nodes?.length || 0) < 2}
           onPress={() => setNodesOpen(value => !value)}
-          accessibilityLabel={`Comprar en ${selectedNodeName}`}
+          accessibilityLabel={t("storefront.7033e687ded6786ef019", {node:selectedNodeName})}
           accessibilityRole="button"
           accessibilityState={{ expanded: nodesOpen, disabled: loading || (catalog?.store.nodes?.length || 0) < 2 }}
         >
           {!testNode && <Ionicons name="location-outline" size={16} color={brand.primaryDark} />}
-          {!testNode && <Text style={styles.deliveryLabel}>{grocery ? 'Entrega en:' : 'Comprar en:'}</Text>}
+          {!testNode && <Text style={styles.deliveryLabel}>{grocery ? t("storefront.310e45261e6a43f005d1") : t("storefront.5fa96e392d837156fd4a")}</Text>}
           <Text style={[styles.deliveryNode, { color: brand.primaryDark }, testNode && styles.testNodeName]} numberOfLines={1}>{visibleNodeName}</Text>
           <Ionicons name="chevron-down" size={testNode ? 11 : 15} color={testNode ? colors.muted : brand.primaryDark} />
         </Pressable>
-        {nodesOpen ? <View style={styles.nodeMenu}><View style={styles.nodeMenuHeading}><Text style={styles.nodeMenuLabel}>Selecciona dónde comprar</Text><Text style={styles.nodeMenuCurrent}>{selectedNodeName}</Text></View>{catalog?.store.nodes.map(item => <Pressable key={item.id} style={[styles.nodeOption,item.id===selectedNode&&{backgroundColor:brand.primarySoft}]} onPress={() => switchNode(item.id)}><Text style={[styles.nodeOptionText,item.id===selectedNode&&{color:brand.primaryDark}]}>{item.name}</Text>{item.id === selectedNode ? <Ionicons name="checkmark" size={16} color={brand.primaryDark} /> : null}</Pressable>)}</View> : null}
+        {nodesOpen ? <View style={styles.nodeMenu}><View style={styles.nodeMenuHeading}><Text style={styles.nodeMenuLabel}>{t("storefront.059b2e5b517efcaf2682")}</Text><Text style={styles.nodeMenuCurrent}>{selectedNodeName}</Text></View>{catalog?.store.nodes.map(item => <Pressable key={item.id} style={[styles.nodeOption,item.id===selectedNode&&{backgroundColor:brand.primarySoft}]} onPress={() => switchNode(item.id)}><Text style={[styles.nodeOptionText,item.id===selectedNode&&{color:brand.primaryDark}]}>{item.name}</Text>{item.id === selectedNode ? <Ionicons name="checkmark" size={16} color={brand.primaryDark} /> : null}</Pressable>)}</View> : null}
       </View>
     </View>
   );

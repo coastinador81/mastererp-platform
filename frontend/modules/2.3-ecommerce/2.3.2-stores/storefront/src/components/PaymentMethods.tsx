@@ -13,19 +13,19 @@ type Props = {
 
 type Option = { id: PaymentMethod; title: string; hint: string; icon: keyof typeof Ionicons.glyphMap };
 const BUILT_IN: Option[] = [
-  { id: 'paypal', title: 'PayPal', hint: t('Continua no PayPal para autorizar o pagamento.', 'Continúa en PayPal para autorizar tu pago.'), icon: 'wallet-outline' },
-  { id: 'stripe', title: t('Cartão com Stripe', 'Tarjeta con Stripe'), hint: t('Pagamento seguro no Stripe.', 'Paga de forma segura en Stripe.'), icon: 'card-outline' },
-  { id: 'mobile', title: t('Pagamento móvel', 'Pago móvil'), hint: t('Paga com os dados desta loja.', 'Paga con los datos de esta tienda.'), icon: 'phone-portrait-outline' },
-  { id: 'cash', title: t('Pagamento na entrega', 'Pago al recibir'), hint: t('Paga em dinheiro na entrega.', 'Paga en efectivo durante la entrega.'), icon: 'cash-outline' },
-  { id: 'pos', title: t('Terminal de pagamento', 'Punto de venta'), hint: t('Paga com cartão na entrega.', 'Paga con tarjeta al entregar tu pedido.'), icon: 'card-outline' },
-  { id: 'transfer', title: t('Transferência bancária', 'Transferencia bancaria'), hint: t('Transfere para a conta desta loja.', 'Transfiere a la cuenta de esta tienda.'), icon: 'business-outline' },
+  { id: 'paypal', title: 'PayPal', hint: t("storefront.770ef6b8a1bfaeab82e4"), icon: 'wallet-outline' },
+  { id: 'stripe', title: t("storefront.c11065ccb04d646b5a15"), hint: t("storefront.abe77be76765ce3a32cf"), icon: 'card-outline' },
+  { id: 'mobile', title: t("storefront.10cb1d0f331c3d496b51"), hint: t("storefront.30789b752de4ee1d350d"), icon: 'phone-portrait-outline' },
+  { id: 'cash', title: t("storefront.2f38e3a404f56e23ecc8"), hint: t("storefront.42092c705b1826ae8cb5"), icon: 'cash-outline' },
+  { id: 'pos', title: t("storefront.a6f4873efb5defee6429"), hint: t("storefront.7506d06b68732b5e8738"), icon: 'card-outline' },
+  { id: 'transfer', title: t("storefront.80ab7db935a513329be9"), hint: t("storefront.4874086bdac76ffb8336"), icon: 'business-outline' },
 ];
 
 const customMethods = (configuration?: StoreConfiguration) => (configuration?.paymentDetails?.customMethods || []).filter(item => item.enabled && item.name?.trim() && item.instructions?.trim());
 const customFor = (method: PaymentMethod, configuration?: StoreConfiguration) => method.startsWith('custom:') ? customMethods(configuration).find(item => `custom:${item.id}` === method) : undefined;
 
 export function paymentLabel(method: PaymentMethod, configuration?: StoreConfiguration) {
-  return customFor(method, configuration)?.name || BUILT_IN.find(option => option.id === method)?.title || t('Outro método', 'Otro método');
+  return customFor(method, configuration)?.name || BUILT_IN.find(option => option.id === method)?.title || t("storefront.d480eadcdc405eb6dacb");
 }
 
 function recipientFor(method: PaymentMethod, configuration?: StoreConfiguration) {
@@ -34,7 +34,7 @@ function recipientFor(method: PaymentMethod, configuration?: StoreConfiguration)
   return null;
 }
 
-function configured(method: PaymentMethod, configuration?: StoreConfiguration) {
+export function paymentMethodConfigured(method: PaymentMethod, configuration?: StoreConfiguration) {
   if (method === 'paypal') return configuration?.paymentProviders?.paypal?.enabled === true && configuration.paymentProviders.paypal.methods?.paypal === true;
   if (method === 'stripe') return configuration?.paymentProviders?.stripe?.enabled === true;
   const flags = configuration?.payments;
@@ -47,8 +47,8 @@ function configured(method: PaymentMethod, configuration?: StoreConfiguration) {
 
 export function PaymentMethods({ configuration, method, onMethod }: Props) {
   const brand=useBrand();
-  const options = [...BUILT_IN, ...customMethods(configuration).map((item): Option => ({ id: `custom:${item.id}`, title: item.name.trim(), hint: t('Efetua o pagamento e indica a referência.', 'Paga y luego indica la referencia.'), icon: 'wallet-outline' }))]
-    .filter(option => configured(option.id, configuration));
+  const options = [...BUILT_IN, ...customMethods(configuration).map((item): Option => ({ id: `custom:${item.id}`, title: item.name.trim(), hint: t("storefront.802b54e61ff1a01ec38c"), icon: 'wallet-outline' }))]
+    .filter(option => paymentMethodConfigured(option.id, configuration));
   return <View style={styles.wrap}>
     {options.map(option => {
       const selected = method === option.id;

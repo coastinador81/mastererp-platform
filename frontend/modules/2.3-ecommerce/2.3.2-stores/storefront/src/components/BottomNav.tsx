@@ -44,15 +44,15 @@ export function BottomNav({ assistantOpen, onAssistantToggle }: BottomNavProps) 
     return ()=>pulse.stop();
   },[count,cartAction,reducedMotion,aiScale]);
   return <View style={[styles.shell, { paddingBottom: insets.bottom }]}><View style={[styles.nav, compact && styles.compactNav]}>
-    <NavItem label={t('Início', 'Inicio')} path="/" icon="home-outline" activeIcon="home" active={pathname === '/'} />
+    <NavItem label={t("storefront.3c977403a48fb079dfaa")} path="/" icon="home-outline" activeIcon="home" active={pathname === '/'} />
     <NavItem label="Comprar" path="/catalog" icon="search-outline" activeIcon="search" active={pathname.startsWith('/catalog')} />
-    <Pressable nativeID={cartAction ? "storefront-central-cart" : "storefront-ai-toggle"} style={[styles.aiItem, compact && styles.compactAiItem]} onPressIn={() => setAiPressed(true)} onPressOut={() => setAiPressed(false)} onPress={cartAction ? ()=>router.push('/cart') : onAssistantToggle} accessibilityRole={cartAction ? "link" : "button"} accessibilityLabel={cartAction ? `${t('Carrinho', 'Carrito')}, ${count}` : assistantOpen ? t('Fechar assistente IA', 'Cerrar asistente IA') : t('Abrir assistente IA', 'Abrir asistente IA')} accessibilityState={{ selected: centralActive, expanded: cartAction ? undefined : assistantOpen }}>
+    <Pressable nativeID={cartAction ? "storefront-central-cart" : "storefront-ai-toggle"} style={[styles.aiItem, compact && styles.compactAiItem]} onPressIn={() => setAiPressed(true)} onPressOut={() => setAiPressed(false)} onPress={cartAction ? ()=>router.push('/cart') : onAssistantToggle} accessibilityRole={cartAction ? "link" : "button"} accessibilityLabel={cartAction ? `${t("storefront.540fd2e5fed2cd74e174")}, ${count}` : assistantOpen ? t("storefront.b7836e836fc67ee724c5") : t("storefront.c4057f4c9aabd5fb61c0")} accessibilityState={{ selected: centralActive, expanded: cartAction ? undefined : assistantOpen }}>
       <Animated.View style={[styles.aiButton, compact && styles.compactAiButton, { transform: [{ scale: aiScale }] }, { backgroundColor: '#FFC928', shadowColor: brand.primaryDark }, !cartAction && assistantOpen && styles.aiButtonOpen]}><Ionicons name={cartAction ? "cart-outline" : assistantOpen ? "chevron-down" : "sparkles"} size={compact ? 18 : 23} color={cartAction ? brand.primary : "#003B71"} />{cartAction && count>0 && <View style={[styles.cartBadge,{backgroundColor:brand.primary}]}><Text style={[styles.cartCount,{color:brand.onPrimary}]}>{count>99 ? '99+' : count}</Text></View>}</Animated.View>
-      <Text style={[styles.aiLabel, { color: brand.primaryDark }]}>{cartAction ? t('Carrinho','Carrito') : 'IA'}</Text>
+      <Text style={[styles.aiLabel, { color: brand.primaryDark }]}>{cartAction ? t("storefront.540fd2e5fed2cd74e174") : 'IA'}</Text>
       <View style={[styles.indicator, { backgroundColor: brand.primaryDark, opacity: centralActive ? 1 : 0 }]} />
     </Pressable>
-    <NavItem label={t('Pontos', 'Puntos')} path="/points" icon="star-outline" activeIcon="star" active={pathname.startsWith('/points')} />
-    <NavItem label={t('Conta', 'Mi cuenta')} path="/account" icon="person-outline" activeIcon="person" active={['/account', '/profile', '/orders', '/addresses', '/payment-methods', '/notifications', '/security', '/privacy', '/help'].includes(pathname) || pathname.startsWith('/order/')} />
+    <NavItem label={t("storefront.815b34a1d9e8e3556227")} path="/points" icon="star-outline" activeIcon="star" active={pathname.startsWith('/points')} />
+    <NavItem label={t("storefront.7df8f8996888d9a967a7")} path="/account" icon="person-outline" activeIcon="person" active={['/account', '/profile', '/orders', '/addresses', '/payment-methods', '/notifications', '/security', '/privacy', '/help'].includes(pathname) || pathname.startsWith('/order/')} />
   </View></View>;
 }
 

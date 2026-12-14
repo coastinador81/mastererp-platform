@@ -60,3 +60,20 @@ Capa: backend. Dependencias: contexto autenticado, tenant y contratos del padre 
 Estado verificable: parcial: código tenant_onboarding y lambdas existente; validación end-to-end del backend no acreditada.
 
 Validaciones: estructura local mediante scripts/validate_structure.py. Pendientes: contratos específicos, responsable nominal y pruebas funcionales antes de habilitar esta capacidad.
+
+
+## Idioma elegido durante el alta (14-12-2026)
+
+`customer_creation` conserva el `locale` recibido del alta de Clientes y lo
+pasa a `create_tenant` y a la configuración inicial del Storefront. El tenant
+usa los campos existentes `default_locale`, `default_country_code` y
+`default_timezone`; no se crea otra tabla de preferencias. Solo una fila creada
+en la transacción actual y que aún conserve el valor heredado `es` puede
+recibir esta inicialización. Reintentar un alta no restablece el idioma de un
+tenant existente ni sus personalizaciones de tienda. La tienda nueva recibe
+`configuration.localization` sin modificar la moneda declarada.
+
+Validación pendiente por Andrea (sin DB): unittest `test_customer_locale.py`.
+La condición SQL de inicialización necesita además la QA de integración con
+el rol de aplicación; las pruebas con dobles no certifican RLS ni DEV. No se
+ejecutan escrituras ni se reparan registros existentes al modificar el código.

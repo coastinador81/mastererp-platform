@@ -255,6 +255,9 @@ def test_spaces_with_the_token_or_the_credential_and_a_validated_context():
                'companies': [{'id': COMPANY, 'name': 'Empresa Demo'}]}
     fake = Api((200, {'spaces': [{'id': TENANT, 'name': 'Tu espacio'}], 'context': context}))
     assert spaces(CONFIG, CREDENTIAL, TENANT, client=fake.client())['context'] == context
+    localized = {**context, 'default_locale': 'pt-PT', 'preferred_locale': 'es-VE'}
+    fake = Api((200, {'spaces': [{'id': TENANT, 'name': 'Tu espacio'}], 'context': localized}))
+    assert spaces(CONFIG, CREDENTIAL, TENANT, client=fake.client())['context'] == localized
     assert dict(fake.requests[0].url.params) == {'tenant_id': TENANT}
     for broken in ({**context, 'tenant_id': str(uuid4())}, {**context, 'modules': None},
                    {**context, 'module_catalog': [{'code': 'erp.finance', 'name': 'Finanzas',

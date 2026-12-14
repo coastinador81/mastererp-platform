@@ -10,11 +10,11 @@ type Props = PropsWithChildren<{ title: string; icon: keyof typeof Ionicons.glyp
 export function FastCheckoutSection({ title, icon, summary, open, complete, onToggle, children }: Props) {
   const brand = useBrand();
   return <View style={styles.section}>
-    <Pressable accessibilityRole="button" accessibilityLabel={`${title}: ${open ? t('recolher', 'contraer') : t('editar', 'editar')}`}
+    <Pressable accessibilityRole="button" accessibilityLabel={`${title}: ${open ? t("storefront.47160d85e43b2bf18723") : t("storefront.6b8b7260ddc1e1f92ec7")}`}
       accessibilityState={{ expanded: open }} onPress={onToggle} style={styles.heading}>
       <Ionicons name={icon} size={20} color={brand.primaryDark} />
       <Text style={[styles.title, { color: brand.primaryDark }]}>{title}</Text>
-      {complete && <Ionicons accessibilityLabel={t('Dados preenchidos', 'Datos completos')} name="checkmark-circle-outline" size={18} color={brand.primaryDark} />}
+      {complete && <Ionicons accessibilityLabel={t("storefront.9713916cb97a0b54db80")} name="checkmark-circle-outline" size={18} color={brand.primaryDark} />}
       <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={brand.primaryDark} />
     </Pressable>
     <Text style={styles.summary}>{summary}</Text>

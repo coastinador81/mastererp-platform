@@ -2,14 +2,14 @@ import { storefrontConfig } from '@/config';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Animated, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { ActivityIndicator, Animated, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { assistantConfigured, sendAssistantMessage } from '../api';
 import { formatStoreMoney, storeCurrency } from '../money';
 import { presentationLabel } from '../standalone-presentations';
 import { cartLineKey, cartLinePrice, saleAvailability, type Product, type StorefrontCatalog } from '../types';
 import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
-import { catalogOfferProducts, isConversationalFollowUpIntent, isExplicitProductSearchIntent, isExplicitRecipeIntent, isGeneralStoreHelpIntent, isProductCatalogIntent, isPromotionsIntent, prepareAssistantCatalogQuery, searchCatalogProducts } from '../smart-search';
+import { catalogOfferProducts, isExplicitProductSearchIntent, isExplicitRecipeIntent, isProductCatalogIntent, isPromotionsIntent, prepareAssistantCatalogQuery, searchCatalogProducts } from '../smart-search';
 import { ProductImage } from './ProductImage';
 import { useReducedMotion } from './useReducedMotion';
 import { bottomNavHeight, motion, storefrontPanelWidth } from '../theme';
@@ -599,7 +599,6 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest, d
     }
 
     const wantsCatalogProducts = isExplicitProductSearchIntent(normalized);
-    const skipLocalCatalog = isGeneralStoreHelpIntent(normalized) || isConversationalFollowUpIntent(normalized);
     const pickupLabel = friendlyPickupLabel(catalog, selectedNode);
 
     const respondPromotions = () => {
@@ -1082,7 +1081,6 @@ function AssistantProduct({ product, onOpen, onAdded }: { product: Product; onOp
       return;
     }
     if (next > qty) {
-      const key = cartLineKey({ product });
       imageRef.current?.measureInWindow((x, y, width, height) => feedback.animateToCart({ x, y, width, height }, image || undefined));
       add(product, next - qty);
       feedback.showToast('Actualizado en el carrito');

@@ -10,7 +10,7 @@ describe('selector de idioma «mundito»', () => {
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
 
-    const spanish = screen.getByRole('option', { name: /Español/ });
+    const spanish = screen.getByRole('option', { name: 'Español (España)' });
     const english = screen.getByRole('option', { name: /English/ });
     expect(spanish).toHaveAttribute('aria-selected', 'true');
     expect(english).toHaveAttribute('aria-disabled', 'true');
@@ -24,7 +24,7 @@ describe('selector de idioma «mundito»', () => {
     fireEvent.click(screen.getByRole('option', { name: /English/ }));
     expect(onChange).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('option', { name: /Español/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'Español (España)' }));
     expect(onChange).toHaveBeenCalledWith('es-ES');
   });
 });

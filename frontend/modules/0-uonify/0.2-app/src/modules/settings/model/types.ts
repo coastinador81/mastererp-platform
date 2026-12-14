@@ -5,7 +5,7 @@
  */
 
 // ── Cuenta (/account) ────────────────────────────────────────────────────────
-export type LanguageCode = 'es-ES' | 'en';
+export type LanguageCode = 'es-ES' | 'es-VE' | 'pt-PT' | 'en';
 
 export interface Account {
   id: string;
