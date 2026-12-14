@@ -50,7 +50,13 @@ export function EstudioView({ client, elementsClient = httpEstudioElementsClient
   // Al entrar se ve el vídeo terminado más reciente; después, el que elija el cliente.
   const selected = closed ? undefined : shown.find(entry => entry.key === chosen)
     ?? shown.find(entry => views[entry.key]?.phase === 'ready') ?? shown[0];
-  const choose = (key: string) => { setClosed(false); setChosen(key); };
+  const choose = (key: string) => {
+    setClosed(false); setChosen(key);
+    // 14-12: en pantalla estrecha la pieza va arriba y la Biblioteca debajo; al tocar una, se sube a verla.
+    if (window.matchMedia?.('(max-width: 760px)').matches) {
+      requestAnimationFrame(() => document.querySelector('.estudio-view > .estudio-stage')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }));
+    }
+  };
 
   // Pasar de pieza a pieza al instante (12-12-2026): las piezas listas se bajan en segundo plano, la elegida primero.
   const selectedMedia = selected ? views[selected.key]?.card?.mediaUrl : undefined;

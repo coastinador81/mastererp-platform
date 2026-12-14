@@ -37,3 +37,7 @@ html[data-uonify-theme="dark"] :is(.estudio-next-row button[aria-pressed="true"]
 }
 html[data-uonify-theme="dark"] .estudio-next-chip[aria-expanded="true"] { border-color: var(--blue); color: var(--blue-dark); }
 html[data-uonify-theme="dark"] .estudio-next-error { color: #ffa7a0; }
+/* 14-12: el panel se ancla a la caja del chat, no al chip: en el chat estrecho de Estudio (≈350 px) se salía por la
+   derecha y cortaba «Música» y los precios. Sale encima de la caja y nunca más ancho que ella. */
+.composer .estudio-next { position: static; }
+.composer .estudio-next-panel { left: 8px; bottom: calc(100% + 8px); width: min(360px, calc(100% - 16px)); }
