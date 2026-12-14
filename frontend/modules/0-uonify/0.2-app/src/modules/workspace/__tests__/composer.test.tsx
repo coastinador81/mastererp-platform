@@ -94,6 +94,19 @@ describe('compositor del espacio', () => {
     expect(inputs[1]).toContain('.xlsx');
   });
 
+  it('«+»: se cierra al pulsar en cualquier otro sitio, también dentro del chat, y con Escape (14-12)', () => {
+    renderWorkspace();
+    const more = within(composer()).getByRole('button', { name: 'Añadir archivos y más' });
+    const menu = () => composer().querySelector('[role="menu"][aria-label="Añadir al mensaje"]');
+    fireEvent.click(more);
+    expect(menu()).not.toHaveAttribute('hidden');
+    fireEvent.pointerDown(screen.getByLabelText('Escribe a Uony'));
+    expect(menu()).toHaveAttribute('hidden');
+    fireEvent.click(more);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(menu()).toHaveAttribute('hidden');
+  });
+
   it('las ideas para empezar rellenan el mensaje y se pueden quitar', async () => {
     renderWorkspace();
     fireEvent.click(screen.getByRole('button', { name: 'Crear un producto para Amazon' }));

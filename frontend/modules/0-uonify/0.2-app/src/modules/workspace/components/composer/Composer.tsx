@@ -222,8 +222,6 @@ function ReadyComposer() {
       />
       {mentions.menu}
       <Attachments />
-      {/* 13-12 (dueño): el selector de modelos va siempre en la barra del chat, no solo en Estudio. */}
-      {!USE_MOCKS ? <EstudioNextPiece /> : null}
       <div className="composer-bottom">
         <MoreButton buttonRef={moreButton} menuId={moreMenuId} />
         <div className="composer-navigation">
@@ -233,6 +231,8 @@ function ReadyComposer() {
           {USE_MOCKS && <UsageTrigger triggerRef={usageTrigger} panelId={usagePanelId} />}
         </div>
         <div className="composer-bottom-actions">
+          {/* 14-12 (dueño): el selector de la próxima pieza va en la fila de abajo, a la izquierda del uso y de la IA. */}
+          {!USE_MOCKS ? <EstudioNextPiece /> : null}
           {!USE_MOCKS && <ContextUsage formRef={form} />}
           {USE_MOCKS ? <AiPicker form={form} /> : <GoogleAiPicker form={form} />}
           <VoiceAudioControls talking={listening === 'talk'} dictating={listening === 'dictate'} microphoneMuted={microphoneMuted} speakerMuted={speakerMuted} dictate={() => listen('dictate')} toggleMicrophone={toggleMicrophone} toggleSpeaker={toggleSpeaker} />

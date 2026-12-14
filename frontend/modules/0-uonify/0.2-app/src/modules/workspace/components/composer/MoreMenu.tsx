@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, type ChangeEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ChangeEvent, type RefObject } from 'react';
+import { Paperclip } from 'lucide-react';
 import { useComposerStore } from '../../hooks/composerStore';
 import { useDismissOnPointerDown } from '../../hooks/useDismiss';
 import { FILE_UPLOADS_READY, MAX_ATTACHMENT_BYTES } from '../../model/composerOptions';
@@ -28,7 +29,8 @@ export function MoreButton({ buttonRef, menuId }: { buttonRef: RefObject<HTMLBut
       data-tooltip-align="start"
       onClick={() => useComposerStore.getState().setMoreOpen(!open)}
     >
-      ＋
+      {/* 14-12 (dueño): clip, el icono que todo el mundo reconoce para adjuntar. */}
+      <Paperclip size={18} strokeWidth={1.8} aria-hidden="true" />
     </button>
   );
 }
@@ -46,8 +48,15 @@ export function MoreMenu({ formRef, buttonRef, menuId }: MoreMenuProps) {
   const files = useRef<HTMLInputElement>(null);
   const close = () => useComposerStore.getState().setMoreOpen(false);
 
-  // Solo lo cierra un clic fuera del compositor.
-  useDismissOnPointerDown(open, [formRef], close);
+  // 14-12 (dueño): se cierra al pulsar en cualquier otro sitio, también dentro del chat (antes solo fuera del
+  // compositor) y con Escape. El propio botón no cuenta como fuera: su clic ya lo abre y lo cierra.
+  useDismissOnPointerDown(open, [menu, buttonRef], close);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { close(); buttonRef.current?.focus(); } };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, buttonRef]);
 
   // Justo encima del botón «+», como el panel de uso sobre el suyo.
   useLayoutEffect(() => {

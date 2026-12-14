@@ -113,7 +113,7 @@ export function EstudioNextPiece() {
   return (
     <div className="estudio-next" ref={wrapper}>
       <button type="button" className="estudio-next-chip" aria-expanded={open} aria-controls={panelId}
-        aria-label={`Ajustes de la próxima pieza: ${nextPieceLabel(value)}`} onClick={() => setOpen(current => !current)}>
+        aria-label={`Ajustes de la próxima pieza: ${nextPieceLabel(value)}`} data-tooltip={nextPieceLabel(value)} onClick={() => setOpen(current => !current)}>
         <SlidersHorizontal size={15} strokeWidth={1.8} aria-hidden="true" />
         <span>{nextPieceLabel(value)}</span>
         <ChevronDown size={14} strokeWidth={1.8} aria-hidden="true" />
