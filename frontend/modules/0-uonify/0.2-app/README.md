@@ -220,3 +220,7 @@ El tema se limita al espacio de trabajo y se retira al salir a las páginas púb
 Los colores se centralizan en `src/modules/workspace/styles/appearance.css`,
 utilizando los tokens compartidos; no se invierten imágenes ni archivos del usuario.
 Este cambio requiere compilar y publicar el frontend para estar disponible en DEV.
+
+Compatibilidad de acceso por correo: si `/api/auth/config` anuncia `emailMode: redirect`, se muestra «Iniciar con correo» aunque una versión del backend omita `email` en `providers`. Usa la ruta Cognito existente `/api/auth/email/entrar`; no activa el flujo de códigos ni modifica permisos o validación de sesión. Prueba integrada parametrizada para ambas respuestas. Pendiente ejecución y publicación.
+
+Entrada independiente de IA: las cuentas autenticadas con perfil Uony pendiente y sin petición de conversación aterrizan en `/espacio/aplicaciones`. Conserva los destinos explícitos de módulos y el onboarding cuando existe una petición a Uony. El lanzador reutiliza el catálogo efectivo, el selector de espacio/empresa y las APIs de autorización existentes; no marca el perfil como completo ni acepta condiciones en nombre del usuario. La ruta se clasifica como página manual, sin compositor. Pruebas de rutas y entrada añadidas; validación pendiente de Andrea.

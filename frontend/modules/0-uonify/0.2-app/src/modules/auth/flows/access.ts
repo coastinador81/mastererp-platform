@@ -13,7 +13,7 @@ import { navigation } from './navigation';
 import { showProfile } from './profile';
 import { hideWorkspaceTransition, revealTransition, setTransitionMessage, showTransition } from './transition';
 import { transitionToWorkspace } from './workspace';
-import { openPendingModule } from './moduleEntry';
+import { openApplicationsEntry, openPendingModule } from './moduleEntry';
 import { recoverPendingAccountDeletion } from './pendingAccountDeletion';
 
 /**
@@ -190,7 +190,9 @@ export async function finishAccess(): Promise<void> {
   if (recoverPendingAccountDeletion()) return;
   if (!USE_MOCKS && currentSession().authenticated && openPendingModule()) { hideWorkspaceTransition(); return; }
   if (!USE_MOCKS && !currentSession().profileReady) {
-    hideWorkspaceTransition(); showProfile(); return;
+    hideWorkspaceTransition();
+    if (!openApplicationsEntry()) showProfile();
+    return;
   }
   const attempt = accessAttempt;
   showTransition({ title: 'Preparando tu perfil', copy: 'Recuperamos tus datos.', kicker: 'TU CUENTA UONIFY' });

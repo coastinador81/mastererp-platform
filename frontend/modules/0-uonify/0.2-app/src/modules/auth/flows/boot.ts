@@ -1,3 +1,5 @@
+import { USE_MOCKS } from '@/shared/api/config';
+import { openApplicationsEntry } from './moduleEntry';
 import { authReturnError, isAuthReturn, isPlanGrantReturn, planGrantReturnError, RETURN_ERROR_FALLBACK } from '../model/authUrl';
 import { patchSignIn } from '../state/authUi';
 import { ensureSession } from '../state/session';
@@ -25,7 +27,7 @@ export async function bootAuth(search: string): Promise<void> {
   if (recoverPendingAccountDeletion()) return;
   // En la portada, quien tiene el alta a medias la retoma al cargar.
   if (!authReturn && session.authenticated && !session.profileReady && navigation.onHome()) {
-    showProfile();
+    if (USE_MOCKS || !openApplicationsEntry()) showProfile();
     return;
   }
   if (!authReturn) return;

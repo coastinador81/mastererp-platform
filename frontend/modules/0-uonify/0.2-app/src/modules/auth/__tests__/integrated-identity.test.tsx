@@ -22,9 +22,9 @@ beforeEach(() => {
 });
 afterEach(() => server.resetHandlers());
 
-test('el acceso con correo abre Cognito y no pide códigos ni contraseñas en Uonify', async () => {
+test.each([{providers:['google','email']}, {providers:['google']}])('el acceso con correo abre Cognito incluso si providers omite email (%j)', async ({providers}) => {
   server.use(http.get(mock('/auth/config'), () => HttpResponse.json({
-    provider:'google', mode:'redirect', providers:['google','email'], emailMode:'redirect', ready:true,
+    provider:'google', mode:'redirect', providers, emailMode:'redirect', ready:true,
   })));
   renderAuthApp('/');
   await act(() => openSignIn());

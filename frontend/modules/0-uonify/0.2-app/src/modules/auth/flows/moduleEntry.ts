@@ -10,3 +10,10 @@ export function openPendingModule(): boolean {
   navigation.go(servicePath(service), { replace: true });
   return true;
 }
+
+/** A generic login without an AI request opens the application launcher. */
+export function openApplicationsEntry(): boolean {
+  if (readKey(STORAGE_KEYS.pendingPrompt)?.trim()) return false;
+  navigation.go('/espacio/aplicaciones', { replace: true });
+  return true;
+}

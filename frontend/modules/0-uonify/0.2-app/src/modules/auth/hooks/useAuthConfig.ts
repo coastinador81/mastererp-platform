@@ -12,7 +12,12 @@ export function useAuthConfig(enabled = true): AuthConfig | undefined {
 
 /** Formas de entrar disponibles (por defecto, las tres). */
 export function useProviders(enabled = true): readonly AuthProvider[] {
-  const list = useAuthConfig(enabled)?.providers;
+  const config = useAuthConfig(enabled);
+  const list = config?.providers;
+  // Older API builds announce Cognito email via emailMode without listing it.
+  if (config?.emailMode === 'redirect') {
+    return ALL_PROVIDERS.filter(provider => provider === 'email' || list?.includes(provider));
+  }
   return list ? ALL_PROVIDERS.filter(provider => list.includes(provider)) : USE_MOCKS ? ALL_PROVIDERS : [];
 }
 

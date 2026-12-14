@@ -139,7 +139,7 @@ function WorkspaceShell() {
             inert={backgroundInert}
             onClick={onWorkspaceClick}
           >
-            {!USE_MOCKS && route.service && !MODULE_WORKBENCHES.includes(route.service) ? <LiveServiceView service={route.service} /> : !USE_MOCKS && !route.service && route.pathname !== '/espacio' ? <LiveServices /> : <Outlet />}
+            {!USE_MOCKS && route.service && !MODULE_WORKBENCHES.includes(route.service) ? <LiveServiceView service={route.service} /> : !USE_MOCKS && !route.service && route.pathname !== '/espacio' && route.pathname !== '/espacio/aplicaciones' ? <LiveServices /> : <Outlet />}
           </main>
           {layout.centred ? null : <ConversationPanel hidden={place === 'hidden'} inert={navOpen} sidePanel={layout.sidePanel} withComposer={mode === 'chat' || mode === 'module'} />}
           <p className="sr-only" id="conversation-live" role="status" aria-live="polite">
