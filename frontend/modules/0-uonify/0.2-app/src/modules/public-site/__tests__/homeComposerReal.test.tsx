@@ -20,7 +20,7 @@ function mount() { render(<QueryClientProvider client={new QueryClient()}><Home 
 beforeEach(() => { auth.status = 'signed-out'; auth.signIn.mockReset(); auth.submit.mockReset(); speech.start.mockReset(); });
 afterEach(() => vi.restoreAllMocks());
 
-it.each(['Más opciones', 'Hilos', 'Límites de uso', 'Respuesta ágil: iniciar sesión',
+it.each(['Más opciones', 'Hilos', 'Límites de uso',
   'Modelo: Auto. Razonamiento: Medio. Iniciar sesión', 'Dictar', 'Hablar con Uony', 'Enviar petición'])(
 'sin sesión, %s abre solo el acceso con el texto actual', async name => {
   const get = vi.spyOn(api, 'get'), post = vi.spyOn(api, 'post'), put = vi.spyOn(api, 'put');

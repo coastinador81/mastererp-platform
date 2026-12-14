@@ -6,6 +6,7 @@ import { sendPrompt } from '../hooks/conversation';
 import { focusComposer } from '../hooks/actions';
 import { EstudioViewer } from './EstudioViewer';
 import '../styles/conversation-estudio-cards.css';
+import '../styles/estudio-responsive.css';
 import { prefetchEstudioMedia, useEstudioMediaSrc } from '../model/estudioMediaCache';
 
 // El pin de ubicación no está en el set de serie; se registra una vez al cargar.

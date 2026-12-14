@@ -111,7 +111,8 @@ it('envía desde el compositor una sola consulta y conserva A, su indicador y el
   fireEvent.submit(document.getElementById('composer')!);
   expect(post).toHaveBeenCalledOnce();
   await act(async () => response.resolve(success(sent)));
-  expect(get).not.toHaveBeenCalled();
+  // 13-12: el selector de modelos de la barra lee sus ajustes al montarse; ninguna otra lectura durante el envío.
+  expect(get.mock.calls.map(call => call[0]).filter(path => !String(path).startsWith('/uony/estudio/'))).toEqual([]);
   expect(useUiStore.getState().pendingReply).toEqual(pendingA);
   expect(activeLine()).toHaveTextContent(pendingA.label);
   expect(screen.getByRole('textbox', { name: 'Escribe a Uony' })).toHaveValue('Mi siguiente idea');

@@ -222,7 +222,8 @@ function ReadyComposer() {
       />
       {mentions.menu}
       <Attachments />
-      {inEstudio && !USE_MOCKS ? <EstudioNextPiece /> : null}
+      {/* 13-12 (dueño): el selector de modelos va siempre en la barra del chat, no solo en Estudio. */}
+      {!USE_MOCKS ? <EstudioNextPiece /> : null}
       <div className="composer-bottom">
         <MoreButton buttonRef={moreButton} menuId={moreMenuId} />
         <div className="composer-navigation">
@@ -245,7 +246,7 @@ function ReadyComposer() {
         hidden={!status || !!activeStatus?.consumesComposerStatus
           || (isTransientConversationStatus(status) && (!thread || !pending || pending.threadId !== thread.id))}>{status}</p>
       {USE_MOCKS && <UsagePanel formRef={form} triggerRef={usageTrigger} panelId={usagePanelId} />}
-      <MoreMenu formRef={form} draftRef={draft} buttonRef={moreButton} menuId={moreMenuId} />
+      <MoreMenu formRef={form} buttonRef={moreButton} menuId={moreMenuId} />
     </form>
   );
 }

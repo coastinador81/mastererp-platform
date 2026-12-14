@@ -15,7 +15,6 @@ export function GoogleAiPicker({ form, onSignIn }: { form: RefObject<HTMLFormEle
     else void openSignIn({ prompt: useComposerStore.getState().draft.trim() });
   };
   return <div className="composer-ai-picker">
-    <button type="button" className="composer-speed-trigger" aria-label="Respuesta ágil: iniciar sesión" onClick={access}><span className="composer-ai-bolt" aria-hidden="true">ϟ</span></button>
     <button type="button" className="composer-model-trigger composer-ai-trigger" aria-label="Modelo: Auto. Razonamiento: Medio. Iniciar sesión" onClick={access}><span>Auto · Medio</span><ChevronDownIcon className="composer-ai-chevron" /></button>
   </div>;
 }

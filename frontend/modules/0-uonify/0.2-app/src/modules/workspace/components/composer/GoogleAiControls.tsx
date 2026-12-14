@@ -81,10 +81,7 @@ export function GoogleAiControls({ form, data, preferences: prefs, enabled, choo
   return <div ref={root} className="composer-ai-picker" data-composer-ai-picker="" onKeyDown={event => {
     if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); setPicker(null); trigger.current?.focus(); }
   }}>
-    <button type="button" className="composer-speed-trigger" disabled={!enabled || !efforts.includes('low')} aria-pressed={prefs.effort === 'low'} aria-label="Respuesta ágil: alternar razonamiento bajo y medio" data-tooltip="Respuesta ágil · razonamiento bajo" onClick={() => {
-      if (!efforts.includes('low')) { toggle(); return; }
-      choose(prefs.model, prefs.effort === 'low' && efforts.includes('medium') ? 'medium' : 'low');
-    }}><span className="composer-ai-bolt" aria-hidden="true">ϟ</span></button>
+    {/* 13-12 (dueño): fuera el rayo «Respuesta ágil»; el razonamiento se elige en este mismo menú. */}
     <button ref={trigger} type="button" className="composer-model-trigger composer-ai-trigger" data-composer-ai-trigger="" disabled={!enabled} aria-label={`Modelo: ${modelLabel}. Razonamiento: ${effortLabel}. Ajustar IA`} aria-haspopup="menu" aria-expanded={open} aria-controls={`${id}-options`} onClick={toggle}><span data-composer-model-label="">{shortLabel} · {effortLabel}</span><ChevronDownIcon className="composer-ai-chevron" /></button>
     <div ref={menu} className="composer-model-menu" id={`${id}-options`} role="menu" aria-label="Calidad, modelo y razonamiento de Google" hidden={!open} onKeyDown={event => onMenuKeys(event, '[role="menuitemradio"]', () => setPicker(null))}>
       <div role="group" aria-label="Calidad">
