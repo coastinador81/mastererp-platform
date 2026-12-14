@@ -57,10 +57,13 @@ export function estudioVideoDetail(card: EstudioCard, withResolution = false): s
 export type EstudioPieceKind = 'video' | 'image' | 'voice' | 'music';
 
 export function estudioPieceKind(card: EstudioCard, served?: EstudioCard | null): EstudioPieceKind {
+  // 14-12: el formato de la tarjeta manda (imagen, voz y música lo traen desde el plan); antes una imagen creándose
+  // salía como «Vídeo» en la Biblioteca hasta terminar, porque el título del ítem es la escena, no «Imagen».
+  const format = (card.meta ?? card.imageMeta)?.format?.toLowerCase() ?? '';
   const item = card.items?.[0]?.title?.toLowerCase() ?? '';
-  if (item === 'imagen' || served?.mediaKind === 'image') return 'image';
-  if (item.startsWith('voz')) return 'voice';
-  if (item.startsWith('música') || item.startsWith('musica')) return 'music';
+  if (served?.mediaKind === 'image' || format === 'imagen' || item === 'imagen') return 'image';
+  if (format === 'música' || item.startsWith('música') || item.startsWith('musica')) return 'music';
+  if (served?.mediaKind === 'audio' || format === 'voz en off' || item.startsWith('voz')) return 'voice';
   return 'video';
 }
 

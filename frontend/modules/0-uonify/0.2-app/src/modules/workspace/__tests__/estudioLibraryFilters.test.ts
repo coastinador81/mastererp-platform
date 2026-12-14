@@ -15,6 +15,14 @@ it('cada pieza sabe su tipo por la tarjeta que la pidió', () => {
   expect(estudioPieceKind(card('A', 'Clip'), { ...card('A', 'Clip'), mediaKind: 'image' })).toBe('image');
 });
 
+it('una imagen creándose ya sale como imagen: el formato del plan manda, no el título de la escena (14-12)', () => {
+  const plan = (format: string): EstudioCard => ({ ...card('Reloj', 'Reloj @KheledAutomatic sobre una mesa'), meta: { format, engineLabel: 'x' } });
+  expect(estudioPieceKind(plan('Imagen'))).toBe('image');
+  expect(estudioPieceKind(plan('Voz en off'))).toBe('voice');
+  expect(estudioPieceKind(plan('Música'))).toBe('music');
+  expect(estudioPieceKind(plan('Vídeo de un plano'))).toBe('video');
+});
+
 it('los filtros separan vídeos, imágenes y voz y música', () => {
   expect(estudioFilterMatches('video', 'all')).toBe(true);
   expect(estudioFilterMatches('image', 'video')).toBe(false);

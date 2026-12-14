@@ -114,7 +114,7 @@ export function EstudioStage({ entry, view, onDelete, onClose }: {
       <header className="estudio-stage-head">
         <span className="estudio-stage-icon" aria-hidden="true"><Icon name={kind === 'image' ? 'image' : 'video'} size={22} /></span>
         <div className="estudio-stage-titles">
-          <h2 id="estudio-stage-title">{entry.plan.title}</h2>
+          <h2 id="estudio-stage-title" title={entry.plan.title}>{entry.plan.title}</h2>
           <p>{detail}</p>
         </div>
         {onDelete || onClose ? (

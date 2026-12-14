@@ -20,9 +20,9 @@ import { MAX_POLLS, POLL_MS, sceneStateFromStatus } from './estudioClip';
 
 // NOT_CHARGED es el texto aprobado del clip de la foto; los otros dos esperan el visto bueno del dueño.
 export const CHAT_CLIP_NOT_CHARGED = 'No se pudo generar esta vez. Vuelve a intentarlo; no se te ha cobrado nada.';
-export const CHAT_CLIP_UNKNOWN = 'No he podido comprobar tu vídeo. Vuelve a comprobarlo en un momento.';
+export const CHAT_CLIP_UNKNOWN = 'No he podido comprobar tu pieza. Vuelve a comprobarlo en un momento.';
 export const CHAT_CLIP_DRIVE_FAILED = 'No se pudo guardar en tu Drive ahora. Tu pieza sigue en tu Google Cloud; vuelve a intentarlo en un momento.';
-export const CHAT_CLIP_SLOW = 'Tu vídeo está tardando más de lo normal. Vuelve a comprobarlo más tarde.';
+export const CHAT_CLIP_SLOW = 'Tu pieza está tardando más de lo normal. Vuelve a comprobarlo más tarde.';
 
 // Fallos de la entrega a Drive que piden reconectar: el mensaje del servidor (card-safe) dice qué hacer.
 const RECONNECT = new Set(['cloud_not_ready', 'drive_not_ready', 'account_mismatch']);
