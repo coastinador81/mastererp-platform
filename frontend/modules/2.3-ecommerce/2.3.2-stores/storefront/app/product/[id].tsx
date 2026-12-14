@@ -179,7 +179,7 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
     feedback.showToast(nextFavorite ? t('Guardado nos favoritos','Agregado a favoritos') : t('Removido dos favoritos','Quitado de favoritos'));
   };
   const addProductToCart = () => {
-    if (!available || addingRef.current) return;
+    if (!available || addingRef.current) return false;
     addingRef.current = true;
     setAdding(true);
     try { add(product, orderQuantity, selectedVariant); setConfirmedQuantity(orderQuantity); setAddConfirmed(true); }
@@ -191,7 +191,7 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
         Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }),
         Animated.spring(swipeY, { toValue: 0, useNativeDriver: true }),
       ]).start();
-      return;
+      return false;
     }
     feedback.showToast(isSalas ? 'Adicionado ao carrinho' : 'Agregado al carrito');
     let completed = false;
@@ -211,6 +211,7 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
     };
     if (productImageRef.current) productImageRef.current.measureInWindow(startFlight);
     else finishAdd();
+    return true;
   };
 
   const settleSwipe = (dx: number, velocityX: number) => {
@@ -220,11 +221,7 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
     if (swipeRight && available && !addingRef.current) {
       setSwipeResult('add');
       setTimeout(() => setSwipeResult(null), 850);
-      addProductToCart();
-      Animated.parallel([
-        Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }),
-        Animated.spring(swipeY, { toValue: 0, useNativeDriver: true }),
-      ]).start();
+      if (addProductToCart()) tossCard(1, () => { if (!openNextRelated()) close(); });
       return;
     }
     if (swipeLeft) {

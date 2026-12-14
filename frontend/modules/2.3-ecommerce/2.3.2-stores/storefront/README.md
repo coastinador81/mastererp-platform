@@ -604,3 +604,9 @@ Ajuste de comodidad de los niveles: zonas horizontales del 6 % al 94 % del
 ancho; cabecera con 28 px adicionales y borde inferior con 32 px sobre la
 navegación. El cambio requiere 44 px verticales y predominio vertical de 1,25.
 Los gestos horizontales y las rutas ajenas a Principal conservan su manejo.
+
+En la ficha TuMandaito, el gesto a la derecha agrega la cantidad seleccionada;
+solo tras completar el agregado local sale la ficha y se abre el siguiente
+producto disponible de la misma categoría que no se haya mostrado en el recorrido.
+Sin relacionado disponible se cierra. Un error conserva la ficha y sus datos.
+El botón Agregar conserva su comportamiento; no genera pedidos ni checkout.
