@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
 import { shoppingAisles } from '../shopping-aisles.mjs';
+import { ShoppingFloors } from './ShoppingFloors';
+import { demoCommerces, DemoCommerce } from './DemoCommerce';
 import { ProductCard } from './ProductCard';
 import { ProductImage } from './ProductImage';
 import { useReducedMotion } from './useReducedMotion';
@@ -21,15 +23,18 @@ function Aisles({ principal }: { principal: ReactNode }) {
   const { pasillo } = useLocalSearchParams<{pasillo?: string}>();
   const reduced = useReducedMotion();
   const groups = useMemo(() => catalog ? shoppingAisles(catalog) : [], [catalog]);
-  const tabs = [{id: 'principal', name: 'Principal'}, ...groups];
-  const index = Math.max(0, tabs.findIndex(tab => tab.id === pasillo));
+  const tabs = [...demoCommerces, {id: 'principal', name: 'Principal'}, ...groups];
+  const principalIndex = demoCommerces.length;
+  const found = tabs.findIndex(tab => tab.id === pasillo);
+  const index = found < 0 ? principalIndex : found;
   const pager = useRef<HTMLDivElement>(null);
   const current = useRef(index);
   const timeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => { current.current = index; }, [index]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = pager.current;
     if (!element) return;
+    element.scrollTo({left: current.current * element.clientWidth, behavior: 'instant'});
     const resize = new ResizeObserver(() => element.scrollTo({left: current.current * element.clientWidth, behavior: 'instant'}));
     resize.observe(element);
     return () => { resize.disconnect(); clearTimeout(timeout.current); };
@@ -63,11 +68,13 @@ function Aisles({ principal }: { principal: ReactNode }) {
         if (next !== current.current) select(next);
       }, 180);
     }}>
-      <section id="shopping-panel-0" className="shopping-principal" role="tabpanel" aria-labelledby="shopping-tab-0" inert={index !== 0}>
-        {principal}
+      {demoCommerces.map((commerce, number) => <section key={commerce.id} id={`shopping-panel-${number}`} className="shopping-aisle-panel"
+        role="tabpanel" aria-labelledby={`shopping-tab-${number}`} inert={index !== number}><DemoCommerce id={commerce.id} /></section>)}
+      <section id={`shopping-panel-${principalIndex}`} className="shopping-principal" role="tabpanel" aria-labelledby={`shopping-tab-${principalIndex}`} inert={index !== principalIndex}>
+        <ShoppingFloors>{principal}</ShoppingFloors>
       </section>
-      {groups.map((group, offset) => <section key={group.id} id={`shopping-panel-${offset + 1}`} className="shopping-aisle-panel"
-        role="tabpanel" aria-labelledby={`shopping-tab-${offset + 1}`} inert={index !== offset + 1}>
+      {groups.map((group, offset) => <section key={group.id} id={`shopping-panel-${offset + principalIndex + 1}`} className="shopping-aisle-panel"
+        role="tabpanel" aria-labelledby={`shopping-tab-${offset + principalIndex + 1}`} inert={index !== offset + principalIndex + 1}>
         <Banner eyebrow={`Pasillo ${offset + 1}`} title={group.name} image={group.products.find(product => product.image_url)?.image_url}
           description={`Descubre los productos de ${group.name.toLocaleLowerCase()} disponibles en tu nodo.`} />
         <Products title="Destacados del pasillo" products={group.products.filter(product => product.available > 0).slice(0, 4)} />

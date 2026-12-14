@@ -1,8 +1,10 @@
-import { usePathname } from 'expo-router';
+import { usePathname, useGlobalSearchParams } from 'expo-router';
+import { shoppingFloors } from './ShoppingFloors';
+import { DemoCommerceHeader, demoCommerces } from './DemoCommerce';
 import { ScrollArrows } from './ScrollArrows';
 import { storefrontConfig } from '../config';
 import { useEffect, useRef, type ComponentRef, type PropsWithChildren } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { BottomNav } from './BottomNav';
@@ -12,7 +14,11 @@ import { useAssistantControls } from './Screen';
 /** Shared by every store. Routes own content and scroll; chrome stays mounted. */
 export function StorefrontAppShell({ children }: PropsWithChildren) {
   const { assistantOpen, toggleAssistant, checkoutBusy } = useAssistantControls();
-  const productOpen = /^\/product\//.test(usePathname());
+  const pathname = usePathname();
+  const { pasillo, nivel } = useGlobalSearchParams<{pasillo?: string;nivel?: string}>();
+  const demoCommerce = Platform.OS === 'web' && pathname === '/' && storefrontConfig.domain === 'tienda-dev.uonify.com' && process.env.EXPO_PUBLIC_STOREFRONT_AISLES_PREVIEW === 'true' ? demoCommerces.find(item => item.id === pasillo) : undefined;
+  const foodFloor = !demoCommerce && pathname === '/' && (!pasillo || pasillo === 'principal') && storefrontConfig.domain === 'tienda-dev.uonify.com' && process.env.EXPO_PUBLIC_STOREFRONT_AISLES_PREVIEW === 'true' ? shoppingFloors.find(floor => floor.id === nivel && floor.id.startsWith('sotano')) : undefined;
+  const productOpen = /^\/product\//.test(pathname);
   const contentRef = useRef<ComponentRef<typeof View>>(null);
   const headerRef = useRef<ComponentRef<typeof View>>(null);
   const navRef = useRef<ComponentRef<typeof View>>(null);
@@ -24,11 +30,11 @@ export function StorefrontAppShell({ children }: PropsWithChildren) {
     }
   }, [checkoutBusy]);
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.shell}>
-    <View ref={headerRef} pointerEvents={checkoutBusy ? 'none' : 'auto'} style={styles.header}><StoreHeader /></View>
+    <View ref={headerRef} pointerEvents={checkoutBusy ? 'none' : 'auto'} style={styles.header}>{demoCommerce ? <DemoCommerceHeader id={demoCommerce.id} /> : foodFloor ? <View style={{padding:20,backgroundColor:"#fff8ee"}}><Text style={{fontSize:22,color:"#794729"}}>{foodFloor.shop}</Text><Text style={{fontSize:11,color:"#794729"}}>{foodFloor.name} · Comercio de muestra</Text></View> : <StoreHeader />}</View>
     <View ref={contentRef} style={styles.content}>{children}
       {Platform.OS === 'web' && storefrontConfig.domain === 'tienda-dev.uonify.com' && !assistantOpen && !checkoutBusy && !productOpen && <ScrollArrows root={contentRef} />}
     </View>
-    <View ref={navRef} pointerEvents={checkoutBusy ? 'none' : 'auto'} style={styles.navigation}><BottomNav assistantOpen={assistantOpen} onAssistantToggle={toggleAssistant} /></View>
+    {!demoCommerce && !foodFloor && <View ref={navRef} pointerEvents={checkoutBusy ? 'none' : 'auto'} style={styles.navigation}><BottomNav assistantOpen={assistantOpen} onAssistantToggle={toggleAssistant} /></View>}
   </SafeAreaView>;
 }
 
