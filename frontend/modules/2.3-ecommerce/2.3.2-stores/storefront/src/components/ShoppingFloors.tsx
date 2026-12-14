@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import './shopping-floors.css';
 
 export const shoppingFloors = [
@@ -11,20 +11,21 @@ export const shoppingFloors = [
 ];
 export function ShoppingFloors({children}: {children: ReactNode}) {
   const {nivel} = useLocalSearchParams<{nivel?: string}>();
-  const router = useRouter();
   const found = shoppingFloors.findIndex(floor => floor.id === nivel);
   const index = found < 0 ? 2 : found;
   const floor = shoppingFloors[index];
   return <div className="shopping-floors">
-    {index===2 ? children : <section className={`shopping-floor-content ${index>2?'shopping-floor-food':''}`} key={floor.id}>
-      <span className="shopping-floor-label">{floor.name} · Vista de muestra</span><h2>{floor.title}</h2><p>{floor.copy}</p>
-      <div className="shopping-floor-art" aria-hidden="true">{index>2?'♨':'↑'}</div>
-      <p>{index>2?'Sin pedidos, precios ni conexión con restaurantes.':'Sin productos ni operaciones nuevas. El catálogo actual sigue en la planta principal.'}</p>
-    </section>}
-    <nav className="shopping-floor-controls" aria-label="Cambiar de piso">
-      <button disabled={index===0} onClick={()=>router.setParams({nivel:shoppingFloors[index-1].id})} aria-label={index>0?`Subir a ${shoppingFloors[index-1].name}`:'Último piso'}>↑</button>
-      <span aria-live="polite">{floor.name}</span>
-      <button disabled={index===shoppingFloors.length-1} onClick={()=>router.setParams({nivel:shoppingFloors[index+1].id})} aria-label={index<shoppingFloors.length-1?`Bajar a ${shoppingFloors[index+1].name}`:'Último sótano'}>↓</button>
-    </nav>
+    <div className="shopping-floor-viewport">
+      <div className="shopping-floor-track" style={{transform:`translateY(-${index*100}%)`}}>
+        {shoppingFloors.map((item, number)=><div key={item.id} className="shopping-floor-slide" inert={number!==index} aria-hidden={number!==index}>
+          {number===2 ? children : <section className={`shopping-floor-content ${number>2?'shopping-floor-food':''}`}>
+            <span className="shopping-floor-label">{item.name} · Vista de muestra</span><h2>{item.title}</h2><p>{item.copy}</p>
+            <div className="shopping-floor-art" aria-hidden="true">{number>2?'♨':'↑'}</div>
+            <p>{number>2?'Sin pedidos, precios ni conexión con restaurantes.':'Sin productos ni operaciones nuevas. El catálogo actual sigue en la planta principal.'}</p>
+          </section>}
+        </div>)}
+      </div>
+    </div>
+    <span className="shopping-floor-status" aria-live="polite">{floor.name}</span>
   </div>;
 }

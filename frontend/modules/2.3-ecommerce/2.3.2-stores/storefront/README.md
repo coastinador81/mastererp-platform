@@ -593,5 +593,9 @@ En la parte inferior central, debajo del icono IA, arrastrar hacia arriba baja.
 No se usa la franja táctil anterior. El contenido conserva su scroll normal y
 los productos su gesto de compra; un arrastre de nivel no activa el botón IA.
 Un movimiento corto o sobre tarjetas de producto no cambia el nivel.
-Los botones accesibles de subir/bajar ofrecen una alternativa al gesto. El scroll
+Por decisión del propietario, no se muestran botones de subir/bajar; la navegación usa las zonas de arrastre. El scroll
 normal sigue recorriendo el contenido. Validación táctil real pendiente.
+
+El cambio de nivel desplaza un carril vertical de 420 ms, mediante las zonas de arrastre. La planta principal se mantiene montada, conservando su estado.
+Solo el nivel activo admite interacción; `prefers-reduced-motion` elimina la
+transición. Pendiente confirmar el acabado en dispositivo táctil.
