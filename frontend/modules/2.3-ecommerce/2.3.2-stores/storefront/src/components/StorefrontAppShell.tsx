@@ -1,4 +1,5 @@
 import { usePathname, useGlobalSearchParams } from 'expo-router';
+import { useFloorEdgeSwipe } from './useFloorEdgeSwipe';
 import { shoppingFloors } from './ShoppingFloors';
 import { DemoCommerceHeader, demoCommerces } from './DemoCommerce';
 import { ScrollArrows } from './ScrollArrows';
@@ -22,6 +23,7 @@ export function StorefrontAppShell({ children }: PropsWithChildren) {
   const contentRef = useRef<ComponentRef<typeof View>>(null);
   const headerRef = useRef<ComponentRef<typeof View>>(null);
   const navRef = useRef<ComponentRef<typeof View>>(null);
+  useFloorEdgeSwipe(Platform.OS === 'web' && pathname === '/' && (!pasillo || pasillo === 'principal') && !assistantOpen && !checkoutBusy && storefrontConfig.domain === 'tienda-dev.uonify.com' && process.env.EXPO_PUBLIC_STOREFRONT_AISLES_PREVIEW === 'true', nivel, headerRef, contentRef, navRef);
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     for (const ref of [headerRef, navRef]) {
