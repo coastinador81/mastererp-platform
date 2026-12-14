@@ -40,7 +40,8 @@ html[data-uonify-theme="dark"] .estudio-next-error { color: #ffa7a0; }
 /* 14-12: el panel se ancla a la caja del chat, no al chip: en el chat estrecho de Estudio (≈350 px) se salía por la
    derecha y cortaba «Música» y los precios. Sale encima de la caja y nunca más ancho que ella. */
 .composer .estudio-next { position: static; }
-.composer .estudio-next-panel { left: auto; right: 8px; bottom: calc(100% + 8px); width: min(360px, calc(100% - 16px)); }
+.composer .estudio-next-panel { left: auto; right: 8px; bottom: calc(100% + 8px); width: min(360px, calc(100% - 16px));
+  max-height: min(560px, calc(100dvh - 260px)); }  /* en ventanas bajas no se sale por arriba */
 /* 14-12 (dueño): el chip va en la fila de abajo, a la izquierda del círculo de uso y de «Auto · Medio». Si no cabe,
    se recorta con «…»; en una caja estrecha (chat de Estudio, móvil) queda solo el icono, con su rótulo al pasar. */
 .composer-bottom { container-type: inline-size; }
