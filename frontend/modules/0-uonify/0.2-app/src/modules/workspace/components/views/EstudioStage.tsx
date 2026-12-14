@@ -4,7 +4,7 @@ import { Trash2, X } from 'lucide-react';
 import { Icon } from '@/shared/ui';
 import { estudioClipErrorCode } from '../../api/estudioClip';
 import { drivePreviewUrl, driveFileViewUrl } from '../../model/estudioCard';
-import { estudioVideoDetail, type EstudioLibraryEntry } from '../../model/estudioLibrary';
+import { estudioPieceKind, estudioVideoDetail, type EstudioLibraryEntry } from '../../model/estudioLibrary';
 import { useEstudioMediaSrc } from '../../model/estudioMediaCache';
 import { CHAT_CLIP_DRIVE_NOTE, CHAT_CLIP_STALLED } from '../ConversationClipCard';
 import { EstudioClipNotice } from '../EstudioClipNotice';
@@ -32,8 +32,10 @@ export function EstudioStage({ entry, view, onDelete, onClose }: {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const kind = view?.card?.mediaKind ?? 'video';
-  const kindLabel = kind === 'image' ? 'Imagen' : kind === 'audio' ? 'Audio' : 'Vídeo';
+  // 14-12: mientras no se sirve la pieza, el tipo sale del plan (antes una imagen sin servir salía como «Vídeo»).
+  const piece = estudioPieceKind(entry.plan, view?.card);
+  const kind = view?.card?.mediaKind ?? (piece === 'image' ? 'image' : piece === 'video' ? 'video' : 'audio');
+  const kindLabel = piece === 'image' ? 'Imagen' : piece === 'voice' ? 'Voz en off' : piece === 'music' ? 'Música' : kind === 'audio' ? 'Audio' : 'Vídeo';
   const remove = () => {
     if (!onDelete) return;
     setDeleting(true);
