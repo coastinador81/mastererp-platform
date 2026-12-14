@@ -22,6 +22,8 @@ export interface ContextMeasurement {
   historyLimit: number;
   measurement: 'google_count_tokens' | null;
   message?: string;
+  /** Por qué no se midió (p. ej. «reauthorize»: la conexión con Google caducó y volver a medir no sirve). */
+  reason?: string;
 }
 
 /** Cuenta la próxima entrada; no genera contenido ni consulta un saldo de pago. */

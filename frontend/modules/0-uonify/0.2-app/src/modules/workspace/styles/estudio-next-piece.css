@@ -40,4 +40,14 @@ html[data-uonify-theme="dark"] .estudio-next-error { color: #ffa7a0; }
 /* 14-12: el panel se ancla a la caja del chat, no al chip: en el chat estrecho de Estudio (≈350 px) se salía por la
    derecha y cortaba «Música» y los precios. Sale encima de la caja y nunca más ancho que ella. */
 .composer .estudio-next { position: static; }
-.composer .estudio-next-panel { left: 8px; bottom: calc(100% + 8px); width: min(360px, calc(100% - 16px)); }
+.composer .estudio-next-panel { left: auto; right: 8px; bottom: calc(100% + 8px); width: min(360px, calc(100% - 16px)); }
+/* 14-12 (dueño): el chip va en la fila de abajo, a la izquierda del círculo de uso y de «Auto · Medio». Si no cabe,
+   se recorta con «…»; en una caja estrecha (chat de Estudio, móvil) queda solo el icono, con su rótulo al pasar. */
+.composer-bottom { container-type: inline-size; }
+.composer-bottom-actions .estudio-next { align-self: center; min-width: 0; flex: 0 1 auto; margin-right: 4px; }
+.composer-bottom-actions .estudio-next-chip { min-width: 0; max-width: 100%; white-space: nowrap; }
+.composer-bottom-actions .estudio-next-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 560px) {
+  .composer-bottom-actions .estudio-next-chip { width: 32px; height: 32px; justify-content: center; padding: 0; }
+  .composer-bottom-actions .estudio-next-chip > span, .composer-bottom-actions .estudio-next-chip > svg:last-child { display: none; }
+}

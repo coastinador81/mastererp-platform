@@ -288,6 +288,7 @@ def test_context_refresh_failure_preserves_connection_and_has_no_fake_usage(envi
         cloud.fail='reauthorize'
         result=client.post('/api/uony/context',json={}).json()
         assert result['status']=='unavailable' and result['reason']=='reauthorize'
+        assert 'caducado' in result['message'] and 'Vuelve a conectarla' in result['message']
         assert result['usedTokens'] is None and result['usageRatio'] is None
         assert meter.counts==[] and meter.calls==0
         with db.connect() as c:
