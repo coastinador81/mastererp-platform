@@ -3,6 +3,8 @@ import clsx from 'clsx';
 import { Trash2, X } from 'lucide-react';
 import { Icon } from '@/shared/ui';
 import { estudioClipErrorCode } from '../../api/estudioClip';
+import { setChatPanel } from '../../hooks/actions';
+import { openGoogleConnection } from '../../hooks/connectionRequest';
 import { drivePreviewUrl, driveFileViewUrl } from '../../model/estudioCard';
 import { estudioPieceKind, estudioVideoDetail, type EstudioLibraryEntry } from '../../model/estudioLibrary';
 import { useEstudioMediaSrc } from '../../model/estudioMediaCache';
@@ -110,7 +112,8 @@ export function EstudioStage({ entry, view, onDelete, onClose }: {
   } else if (view?.phase === 'stalled') {
     body = <EstudioClipNotice eyebrow="No terminó" text={CHAT_CLIP_STALLED} />;
   } else if (view && (view.phase === 'delivering' || view.phase === 'deliveryFailed')) {
-    body = <EstudioDeliveryCard eyebrow={label ?? 'Guardándose en tu Google Cloud'} text={view.message ?? (view.phase === 'deliveryFailed' ? DELIVERY_FAILED_TEXT : undefined)} onRecheck={view.recheck} />;
+    body = <EstudioDeliveryCard eyebrow={label ?? 'Guardándose en tu Google Cloud'} text={view.message ?? (view.phase === 'deliveryFailed' ? DELIVERY_FAILED_TEXT : undefined)} onRecheck={view.recheck}
+      onReconnect={view.needsGoogle ? () => { openGoogleConnection(); setChatPanel(true); } : undefined} />;
   } else {
     body = <p className="estudio-library-note" role="status">Comprobando tu vídeo…</p>;
   }

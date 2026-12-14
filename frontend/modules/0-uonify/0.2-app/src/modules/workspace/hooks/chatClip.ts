@@ -76,6 +76,8 @@ export interface UseChatClipResult {
   card: EstudioCard | null;
   /** El texto del error o, en `delivering`, lo que el cliente tiene que hacer (reconectar). */
   message: string | null;
+  /** 14-12: el permiso de Google caducó: la tarjeta ofrece «Volver a conectar Google». */
+  needsGoogle: boolean;
   /** Ya hay trabajo: un error deja de ser «Para crear». */
   hasJob: boolean;
   /** «Crear»: authorize y confirmations, y después el sondeo. Solo desde `plan`. */
@@ -101,6 +103,8 @@ export function useChatClip({ plan, quoteId, client = httpEstudioClipClient, ret
   // En esta sesión ya se confirmó: si después la cotización sigue `unconfirmed`, la confirmación no prendió.
   const confirmed = useRef(false);
   const readRetries = useRef(0);
+  // 14-12: el permiso de Google caducó: la tarjeta ofrece «Volver a conectar Google» en vez de solo «Comprobar de nuevo».
+  const [needsGoogle, setNeedsGoogle] = useState(false);
 
   const stopTimer = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
   const cleanup = useCallback(() => { stopTimer(); abort.current?.abort(); abort.current = null; }, []);
@@ -110,11 +114,12 @@ export function useChatClip({ plan, quoteId, client = httpEstudioClipClient, ret
   // el servidor; si no, «Guardándose en tu Drive» con «Comprobar de nuevo», como el clip de la foto.
   const fetchDrive = useCallback((jobId: string, ctrl: AbortController) => {
     client.preview(jobId, ctrl.signal)
-      .then(p => { if (live(ctrl)) { setFileId(p.fileId); setMessage(null); setPhase('ready'); } })
+      .then(p => { if (live(ctrl)) { setFileId(p.fileId); setMessage(null); setNeedsGoogle(false); setPhase('ready'); } })
       .catch(error => {
         if (!live(ctrl)) return;
         const code = estudioClipErrorCode(error);
         setMessage(code && RECONNECT.has(code) ? errorMessage(error, CHAT_CLIP_UNKNOWN) : null);
+        setNeedsGoogle(code === 'cloud_not_ready' || code === 'drive_not_ready');
         setPhase('delivering');
       });
   }, [client]);
@@ -130,12 +135,14 @@ export function useChatClip({ plan, quoteId, client = httpEstudioClipClient, ret
         setCloud({ mediaUrl: clipMediaUrl(jobId), downloadUrl: clipMediaUrl(jobId, true, plan.title), cloudFolderUrl: c.folderUrl, mediaKind: mediaKindOf(c.mimeType) });
         setFileId(c.driveFileId);
         setMessage(null);
+        setNeedsGoogle(false);
         setPhase('ready');
       })
       .catch(error => {
         if (!live(ctrl)) return;
         if (estudioClipErrorCode(error) === 'cloud_not_ready') {
           setMessage(errorMessage(error, CHAT_CLIP_UNKNOWN));
+          setNeedsGoogle(true);
           setPhase('delivering');
           return;
         }
@@ -260,5 +267,5 @@ export function useChatClip({ plan, quoteId, client = httpEstudioClipClient, ret
     return null;
   }, [phase, job, fileId, cloud, plan]);
 
-  return { phase, card, message, hasJob: !!job?.jobId, create, recheck, saveToDrive, drive };
+  return { phase, card, message, needsGoogle, hasJob: !!job?.jobId, create, recheck, saveToDrive, drive };
 }

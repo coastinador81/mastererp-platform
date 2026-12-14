@@ -14,6 +14,8 @@ export interface EstudioClipView {
   card: EstudioCard | null;
   message: string | null;
   recheck: () => void;
+  /** 14-12: el permiso de Google caducó y hay que volver a conectarlo. */
+  needsGoogle?: boolean;
   /** «Guardar en Drive» (11-12-2026): opcional, la pieza ya está en su Google Cloud. */
   saveToDrive?: () => void;
   drive?: { saving: boolean; message: string | null };
@@ -42,8 +44,8 @@ export function EstudioLibraryItem({ entry, client, selected, hidden = false, on
   onSelect: (key: string) => void;
   onState: (key: string, view: EstudioClipView) => void;
 }) {
-  const { phase, card, message, recheck, saveToDrive, drive } = useChatClip({ plan: entry.plan, quoteId: entry.quoteId, client, retryReads: true });
-  useEffect(() => { onState(entry.key, { phase, card, message, recheck, saveToDrive, drive }); }, [entry.key, phase, card, message, recheck, saveToDrive, drive, onState]);
+  const { phase, card, message, needsGoogle, recheck, saveToDrive, drive } = useChatClip({ plan: entry.plan, quoteId: entry.quoteId, client, retryReads: true });
+  useEffect(() => { onState(entry.key, { phase, card, message, needsGoogle, recheck, saveToDrive, drive }); }, [entry.key, phase, card, message, needsGoogle, recheck, saveToDrive, drive, onState]);
   if (hidden || !inEstudioLibrary(phase)) return null;
   const label = estudioPhaseLabel(phase);
   const kind = estudioPieceKind(entry.plan, card);
