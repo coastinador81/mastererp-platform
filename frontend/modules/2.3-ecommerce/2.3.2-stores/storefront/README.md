@@ -588,7 +588,8 @@ Principal añade navegación vertical: Piso 1 y Piso 2 pertenecen a Tu Mandaito;
 Sótano 1 y Sótano 2 muestran restaurantes ficticios con cabecera propia. No tienen
 catálogo real, precios ni pedidos. Se conserva el carrito de la planta principal.
 Los parámetros `nivel=piso-1`, `piso-2`, `sotano-1` y `sotano-2` permiten revisar
-las reservas. El dedo hacia arriba al final del contenido sube; hacia abajo al
-inicio baja. Un movimiento corto o sobre tarjetas de producto no cambia el nivel.
+las reservas. La franja superior permite arrastrar el dedo hacia abajo para subir a los pisos
+y hacia arriba para bajar a los sótanos, sin llegar al final del contenido.
+La franja reserva el gesto vertical; el contenido conserva su scroll normal. Un movimiento corto o sobre tarjetas de producto no cambia el nivel.
 Los botones accesibles de subir/bajar ofrecen una alternativa al gesto. El scroll
 normal sigue recorriendo el contenido. Validación táctil real pendiente.
