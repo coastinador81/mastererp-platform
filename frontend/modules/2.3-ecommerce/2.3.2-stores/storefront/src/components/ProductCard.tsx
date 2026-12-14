@@ -15,6 +15,7 @@ import { useCartFeedback } from './CartFeedback';
 import { usePanResponder } from './usePanResponder';
 import './product-card-touch.css';
 import { lockProductDragScroll } from '../lock-product-drag-scroll';
+import { isUpwardCartGesture } from '../product-cart-gesture.mjs';
 
 // Let a vertical gesture belong to the native product/page scroll containers.
 export function ProductCard({ product, standaloneVariant, width, featured = false, compact = false, row = false, rowAccent, searchResult }: { product: Product; standaloneVariant?: ProductVariant; width: number | string; featured?: boolean; compact?: boolean; row?: boolean; rowAccent?: string; searchResult?: { favorite: boolean; toggleFavorite: () => void; ink: string } }) {
@@ -91,7 +92,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       setDragArmed(true);
       suppressProductTap();
       feedback.startDrag(holdPoint.current, image || undefined);
-      feedback.showToast(t('Arraste o produto até ao carrinho.', 'Arrastra el producto hasta el carrito.'));
+      feedback.showToast(t('Deslize para cima para adicionar ao carrinho.', 'Desliza hacia arriba para agregar al carrito.'));
     }, 480);
   }, [available, feedback, image, suppressProductTap]);
   const endHold = useCallback(() => {
@@ -118,13 +119,15 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     if (dropPending.current) return;
     releaseScroll.current?.();
     releaseScroll.current = null;
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
     dropPending.current = true;
     dragging.current = false;
     suppressProductTap();
     setDragArmed(false);
-    void feedback.isOverCart(point).then(overCart => {
-      if (overCart) performAdd(false);
-      else feedback.showToast(t('Solte o produto sobre o carrinho para o adicionar.', 'Suelta el producto sobre el carrito para agregarlo.'));
+    const flickedUp = isUpwardCartGesture(holdPoint.current, point);
+    void (flickedUp ? Promise.resolve(true) : feedback.isOverCart(point)).then(addToCart => {
+      if (addToCart) performAdd(true);
     }).finally(() => {
       feedback.clearDrag();
       dropPending.current = false;
