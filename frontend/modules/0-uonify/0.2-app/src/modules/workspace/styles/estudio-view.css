@@ -87,3 +87,19 @@
   .estudio-library.is-collapsed { flex-direction: row; padding: 10px 16px; }
   .estudio-library-head { margin-bottom: 12px; }
 }
+
+/* Publicar (boceto v3, paso 8): panel bajo los botones de la pieza con las redes conectadas en Nexus. */
+.estudio-publish { flex-basis: 100%; margin-top: 6px; padding: 14px 16px; border: 1px solid #e8edf3; border-radius: 12px; background: #fff; }
+.estudio-publish-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.estudio-publish-head h3 { margin: 0; color: #374151; font-size: 14px; font-weight: 500; }
+.estudio-publish-caption { display: grid; gap: 6px; margin-bottom: 10px; color: #667085; font-size: 13px; }
+.estudio-publish-caption textarea { width: 100%; padding: 8px 10px; border: 1px solid #d5e0ec; border-radius: 8px; font: inherit; color: #4b5563; resize: vertical; }
+.estudio-publish-caption textarea:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.estudio-publish-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.estudio-publish-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 0; border-top: 1px solid #f0f3f7; color: #4b5563; font-size: 13px; }
+.estudio-publish-row small { color: #667085; }
+.estudio-publish-row.is-off { color: #667085; }
+.estudio-publish-note { margin: 6px 0 0; color: #667085; font-size: 12px; }
+.estudio-text-button { padding: 0; border: 0; background: none; color: var(--blue); font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
+.estudio-text-button:hover { text-decoration: underline; }
+.estudio-text-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }

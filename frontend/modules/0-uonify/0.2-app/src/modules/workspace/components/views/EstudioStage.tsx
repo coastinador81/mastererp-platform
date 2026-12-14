@@ -11,6 +11,7 @@ import { EstudioClipNotice } from '../EstudioClipNotice';
 import { ConversationEstudioCard } from '../ConversationEstudioCard';
 import { DELIVERY_FAILED_TEXT, EstudioDeliveryCard } from '../EstudioDeliveryCard';
 import { estudioPhaseLabel, type EstudioClipView } from './EstudioLibraryItem';
+import { EstudioPublishButton, estudioJobIdOf } from './EstudioPublish';
 import '../../styles/conversation-estudio-cards.css';
 
 /**
@@ -50,6 +51,7 @@ export function EstudioStage({ entry, view, onDelete, onClose }: {
   const vertical = entry.plan.meta?.aspect === '9:16';
 
   // La copia ya bajada si está (sale al instante); si no, la URL normal.
+  const publishJob = estudioJobIdOf(view?.card?.mediaUrl);
   const media = useEstudioMediaSrc(view?.phase === 'ready' ? view.card?.mediaUrl : undefined);
   let body;
   if (media && view?.card) {
@@ -75,6 +77,8 @@ export function EstudioStage({ entry, view, onDelete, onClose }: {
           {card.cloudFolderUrl ? (
             <a className="estudio-secondary" href={card.cloudFolderUrl} target="_blank" rel="noopener noreferrer"><Icon name="external-link" size={14} /> Abrir carpeta en Cloud</a>
           ) : null}
+          {/* Paso 8 del boceto v3: publicar el vídeo en las redes conectadas en Nexus. */}
+          {kind === 'video' && publishJob ? <EstudioPublishButton jobId={publishJob} title={entry.plan.title} /> : null}
         </div>
       </>
     );
