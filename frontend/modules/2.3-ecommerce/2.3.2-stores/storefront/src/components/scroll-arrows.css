@@ -1,9 +1,9 @@
-.storefront-scroll-arrows{position:absolute;z-index:35;right:0;top:4px;touch-action:none;user-select:none;cursor:grab;box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;width:12px;height:24px;padding:0 0 0 2px;border:1px solid #edb91d;border-right:0;border-radius:100% 0 0 100% / 50% 0 0 50%;background:#FFC928;box-shadow:none}
-.storefront-scroll-arrows button{display:grid;place-items:center;width:9px;height:10px;padding:1px;border:0;background:transparent;border-radius:12px;color:#695312;cursor:pointer}
+.storefront-scroll-arrows{position:absolute;z-index:35;right:0;top:4px;touch-action:none;user-select:none;cursor:grab;box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;width:16px;min-width:16px;max-width:16px;height:32px;min-height:32px;max-height:32px;flex:none;padding:0 0 0 2px;border:1px solid #edb91d;border-right:0;border-radius:100% 0 0 100% / 50% 0 0 50%;background:#FFC928;box-shadow:none}
+.storefront-scroll-arrows button{display:grid;place-items:center;width:12px;height:14px;padding:1px;border:0;background:transparent;border-radius:12px;color:#695312;cursor:pointer}
 .storefront-scroll-arrows button:disabled{color:#9b7a21;cursor:default}
 .storefront-scroll-arrows button:hover:not(:disabled){background:#f4bd1c}
 .storefront-scroll-arrows button:focus-visible{outline:2px solid #0064a4;outline-offset:1px}
-.storefront-scroll-arrows svg{width:6px;height:6px;fill:currentColor;stroke:none}
+.storefront-scroll-arrows svg{width:8px;height:8px;fill:currentColor;stroke:none}
 .storefront-arrow-scroll{scrollbar-width:none}
 .storefront-arrow-scroll::-webkit-scrollbar{display:none;width:0}
 

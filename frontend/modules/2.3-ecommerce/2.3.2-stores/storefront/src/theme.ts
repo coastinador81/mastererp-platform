@@ -29,3 +29,6 @@ export const storefrontNavHeight = (domain: string) => domain === 'tienda-dev.uo
 
 /** Durations from Native Motion; reduced-motion callers bypass transitions. */
 export const motion = { press: 120, control: 150, selection: 180, route: 180, product: 220, assistantOpen: 300, assistantClose: 220, account: 220, orderDetail: 240, tracking: 220, progress: 300, confirmation: 650 } as const;
+
+/** Shared panel width: slimmer assistant and product panels in TuMandaito DEV. */
+export const storefrontPanelWidth = (width: number, domain: string) => Math.max(0, Math.min(domain === "tienda-dev.uonify.com" ? 360 : 400, width - (domain === "tienda-dev.uonify.com" ? 32 : 20)));

@@ -1,3 +1,4 @@
+import { usePathname } from 'expo-router';
 import { ScrollArrows } from './ScrollArrows';
 import { storefrontConfig } from '../config';
 import { useEffect, useRef, type ComponentRef, type PropsWithChildren } from 'react';
@@ -11,6 +12,7 @@ import { useAssistantControls } from './Screen';
 /** Shared by every store. Routes own content and scroll; chrome stays mounted. */
 export function StorefrontAppShell({ children }: PropsWithChildren) {
   const { assistantOpen, toggleAssistant, checkoutBusy } = useAssistantControls();
+  const productOpen = /^\/product\//.test(usePathname());
   const contentRef = useRef<ComponentRef<typeof View>>(null);
   const headerRef = useRef<ComponentRef<typeof View>>(null);
   const navRef = useRef<ComponentRef<typeof View>>(null);
@@ -24,7 +26,7 @@ export function StorefrontAppShell({ children }: PropsWithChildren) {
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.shell}>
     <View ref={headerRef} pointerEvents={checkoutBusy ? 'none' : 'auto'} style={styles.header}><StoreHeader /></View>
     <View ref={contentRef} style={styles.content}>{children}
-      {Platform.OS === 'web' && storefrontConfig.domain === 'tienda-dev.uonify.com' && !assistantOpen && !checkoutBusy && <ScrollArrows root={contentRef} />}
+      {Platform.OS === 'web' && storefrontConfig.domain === 'tienda-dev.uonify.com' && !assistantOpen && !checkoutBusy && !productOpen && <ScrollArrows root={contentRef} />}
     </View>
     <View ref={navRef} pointerEvents={checkoutBusy ? 'none' : 'auto'} style={styles.navigation}><BottomNav assistantOpen={assistantOpen} onAssistantToggle={toggleAssistant} /></View>
   </SafeAreaView>;

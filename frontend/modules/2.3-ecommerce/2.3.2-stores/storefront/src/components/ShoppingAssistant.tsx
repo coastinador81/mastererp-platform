@@ -12,7 +12,7 @@ import { useBrand } from '../brand';
 import { catalogOfferProducts, isConversationalFollowUpIntent, isExplicitProductSearchIntent, isExplicitRecipeIntent, isGeneralStoreHelpIntent, isProductCatalogIntent, isPromotionsIntent, prepareAssistantCatalogQuery, searchCatalogProducts } from '../smart-search';
 import { ProductImage } from './ProductImage';
 import { useReducedMotion } from './useReducedMotion';
-import { bottomNavHeight, motion } from '../theme';
+import { bottomNavHeight, motion, storefrontPanelWidth } from '../theme';
 import { useCartFeedback } from './CartFeedback';
 
 const ASSISTANT_IDLE_MS = 45_000;
@@ -185,7 +185,7 @@ export function ShoppingAssistant({ expanded, onExpandedChange, promptRequest, d
   const [openPickerMessageId, setOpenPickerMessageId] = useState<string | null>(null);
   const feedback = useCartFeedback();
   const [progress] = useState(() => new Animated.Value(0));
-  const expandedWidth = Math.min(400, Math.max(0, width - 20));
+  const expandedWidth = storefrontPanelWidth(width, storefrontConfig.domain);
   const expandedHeight = dockWithProduct
     ? Math.max(240, Math.min(Math.round(windowHeight * 0.38), windowHeight - bottomNavHeight - 24))
     : Math.max(0, Math.min(EXPANDED_HEIGHT_DESKTOP, windowHeight - bottomNavHeight - 16));

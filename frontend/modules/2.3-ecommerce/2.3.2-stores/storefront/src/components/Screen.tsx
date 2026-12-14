@@ -73,7 +73,7 @@ export function StoreAssistantHost({ children }: PropsWithChildren) {
   return <CartFeedbackProvider>
     <ScreenAssistantContext.Provider value={{ openAssistant, assistantOpen, toggleAssistant, checkoutBusy, setCheckoutBusy }}>
       {children}
-      {assistantEnabled && <View pointerEvents="box-none" style={[styles.globalAssistantLayer, productDetailOpen && styles.globalAssistantBehindProduct, { top: insets.top + 8, bottom: Math.max(storefrontNavHeight(storefrontConfig.domain) + insets.bottom, keyboardInset + 8) }]}>
+      {assistantEnabled && <View pointerEvents="box-none" style={[styles.globalAssistantLayer, storefrontConfig.domain === "tienda-dev.uonify.com" && { paddingHorizontal: 4 }, productDetailOpen && styles.globalAssistantBehindProduct, { top: insets.top + 8, bottom: Math.max(storefrontNavHeight(storefrontConfig.domain) + insets.bottom, keyboardInset + 8) }]}>
         {assistantOpen && !productDetailOpen ? <Pressable style={styles.assistantBackdrop} onPress={() => setAssistantOpen(false)} accessibilityRole="button" accessibilityLabel="Cerrar asistente y ver la tienda" /> : null}
         <ShoppingAssistant expanded={assistantOpen} dockWithProduct={productDetailOpen && assistantOpen} onExpandedChange={setAssistantOpen} promptRequest={assistantPrompt} />
       </View>}

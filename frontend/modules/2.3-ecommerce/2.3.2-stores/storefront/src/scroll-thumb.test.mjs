@@ -5,7 +5,7 @@ test('el indicador recorre todo el borde entre el inicio y el final',()=>{
  const start=scrollThumbGeometry(0,1500,500,100,0,600);
  const middle=scrollThumbGeometry(500,1500,500,100,0,600);
  const end=scrollThumbGeometry(1000,1500,500,100,0,600);
- assert.equal(start.top,104);assert.equal(end.top,104+468);assert.equal(middle.top,(start.top+end.top)/2);
+ assert.equal(start.top,104);assert.equal(end.top,104+460);assert.equal(middle.top,(start.top+end.top)/2);
  assert.equal(end.ratio,1);
 });
 test('arrastrar hasta el final o inicio limita el scroll sin efectos adicionales',()=>{

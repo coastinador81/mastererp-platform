@@ -1,5 +1,5 @@
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
-export function scrollThumbGeometry(scrollTop, scrollHeight, viewportHeight, contentTop, scopeTop, scopeHeight, thumbHeight = 24) {
+export function scrollThumbGeometry(scrollTop, scrollHeight, viewportHeight, contentTop, scopeTop, scopeHeight, thumbHeight = 32) {
   const maximum = Math.max(0, scrollHeight - viewportHeight);
   const start = Math.max(0, contentTop - scopeTop) + 4;
   const visibleHeight = Math.max(0, Math.min(viewportHeight, scopeHeight - (start - 4)));
