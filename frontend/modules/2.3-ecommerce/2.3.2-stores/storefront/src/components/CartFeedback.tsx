@@ -1,6 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
 import { AccessibilityInfo, Animated, Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { bottomNavHeight } from '../theme';
 import { useBrand } from '../brand';
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -8,6 +10,8 @@ type Point = { x: number; y: number };
 type MeasureTarget = (callback: (rect: Rect) => void) => void;
 type ToastKind = 'success' | 'error';
 type CartFeedbackValue = {
+  lastCartLine: string | null;
+  showCartForLine: (key: string) => void;
   registerCartTarget: (rect: Rect, onArrival?: () => void, measureTarget?: MeasureTarget) => void;
   animateToCart: (origin: Rect, imageUrl?: string, onArrival?: () => void) => boolean;
   startDrag: (point: Point, imageUrl?: string) => void;
@@ -28,6 +32,8 @@ export function useCartFeedback() {
 }
 
 export function CartFeedbackProvider({ children }: PropsWithChildren) {
+  const insets = useSafeAreaInsets();
+  const [lastCartLine, showCartForLine] = useState<string | null>(null);
   const brand = useBrand();
   const containerRef = useRef<ComponentRef<typeof View>>(null);
   const cartTarget = useRef<Rect | null>(null);
@@ -131,7 +137,7 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
       return true;
     }, []);
   const releaseAdd = useCallback((key: string) => { pendingAdds.current.delete(key); }, []);
-  const value = useMemo<CartFeedbackValue>(() => ({ registerCartTarget, animateToCart, startDrag, moveDrag, clearDrag, isOverCart, showToast, claimAdd, releaseAdd }), [registerCartTarget, animateToCart, startDrag, moveDrag, clearDrag, isOverCart, showToast, claimAdd, releaseAdd]);
+  const value = useMemo<CartFeedbackValue>(() => ({ lastCartLine, showCartForLine, registerCartTarget, animateToCart, startDrag, moveDrag, clearDrag, isOverCart, showToast, claimAdd, releaseAdd }), [lastCartLine, registerCartTarget, animateToCart, startDrag, moveDrag, clearDrag, isOverCart, showToast, claimAdd, releaseAdd]);
 
   return <CartFeedbackContext.Provider value={value}>
     <View ref={containerRef} style={styles.container}>
@@ -143,7 +149,7 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
         {flight ? <Animated.View style={[styles.flight, { backgroundColor: brand.primarySoft, shadowColor: brand.primaryDark, opacity, transform: [{ translateX: translate.x }, { translateY: translate.y }, { scale }] }]}>
           {flight.imageUrl && !flight.imageFailed ? <Image source={{ uri: flight.imageUrl }} style={styles.flightImage} resizeMode="cover" onError={() => setFlight(current => current ? { ...current, imageFailed: true } : null)} /> : <Ionicons name="cart-outline" size={23} color={brand.primaryDark} />}
         </Animated.View> : null}
-        {toast ? <View style={[styles.toast, { backgroundColor: brand.primarySoft, shadowColor: brand.primaryDark }, toast.kind === 'error' && styles.toastError]}><Ionicons name={toast.kind === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color={toast.kind === 'success' ? brand.primaryDark : '#D62828'} /><Text style={[styles.toastText, { color: brand.primaryInk }, toast.kind === 'error' && styles.toastErrorText]} accessibilityLiveRegion="polite">{toast.message}</Text></View> : null}
+        {toast ? <View style={[styles.toast, { bottom: bottomNavHeight + insets.bottom + 12, backgroundColor: brand.primarySoft, shadowColor: brand.primaryDark }, toast.kind === 'error' && styles.toastError]}><Ionicons name={toast.kind === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color={toast.kind === 'success' ? brand.primaryDark : '#D62828'} /><Text style={[styles.toastText, { color: brand.primaryInk }, toast.kind === 'error' && styles.toastErrorText]} accessibilityLiveRegion="polite">{toast.message}</Text></View> : null}
       </View>
     </View>
   </CartFeedbackContext.Provider>;

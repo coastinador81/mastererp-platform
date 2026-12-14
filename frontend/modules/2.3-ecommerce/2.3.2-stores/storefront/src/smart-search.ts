@@ -29,13 +29,60 @@ export function isExplicitRecipeIntent(query: string) {
   return EXPLICIT_RECIPE_INTENT.test(normalize(query));
 }
 
-export function isProductCatalogIntent(query: string) {
-  if (isExplicitRecipeIntent(query)) return false;
+/** Preguntas sobre ofertas / promos de la tienda, no búsqueda de producto por nombre. */
+export function isPromotionsIntent(query: string) {
   const q = normalize(query);
-  if (/busca|buscar|producto|catalogo|precio|cuanto cuesta|cuesta la|cuesta el|hay |tienen|tienes|stock|marca |venden|necesito|comprar|dame |muestrame|mostrar/.test(q)) return true;
+  return /promocion|promociones|oferta|ofertas|descuento|descuentos|rebaja|rebajas|en oferta|precios? rebajados?|tienen? promo|tienes promo|hay promo|alguna promo/.test(q);
+}
+
+/** Saludos, pagos, entrega u otras dudas de la app — no tratarlas como texto de catálogo. */
+export function isGeneralStoreHelpIntent(query: string) {
+  if (isPromotionsIntent(query)) return true;
+  const q = normalize(query);
+  if (/^(hola|buenas|buenos dias|buenas tardes|hey|gracias|que puedes|en que me ayudas|que haces|ayuda)\b/.test(q)) return true;
+  if (/como (compro|funciona|pago|pagar)|metodos? de pago|formas? de pago|aceptan |delivery|entrega|envio|horario|donde compr/.test(q)) return true;
+  return false;
+}
+
+export function catalogOfferProducts(products: Product[]) {
+  return products.filter(product =>
+    product.offer_price != null && Number(product.offer_price) < Number(product.price));
+}
+
+const CONVERSATIONAL_TOKENS = new Set([
+  'puedes', 'podrias', 'pueden', 'hazlo', 'hacerlo', 'seria', 'serian', 'gustaria', 'personas', 'persona',
+  'porciones', 'porcion', 'invitados', 'comensales', 'somos', 'seremos', 'ajusta', 'ajustalo', 'duplica', 'mitad',
+  'gracias', 'hola', 'buenas', 'perfecto', 'listo', 'vale', 'claro', 'bueno',
+]);
+
+/** Ajustes de receta/compra en conversación (“para 8 personas”), no búsqueda en catálogo. */
+export function isConversationalFollowUpIntent(query: string) {
+  const q = normalize(query);
+  if (/\b\d+\s*personas?\b/.test(q)) return true;
+  if (/\bporciones?\b/.test(q)) return true;
+  if (/\bsomos\s+\d+\b/.test(q)) return true;
+  if (/\bpara\s+\d+\b/.test(q) && /\b(personas|gente|comensales|invitados|porciones)\b/.test(q)) return true;
+  if (/\bpuedes\s+(hacerlo|hacer|prepararlo|ajustarlo|armarlo)\b/.test(q)) return true;
+  if (/^(si|sí|ok|dale|perfecto|listo|claro|bueno|esa|ese|eso|lo mismo)\b/.test(q)) return true;
+  return false;
+}
+
+/** Solo consultas claras de producto/precio; el resto va al asistente conversacional. */
+export function isExplicitProductSearchIntent(query: string) {
+  if (isExplicitRecipeIntent(query) || isGeneralStoreHelpIntent(query) || isConversationalFollowUpIntent(query)) {
+    return false;
+  }
+  const q = normalize(query);
+  if (/busca|buscar|producto|catalogo|precio|cuanto cuesta|cuesta la|cuesta el|stock|marca |venden|necesito|comprar|muestrame|mostrar/.test(q)) return true;
+  if (/^(hay|tienen|tienes)\s+\w/.test(q) && !isPromotionsIntent(query)) return true;
   const prepared = prepareAssistantCatalogQuery(query);
   const tokens = prepared.split(/\s+/).filter(word => word.length > 1 && !SEARCH_STOP_WORDS.has(word));
-  return tokens.length > 0 && tokens.length <= 8;
+  const productTokens = tokens.filter(token => !CONVERSATIONAL_TOKENS.has(token));
+  return productTokens.length > 0 && productTokens.length <= 6;
+}
+
+export function isProductCatalogIntent(query: string) {
+  return isExplicitProductSearchIntent(query);
 }
 
 function significantTokens(query: string) {
@@ -177,7 +224,7 @@ export function searchCatalogProducts(
   const scored = products.map(product => {
     if (!passesProductAnchors(product, categories, rawQuery)) return { product, score: 0 };
     let score = 0;
-    if (categorySlugs.has(product.category_ref)) score += 25;
+    if (product.category_ref && categorySlugs.has(product.category_ref)) score += 25;
     if (matchesSmartSearch(product, prepared, categories, discovery)) score += 12;
     const tokens = normPrepared.match(/[a-z]+\d*/g) ?? [];
     const haystack = normalize([
@@ -195,7 +242,7 @@ export function searchCatalogProducts(
   if (categorySlugs.size && ranked.length < limit) {
     const seen = new Set(ranked.map(product => product.id));
     for (const product of products) {
-      if (!categorySlugs.has(product.category_ref) || seen.has(product.id)) continue;
+      if (!product.category_ref || !categorySlugs.has(product.category_ref) || seen.has(product.id)) continue;
       if (!passesProductAnchors(product, categories, rawQuery)) continue;
       ranked.push(product);
       seen.add(product.id);

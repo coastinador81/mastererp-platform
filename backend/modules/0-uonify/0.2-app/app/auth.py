@@ -45,7 +45,7 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
 
     @router.get('/config')
     def config():
-        return {'provider': 'google', 'mode': 'redirect', 'providers': ['google','email'] if federated else ['google'],
+        return {'provider': 'google', 'mode': 'redirect', 'providers': ['google'],
                 'emailMode': 'redirect' if federated else 'code',
                 'onboardingStage': 'profile', 'ready': settings.google_ready, 'oneTap': one_tap}
 
@@ -291,9 +291,9 @@ def routes(settings, database, google, cloud_callback=None, drive_callback=None)
     @router.post('/logout')
     def logout(request: Request, body: LogoutBody | None = None):
         require_origin(request, settings.origin)
-        # «this» cierra solo este navegador; «all», todos. Sin cuerpo se conserva el comportamiento
-        # anterior de cada modo (Cognito: todos; Google: este).
-        scope = body.scope if body else ('all' if federated else 'this')
+        # «this» cierra solo este navegador; «all», todos, y solo si se pide expresamente. Sin
+        # cuerpo (p. ej. una pestaña con la web anterior) nunca cierra los demás navegadores.
+        scope = body.scope if body else 'this'
         refresh = None
         with database.connect() as connection:
             session_hash = digest(request.cookies.get(SESSION_COOKIE, ''))

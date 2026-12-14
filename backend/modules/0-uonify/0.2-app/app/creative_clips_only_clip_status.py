@@ -27,6 +27,11 @@ from .creative_price_table import quote_priced_with_current_table
 # precio pudo cambiar; re-confirmar) → el clip queda «unconfirmed», no «queued».
 _CONFIRMATION_MAX_AGE = timedelta(hours=1)
 
+# Pieza atascada (dueño, 11-12-2026, boceto v3): un trabajo que sigue «creándose» horas después de crearse no va a
+# terminar solo (un vídeo de Veo tarda minutos). La lectura por cotización lo da como `stalled` para que la Biblioteca
+# deje de prometer «te aviso al terminar» y el cliente pueda borrarlo. No afirma si hubo gasto: solo que no terminó.
+STALLED_AFTER = timedelta(hours=2)
+
 
 def _latest_confirmation(c, user, job_id: str):
     return c.execute(
@@ -144,6 +149,17 @@ def _google_gave_no_video(c, user, job_id: str) -> bool:
     return any(video_absent(code) for code in codes) and not any(video_located(code) for code in codes)
 
 
+def _created_at(c, user, job_id: str):
+    row = c.execute(
+        '''SELECT created_at FROM creative_execution_jobs
+           WHERE user_id=%s AND id=%s''', (str(user['id']), job_id)).fetchone()
+    return row['created_at'] if row else None
+
+
+def _stalled(created_at, now: datetime) -> bool:
+    return isinstance(created_at, datetime) and created_at.tzinfo is not None and now - created_at > STALLED_AFTER
+
+
 def quote_job_status(c, user, quote_row: dict, now: datetime) -> dict:
     """Estado de la cotización `quote_row` (ya del usuario y del hilo) y de su trabajo, si lo hay. Solo lee.
 
@@ -179,4 +195,6 @@ def quote_job_status(c, user, quote_row: dict, now: datetime) -> dict:
             return {'quoteId': quote_id, 'status': 'expired'}
     elif status == 'generated_delivery_failed' and _google_gave_no_video(c, user, job_id):
         status = 'google_no_video'
+    elif status == 'creating' and _stalled(_created_at(c, user, job_id), now):
+        status = 'stalled'
     return {'quoteId': quote_id, 'status': status, 'jobId': job_id}

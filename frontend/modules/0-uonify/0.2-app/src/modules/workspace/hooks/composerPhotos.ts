@@ -16,7 +16,9 @@ export function photosNote(text: string, count: number): string {
  * a una, en orden, para que la numeración de Uony siga el orden en que el cliente las eligió. Falla cerrado: si
  * una no sube, no se envía nada y el cliente lo ve.
  */
-export async function uploadComposerPhotos(threadId: string, files: File[]): Promise<number> {
-  for (const file of files) await uploadEstudioImage(threadId, file);
-  return files.length;
+export async function uploadComposerPhotos(threadId: string, files: File[]): Promise<string[]> {
+  const ids: string[] = [];
+  // El id de cada foto viaja con el mensaje (photoIds) para que Uony la VEA (12-12), aunque ya estuviera subida.
+  for (const file of files) ids.push((await uploadEstudioImage(threadId, file)).assetId);
+  return ids;
 }

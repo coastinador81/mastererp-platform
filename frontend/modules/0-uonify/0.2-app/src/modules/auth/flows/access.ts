@@ -13,6 +13,7 @@ import { navigation } from './navigation';
 import { showProfile } from './profile';
 import { hideWorkspaceTransition, revealTransition, setTransitionMessage, showTransition } from './transition';
 import { transitionToWorkspace } from './workspace';
+import { openPendingModule } from './moduleEntry';
 import { recoverPendingAccountDeletion } from './pendingAccountDeletion';
 
 /**
@@ -187,6 +188,7 @@ export async function submitIdentity(rawEmail: string): Promise<void> {
 /** «Preparando tu perfil» y después el alta o directamente el espacio. */
 export async function finishAccess(): Promise<void> {
   if (recoverPendingAccountDeletion()) return;
+  if (!USE_MOCKS && currentSession().authenticated && openPendingModule()) { hideWorkspaceTransition(); return; }
   if (!USE_MOCKS && !currentSession().profileReady) {
     hideWorkspaceTransition(); showProfile(); return;
   }

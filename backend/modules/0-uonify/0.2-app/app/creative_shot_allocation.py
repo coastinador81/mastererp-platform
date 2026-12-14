@@ -10,6 +10,7 @@ _CLIP_SECONDS = {
     (ModelId.OMNI_11, 'text_to_video'): 3,
     (ModelId.OMNI_11, 'reference_to_video'): 3,
     (ModelId.VEO_31, 'text_to_video'): 4,
+    (ModelId.VEO_31, 'reference_to_video'): 8,
     (ModelId.VEO_31_FAST, 'text_to_video'): 4,
     (ModelId.VEO_31_FAST, 'reference_to_video'): 8,
 }

@@ -14,10 +14,12 @@ import { useGoogleCloudReturn } from '../../hooks/googleCloudReturn';
 import { EstudioElementCover } from './EstudioElementCover';
 import { EstudioElementDialog } from './EstudioElementDialog';
 import { EstudioElementViewer } from './EstudioElementViewer';
-import { EstudioLibrary, useEstudioLibrary } from './EstudioLibrary';
+import { useEstudioLibrary } from './EstudioLibrary';
+import { EstudioLibraryPane } from './EstudioLibraryPane';
 import '../../styles/conversation-estudio-cards.css';
 import '../../styles/estudio-view.css';
 import '../../styles/estudio-elements.css';
+import '../../styles/estudio-responsive.css';
 
 type Tab = 'all' | EstudioElementType;
 const TABS: readonly Tab[] = ['all', ...ESTUDIO_ELEMENT_TYPES];
@@ -50,13 +52,13 @@ export function EstudioElementsView({ client, elementsClient = httpEstudioElemen
   return (
     <div className="estudio-view">
       <h1 className="sr-only">Estudio</h1>
-      <EstudioLibrary library={library} elements={elements} client={client} elementsActive
+      <EstudioLibraryPane library={library} elements={elements} client={client} elementsActive
         onSelect={key => navigate('/espacio/estudio', { state: { estudioVideo: key } satisfies EstudioNavigationState })}
         onNewElement={() => setCreating(true)} />
       <EstudioElementsPanel state={elements} tab={tab} onTab={setTab} onNew={() => setCreating(true)} onOpen={element => setOpenId(element.id)}
         cloudReturns={cloud.returns} />
       {open ? <EstudioElementViewer key={open.id} element={open} client={elementsClient} cloud={cloud} onConnect={connectCloud}
-        onClose={() => setOpenId(null)} /> : null}
+        onClose={() => setOpenId(null)} onChanged={elements.reload} /> : null}
       {creating ? (
         <EstudioElementDialog client={elementsClient} onClose={() => setCreating(false)} onCreated={element => {
           setCreating(false);

@@ -2,10 +2,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Image, Platform, StyleSheet, View } from 'react-native';
 import { useBrand } from '../brand';
-import { BrandLogo } from './StoreWordmark';
+import { useStore } from '../store/StoreProvider';
+import { BrandLogo, isTumandaitoStore } from './StoreWordmark';
 
 export function ProductImage({ uri, style, resizeMode = 'cover', iconSize = 36 }: { uri?: string | null; style: object; resizeMode?: 'cover' | 'contain' | 'stretch' | 'center'; iconSize?: number }) {
   const brand = useBrand();
+  const { catalog } = useStore();
   const [failedImageUri, setFailedImageUri] = useState<string | null>(null);
   const [failedLogoFor, setFailedLogoFor] = useState<string | null>(null);
   const imageFailed = Boolean(uri && failedImageUri === uri);
@@ -17,7 +19,7 @@ export function ProductImage({ uri, style, resizeMode = 'cover', iconSize = 36 }
   }
 
   return <View style={[style, styles.fallback, { backgroundColor: brand.primarySoft }]}>
-    {Platform.OS === 'web' && !logoFailed
+    {Platform.OS === 'web' && isTumandaitoStore(catalog?.store.name || '') && !logoFailed
       ? <BrandLogo style={styles.logo} accessibilityLabel="Tu Mandaito" onError={() => setFailedLogoFor(logoIdentity)} />
       : <Ionicons name="cart-outline" size={iconSize} color={brand.primaryDark} accessibilityLabel="Imagen de producto no disponible" />}
   </View>;

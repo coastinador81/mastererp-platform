@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { USE_MOCKS } from '@/shared/api/config';
 import { useSession } from '@/modules/auth';
 import { httpEstudioElementsClient, type EstudioElement, type EstudioElementsClient } from '../api/estudioElements';
@@ -12,6 +12,10 @@ export interface EstudioElementsState {
   reload: () => void;
 }
 
+/** Reintentos automáticos tras un fallo de lectura y su pausa base (crece en cada intento: 4 s, 8 s, 12 s…). */
+export const AUTO_RETRIES = 5;
+export const AUTO_RETRY_MS = 4000;
+
 /**
  * Elementos del cliente para la pantalla del Estudio. Solo lee. Con datos simulados o sin sesión la lista queda
  * vacía, como la Biblioteca de vídeos. Cada lectura cancela la anterior.
@@ -24,19 +28,31 @@ export function useEstudioElements(client: EstudioElementsClient = httpEstudioEl
   // coincide, hay una lectura en curso (sin estados que se pongan a mano dentro del efecto).
   const [result, setResult] = useState<{ key: string; elements: EstudioElement[]; failed: boolean } | null>(null);
   const key = `${account ?? ''}:${round}`;
+  // Un fallo pasajero (p. ej. la API reiniciándose al publicar, 12-12-2026) se reintenta solo, con pausas crecientes,
+  // sin que el cliente tenga que pulsar «Reintentar». Un acierto vuelve a dar los reintentos.
+  const retries = useRef(0);
 
   useEffect(() => {
     if (!enabled) return undefined;
     const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | null = null;
     client.list(controller.signal).then(
-      list => { if (!controller.signal.aborted) setResult({ key, elements: list, failed: false }); },
+      list => {
+        if (controller.signal.aborted) return;
+        retries.current = 0;
+        setResult({ key, elements: list, failed: false });
+      },
       // Si falla, se conserva la lista anterior SOLO si era de esta misma cuenta (nunca la de otra sesión).
       () => {
         if (controller.signal.aborted) return;
         setResult(previous => ({ key, elements: previous?.key.startsWith(`${account}:`) ? previous.elements : [], failed: true }));
+        if (retries.current < AUTO_RETRIES) {
+          retries.current += 1;
+          timer = setTimeout(() => setRound(value => value + 1), AUTO_RETRY_MS * retries.current);
+        }
       },
     );
-    return () => controller.abort();
+    return () => { controller.abort(); if (timer) clearTimeout(timer); };
   }, [account, client, enabled, key]);
 
   const reload = useCallback(() => setRound(value => value + 1), []);

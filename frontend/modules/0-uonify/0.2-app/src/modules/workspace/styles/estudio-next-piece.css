@@ -1,0 +1,39 @@
+/* «Ajustes de la próxima pieza» (boceto v3): chip en el compositor de Estudio y panel encima. */
+.estudio-next { position: relative; display: flex; align-self: flex-start; }
+.estudio-next-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 10px; border: 1px solid #d5e0ec; border-radius: 999px; background: #f6f9fc; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.estudio-next-chip:hover { background: var(--soft); }
+.estudio-next-chip:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.estudio-next-chip[aria-expanded="true"] { border-color: var(--blue); color: var(--blue-dark); }
+.estudio-next-panel { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 30; display: grid; gap: 10px; width: min(360px, calc(100vw - 32px)); padding: 14px; border: 1px solid #d8e4f1; border-radius: 14px; background: #fff; box-shadow: 0 16px 40px #1d48711f; }
+.estudio-next-title { margin: 0; color: var(--ink); font-size: 14px; font-weight: 700; }
+.estudio-next-row { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 6px; }
+.estudio-next-row button { display: grid; gap: 2px; justify-items: center; padding: 8px 6px; border: 1px solid #d5e0ec; border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.estudio-next-row button small { color: var(--muted); font-size: 11.5px; font-weight: 500; }
+.estudio-next-row button:hover { background: var(--soft); }
+.estudio-next-row button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.estudio-next-row button[aria-pressed="true"] { border-color: var(--blue); background: #eaf2fe; color: var(--blue-dark); }
+.estudio-next-row button[aria-pressed="true"] small { color: var(--blue-dark); }
+.estudio-next-note { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.estudio-next-error { margin: 0; color: #b3261e; font-size: 12.5px; }
+.estudio-next-price { color: var(--ink); font-weight: 650; }
+/* 12-12 (como Flow): lista de modelos con nombre, precio y para qué sirve; «Auto (Uony)» primero. */
+.estudio-next-panel { max-height: min(560px, calc(100vh - 160px)); overflow-y: auto; }
+.estudio-next-models { display: grid; gap: 6px; }
+.estudio-next-models button { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 10px; border: 1px solid #d5e0ec; border-radius: 10px; background: #fff; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.estudio-next-models button:hover { background: var(--soft); }
+.estudio-next-models button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.estudio-next-models button[aria-checked="true"] { border-color: var(--blue); background: #eaf2fe; }
+.estudio-next-model-name { font-size: 13.5px; font-weight: 650; }
+.estudio-next-model-price { color: var(--muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.estudio-next-models button small { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.estudio-next-models button[aria-checked="true"] .estudio-next-model-name { color: var(--blue-dark); }
+/* 13-12: modo oscuro. Los botones del panel y el chip usaban fondos claros fijos con texto claro: no se leían. */
+html[data-uonify-theme="dark"] :is(.estudio-next-chip, .estudio-next-row button, .estudio-next-models button) {
+  border-color: var(--line); background: var(--surface); color: var(--ink);
+}
+html[data-uonify-theme="dark"] :is(.estudio-next-chip, .estudio-next-row button, .estudio-next-models button):hover { background: var(--soft); }
+html[data-uonify-theme="dark"] :is(.estudio-next-row button[aria-pressed="true"], .estudio-next-models button[aria-checked="true"]) {
+  border-color: var(--blue); background: var(--active); color: var(--blue-dark);
+}
+html[data-uonify-theme="dark"] .estudio-next-chip[aria-expanded="true"] { border-color: var(--blue); color: var(--blue-dark); }
+html[data-uonify-theme="dark"] .estudio-next-error { color: #ffa7a0; }

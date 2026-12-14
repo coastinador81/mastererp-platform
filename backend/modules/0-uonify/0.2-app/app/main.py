@@ -42,6 +42,7 @@ from .amazon_vendor_listing import routes as amazon_vendor_listing_routes
 from .amazon_vendor_operations import routes as amazon_vendor_operations_routes
 from .amazon_vendor_aplus import routes as amazon_vendor_aplus_routes
 from .amazon_vendor_logistics import routes as amazon_vendor_logistics_routes
+from .amazon_vendor_edi import routes as amazon_vendor_edi_routes
 from .amazon_incidents_service import AmazonIncidents
 from .amazon_incidents_routes import routes as incident_routes
 from .blender_routes import routes as blender_routes
@@ -64,10 +65,15 @@ from .creative_preparation_routes import routes as creative_preparation_routes
 from .creative_clips_only_upload_route import routes as clips_only_upload_routes
 from .creative_clips_only_preview_route import routes as clips_only_preview_routes
 from .creative_clips_only_cloud_route import routes as clips_only_cloud_routes
+from .uony_notifications_routes import routes as notifications_routes
+from .creative_estudio_next_piece import routes as estudio_next_piece_routes
+from .creative_estudio_models import routes as estudio_models_routes
+from .creative_estudio_variants import routes as estudio_variants_routes
 from .creative_estudio_montage_route import routes as estudio_montage_routes
 from .creative_clips_only_confirmation_route import routes as clips_only_confirmation_routes
 from .creative_clips_only_quote_route import routes as clips_only_quote_routes
 from .creative_estudio_elements_routes import routes as estudio_elements_routes
+from .creative_estudio_projects_routes import routes as estudio_projects_routes
 from .creative_estudio_element_photos_routes import routes as estudio_element_photos_routes
 from .uony_monitoring_routes import routes as uony_monitoring_routes
 from .admin_auth import routes as admin_auth_routes
@@ -144,10 +150,15 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     app.include_router(clips_only_upload_routes(settings, database, cloud))
     app.include_router(clips_only_preview_routes(settings, database, cloud, drive))
     app.include_router(clips_only_cloud_routes(settings, database, cloud))
+    app.include_router(notifications_routes(settings, database))
+    app.include_router(estudio_next_piece_routes(settings, database))
+    app.include_router(estudio_models_routes(settings, database))
+    app.include_router(estudio_variants_routes(settings, database))
     app.include_router(estudio_montage_routes(settings, database, cloud, drive))
     app.include_router(clips_only_confirmation_routes(settings, database))
     app.include_router(clips_only_quote_routes(settings, database))
     app.include_router(estudio_elements_routes(settings, database, cloud))
+    app.include_router(estudio_projects_routes(settings, database))
     app.include_router(estudio_element_photos_routes(settings, database, cloud))
     app.include_router(google_billing_sync_routes(settings, database, cloud, billing_reports))
     app.include_router(product_intake_routes(settings, database, drive))
@@ -187,6 +198,8 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     app.include_router(amazon_vendor_aplus_routes(settings, database, amazon))
     # Logística Vendor: etiquetas y estados abiertos; ASN, confirmaciones y envíos solo con amazon-vendor-publish-enabled.
     app.include_router(amazon_vendor_logistics_routes(settings, database, amazon))
+    # EDI Vendor (de la Lambda uonify-edi): preparar el fichero de stock y precios; no envía nada.
+    app.include_router(amazon_vendor_edi_routes(settings, database))
     app.include_router(incident_routes(settings, database, amazon, incidents=incidents))
     app.include_router(routes(settings, database, login_google, cloud_callback, drive_callback))
     app.include_router(onboarding_routes(settings, database))

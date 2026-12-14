@@ -50,3 +50,15 @@ it('al acabar una respuesta relee la IA guardada, por si Uony la cambió desde e
   await waitFor(() => expect(screen.getByRole('button', { name: /^Modelo: Auto/ })).toBeInTheDocument());
   expect(get).toHaveBeenCalledTimes(2);
 });
+
+it('el selector se abre mientras Uony responde (11-12, el dueño no podía desplegarlo)', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue(data);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+  render(<QueryClientProvider client={client}><Picker /></QueryClientProvider>);
+  await screen.findByRole('button', { name: /^Modelo: Calidad alta/ });
+  act(() => setUi({ pendingReply: { threadId: 't', requestId: 'r' } as never }));
+  const trigger = screen.getByRole('button', { name: /^Modelo: Calidad alta/ });
+  expect(trigger).toBeEnabled();
+  await userEvent.click(trigger);
+  expect(screen.getByRole('menuitemradio', { name: /Auto \(Uony\)/ })).toBeInTheDocument();
+});

@@ -1,21 +1,23 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { activePresentations, hasBasePresentation, presentationLabel } from '../standalone-presentations';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 import { colors, radii } from '../theme';
-import { cartLineKey, cartLinePrice, saleAvailability, variantImageUrl, type Product, type ProductVariant } from '../types';
+import { cartLineKey, cartLinePrice, saleAvailability, variantImageUrl, cartLineAvailability, type Product, type ProductVariant } from '../types';
 import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
+import { storeCopy as t } from '../storefront-copy';
 import { formatStoreMoney, storeCurrency } from '../money';
+import { FavoriteButton } from './FavoriteButton';
 import { ProductImage } from './ProductImage';
 import { useCartFeedback } from './CartFeedback';
+import { usePanResponder } from './usePanResponder';
 
-const dragSurfaceStyle = { touchAction: 'none' } as unknown as ViewStyle;
-
-export function ProductCard({ product, standaloneVariant, width, featured = false, compact = false, row = false, rowAccent, alternate = false, searchResult }: { product: Product; standaloneVariant?: ProductVariant; width: number | string; featured?: boolean; compact?: boolean; row?: boolean; rowAccent?: string; alternate?: boolean; searchResult?: { favorite: boolean; toggleFavorite: () => void; ink: string } }) {
+// Let a vertical gesture belong to the native product/page scroll containers.
+export function ProductCard({ product, standaloneVariant, width, featured = false, compact = false, row = false, rowAccent, searchResult }: { product: Product; standaloneVariant?: ProductVariant; width: number | string; featured?: boolean; compact?: boolean; row?: boolean; rowAccent?: string; searchResult?: { favorite: boolean; toggleFavorite: () => void; ink: string } }) {
   const router = useRouter();
-  const { catalog, add } = useStore();
+  const { catalog, cart, add, setQuantity } = useStore();
   const feedback = useCartFeedback();
   const money = (value: number) => formatStoreMoney(value, storeCurrency(catalog));
   const brand = useBrand();
@@ -38,15 +40,19 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
   const onOffer = !variant && price < product.price;
   const discount = onOffer ? Math.round((1 - price / product.price) * 100) : 0;
   const lineKey = cartLineKey({ product, variant });
+  const cartQuantity = cart.find(line => cartLineKey(line) === lineKey)?.quantity ?? 0;
+  const stock = cartLineAvailability(catalog, { product, variant, quantity: cartQuantity });
+  const quickQuantity = row;
 
   const performAdd = useCallback((animate: boolean) => {
-    if (!available || addLock.current || !feedback.claimAdd(lineKey)) return;
+    if (!available || cartQuantity >= stock || addLock.current || !feedback.claimAdd(lineKey)) return;
     addLock.current = true;
     setAdding(true);
     if (animate) addButtonRef.current?.measureInWindow((x, y, buttonWidth, buttonHeight) => feedback.animateToCart({ x, y, width: buttonWidth, height: buttonHeight }, image || undefined));
     try {
       add(product, 1, variant);
-      feedback.showToast('Agregado al carrito');
+      feedback.showCartForLine(lineKey);
+      feedback.showToast(t('Adicionado ao carrinho', 'Agregado al carrito'));
       setTimeout(() => {
         feedback.releaseAdd(lineKey);
         addLock.current = false;
@@ -56,9 +62,9 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       feedback.releaseAdd(lineKey);
       addLock.current = false;
       setAdding(false);
-      feedback.showToast('No se pudo agregar el producto. Inténtalo de nuevo.', 'error');
+      feedback.showToast(t('Não foi possível adicionar o produto. Tente novamente.', 'No se pudo agregar el producto. Inténtalo de nuevo.'), 'error');
     }
-  }, [add, available, feedback, image, lineKey, product, variant]);
+  }, [add, available, cartQuantity, stock, feedback, image, lineKey, product, variant]);
   const addOne = (event: GestureResponderEvent) => { event.stopPropagation(); performAdd(true); };
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragging = useRef(false);
@@ -74,13 +80,13 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     if (!available) return;
     setDragArmed(false);
     const touch = point.changedTouches?.[0] ?? point.touches?.[0];
-    holdPoint.current = { x: touch?.clientX ?? point.clientX ?? touch?.pageX ?? point.pageX ?? 0, y: touch?.clientY ?? point.clientY ?? touch?.pageY ?? point.pageY ?? 0 };
+    holdPoint.current = { x: touch?.pageX ?? point.pageX ?? 0, y: touch?.pageY ?? point.pageY ?? 0 };
     if (holdTimer.current) clearTimeout(holdTimer.current);
     holdTimer.current = setTimeout(() => {
       setDragArmed(true);
       suppressProductTap();
       feedback.startDrag(holdPoint.current, image || undefined);
-      feedback.showToast('Arrastra el producto hasta el carrito.');
+      feedback.showToast(t('Arraste o produto até ao carrinho.', 'Arrastra el producto hasta el carrito.'));
     }, 480);
   }, [available, feedback, image, suppressProductTap]);
   const endHold = useCallback(() => {
@@ -91,6 +97,16 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       feedback.clearDrag();
     }
   }, [feedback]);
+  const cancelPendingHoldOnMove = useCallback((point: Parameters<typeof beginHold>[0]) => {
+    if (dragArmed || dragging.current || !holdTimer.current) return;
+    const touch = point.changedTouches?.[0] ?? point.touches?.[0];
+    const x = touch?.pageX ?? point.pageX ?? 0;
+    const y = touch?.pageY ?? point.pageY ?? 0;
+    if (Math.hypot(x - holdPoint.current.x, y - holdPoint.current.y) > 8) {
+      clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
+  }, [dragArmed]);
   const dropAtCart = useCallback((point: { x: number; y: number }) => {
     if (dropPending.current) return;
     dropPending.current = true;
@@ -99,7 +115,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     setDragArmed(false);
     void feedback.isOverCart(point).then(overCart => {
       if (overCart) performAdd(false);
-      else feedback.showToast('Suelta el producto sobre el carrito para agregarlo.');
+      else feedback.showToast(t('Solte o produto sobre o carrinho para o adicionar.', 'Suelta el producto sobre el carrito para agregarlo.'));
     }).finally(() => {
       feedback.clearDrag();
       dropPending.current = false;
@@ -109,9 +125,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     if (holdTimer.current) clearTimeout(holdTimer.current);
     if (suppressTapTimer.current) clearTimeout(suppressTapTimer.current);
   }, []);
-  // PanResponder stores these callbacks and invokes them on gestures, not during render.
-  // eslint-disable-next-line react-hooks/refs
-  const dragResponder = useMemo(() => PanResponder.create({
+  const dragResponder = usePanResponder({
     onMoveShouldSetPanResponder: (_, gesture) => dragArmed && available && (Math.abs(gesture.dx) + Math.abs(gesture.dy) > 5),
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: (_, gesture) => {
@@ -133,26 +147,27 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       endHold();
       feedback.clearDrag();
     },
-  }), [available, dragArmed, dropAtCart, endHold, feedback, image, suppressProductTap]);
+  });
   const dragPointerHandlers = {
     onPointerDown: (event: { nativeEvent: { pageX: number; pageY: number; clientX?: number; clientY?: number } }) => {
       beginHold(event.nativeEvent);
     },
     onPointerMove: (event: { nativeEvent: { pageX: number; pageY: number; clientX?: number; clientY?: number } }) => {
+      cancelPendingHoldOnMove(event.nativeEvent);
       if (!dragArmed || !available) return;
       if (!dragging.current) { dragging.current = true; setDragArmed(true); }
       suppressProductTap();
-      feedback.moveDrag({ x: event.nativeEvent.clientX ?? event.nativeEvent.pageX, y: event.nativeEvent.clientY ?? event.nativeEvent.pageY });
+      feedback.moveDrag({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
     },
     onPointerUp: (event: { nativeEvent: { pageX: number; pageY: number; clientX?: number; clientY?: number } }) => {
-      if (dragging.current) dropAtCart({ x: event.nativeEvent.clientX ?? event.nativeEvent.pageX, y: event.nativeEvent.clientY ?? event.nativeEvent.pageY });
+      if (dragging.current) dropAtCart({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
       else endHold();
     },
-    onPointerCancel: () => { dragging.current = false; endHold(); feedback.clearDrag(); },
+    onPointerCancel: endHold,
   };
 
-  if (searchResult) return <View style={[styles.searchCard, dragArmed && styles.dragArmed]} {...dragResponder.panHandlers} {...dragPointerHandlers} onTouchStart={event => beginHold(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])} onTouchEnd={endHold} onTouchCancel={endHold}>
-    <Pressable style={[styles.searchImage, dragSurfaceStyle]} accessibilityRole="link" accessibilityLabel={`Ver ${name}`} onPress={openProduct}>
+  if (searchResult) return <View style={[styles.searchCard, dragArmed && styles.dragArmed]} {...dragResponder.panHandlers} {...dragPointerHandlers} onTouchStart={event => beginHold(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])} onTouchMove={event => cancelPendingHoldOnMove(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])} onTouchEnd={endHold} onTouchCancel={endHold}>
+    <Pressable style={styles.searchImage} accessibilityRole="link" accessibilityLabel={`Ver ${name}`} onPress={openProduct}>
       <ProductImage uri={image} style={styles.image} iconSize={28} />
     </Pressable>
     <View style={styles.searchBody}>
@@ -160,12 +175,12 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
         <Pressable style={styles.searchName} accessibilityRole="link" onPress={openProduct}>
           <Text style={styles.searchTitle} numberOfLines={2}>{name}</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: searchResult.favorite }}
-          accessibilityLabel={searchResult.favorite ? `Remover ${name} dos favoritos` : `Guardar ${name} nos favoritos`}
-          onPress={searchResult.toggleFavorite} hitSlop={6}>
-          <Ionicons name={searchResult.favorite ? 'heart' : 'heart-outline'} size={25}
-            color={searchResult.favorite ? '#c92d32' : searchResult.ink} />
-        </Pressable>
+        <FavoriteButton selected={searchResult.favorite} color={searchResult.ink}
+          label={searchResult.favorite ? `Remover ${name} dos favoritos` : `Guardar ${name} nos favoritos`}
+          onPress={() => {
+            searchResult.toggleFavorite();
+            feedback.showToast(searchResult.favorite ? t('Removido dos favoritos','Quitado de favoritos') : t('Guardado nos favoritos','Agregado a favoritos'));
+          }} />
       </View>
       {presentation && <Text style={styles.searchDescription}>{presentation}</Text>}
       {product.description?.trim() ? <Text style={styles.searchDescription} numberOfLines={2}>{product.description.trim()}</Text> : null}
@@ -180,8 +195,8 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     </View>
   </View>;
 
-  if (row) return <View style={[styles.card, styles.listCard, alternate && styles.listCardAlternate, dragArmed && styles.dragArmed, { width }]} {...dragResponder.panHandlers} {...dragPointerHandlers} onTouchStart={event => beginHold(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])} onTouchEnd={endHold} onTouchCancel={endHold}>
-    <Pressable style={[styles.listImage, dragSurfaceStyle]} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver foto de ${name}`}>
+  if (row) return <View style={{ width: width as ViewStyle['width'], gap: 8 }}><View style={[styles.card, styles.listCard, dragArmed && styles.dragArmed, { width: '100%' }]} {...dragResponder.panHandlers} {...dragPointerHandlers} onTouchStart={event => beginHold(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])} onTouchMove={event => cancelPendingHoldOnMove(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])} onTouchEnd={endHold} onTouchCancel={endHold}>
+    <Pressable style={styles.listImage} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver foto de ${name}`}>
       <ProductImage uri={image} style={styles.image} iconSize={32} />
     </Pressable>
     <View style={styles.listContent}>
@@ -194,33 +209,56 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       </View>
       <View style={styles.listDetails}>
         {product.description?.trim() ? <Text style={styles.listDescription} numberOfLines={3}>{product.description.trim()}</Text> : null}
-        <Pressable ref={addButtonRef} onPress={addOne} disabled={!available || adding}
+        {quickQuantity && cartQuantity > 0 ? <View style={styles.quickQuantityBlock}>
+          <Text style={[styles.quickUnitPrice, { color: brand.primaryDark }]}>{money(price)}</Text>
+          <View style={[styles.quickQuantity, { backgroundColor: brand.primarySoft }]}>
+            <Pressable hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }} style={styles.quickQuantityButton} accessibilityRole="button" accessibilityLabel={`Diminuir quantidade de ${name}`}
+              onPress={event => { event.stopPropagation(); setQuantity(lineKey, cartQuantity - 1); feedback.showCartForLine(lineKey); }}>
+              <Ionicons name="remove" size={16} color={brand.primaryDark} />
+            </Pressable>
+            <Text style={styles.quickQuantityValue} accessibilityLiveRegion="polite">{cartQuantity}</Text>
+            <Pressable hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }} style={[styles.quickQuantityButton, { backgroundColor: brand.secondary }, cartQuantity >= stock && styles.quickDisabled]}
+              accessibilityRole="button" accessibilityLabel={`Aumentar quantidade de ${name}`} disabled={cartQuantity >= stock}
+              accessibilityState={{ disabled: cartQuantity >= stock }}
+              onPress={event => { event.stopPropagation(); setQuantity(lineKey, cartQuantity + 1); feedback.showCartForLine(lineKey); }}>
+              <Ionicons name="add" size={14} color={rowAccent ? colors.surface : brand.onSecondary} />
+            </Pressable>
+          </View>
+        </View> : <Pressable ref={addButtonRef} onPress={addOne} disabled={!available || adding}
           accessibilityRole="button" accessibilityLabel={available ? `Adicionar ${name} ao carrinho por ${money(price)}` : `${name} indisponível`}
-          accessibilityState={{ disabled: !available || adding, busy: adding }} style={styles.listBuy}>
+          accessibilityState={{ disabled: !available || adding, busy: adding }} style={[styles.listBuy, quickQuantity && styles.quickBuy]}>
           <View style={[styles.listPill, { backgroundColor: available ? (rowAccent ?? brand.secondary) : '#6B7280' }]}>
             <Text style={styles.listPrice}>{available ? money(price) : 'Esgotado'}</Text>
             {adding ? <ActivityIndicator size="small" color="#fff" /> : available ? <Ionicons name="cart-outline" size={14} color="#fff" /> : null}
           </View>
-        </Pressable>
+        </Pressable>}
       </View>
     </View>
+  </View>
+    {cartQuantity > 0 && feedback.lastCartLine === lineKey && <Pressable style={styles.inlineCart}
+      accessibilityRole="link" accessibilityLabel={t('Ver carrinho', 'Ver carrito')} onPress={() => router.push('/cart')}>
+      <Ionicons name="bag-handle-outline" size={18} color={brand.primaryDark} />
+      <View style={styles.inlineCartCopy}><Text style={[styles.inlineCartTitle, { color: brand.primaryDark }]}>{t('Ver carrinho', 'Ver carrito')}</Text>
+        <Text style={styles.inlineCartCount}>{cart.reduce((sum, line) => sum + line.quantity, 0)} {t('produtos', 'productos')}</Text></View>
+      <Text accessibilityLiveRegion="polite" style={[styles.inlineCartTitle, { color: brand.primaryDark }]}>{money(cart.reduce((sum, line) => sum + cartLinePrice(line) * line.quantity, 0))}</Text>
+    </Pressable>}
   </View>;
 
-  return <View style={[styles.card, featured && styles.featuredCard, dragArmed && styles.dragArmed, { width }]} {...dragResponder.panHandlers} {...dragPointerHandlers} onTouchStart={event => beginHold(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])} onTouchEnd={endHold} onTouchCancel={endHold}>
+  return <View style={[styles.card, featured && styles.featuredCard, dragArmed && styles.dragArmed, { width }]} {...dragResponder.panHandlers} {...dragPointerHandlers} onTouchStart={event => beginHold(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])} onTouchMove={event => cancelPendingHoldOnMove(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])} onTouchEnd={endHold} onTouchCancel={endHold}>
     <View style={[styles.cardMain, featured && styles.featuredMain]}>
       <View style={[styles.imageWrap, featured && styles.featuredImage, compact && styles.compactImage]}>
-        <Pressable style={[styles.imageTapArea, dragSurfaceStyle]} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver foto de ${name}`}>
+        <Pressable style={styles.imageTapArea} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver foto de ${name}`}>
           <ProductImage uri={image} style={styles.image} iconSize={48} />
           {onOffer ? <View style={[styles.offer, { backgroundColor: '#F7F8FA' }]}><Text style={[styles.offerText, { color: colors.offer }]}>{discount > 0 ? `-${discount}%` : 'Oferta'}</Text></View> : null}
         </Pressable>
-        <Pressable ref={addButtonRef} style={[styles.addButton, adding && styles.adding]} onPress={addOne} disabled={!available || adding} accessibilityRole="button" accessibilityLabel={available ? `Agregar ${name} al carrito` : `${name} no disponible`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
+        <Pressable ref={addButtonRef} style={[styles.addButton, adding && styles.adding]} onPress={addOne} disabled={!available || adding} accessibilityRole="button" accessibilityLabel={available ? `${t('Adicionar', 'Agregar')} ${name} ${t('ao carrinho', 'al carrito')}` : `${name}: ${t('indisponível', 'no disponible')}`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
           <View style={[styles.addButtonFace, { backgroundColor: available ? '#FFC928' : '#e6e9e5' }]}>
             {adding ? <ActivityIndicator size="small" color="#003B71" /> : <Ionicons name="add" size={16} color={available ? '#003B71' : colors.muted} />}
           </View>
         </Pressable>
       </View>
       <Pressable style={[styles.copy, featured && styles.featuredCopy, compact && styles.compactCopy]} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver ${name}, ${available ? 'disponible' : 'agotado'}, ${money(price)}`}>
-        <View style={styles.meta}><View style={styles.availability}><View style={[styles.dot, { backgroundColor: available ? brand.primaryDark : colors.muted }]} /><Text style={[styles.availabilityText, { color: available ? brand.primaryDark : colors.muted }]}>{available ? 'Disponible' : 'Agotado'}</Text></View>{product.brand_ref ? <Text style={[styles.brand, { color: brand.primaryDark }]} numberOfLines={1}>{product.brand_ref}</Text> : null}</View>
+        <View style={styles.meta}><View style={styles.availability}><View style={[styles.dot, { backgroundColor: available ? brand.primaryDark : colors.muted }]} /><Text style={[styles.availabilityText, { color: available ? brand.primaryDark : colors.muted }]}>{available ? t('Disponível', 'Disponible') : t('Esgotado', 'Agotado')}</Text></View>{product.brand_ref ? <Text style={[styles.brand, { color: brand.primaryDark }]} numberOfLines={1}>{product.brand_ref}</Text> : null}</View>
         <Text style={[styles.name, featured && styles.featuredName, compact && styles.compactName]} numberOfLines={2}>{name}</Text>
         {presentation ? <Text style={styles.presentation}>{presentation}</Text> : null}
         <View style={styles.bottom}>
@@ -247,7 +285,6 @@ const styles = StyleSheet.create({
   card: { position: 'relative', overflow: 'hidden', backgroundColor: colors.surface, borderRadius: 18 },
   dragArmed: { borderWidth: 2, borderColor: '#FFC928' },
   listCard: { flexDirection: 'row', minHeight: 96, borderRadius: 12, backgroundColor: '#fff' },
-  listCardAlternate: { backgroundColor: '#effafd' },
   listImage: { width: '28.5%', minHeight: 96, borderRadius: 11, overflow: 'hidden' },
   listContent: { flex: 1, minWidth: 0, paddingHorizontal: 10, paddingVertical: 5, justifyContent: 'center' },
   listHeading: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -255,7 +292,18 @@ const styles = StyleSheet.create({
   listMore: { minHeight: 28, justifyContent: 'center', paddingLeft: 4 },
   listMoreLabel: { color: '#003B71', fontSize: 10, fontWeight: '900' },
   listDetails: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 4 },
-  listDescription: { flex: 1, minWidth: 90, backgroundColor: '#F7F8FA', borderRadius: 24, paddingHorizontal: 10, paddingVertical: 5, color: '#202124', fontSize: 10, lineHeight: 13 },
+  listDescription: { flex: 1, minWidth: 90, backgroundColor: '#F4F4F4', borderRadius: 24, paddingHorizontal: 10, paddingVertical: 5, color: '#202124', fontSize: 10, lineHeight: 13 },
+  inlineCart: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  inlineCartCopy: { flex: 1 },
+  inlineCartTitle: { fontSize: 13, fontWeight: '800' },
+  inlineCartCount: { fontSize: 12, color: colors.muted, marginTop: 2 },
+  quickQuantityBlock: { width: 84, minHeight: 61, justifyContent: 'center', alignItems: 'flex-end', gap: 2 },
+  quickUnitPrice: { fontSize: 11, fontWeight: '800' },
+  quickQuantity: { width: 84, height: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 22 },
+  quickQuantityButton: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  quickQuantityValue: { minWidth: 20, textAlign: 'center', fontSize: 12, fontWeight: '800', color: colors.ink },
+  quickDisabled: { opacity: .4 },
+  quickBuy: { width: 84, alignItems: 'flex-end', minHeight: 61 },
   listBuy: { minHeight: 44, justifyContent: 'center' },
   listPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 20, paddingHorizontal: 7, paddingVertical: 4 },
   listPrice: { color: '#fff', fontSize: 10, fontWeight: '900' },

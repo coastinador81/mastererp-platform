@@ -21,6 +21,8 @@ export interface VendorLabel { sequence: number | null; format: string | null; c
 export interface VendorLabelSet { created: string | null; reference: string | null; shipmentId: string | null; vendorCode: string | null; warehouse: string | null; shipTo: string | null; masterTrackingId: string | null; shipMode: string | null; total: number | null; labels: VendorLabel[] }
 export interface VendorOrderStatus { purchaseOrderNumber: string; status: string; date: string | null; updated: string | null; vendorCode: string | null; shipTo: string | null;
   items: { line: string; asin: string | null; vendorSku: string | null; netCost: VendorAmount | null; confirmation: string | null; accepted: VendorAmount | null; rejected: VendorAmount | null; received: VendorAmount | null; receiveStatus: string | null; lastReceived: string | null }[] }
+export interface VendorFeedRow { ean: string; sku: string; qty_on_hand: number; price: string; title?: string }
+export interface VendorFeed { fileName: string; rows: number; content: string; sent: false }
 export type VendorReportType = 'GET_VENDOR_SALES_REPORT' | 'GET_VENDOR_TRAFFIC_REPORT' | 'GET_VENDOR_INVENTORY_REPORT' | 'GET_VENDOR_NET_PURE_PRODUCT_MARGIN_REPORT' | 'GET_VENDOR_FORECASTING_REPORT';
 export interface VendorReport { reportId: string; reportType: string; status: string; document?: { header: Record<string, unknown>; tables: Record<string, { total: number; rows: Record<string, unknown>[] }> } }
 const base = '/connections/amazon-vendor';
@@ -40,6 +42,8 @@ export const amazonVendorApi = {
   shipments: (start: string, end: string) => api.get<{ shipments: VendorShipment[]; nextToken: string | null }>(`${base}/shipments`, { params: { start, end }, signal: AbortSignal.timeout(45_000) }),
   labels: (start: string, end: string) => api.get<{ labels: VendorLabelSet[]; nextToken: string | null }>(`${base}/logistics/labels`, { params: { start, end }, signal: AbortSignal.timeout(45_000) }),
   orderStatus: (vendorCode: string, start: string, end: string) => api.get<{ orders: VendorOrderStatus[]; nextToken: string | null }>(`${base}/logistics/order-status`, { params: { vendorCode, start, end }, signal: AbortSignal.timeout(45_000) }),
+  /** Prepara el fichero EDI de stock y precios (RETAIL_FEED). No lo envía a Amazon. */
+  retailFeed: (vendorCode: string, rows: VendorFeedRow[]) => api.post<VendorFeed>(`${base}/edi/retail-feed/preview`, { vendorCode, currency: 'EUR', rows }, { signal: AbortSignal.timeout(30_000) }),
   createReport: (market: VendorMarket, reportType: VendorReportType, start: string, end: string) => api.post<{ reportId: string }>(`${base}/reports`, { market, reportType, start, end }, { signal: AbortSignal.timeout(45_000) }),
   report: (reportId: string) => api.get<VendorReport>(`${base}/reports/${encodeURIComponent(reportId)}`, { signal: AbortSignal.timeout(90_000) }),
   requirements: (market: VendorMarket, vendorCode: string, productType: string) => api.get<VendorRequirements>(`${listings}/product-types/${encodeURIComponent(productType)}`, { params: { market, vendorCode }, signal: AbortSignal.timeout(45_000) }),

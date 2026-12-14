@@ -169,6 +169,11 @@ class Ledger:
         job = self.jobs.get(job_id)
         return [{'status': job['status']}] if job and job['user_id'] == user_id else []
 
+    def _job_created_at(self, user_id, job_id):
+        # Sin fecha en el trabajo, la lectura no lo declara atascado (`stalled`); un test la fija si lo necesita.
+        job = self.jobs.get(job_id)
+        return [{'created_at': job.get('created_at')}] if job and job['user_id'] == user_id else []
+
     def _generated(self, user_id, job_id):
         steps = {step['step_id'] for step in self._mine(user_id, job_id, 'google_generation')
                  if step['status'] == 'succeeded'}
@@ -245,6 +250,7 @@ _HANDLERS = (
     ('SELECT id, expires_at, quote_snapshot FROM creative_execution_quotes', Ledger._quote),
     ('SELECT j.id FROM creative_execution_approvals a', Ledger._job_of_quote),
     ('SELECT status FROM creative_execution_jobs', Ledger._job_status),
+    ('SELECT created_at FROM creative_execution_jobs', Ledger._job_created_at),
     ('SELECT 1 FROM creative_execution_steps g JOIN creative_execution_attempts a', Ledger._generated),
     ("SELECT status FROM creative_execution_steps WHERE user_id=%s AND job_id=%s AND kind='storage_adopt'",
      Ledger._adopt_status),

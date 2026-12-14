@@ -44,7 +44,8 @@ en la interfaz y el servidor revalida el contexto mediante las APIs del ERP.
 
 ## Rutas vigentes
 
-- `GET /api/auth/config`: métodos disponibles, emailMode y One Tap.
+- `GET /api/auth/config`: métodos disponibles, emailMode y One Tap. Desde el 12-12-2026, por
+  decisión del propietario, solo publica `google`: la ventana de acceso ya no ofrece el correo.
 - `POST /api/auth/google/start` y `GET /api/auth/google/entrar`: Google por Cognito
   en modo central; se mantienen las comprobaciones de origen y navegación.
 - `GET /api/auth/email/entrar`: formulario nativo de Cognito.
@@ -52,7 +53,7 @@ en la interfaz y el servidor revalida el contexto mediante las APIs del ERP.
 - `GET /api/auth/session`: identidad y estado de la sesión.
 - `POST /api/auth/logout`: cuerpo `{"scope":"this"|"all"}` (la web pregunta). «this» cierra solo
   este navegador; «all», todos. Las credenciales ERP se borran y el refresh se revoca
-  cuando no queda ninguna sesión abierta. Sin cuerpo: todos (comportamiento anterior).
+  cuando no queda ninguna sesión abierta. Sin cuerpo: solo este navegador.
 - `GET /api/auth/cognito/logout`: puente de retorno fijo, protegido por cookie
   cifrada de corta duración. Sin prueba válida vuelve al origen, sin redirección
   arbitraria.

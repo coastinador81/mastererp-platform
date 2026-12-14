@@ -2,6 +2,7 @@
 import logging
 from cryptography.fernet import Fernet
 from fastapi import HTTPException
+from .uony_photo_parts import attach_photos
 from .access import workspace_access
 from .google_cloud_provider import CloudError
 from .products import find
@@ -66,6 +67,8 @@ ADK_ALLOWED_TOOLS = frozenset({
     'get_estudio_progress',  # Piloto automático (10-12): lectura de las piezas del hilo.
     'list_estudio_photos',  # Fotos del cliente como referencia (11-12): solo lectura.
     'list_estudio_elements',  # Elementos del Estudio (@nombre) como referencia (11-12): solo lectura.
+    # Proyectos con escenas (11-12): validan o leen; guardan en finish() bajo el lease, sin coste.
+    'save_estudio_project', 'edit_estudio_scene', 'get_estudio_projects',
     'set_ai_model',  # Cambiar la IA desde el chat (11-12): solo guarda la preferencia del selector.
     'request_drive_scope', 'list_drive_folders', 'list_drive_files', 'get_drive_item',
     'count_drive_folders', 'read_drive_document',
@@ -253,6 +256,8 @@ class ConversationWorker:
                         context.montage.enable(self.settings,user)  # Montaje: solo por escrito.
                         context.estudio_progress.enable(self.settings,user)  # Piloto automático: lectura.
                         context.estudio_photos.enable(self.settings,user)  # Fotos del cliente: lectura.
+                        attach_photos(c,user,history,context.estudio_photos,body.photoIds)  # Uony ve las fotos del «+».
+                        context.estudio_projects.enable(self.settings,user)  # Proyectos con escenas.
                     # A written Drive order reaches the agent, which asks the server
                     # for its scope (request_drive_scope); no regex answers it and
                     # no second click is required («Consultor google», F0).

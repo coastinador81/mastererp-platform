@@ -86,3 +86,19 @@ def test_names_are_clean_and_have_a_fallback():
     assert files.slug(None, 'voz') == 'voz-en-off'
     assert files.slug('../../x', 'video') == 'x'
     assert len(files.slug('palabra ' * 30, 'video')) <= 60
+
+
+def test_deleting_a_piece_removes_its_organized_copy_and_its_original():
+    bucket = _Bucket({RECEIPT.name: {'sha256': 'a' * 64}})
+    _ensure(bucket)
+    removed = []
+
+    def delete(url, headers, timeout):
+        name = url.rsplit('/o/', 1)[1].replace('%2F', '/')
+        removed.append(name)
+        return _Res(204 if bucket.objects.pop(name, None) is not None else 404)
+
+    bucket.delete = delete
+    assert files.delete_piece_files(bucket, 'tok', RECEIPT, job_id='job-1', role='generated_video') == 2
+    assert removed == ['video/animacion-kheledautomatic-atardecer_2026-12-11.mp4', RECEIPT.name]
+    assert not bucket.objects

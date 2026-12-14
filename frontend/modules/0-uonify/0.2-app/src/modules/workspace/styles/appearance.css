@@ -1,0 +1,77 @@
+.appearance-toggle {
+  display: grid; place-items: center; flex: 0 0 auto; width: 36px; height: 36px;
+  padding: 7px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--muted); cursor: pointer;
+}
+.appearance-toggle:hover { background: var(--active); color: var(--blue-dark); }
+.appearance-toggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@media (max-width: 480px) {
+  .appearance-toggle { width: 30px; height: 34px; padding: 5px; }
+}
+/* Sólo mientras la cabecera del espacio está montada; los portales heredan el tema. */
+html[data-uonify-theme="light"] { color-scheme: light; }
+html[data-uonify-theme="dark"], html[data-uonify-theme="dark"] .uon-token-scope {
+  color-scheme: dark;
+  --blue: #6aafff; --blue-dark: #91c5ff; --aqua: #35d5c4;
+  --ink: #e8eef7; --text: #d1dceb; --muted: #a7b8cd;
+  --line: #33445a; --surface: #111b29; --sidebar: #162233;
+  --soft: #1c2b40; --active: #213c5d;
+  --pim-blue: #80baff; --pim-blue-strong: #a3cfff;
+  --pim-blue-tint: #203b5a; --pim-blue-line: #3e6694;
+  --pim-ai-text: #61dfcb; --pim-ai-strong: #8debdc;
+  --pim-ai-tint: #153b3b; --pim-ai-line: #2b746b;
+  --pim-subtle: #9aacc2; --pim-line-strong: #4b607a;
+  --pim-surface: #111b29; --pim-surface-soft: #162233; --pim-surface-muted: #1c2b40;
+  --pim-success: #84d8a5; --pim-success-tint: #173b2d; --pim-success-line: #367b58;
+  --pim-warning: #f2ce85; --pim-warning-tint: #3d311c; --pim-warning-line: #826335;
+  --pim-error: #ffa7a0; --pim-error-tint: #442529; --pim-error-line: #915352;
+  --pim-info: #80baff; --pim-info-tint: #203b5a; --pim-info-line: #3e6694;
+  --pim-shadow-float: 0 12px 32px #0006;
+}
+/* Superficies del marco heredado que todavía usan colores literales claros. */
+html[data-uonify-theme="dark"] :is(
+  .services-trigger, .services-menu, .secondary-action, .channel-card,
+  .conversation-dock, .message.assistant, .composer, .composer-ai-picker,
+  .composer-usage-panel, .composer-model-menu, .composer-effort-panel,
+  .composer-effort-menu, .composer-more-menu, .composer-attachment,
+  .nav-drawer, .nav-drawer-new, .chat-panel-fab, .account-popover,
+  .composer-mentions, .estudio-card, .estudio-elements-card, .estudio-element-card,
+  .estudio-view, .estudio-viewer, .estudio-versions, .estudio-next-panel,
+  .estudio-library-search, .estudio-icon-button, .estudio-secondary,
+  .estudio-element-field input, .estudio-element-types button
+) { background-color: var(--surface); color: var(--text); border-color: var(--line); }
+html[data-uonify-theme="dark"] .workspace-column.is-module > .topbar,
+html[data-uonify-theme="dark"] .workspace-column.is-module > .conversation-dock {
+  background: var(--surface); border-color: var(--line);
+}
+html[data-uonify-theme="dark"] .workspace.is-product { background: var(--surface); }
+html[data-uonify-theme="dark"] :is(.account-menu-plan, .message.user) {
+  background: var(--soft); color: var(--text);
+}
+html[data-uonify-theme="dark"] :is(.thread-button, .workspace-brand, .nav-drawer-new,
+  .prompt-suggestion, .account-menu-signout):hover { background: var(--active); }
+html[data-uonify-theme="dark"] :is(.composer, .conversation-dock, .composer-input) {
+  border-color: var(--line);
+}
+html[data-uonify-theme="dark"] .composer-input { color: var(--ink); }
+/* Mantener contraste de texto blanco sobre botones sólidos, sin invertir imágenes. */
+html[data-uonify-theme="dark"] .composer-send { background: #0060c7; color: #fff; }
+html[data-uonify-theme="dark"] .composer-send:hover { background: #004fa8; }
+
+html[data-uonify-theme="dark"] .workspace.is-home {
+  background: radial-gradient(ellipse at 50% 42%, #1c3450 0%, #142235 36%, var(--surface) 70%);
+}
+html[data-uonify-theme="dark"] :is(.account-avatar, .services-grid button:hover,
+  .services-grid button.is-active, .services-grid .argos-launch:hover,
+  .services-trigger:hover, .services-trigger[aria-expanded="true"], .services-more-toggle:hover) {
+  background: var(--active); color: var(--ink); border-color: var(--line);
+}
+html[data-uonify-theme="dark"] :is(.primary-action, .pim-btn-primary) {
+  background: #0060c7; color: #fff;
+}
+html[data-uonify-theme="dark"] :is(.primary-action, .pim-btn-primary):hover:not(:disabled) {
+  background: #004fa8;
+}
+html[data-uonify-theme="dark"] .pim-btn-soft:hover:not(:disabled) { background: var(--active); }
+html[data-uonify-theme="dark"] .pim-btn-ai:hover:not(:disabled) { background: var(--pim-ai-tint); }
+html[data-uonify-theme="dark"] :is(.services-menu-heading a, .navigation-empty) { color: var(--muted); }

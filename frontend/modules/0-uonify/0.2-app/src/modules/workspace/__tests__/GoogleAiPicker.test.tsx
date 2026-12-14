@@ -35,7 +35,9 @@ it('guarda niveles reales y conserva la selección si falla el guardado',async()
   const thread=useWorkspaceStore.getState().createThread({title:'Nueva conversación',service:null,view:'default'});
   useWorkspaceStore.getState().setActiveThread(thread.id);
   put.mockRejectedValueOnce(new Error('No se pudo guardar'));
-  await user.click(screen.getByRole('button',{name:'Respuesta ágil: alternar razonamiento bajo y medio'}));
+  // 13-12: sin el rayo; el razonamiento se cambia en el menú.
+  await user.click(selector);
+  await user.click(within(screen.getByRole('group',{name:'Razonamiento'})).getByRole('menuitemradio',{name:/^Medio/}));
   const said=()=>useWorkspaceStore.getState().threads.find(item=>item.id===thread.id)?.messages.at(-1);
   await waitFor(()=>expect(said()?.text).toBe('No he podido guardar el cambio de IA. Sigo con Auto · Alto; puedes volver a elegirlo cuando quieras.'));
   expect(said()?.role).toBe('assistant');

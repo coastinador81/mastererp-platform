@@ -148,3 +148,24 @@ def ensure_organized_copy(http, token: str, receipt: StorageReceipt, *, job_id: 
         if _owner_of(http, headers, receipt.bucket, name, job_id, receipt):
             return name
     raise CloudFilesError('Sin nombre libre en la carpeta.')
+
+
+def delete_piece_files(http, token: str, receipt: StorageReceipt, *, job_id: str, role: str | None) -> int:
+    """Borra del bucket del cliente la copia ordenada de la pieza y su canónico. Devuelve cuántos borró.
+
+    Con el borrado no definitivo del bucket, Google los guarda unos días por si el cliente se equivoca."""
+    headers = {'Authorization': f'Bearer {token}'}
+    names = []
+    organized = _find(http, headers, receipt, type_folder(role, receipt.mime_type), job_id)
+    if organized:
+        names.append(organized)
+    names.append(receipt.name)
+    deleted = 0
+    for name in names:
+        response = http.delete(f'{_API}/b/{quote(receipt.bucket, safe="")}/o/{quote(name, safe="")}',
+                               headers=headers, timeout=(10, 30))
+        if response.status_code in (200, 204):
+            deleted += 1
+        elif response.status_code != 404:
+            raise CloudFilesError(f'delete http={response.status_code}')
+    return deleted

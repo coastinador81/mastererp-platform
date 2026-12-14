@@ -5,8 +5,8 @@
 
 .estudio-view { display: flex; flex: 1; min-width: 0; min-height: 0; height: 100%; background: #fff; color: var(--ink); }
 
-.estudio-library { display: flex; flex: 0 0 300px; flex-direction: column; min-height: 0; padding: 24px 18px; border-right: 1px solid var(--line); overflow-y: auto; }
-.estudio-library h2 { margin: 0 0 16px; font-size: 22px; font-weight: 750; letter-spacing: -.01em; }
+.estudio-library { display: flex; flex: 0 0 320px; flex-direction: column; min-height: 0; padding: 24px 18px; border-right: 1px solid var(--line); overflow-y: auto; }
+.estudio-library h2 { margin: 0; font-size: 22px; font-weight: 750; letter-spacing: -.01em; }
 .estudio-library-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .estudio-library-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--ink); text-align: left; }
 .estudio-library-item:hover { background: var(--soft); }
@@ -43,5 +43,47 @@
 
 /* Paso 2: «Nuevo proyecto» y la búsqueda de la Biblioteca (boceto v3). */
 .estudio-library-new { align-self: flex-start; margin-bottom: 12px; }
-.estudio-library-search { width: 100%; margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-size: 14px; }
+.estudio-library-search { width: 100%; padding: 10px 12px 10px 38px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-size: 14px; }
 .estudio-library-search:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+/* Boceto v3 (11-12-2026): papelera y X de la pieza, con confirmación antes de borrar. */
+.estudio-stage-tools { display: flex; gap: 8px; margin-left: auto; }
+.estudio-icon-button { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid #d5e0ec; border-radius: 10px; background: #fff; color: var(--ink); }
+.estudio-icon-button:hover:not(:disabled) { background: var(--soft); }
+.estudio-icon-button:disabled { opacity: .5; cursor: default; }
+.estudio-stage-confirm { margin: -6px 0 16px; padding: 14px 16px; border: 1px solid #f1c7c7; border-radius: 12px; background: #fff7f7; }
+.estudio-stage-confirm p { margin: 0 0 10px; color: var(--ink); font-size: 14px; line-height: 1.45; }
+.estudio-stage-confirm .estudio-stage-confirm-error { color: #b42318; }
+.estudio-danger { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 9px 14px; border: 1px solid #b42318; border-radius: 9px; background: #b42318; color: #fff; font-size: 13px; font-weight: 650; }
+.estudio-danger:hover:not(:disabled) { background: #912018; }
+.estudio-danger:disabled { opacity: .6; cursor: default; }
+.estudio-stage-player img.estudio-media { width: 100%; height: 100%; object-fit: contain; }
+
+/* Biblioteca del boceto v3 (11-12-2026): «Nuevo proyecto» y «Referencias» juntos, y filtros por tipo. */
+.estudio-library-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.estudio-library-actions .estudio-library-new { justify-content: center; width: 100%; margin-bottom: 0; white-space: nowrap; }
+.estudio-library-filters { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: #f3f6fa; }
+.estudio-library-filters span { color: var(--muted); font-size: 13.5px; }
+.estudio-library-filters select { appearance: none; padding: 2px 0; border: 0; background: transparent; color: var(--blue-dark); font: inherit; font-size: 13.5px; font-weight: 650; text-align: right; cursor: pointer; }
+.estudio-library-filters select:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+/* Boceto v3: «Creando» con su avance en la Biblioteca. */
+.estudio-library-progress { display: grid; gap: 4px; width: 100%; margin-bottom: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; text-align: left; }
+.estudio-library-progress strong { color: var(--ink); font-size: 14px; }
+.estudio-library-progress small { color: var(--muted); font-size: 12.5px; }
+.estudio-library-progress-bar { position: relative; height: 4px; margin-top: 8px; overflow: hidden; border-radius: 999px; background: #e7edf4; }
+.estudio-library-progress-bar > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: #26b8a0; }
+.estudio-library-progress-bar.is-indeterminate > span { width: 35%; animation: estudio-progress 1.4s ease-in-out infinite; }
+@keyframes estudio-progress { from { left: -35%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .estudio-library-progress-bar.is-indeterminate > span { animation: none; width: 50%; } }
+
+/* Boceto v3: cabecera con iconos de chat y panel; buscador con lupa; Biblioteca plegable. */
+.estudio-library-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+.estudio-library-head .module-eyebrow { margin-bottom: 2px; }
+.estudio-library-tools { display: flex; gap: 6px; padding-top: 2px; }
+.estudio-library-search-box { position: relative; display: block; margin-bottom: 12px; }
+.estudio-library-search-box > svg { position: absolute; top: 50%; left: 12px; color: var(--muted); transform: translateY(-50%); pointer-events: none; }
+.estudio-library.is-collapsed { flex: 0 0 auto; align-items: center; padding: 20px 10px; }
+@media (max-width: 760px) {
+  .estudio-library.is-collapsed { flex-direction: row; padding: 10px 16px; }
+  .estudio-library-head { margin-bottom: 12px; }
+}

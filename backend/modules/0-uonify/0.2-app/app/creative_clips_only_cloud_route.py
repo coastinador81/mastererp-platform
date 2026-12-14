@@ -31,7 +31,13 @@ from .creative_clips_only_drive_delivery_store import (
 from .creative_clips_only_live_provider import ClipsOnlyIdentity
 from .creative_clips_only_token_provider import (ClipsOnlyTokenError,
                                                  clips_only_token_provider)
-from .creative_estudio_cloud_files import ensure_organized_copy
+from datetime import datetime, timezone
+from uuid import UUID
+
+from .creative_asset_registry import revoke_creative_asset
+from .creative_clips_only_clip_status import quote_job_status
+from .creative_estudio_cloud_files import delete_piece_files, ensure_organized_copy
+from .security import require_origin
 from .google_cloud_provider import SCOPE, CloudError
 from .onboarding import require_user
 
@@ -184,7 +190,8 @@ def routes(settings, database, cloud):
         out = {
             'Content-Type': receipt.mime_type,
             'Accept-Ranges': 'bytes',
-            'Cache-Control': 'private, max-age=300',
+            # 12-12-2026: la pieza no cambia; un día en la caché del navegador evita volver a bajarla.
+            'Cache-Control': 'private, max-age=86400',
             'Content-Disposition': f'{"attachment" if download else "inline"}; filename="{name}"',
         }
         for key in ('Content-Length', 'Content-Range'):
@@ -198,5 +205,81 @@ def routes(settings, database, cloud):
                 upstream.close()
 
         return StreamingResponse(body(), status_code=upstream.status_code, headers=out)
+
+    # Borrar piezas (boceto v3, 11-12-2026): la papelera de la pieza la quita de la Biblioteca (todas sus formas:
+    # creada, fallida o sin crear), revoca su asset (nada vuelve a usarla) y borra sus archivos del Cloud del cliente.
+    # La tabla es de esta ruta: las migraciones viven en otro repositorio, así que se crea aquí si falta.
+    _HIDDEN_DDL = '''CREATE TABLE IF NOT EXISTS creative_estudio_hidden_pieces(
+        user_id uuid NOT NULL, quote_id uuid NOT NULL, hidden_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (user_id, quote_id))'''
+    ready = {'table': False}
+
+    def _hidden_table(c):
+        if not ready['table']:
+            c.execute(_HIDDEN_DDL)
+            ready['table'] = True
+
+    @router.get('/pieces/hidden')
+    def hidden_pieces(request: Request):
+        with database.connect() as c:
+            owner = require_user(c, request)
+            _hidden_table(c)
+            rows = c.execute('SELECT quote_id FROM creative_estudio_hidden_pieces WHERE user_id=%s',
+                             (str(owner['id']),)).fetchall()
+        return {'quoteIds': [str(r['quote_id']) for r in rows]}
+
+    @router.delete('/pieces/{quote_id}')
+    def delete_piece(quote_id: str, request: Request):
+        require_origin(request, settings.origin)
+        try:
+            quote_uuid = str(UUID(quote_id))
+        except (ValueError, TypeError):
+            raise HTTPException(404, detail={'error': 'piece_not_found', 'message': 'Esa pieza no existe.'}) from None
+        files = None
+        with database.connect() as c:
+            owner = require_user(c, request)
+            owner_id = str(owner['id'])
+            quote_row = c.execute(
+                '''SELECT id, expires_at, quote_snapshot FROM creative_execution_quotes
+                   WHERE user_id=%s AND id=%s''', (owner_id, quote_uuid)).fetchone()
+            if not quote_row:
+                raise HTTPException(404, detail={'error': 'piece_not_found', 'message': 'Esa pieza no existe.'})
+            state = quote_job_status(c, owner, quote_row, datetime.now(timezone.utc))
+            if state.get('status') in ('queued', 'creating'):
+                raise HTTPException(409, detail={
+                    'error': 'piece_busy', 'message': 'Se está creando. Podrás borrarla cuando termine.'})
+            job_id = state.get('jobId')
+            if job_id:
+                try:
+                    adopted = clips_only_resolve_adopted_clip(c, user_id=owner_id, job_id=job_id)
+                except ClipsOnlyDriveDeliveryStoreError:
+                    adopted = None
+                if adopted:
+                    current = c.execute(
+                        'SELECT current_revision FROM creative_assets WHERE user_id=%s AND id=%s',
+                        (owner_id, adopted.asset_id)).fetchone()
+                    revoke_creative_asset(c, owner, UUID(adopted.asset_id),
+                                          expected_revision=int(current['current_revision']),
+                                          reason='Borrada por el cliente en Estudio')
+                    files = (adopted, _role(c, owner_id, adopted.asset_id))
+            _hidden_table(c)
+            c.execute('''INSERT INTO creative_estudio_hidden_pieces(user_id, quote_id) VALUES (%s,%s)
+                         ON CONFLICT DO NOTHING''', (owner_id, quote_uuid))
+            cloud_row = (c.execute(
+                '''SELECT google_subject,project_id,status,project_check,refresh_encrypted,scope
+                   FROM google_cloud_connections WHERE user_id=%s''', (owner_id,)).fetchone()
+                if files else None)
+        removed = 0
+        if files and cloud_row:
+            adopted, role = files
+            try:
+                token = _token(owner_id, owner, cloud_row)
+                removed = delete_piece_files(requests, token, adopted.receipt, job_id=job_id, role=role)
+                with lock:
+                    for key in [k for k in organized if k[0] == owner_id and k[1] == job_id]:
+                        organized.pop(key, None)
+            except Exception as error:  # noqa: BLE001 — la pieza ya no se ve ni se usa; el archivo queda para limpiar.
+                _LOG.warning('estudio_piece_files_not_deleted job=%s reason=%s', job_id, error)
+        return {'quoteId': quote_uuid, 'deleted': True, 'cloudFilesDeleted': removed}
 
     return router

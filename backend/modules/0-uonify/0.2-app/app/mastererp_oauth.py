@@ -12,8 +12,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import Field
 from .security import SESSION_COOKIE, digest, random_token, require_origin, set_cookie, clear_cookie, limit_start
 from .onboarding import require_user, StrictBody
-from .access import workspace_access
-from .google_drive_oauth import entitled
+from .onboarding import require_user as entitled
 from .mastererp_config import load_mastererp_config
 from .mastererp_types import ErpError
 from . import mastererp_api as api
@@ -162,7 +161,7 @@ def routes(settings, database):
     def status(request: Request):
         with database.connect() as connection:
             user = require_user(connection, request)
-            allowed = workspace_access(connection, user)['status'] == 'allowed'
+            allowed = True  # Authenticated session; MasterERP authorizes modules and company below.
             row = store.load(connection, user['id'])
         listing, error = None, None
         if allowed and row and row['status'] in ('connected', 'account_mismatch'):

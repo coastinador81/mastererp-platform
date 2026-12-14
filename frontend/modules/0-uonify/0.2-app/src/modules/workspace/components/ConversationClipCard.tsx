@@ -1,6 +1,8 @@
+import { useEffect } from 'react';
 import type { EstudioClipClient } from '../api/estudioClip';
 import { focusComposer } from '../hooks/actions';
 import { CHAT_CLIP_NOT_CHARGED, CHAT_CLIP_UNKNOWN, useChatClip } from '../hooks/chatClip';
+import type { ChatClipPhase } from '../model/chatClip';
 import type { EstudioCard } from '../model/estudioCard';
 import { ConversationEstudioCard, type EstudioResultState } from './ConversationEstudioCard';
 import { EstudioClipNotice } from './EstudioClipNotice';
@@ -12,6 +14,8 @@ import '../styles/conversation-estudio-cards.css';
 export const CHAT_CLIP_EXPIRED = 'Este precio ha caducado. Pídeme el precio de nuevo para poder crearlo.';
 export const CHAT_CLIP_NO_VIDEO = 'Google terminó sin crear el vídeo; a veces lo frena su filtro de contenido. No hay nada que ver ni que guardar en tu Drive, y Google puede cobrarlo en tu proyecto. Si quieres, cuéntame otra versión.';
 export const CHAT_CLIP_FAILED = 'No se pudo crear esta vez y no se te ha cobrado nada. Si quieres, pídemelo de nuevo.';
+// Pieza atascada (11-12-2026): no se afirma si hubo coste, porque no se sabe.
+export const CHAT_CLIP_STALLED = 'Esta pieza lleva horas sin terminar y ya no terminará. Puedes borrarla y pedírmela de nuevo.';
 export const CHAT_CLIP_STUCK = 'No he podido ponerlo en marcha y no se te ha cobrado nada. Si quieres, pídemelo de nuevo.';
 // Texto exacto del dueño (02-12-2026) para la tarjeta del vídeo terminado.
 export const CHAT_CLIP_DRIVE_NOTE = 'Drive puede tardar unos minutos en dejar el vídeo listo para verse.';
@@ -36,12 +40,25 @@ const RESULT: EstudioResultState = {
  * el «Cambiar» de los avisos y «Comprobar de nuevo» como botón sólido) sigue la regla del resto de tarjetas del
  * Estudio: solo en el último mensaje (un solo botón sólido por vista).
  */
-export function ConversationClipCard({ card, quoteId, active, last, client }: { card: EstudioCard; quoteId: string; active: boolean; last: boolean; client?: EstudioClipClient }) {
+/** Versión dentro de «Crear las N» (ConversationClipVersions): su «Crear» lo da el grupo, que sube `createTick`. */
+export interface ClipCardGroup { createTick: number; onPhase: (quoteId: string, phase: ChatClipPhase) => void }
+
+export function ConversationClipCard({ card, quoteId, active, last, client, group }: { card: EstudioCard; quoteId: string; active: boolean; last: boolean; client?: EstudioClipClient; group?: ClipCardGroup }) {
   const { phase, card: progress, message, hasJob, create, recheck, saveToDrive, drive } = useChatClip({ plan: card, quoteId, client });
+  const onPhase = group?.onPhase;
+  const createTick = group?.createTick ?? 0;
+  useEffect(() => { onPhase?.(quoteId, phase); }, [onPhase, quoteId, phase]);
+  // «Crear las N»: cada versión que sigue «Para crear» se autoriza con ese mismo clic del cliente.
+  useEffect(() => {
+    if (createTick > 0 && phase === 'plan') create();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al pulsar «Crear las N».
+  }, [createTick]);
   // Fuera de «Crear», como el resto de tarjetas del Estudio: acciones solo en el último mensaje.
   const live = active && last;
 
   if (phase === 'checking' || phase === 'plan' || phase === 'authorizing') {
+    // En un grupo de versiones, «Crear» y «Cambiar» están una sola vez, debajo de todas.
+    if (group) return <ConversationEstudioCard card={card} active={false} />;
     return <ConversationEstudioCard card={card} active={active} handlers={{ onCreate: create }} planState={{ busy: phase !== 'plan' }} />;
   }
   // Caducada: la nota pide el precio de nuevo y no queda «Crear» (ConversationEstudioCard, `planState.note`).
@@ -55,6 +72,7 @@ export function ConversationClipCard({ card, quoteId, active, last, client }: { 
   const change = live ? <button type="button" className="estudio-secondary" onClick={focusComposer}>Cambiar</button> : null;
   if (phase === 'noVideo') return <EstudioClipNotice eyebrow="Sin vídeo" title={card.title} text={CHAT_CLIP_NO_VIDEO}>{change}</EstudioClipNotice>;
   if (phase === 'failed') return <EstudioClipNotice eyebrow="No creada · sin coste" title={card.title} text={CHAT_CLIP_FAILED}>{change}</EstudioClipNotice>;
+  if (phase === 'stalled') return <EstudioClipNotice eyebrow="No terminó" title={card.title} text={CHAT_CLIP_STALLED}>{change}</EstudioClipNotice>;
   if (phase === 'stuck') return <EstudioClipNotice eyebrow="Sin confirmar · sin coste" title={card.title} text={CHAT_CLIP_STUCK}>{change}</EstudioClipNotice>;
 
   // `error` (o una fase sin su tarjeta): no se pudo comprobar o falló el clic. Volver a comprobar no crea ni cobra; si

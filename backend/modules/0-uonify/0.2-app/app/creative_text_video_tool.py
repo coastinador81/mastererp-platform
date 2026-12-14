@@ -50,12 +50,14 @@ DECLARATION = {
     'description': (
         'Prepara un vídeo que el cliente describe por escrito, sin foto: el servidor calcula el precio máximo y '
         'le muestra una tarjeta «Para crear» con la escena. No crea el vídeo, no autoriza ni gasta: solo el cliente '
-        'lo crea al pulsar «Crear». Dura 8 segundos, es horizontal (16:9) y lleva sonido sin voces. Sin personas ni '
-        'partes del cuerpo, sin texto en pantalla, sin logotipos ni marcas reales y sin testimonios. Los campos de la '
+        'lo crea al pulsar «Crear». Es UN plano de 4, 6 u 8 segundos (el máximo del modelo; 8 si el cliente no dice otra cosa), '
+        'horizontal o vertical, con sonido sin voces. Un vídeo más largo no tiene límite: se hace con varios planos que se unen '
+        'en el montaje de Uonify; nunca digas que los vídeos solo pueden durar 8 segundos. Las personas, solo '
+        'adultas (manos, muñeca o un personaje valen); nunca niños ni famosos. Sin texto en pantalla, sin logotipos ni marcas reales y sin testimonios. Los campos de la '
         'escena van en inglés; titleEs y summaryEs, en español.'),
     'parameters': {'type': 'OBJECT', 'properties': {
         'scene': {'type': 'STRING', 'description': 'En inglés: qué se ve (sujeto, lugar y encuadre). De 8 a 320 caracteres.'},
-        'action': {'type': 'STRING', 'description': 'En inglés: qué pasa durante los 8 segundos. De 8 a 640 caracteres.'},
+        'action': {'type': 'STRING', 'description': 'En inglés: qué pasa durante el plano. De 8 a 640 caracteres.'},
         'camera': {'type': 'STRING', 'enum': ['hold', 'follow', 'reveal', 'motivated_move'],
                    'description': ('hold: cámara fija; follow: sigue al sujeto; reveal: movimiento lento que descubre '
                                    'la escena; motivated_move: se mueve solo cuando la acción lo pide.')},
@@ -67,6 +69,10 @@ DECLARATION = {
         'quality': {'type': 'STRING', 'enum': ['alta', 'media', 'baja'],
                     'description': ('La calidad que eligió el cliente: alta (la mejor, más cara), media o baja (rápida '
                                     'y económica). Si no eligió o pidió hacerlo todo automático, media.')},
+        'aspectRatio': {'type': 'STRING', 'enum': ['16:9', '9:16'],
+                        'description': 'Horizontal (16:9, por defecto) o vertical (9:16, para redes como TikTok o Reels).'},
+        'durationSeconds': {'type': 'INTEGER',
+                            'description': 'Segundos del plano: solo 4, 6 u 8 (por defecto 8, el máximo).'},
         'titleEs': {'type': 'STRING', 'description': 'En español: título corto de la tarjeta. De 3 a 80 caracteres.'},
         'summaryEs': {'type': 'STRING', 'description': 'En español: la escena en una frase, para el cliente. De 8 a 120 caracteres.'},
     }, 'required': ['scene', 'action', 'camera', 'style', 'sound', 'ending', 'titleEs', 'summaryEs']},
@@ -78,8 +84,8 @@ _PREPARED = {'prepared': True, 'message': (
     'crea pulsando «Crear».')}
 _WRITTEN_ONLY = {'error': 'written_only', 'message': 'Los vídeos se preparan en el chat escrito.'}
 _ONE_VIDEO = {'error': 'one_video', 'message': 'Este mensaje ya tiene un vídeo preparado.'}
-_BRIEF_INVALID = ('Corrige los campos indicados y vuelve a prepararlo. Motivos: people, aparecen personas o partes '
-                  'del cuerpo; too_long o too_short, longitud; missing, falta; not_allowed, campo o texto no '
+_BRIEF_INVALID = ('Corrige los campos indicados y vuelve a prepararlo. Motivos: minors, aparecen niños o menores '
+                  '(solo adultos); too_long o too_short, longitud; missing, falta; not_allowed, campo o texto no '
                   'admitido; invalid, formato no válido.')
 _ASPECTS = {'16:9': 'en horizontal (16:9)', '9:16': 'en vertical (9:16)'}
 

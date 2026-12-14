@@ -115,15 +115,16 @@ def test_ecommerce_context_cannot_open_finance_documents(environment, fakes, mon
         assert not erp.requests
 
 
-def test_routes_need_session_subscription_and_the_erp_connection(environment, fakes):
+def test_routes_need_session_and_erp_authorization_without_uony_subscription(environment, fakes):
     erp, connection = fakes
     config, provider, db = environment
     with client_for(config, provider, legacy_sync=False) as client:
         assert client.get('/api/erp/compras').json()['error'] == 'session_required'
         login(client, provider)
-        complete(client)
-        assert client.get('/api/erp/compras').json()['error'] == 'subscription_required'
-        allow(db)
+        assert client.get('/api/billing/workspace-access').json()['status'] == 'onboarding_required'
+        assert client.get('/api/erp/compras').status_code == 200
+        assert len(erp.requests) == 1
+        successful_requests = tuple(erp.requests)
         for code, status in (('erp_reconnect', 401), ('erp_not_linked', 403), ('erp_selection_required', 409),
                              ('erp_changed', 409), ('erp_unavailable', 503)):
             connection.error = code
@@ -133,7 +134,7 @@ def test_routes_need_session_subscription_and_the_erp_connection(environment, fa
         connection.error, calls = None, connection.calls
         response = client.get('/api/erp/pedidos')
         assert response.status_code == 404 and response.json()['error'] == 'erp_not_found'
-        assert connection.calls == calls and erp.requests == [] and connection.marks == []
+        assert connection.calls == calls and tuple(erp.requests) == successful_requests and connection.marks == []
 
 
 def test_list_and_record_only_show_opaque_refs_and_cursors(environment, fakes, caplog):

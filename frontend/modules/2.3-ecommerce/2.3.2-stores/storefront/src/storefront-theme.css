@@ -6,7 +6,68 @@
 @font-face{font-family:Manrope;src:url('/Manrope-ExtraBold.ttf') format('truetype');font-style:normal;font-weight:800 900;font-display:swap}
 :root{--mastererp-primary:#003B71;--mastererp-primary-dark:#002F5A;--mastererp-primary-soft:#F7F8FA;--mastererp-accent:#FFC928;--mastererp-danger:#D62828;--mastererp-font:var(--mastererp-font-family)}
 html,body,#root{font-family:var(--mastererp-font);height:100%}
-body{background:var(--mastererp-canvas,#F7F8FA)}
+html,body{overflow:hidden}
+#root{height:100vh;height:100dvh;overflow:hidden}
+body{margin:0;background:var(--mastererp-canvas,#F7F8FA)}
+html::-webkit-scrollbar,body::-webkit-scrollbar,#root ::-webkit-scrollbar{width:6px;height:6px}
+html::-webkit-scrollbar-track,body::-webkit-scrollbar-track,#root ::-webkit-scrollbar-track{background:#ffffffb3;border-radius:3px}
+html::-webkit-scrollbar-thumb,body::-webkit-scrollbar-thumb,#root ::-webkit-scrollbar-thumb{background:var(--storefront-scroll-thumb,var(--mastererp-accent));border-radius:3px}
+/* Shorten the visible vertical indicator while preserving its drag target. */
+html::-webkit-scrollbar-thumb:vertical,body::-webkit-scrollbar-thumb:vertical,#root ::-webkit-scrollbar-thumb:vertical{border-top:10px solid transparent;border-bottom:10px solid transparent;background-clip:padding-box;min-height:28px}
+/* Chromium/Safari use the 6px rules above. Standard scrollbar properties
+   override those rules there, so reserve them for browsers without that API. */
+@supports not selector(::-webkit-scrollbar){html,body,#root,#root *{scrollbar-width:thin;scrollbar-color:var(--storefront-scroll-thumb,var(--mastererp-accent)) #ffffffb3}}
+/* The product rail already draws the prototype's custom scrollbar. Keep its
+   native indicator hidden without disabling wheel, keyboard or touch scrolling. */
+/* Preserve native chaining at the ends: no wheel/touch interception and no
+   overscroll containment that would trap the user in the product list. */
+#root #storefront-main-scroll,#root #storefront-home-products{overscroll-behavior-y:auto}
+#root #storefront-home-products{scrollbar-width:none}
+#root #storefront-home-products::-webkit-scrollbar{display:none;width:0;height:0}
 body *:not([style*="font-family"]){font-family:var(--mastererp-font)!important}
-button:hover,a:hover,[role="button"]:hover{filter:brightness(.96)}
+@media (hover:hover) and (pointer:fine){button:hover,a:hover,[role="button"]:hover{filter:brightness(.96)}}
+button:active,a:active,[role="button"]:active{filter:brightness(.9);opacity:.92}
 button:focus-visible,a:focus-visible,input:focus-visible,[role="button"]:focus-visible{outline:3px solid #FFC928;outline-offset:2px}
+@media (prefers-reduced-motion: no-preference) {
+  #storefront-order-timeline-collapse, #storefront-order-timeline-collapsed { transition: grid-template-rows 220ms ease, opacity 220ms ease; }
+  #storefront-order-progress > * { transition: background-color 300ms ease; }
+  .storefront-confirmation-check { stroke-dasharray: 48; stroke-dashoffset: 0; animation: storefront-check 650ms ease-out; }
+  #storefront-account-quick-actions > * { transition: transform 120ms ease-out; }
+  #storefront-account-quick-actions > *:active { transform: scale(.97); }
+  #storefront-page { animation: storefront-enter 180ms ease-out; }
+  #storefront-orders-results { animation: storefront-fade 180ms ease-out; }
+  #storefront-product-panel { animation: storefront-fade 180ms ease-out; }
+  button,a,[role="button"],[role="link"] { transition: background-color 150ms ease,color 150ms ease,opacity 150ms ease,filter 150ms ease; }
+}
+@keyframes storefront-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes storefront-fade { from { opacity: 0; } to { opacity: 1; } }
+
+@keyframes storefront-check { from { stroke-dashoffset: 48; } to { stroke-dashoffset: 0; } }
+
+#storefront-order-timeline-collapse, #storefront-order-timeline-collapsed { display: grid; grid-template-rows: 1fr; opacity: 1; }
+#storefront-order-timeline-collapsed { grid-template-rows: 0fr; opacity: 0; }
+
+/* Only user-triggered disclosure and feedback transitions; no loading loops. */
+[id^="storefront-help-answer-"] { display: grid; grid-template-rows: 1fr; opacity: 1; }
+[id^="storefront-help-answer-"][id$="-closed"] { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  [id^="storefront-help-answer-"] { transition: grid-template-rows 220ms ease, opacity 220ms ease, visibility 220ms; }
+  [id^="storefront-help-question-"] { transition: opacity 120ms ease; }
+  #storefront-profile-feedback { animation: storefront-fade 180ms ease-out; }
+}
+
+/* Salas Smart Product Sheet: one vertical scroll and opt-in information. */
+#salas-product-scroll { overscroll-behavior-y: contain; }
+[id^="salas-product-info-"] { display: grid; grid-template-rows: 1fr; opacity: 1; }
+[id^="salas-product-info-"][id$="-closed"] { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  [id^="salas-product-info-"] { transition: grid-template-rows 220ms ease, opacity 220ms ease, visibility 220ms; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #salas-product-scroll { animation: storefront-fade 220ms ease-out; }
+}
+
+/* The sheet draws a thin brand indicator consistently on mobile and desktop. */
+#salas-product-scroll { scrollbar-width: none; }
+#salas-product-scroll::-webkit-scrollbar { display: none; }

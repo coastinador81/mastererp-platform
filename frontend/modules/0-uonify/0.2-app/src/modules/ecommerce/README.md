@@ -52,3 +52,14 @@ Resumen conserva en memoria la última respuesta completa durante treinta minuto
 por cuenta, tenant, empresa y permisos del espacio. Actualizar consulta la
 API en el momento. Una escritura invalida el resumen. Los primeros pedidos
 pueden aparecer mientras terminan de cargar las métricas.
+
+
+## Apariencia clara y oscura
+
+La entrada `/espacio/ecommerce` abre el resumen dentro de Uonify. El botón de
+sol/luna de la cabecera común cambia el tema del espacio, incluido Ecommerce;
+la elección se recuerda en el navegador. `appearance.css` adapta el menú,
+el contenido y los tokens de las pantallas canónicas sin duplicarlas ni
+modificar sus datos, permisos o contratos. Esta adaptación está limitada a
+`.ecommerce-workbench`: no cambia el hosting independiente `ecom-dev`.
+La presencia del cambio en Git no acredita su publicación en `ai-dev`.

@@ -107,7 +107,8 @@ def test_thirty_seconds_are_not_hidden_inside_one_omni_request():
     assert compiled.request_compile_ready
 
 
-def test_unobserved_veo_standard_reference_mode_stays_blocked():
+def test_veo_standard_reference_mode_is_allowed_since_owner_choice():
+    """12-12 (dueño, selector como Flow): Veo 3.1 también anima una imagen; antes quedaba bloqueado."""
     compiled = compile_skill_plan({
         'recipe': 'reference_video',
         'objective': 'Conservar la identidad del objeto en un plano',
@@ -117,6 +118,6 @@ def test_unobserved_veo_standard_reference_mode_stays_blocked():
         'referenceNeeds': [{'role': 'product', 'kind': 'image',
                             'description': 'Vista principal del objeto'}],
     }, AUDITED_PROJECT)
-    assert compiled.units == ()
-    assert 'duración o referencias sin ruta Google comprobada' in compiled.plan_blockers
-    assert not compiled.request_compile_ready
+    (unit,) = compiled.units
+    assert (unit.model, unit.mode) == ('veo-3.1-generate-001', 'reference_to_video')
+    assert 'duración o referencias sin ruta Google comprobada' not in compiled.plan_blockers

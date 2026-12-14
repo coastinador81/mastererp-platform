@@ -4,7 +4,7 @@ Paso 1 del plan «Activar vídeo, imagen, voz y música en Estudio» (dueña, 10
 en el chat escrito una imagen (por ejemplo, la foto de su producto en un escenario) y Uony rellena
 `TextImageBrief`. Con eso, este módulo compone EN EL SERVIDOR:
   * la instrucción para el modelo de imagen EN INGLÉS, con su plantilla y sus límites (sin marcas ajenas, sin
-    personas reales conocidas, sin testimonios ni precios inventados);
+    personas famosas ni menores, sin testimonios ni precios inventados; 11-12-2026: personas adultas sí);
   * la tarjeta «Para crear» en español (título, la imagen en una frase, el formato y el máximo en €).
 
 Es la misma cadena que el vídeo desde texto (creative_clips_only_text_quote): hilo Estudio dedicado → lista
@@ -39,6 +39,7 @@ from .creative_planning import AUDITED_PROJECT
 from .creative_image_contracts import IMAGE_MODELS
 from .creative_price_table import image_rates
 from .model_catalog import resolve_quality
+from .model_naming import display_name
 from .onboarding import StrictBody
 
 IMAGE_ALIAS = 'imagen.rapida'
@@ -49,13 +50,14 @@ _ASPECT_WORDS = {'1:1': 'square 1:1', '4:5': 'vertical 4:5', '3:4': 'vertical 3:
 _OPENING = 'Create one photorealistic, high-quality image.'
 _LIMITS = (
     'Do not add any brand, logo, trademark or label that is not described.',
-    'Do not depict real, famous or identifiable people.',
+    'Any person shown is an adult; no children or minors.',
+    'Do not depict famous people or public figures; a real person appears only through the reference images.',
     'No testimonials, reviews, ratings, prices, discounts or claims about results.',
     'Do not invent product features, certifications or interface states.',
     'Keep plausible physics: support, contact shadows, reflections and scale.',
 )
 _DIRECTOR = 'estudio_text_image_director'
-_DIRECTOR_VERSION = 'estudio-text-image/1'
+_DIRECTOR_VERSION = 'estudio-text-image/2'
 _DIRECTOR_SOURCE_SHA256 = canonical_sha256({
     'director': _DIRECTOR, 'version': _DIRECTOR_VERSION, 'schemaVersion': 1, 'alias': IMAGE_ALIAS,
     'imageSize': VERIFIED_IMAGE_SIZE, 'opening': _OPENING, 'limits': list(_LIMITS),
@@ -76,6 +78,9 @@ class _BriefRule(ValueError):
         self.reason = reason
 
 
+_SCENE_MAX = {'subject': 400, 'setting': 400, 'composition': 300, 'lighting': 300, 'style': 300}
+
+
 class TextImageBrief(StrictBody):
     """Lo que Uony entiende de la imagen que pide el cliente. Los campos de la escena van EN INGLÉS (para el
     modelo de imagen, se quedan en el servidor); `titleEs` y `summaryEs`, EN ESPAÑOL (para la tarjeta)."""
@@ -87,6 +92,9 @@ class TextImageBrief(StrictBody):
     aspectRatio: Literal['1:1', '4:5', '3:4', '4:3', '16:9', '9:16'] = '1:1'
     # 11-12: la calidad que elige el cliente (nunca un modelo); Uonify asigna el modelo (model_catalog).
     quality: Literal['alta', 'media', 'baja'] = 'media'
+    # 12-12 (dueño, como Flow): el modelo que el cliente eligió en «Ajustes de la próxima pieza». Lo pone el
+    # servidor (apply_next_piece), nunca el modelo de lenguaje: no está en la declaración de la herramienta.
+    model: str | None = Field(default=None, max_length=80)
     # 11-12 («como en Flow»): números de las fotos del cliente (list_estudio_photos) que hacen de referencia.
     referencePhotos: list[int] = Field(default_factory=list, max_length=14)
     # 11-12 (dueño): Elementos del Estudio citados con @ (personaje, producto u objeto, lugar); sus fotos son la referencia.
@@ -97,8 +105,18 @@ class TextImageBrief(StrictBody):
     @field_validator('subject', 'setting', 'composition', 'lighting', 'style', 'titleEs', 'summaryEs',
                      mode='before')
     @classmethod
-    def plain_text(cls, value):
-        return _clean_text(value) if isinstance(value, str) else value
+    def plain_text(cls, value, info):
+        if not isinstance(value, str):
+            return value
+        text = _clean_text(value)
+        # 12-12: una escena larga (p. ej. «con esa misma descripción») se acorta por palabras en vez de rechazar el
+        # brief: el rechazo obligaba a Uony a repetir la llamada y el turno se quedaba sin respuesta. Solo los campos
+        # de la escena (en inglés, para el modelo); los de la tarjeta siguen con su tope estricto.
+        limit = _SCENE_MAX.get(info.field_name)
+        if limit and len(text) > limit:
+            cut = text[:limit]
+            text = (cut.rsplit(' ', 1)[0] if ' ' in cut else cut).rstrip(' ,;:')
+        return text
 
     @field_validator('elements')
     @classmethod
@@ -179,13 +197,26 @@ IMAGE_QUALITY = 'media'   # «Auto (Uony)»: la calidad media del catálogo (mod
 
 
 QUALITY_LABELS = {'alta': 'Calidad alta', 'media': 'Calidad media', 'baja': 'Calidad baja'}
+# 12-12 (dueño, como Flow): ya no hay calidades a la vista; sin modelo elegido, la tarjeta dice «Auto (Uony)».
+AUTO_LABEL = 'Auto (Uony)'
 
 
-def image_model(quality: str = IMAGE_QUALITY) -> str:
-    """El modelo de imagen para la calidad pedida, entre los que este contrato sabe usar Y tienen precio en la tabla
-    (si no, la cotización fallaría cerrada). El cliente nunca elige un id: elige calidad."""
-    supported = set(image_rates()[2]) & set(IMAGE_MODELS)
+def image_models() -> frozenset:
+    """Los modelos de imagen que este contrato sabe usar Y tienen precio en la tabla (si no, la cotización fallaría
+    cerrada): los que el cliente puede elegir en Estudio."""
+    return frozenset(set(image_rates()[2]) & set(IMAGE_MODELS))
+
+
+def image_model(quality: str = IMAGE_QUALITY, model: str | None = None) -> str:
+    """El modelo elegido por el cliente (12-12, como Flow) si se puede usar; si no, «Auto (Uony)»: el de la calidad."""
+    supported = image_models()
+    if model and model in supported:
+        return model
     return resolve_quality('imagen', quality, supported or None)
+
+
+def _chosen_image_model(parsed) -> str:
+    return image_model(parsed.quality, parsed.model) if parsed.model else image_model(parsed.quality)
 
 
 def compile_estudio_text_image(brief: TextImageBrief | dict, *, project: str,
@@ -201,10 +232,10 @@ def compile_estudio_text_image(brief: TextImageBrief | dict, *, project: str,
     prompt = _prompt(parsed, bool(references), tuple(reference_notes))
     try:
         if references:
-            request = image_reference_request(project, image_model(parsed.quality), prompt, tuple(references),
+            request = image_reference_request(project, _chosen_image_model(parsed), prompt, tuple(references),
                                               aspect_ratio=parsed.aspectRatio)
         else:
-            request = image_request(project, image_model(parsed.quality), prompt, aspect_ratio=parsed.aspectRatio)
+            request = image_request(project, _chosen_image_model(parsed), prompt, aspect_ratio=parsed.aspectRatio)
     except ValueError as exc:
         raise EstudioImageError('La petición de imagen no es válida.') from exc
     if bool(request.input_manifest) != bool(references):
@@ -223,7 +254,7 @@ def image_card(thread_id: str, brief: TextImageBrief, quote_id, max_eur) -> dict
         'meta': {'format': 'Imagen', 'scenes': 1, 'aspect': brief.aspectRatio,
                  'resolution': VERIFIED_IMAGE_SIZE, 'engineLabel': 'Imagen con IA de Google'},
         # La calidad va en el subtítulo: la 148 no admite claves nuevas en meta.
-        'scenes': [{'index': 1, 'title': brief.summaryEs, 'subtitle': QUALITY_LABELS[brief.quality]}],
+        'scenes': [{'index': 1, 'title': brief.summaryEs, 'subtitle': display_name(brief.model) if brief.model else AUTO_LABEL}],
         'items': [{'index': 1, 'title': 'Imagen', 'state': 'enCola'}],
         'maxEur': max_eur,
         'payer': 'customer_google_project',

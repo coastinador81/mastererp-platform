@@ -37,7 +37,8 @@ _ADAPTER_OPERATION = 'video_generation'
 
 # Límites iniciales confirmados por el dueño («8 s / 720p para empezar»); ampliar es cambio de
 # config que vuelve al Consultor. Fail-closed ante cualquier otro valor.
-_ALLOWED_DURATIONS = frozenset({8})
+# 12-12 (dueño): la duración de cada plano sale del modelo, hasta su máximo (Veo: 4, 6 u 8 s).
+_ALLOWED_DURATIONS = frozenset({4, 6, 8})
 _ALLOWED_RESOLUTIONS = frozenset({'720p'})
 
 
@@ -60,7 +61,7 @@ def clip_limits(duration_seconds: int, resolution: str) -> ClipLimits:
     """Construye límites válidos (8 s/720p para empezar). Fail-closed."""
     if (not isinstance(duration_seconds, int) or isinstance(duration_seconds, bool)
             or duration_seconds not in _ALLOWED_DURATIONS):
-        raise ClipsOnlyBindingError('La duración del clip no está permitida (8 s para empezar).')
+        raise ClipsOnlyBindingError('La duración del clip no está permitida (4, 6 u 8 s).')
     if resolution not in _ALLOWED_RESOLUTIONS:
         raise ClipsOnlyBindingError('La resolución del clip no está permitida (720p para empezar).')
     return ClipLimits(duration_seconds, resolution)
@@ -103,7 +104,7 @@ def clips_only_execution_binding(
         # cliente aprueba), así que re-valida el allowset aquí, no solo en la factory clip_limits().
         # Un ClipLimits(16,'4k') construido a mano (saltándose la factory) NO puede ensamblarse.
         raise ClipsOnlyBindingError(
-            'Los límites del clip no están en el allowset autorizado (8 s/720p).')
+            'Los límites del clip no están en el allowset autorizado (4, 6 u 8 s / 720p).')
     if not (_uuid(plan_id) and isinstance(plan_revision, int)
             and not isinstance(plan_revision, bool) and plan_revision >= 1):
         raise ClipsOnlyBindingError('El ancla del plan (DRAFT) no es válida.')

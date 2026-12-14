@@ -5,6 +5,7 @@ import { Icon } from '@/shared/ui';
 import { drivePreviewUrl, driveFileViewUrl, type EstudioCard } from '../model/estudioCard';
 import { sendPrompt } from '../hooks/conversation';
 import { focusComposer } from '../hooks/actions';
+import { useEstudioMediaSrc } from '../model/estudioMediaCache';
 
 function clock(totalSec: number | undefined): string {
   if (!totalSec || totalSec < 0) return '0:00';
@@ -19,6 +20,7 @@ function clock(totalSec: number | undefined): string {
 export function EstudioViewer({ card, onClose, publish = true }: { card: EstudioCard; onClose: () => void; publish?: boolean }) {
   const panel = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState(0);
+  const mediaSrc = useEstudioMediaSrc(card.mediaUrl);
   const items = card.items ?? [];
   const current = items[selected];
   const versions = Math.max(1, card.version ?? 1);
@@ -60,9 +62,9 @@ export function EstudioViewer({ card, onClose, publish = true }: { card: Estudio
         <div className="estudio-viewer-stage">
           {card.mediaUrl ? (
             // 11-12-2026: la pieza desde el Google Cloud del cliente.
-            card.mediaKind === 'image' ? <img className="estudio-media" src={card.mediaUrl} alt={card.title} />
-              : card.mediaKind === 'audio' ? <audio className="estudio-media-audio" src={card.mediaUrl} controls aria-label={card.title} />
-                : <video className="estudio-media" src={card.mediaUrl} controls playsInline autoPlay aria-label={card.title} />
+            card.mediaKind === 'image' ? <img className="estudio-media" src={mediaSrc} alt={card.title} />
+              : card.mediaKind === 'audio' ? <audio className="estudio-media-audio" src={mediaSrc} controls aria-label={card.title} />
+                : <video className="estudio-media" src={mediaSrc} controls playsInline autoPlay aria-label={card.title} />
           ) : card.previewFileId ? (
             // Preview NATIVO en el Drive del cliente (fileId opaco, card-safe). No reproducimos nosotros.
             <iframe className="estudio-viewer-drive" src={drivePreviewUrl(card.previewFileId)} title={card.title} allow="autoplay" />

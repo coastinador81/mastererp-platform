@@ -24,3 +24,10 @@
 /* Escape los oculta; el puntero puede alcanzarlos. */
 :root[data-tooltips-hidden] [data-tooltip]::after { opacity: 0 !important; }
 @media (hover: hover) { [data-tooltip]:hover::after { pointer-events: auto; } }
+/* Tooltip automático (tooltip/autoTooltip.ts): botones de icono sin [data-tooltip]
+   y controles con title. Capa fija sobre <body>, mismo aspecto que el del kit. */
+.pim-auto-tooltip { position: fixed; z-index: 10000; top: 0; left: 0; max-width: 240px; padding: 5px 9px; border-radius: 7px; background: #1b2430; color: #fff; font: 500 11.5px/1.35 Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing: 0; text-align: center; white-space: normal; overflow-wrap: anywhere; pointer-events: none; opacity: 0; visibility: hidden; transform: translateY(3px); transition: opacity .12s ease, transform .12s ease, visibility 0s linear .12s; }
+.pim-auto-tooltip[data-side="below"] { transform: translateY(-3px); }
+.pim-auto-tooltip.is-visible { opacity: 1; visibility: visible; transform: none; transition: opacity .12s ease, transform .12s ease; }
+:root[data-tooltips-hidden] .pim-auto-tooltip { opacity: 0 !important; visibility: hidden !important; }
+@media (prefers-reduced-motion: reduce) { .pim-auto-tooltip { transition: none; } }

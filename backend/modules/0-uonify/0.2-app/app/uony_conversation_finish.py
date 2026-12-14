@@ -76,9 +76,26 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
         # Vídeo de un plano desde su imagen de partida (piloto automático, 10-12): igual.
         text_video=text_video or context.shot_video.commit(c,settings=worker.settings,user=user,
                                                            request_id=job['request_id'])
+        # Versiones x1-x4 (boceto v3, 12-12): la misma imagen o vídeo cotizado otra vez por cada versión elegida.
+        if text_video is not None and hasattr(context,'next_piece'):
+            from .creative_estudio_variants import with_variants
+            chosen=context.next_piece()
+            text_video,variants=with_variants(context,text_video,count=getattr(chosen,'count',1),
+                commit=lambda tool,variant:tool.commit(c,settings=worker.settings,user=user,request_id=variant))
+            if variants:
+                from .creative_estudio_variants import save_variants
+                save_variants(c,user['id'],text_video.card['quoteId'],variants)
         # Montaje de las piezas listas (11-12): tarjeta «Para montar», sin coste; arranca con el clic «Montar».
         text_video=text_video or context.montage.commit(c,settings=worker.settings,user=user,
                                                         request_id=job['request_id'])
+        # Proyectos con escenas (11-12): guarda el proyecto o sus cambios y enlaza la pieza del turno a su escena.
+        projects=getattr(context,'estudio_projects',None)
+        if projects is not None:
+            kind=('video' if context.text_video.prepared or context.shot_video.prepared else
+                  'imagen' if context.text_image.prepared else 'voz' if context.voiceover.prepared else
+                  'musica' if context.music.prepared else None)
+            card=text_video.card if text_video and kind else None
+            projects.commit(c,user,piece_kind=kind,quote_id=card.get('quoteId') if isinstance(card,dict) else None)
         # A model-produced create/update is only a proposal. A separate
         # owner-bound typed decision may apply it after customer review.
         proposal=prepare_product_proposal(c,user,body.threadId,body.requestId,context.pending)

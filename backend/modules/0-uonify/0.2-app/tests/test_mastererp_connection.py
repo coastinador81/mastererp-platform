@@ -191,7 +191,7 @@ def test_connects_in_a_window_selects_the_only_company_and_keeps_tokens_on_the_s
     with client_for(config, google) as client:
         assert client.get(BASE).status_code == 401
         login(client, google); complete(client)
-        assert client.post(BASE + '/start', json={'popup': True}).status_code == 403  # Sin suscripción.
+        assert client.post(BASE + '/start', json={'popup': True}).status_code == 200  # El módulo no exige suscripción de Uony.
         allow(db)
         assert client.post(BASE + '/start', json={'popup': True}, headers={'Origin': 'null'}).status_code == 403
         start = client.post(BASE + '/start', json={'popup': True})

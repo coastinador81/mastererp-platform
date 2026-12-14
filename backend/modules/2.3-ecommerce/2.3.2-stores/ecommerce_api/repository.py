@@ -157,6 +157,10 @@ class EcommerceRepository:
             (claims["iss"], claims["sub"], domain, section, item_id, limit),
         ).fetchone()["value"]
 
+    def phone_countries(self):
+        from .phone import phone_countries
+        return phone_countries(self.connection)
+
     def update_profile(self, claims, domain, payload):
         return self.connection.execute(
             "SELECT ventas_digitales.cliente_perfil_actualizar(%s,%s,%s,%s,%s,%s,%s) value",

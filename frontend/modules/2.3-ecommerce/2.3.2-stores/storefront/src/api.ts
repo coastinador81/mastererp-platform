@@ -186,8 +186,10 @@ export async function sendAssistantMessage(message: string, conversationId?: str
   return body as AssistantReply;
 }
 
-export const loadProfile = () => authorizedIdentityFetch(portalUrl('/v1/storefront/me'), portalOptions()) as Promise<CustomerProfile>;
-export const saveProfile = (profile: Pick<CustomerProfile, 'name' | 'phone' | 'birthDate' | 'photoUrl'>) => authorizedIdentityFetch(portalUrl('/v1/storefront/me'), portalOptions({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(profile) })) as Promise<CustomerProfile>;
+export async function loadProfile(): Promise<CustomerProfile> {
+  return await authorizedIdentityFetch(portalUrl('/v1/storefront/me'), portalOptions()) as CustomerProfile;
+}
+export const saveProfile = (profile: Pick<CustomerProfile, 'name' | 'phone' | 'birthDate' | 'photoUrl' | 'phoneCountry'>) => authorizedIdentityFetch(portalUrl('/v1/storefront/me'), portalOptions({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(profile) })) as Promise<CustomerProfile>;
 export const loadAddressSuggestions = async (query: string) => (await authorizedIdentityFetch(`${portalUrl('/v1/storefront/address-suggestions')}&q=${encodeURIComponent(query)}`, portalOptions()) as { items: { display_name: string; latitude: number; longitude: number }[] }).items;
 export const loadAddresses = async () => (await authorizedIdentityFetch(portalUrl('/v1/storefront/me/addresses'), portalOptions()) as { items: CustomerAddress[] }).items;
 export const saveAddress = (address: Omit<CustomerAddress, 'id' | 'version'>) => authorizedIdentityFetch(portalUrl('/v1/storefront/me/addresses'), portalOptions({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(address) }));
@@ -234,7 +236,7 @@ export async function submitCheckout(lines: CartLine[], address: CustomerAddress
     body: JSON.stringify(requestBody),
   });
   if (paymentMethod !== 'stripe' && paymentMethod !== 'paypal') clearCheckoutKey(storageKey);
-  return result as { id: string; number: string };
+  return result as { id: string; number: string; total: number; currency: string };
 }
 
 export function clearCheckoutKey(storageKey = `mastererp.storefront.checkout-key:${storefrontConfig.tenant}:${storefrontConfig.domain}`) {

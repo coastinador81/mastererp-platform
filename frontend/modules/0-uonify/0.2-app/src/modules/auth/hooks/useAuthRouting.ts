@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { AMAZON_INTENT_TTL, amazonIntentQuery, clearAmazonIntent, rememberAmazonIntent, useAmazonIntent } from '@/modules/amazon';
+import { isManualWorkspacePath } from '../model/workspaceAccess';
 import { isAuthReturn } from '../model/authUrl';
 import { flowActive, useAuthUi } from '../state/authUi';
 import { bootAuth } from '../flows/boot';
@@ -59,7 +60,7 @@ export function useAuthRouting(): void {
     }
     if (isWorkspacePath(pathname)) {
       if (status === 'signed-out') navigate(HOME_PATH, { replace: true });
-      else if (status === 'onboarding') showProfile();
+      else if (status === 'onboarding' && !isManualWorkspacePath(pathname)) showProfile();
     } else if (pathname === HOME_PATH && status === 'ready' && !authReturn) {
       navigate(WORKSPACE_PATH, { replace: true });
     } else if (pathname === HOME_PATH && status === 'signed-out' && amazonIntent && promptedIntent.current !== amazonIntent.id) {
