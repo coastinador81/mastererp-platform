@@ -24,5 +24,8 @@ export const contentWidth = 440;
 /** Altura del cuerpo de navegación; el área segura se añade una sola vez. */
 export const bottomNavHeight = 76;
 
+/** Compact navigation only for the TuMandaito DEV storefront (and its local preview). */
+export const storefrontNavHeight = (domain: string) => domain === 'tienda-dev.uonify.com' ? 56 : bottomNavHeight;
+
 /** Durations from Native Motion; reduced-motion callers bypass transitions. */
 export const motion = { press: 120, control: 150, selection: 180, route: 180, product: 220, assistantOpen: 300, assistantClose: 220, account: 220, orderDetail: 240, tracking: 220, progress: 300, confirmation: 650 } as const;

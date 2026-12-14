@@ -28,6 +28,8 @@ export function StoreHeader() {
   const storeName = catalog?.store.name || '';
   const selectedNodeName = catalog?.store.nodes.find(item=>item.id===selectedNode)?.name||'Seleccionar nodo';
   const configuredLogoUrl = catalog?.store.branding?.logoUrl;
+  const testNode = isTumandaitoStore(storeName);
+  const visibleNodeName = testNode ? selectedNodeName.replace(/^nodo\s+/i, '').trim() : selectedNodeName;
   const grocery = catalog?.store.configuration?.discovery?.profile === 'GROCERY';
   const switchNode = (id: string) => {
     const apply = () => { setNodesOpen(false); void selectNode(id); };
@@ -69,9 +71,9 @@ export function StoreHeader() {
   }
   return (
     <View style={styles.shell}>
-      <View style={styles.header}>
+      <View style={[styles.header, testNode && styles.testHeader]}>
         {compact ? <HeaderMenu /> : null}
-        <Pressable style={styles.brand} onPress={() => router.push('/')} accessibilityLabel="Ir al inicio">
+        <Pressable style={[styles.brand, testNode && styles.testBrand]} onPress={() => router.push('/')} accessibilityLabel="Ir al inicio">
           {showConfiguredLogo ? <View style={styles.logoMark}><Image source={{uri:logoUrl}} style={styles.logo} resizeMode="contain" /></View> : null}
           <View style={styles.brandCopy}>{storeName ? <StoreWordmarkBlock name={storeName} /> : <View style={styles.nameLoading} />}</View>
         </Pressable>
@@ -91,19 +93,19 @@ export function StoreHeader() {
           </View>
         </View>
       </View>
-      <View style={styles.nodeWrap}>
+      <View style={[styles.nodeWrap, testNode && styles.testNodeWrap]}>
         <Pressable
-          style={[styles.deliveryStrip, { backgroundColor: brand.primarySoft }]}
+          style={[styles.deliveryStrip, { backgroundColor: brand.primarySoft }, testNode && styles.testNodeStrip]}
           disabled={loading || (catalog?.store.nodes?.length || 0) < 2}
           onPress={() => setNodesOpen(value => !value)}
           accessibilityLabel={`Comprar en ${selectedNodeName}`}
           accessibilityRole="button"
           accessibilityState={{ expanded: nodesOpen, disabled: loading || (catalog?.store.nodes?.length || 0) < 2 }}
         >
-          <Ionicons name="location-outline" size={16} color={brand.primaryDark} />
-          <Text style={styles.deliveryLabel}>{grocery ? 'Entrega en:' : 'Comprar en:'}</Text>
-          <Text style={[styles.deliveryNode, { color: brand.primaryDark }]} numberOfLines={1}>{selectedNodeName}</Text>
-          <Ionicons name="chevron-down" size={15} color={brand.primaryDark} />
+          {!testNode && <Ionicons name="location-outline" size={16} color={brand.primaryDark} />}
+          {!testNode && <Text style={styles.deliveryLabel}>{grocery ? 'Entrega en:' : 'Comprar en:'}</Text>}
+          <Text style={[styles.deliveryNode, { color: brand.primaryDark }, testNode && styles.testNodeName]} numberOfLines={1}>{visibleNodeName}</Text>
+          <Ionicons name="chevron-down" size={testNode ? 11 : 15} color={testNode ? colors.muted : brand.primaryDark} />
         </Pressable>
         {nodesOpen ? <View style={styles.nodeMenu}><View style={styles.nodeMenuHeading}><Text style={styles.nodeMenuLabel}>Selecciona dónde comprar</Text><Text style={styles.nodeMenuCurrent}>{selectedNodeName}</Text></View>{catalog?.store.nodes.map(item => <Pressable key={item.id} style={[styles.nodeOption,item.id===selectedNode&&{backgroundColor:brand.primarySoft}]} onPress={() => switchNode(item.id)}><Text style={[styles.nodeOptionText,item.id===selectedNode&&{color:brand.primaryDark}]}>{item.name}</Text>{item.id === selectedNode ? <Ionicons name="checkmark" size={16} color={brand.primaryDark} /> : null}</Pressable>)}</View> : null}
       </View>
@@ -141,6 +143,11 @@ const styles = StyleSheet.create({
   actionsCompact: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   nodeWrap: { position: 'relative', zIndex: 1002, elevation: 21, width: '100%', maxWidth: contentWidth, alignSelf: 'center', overflow: 'visible' },
   deliveryStrip: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginHorizontal: spacing.md, marginBottom: 8, paddingHorizontal: 10, borderRadius: 12, backgroundColor: '#EAF1F7' },
+  testHeader: { minHeight: 76 },
+  testBrand: { top: 0 },
+  testNodeWrap: { alignItems: 'flex-start' },
+  testNodeStrip: { alignSelf: 'flex-start', minHeight: 22, gap: 4, marginLeft: spacing.md, marginBottom: 0, paddingHorizontal: 6, backgroundColor: 'transparent' },
+  testNodeName: { maxWidth: 135, color: colors.muted, fontSize: 11, fontWeight: '500' },
   deliveryLabel: { color: '#6B7280', fontSize: 10, fontWeight: '700' },
   deliveryNode: { maxWidth: 110, color: '#003B71', fontSize: 10, fontWeight: '900' }, deliveryTail: { color: '#6B7280', fontSize: 9, fontWeight: '600' },
   nodeMenu:{position:'absolute',zIndex:1003,elevation:22,top:32,right:spacing.md,left:spacing.md,padding:6,borderWidth:1,borderColor:colors.line,borderRadius:radii.md,backgroundColor:colors.surface,boxShadow:'0 10px 25px rgba(16,24,40,.14)'},nodeMenuHeading:{paddingHorizontal:11,paddingTop:8,paddingBottom:7,borderBottomWidth:1,borderBottomColor:colors.line},nodeMenuLabel:{color:colors.muted,fontSize:10,fontWeight:'700',textTransform:'uppercase'},nodeMenuCurrent:{marginTop:3,color:colors.ink,fontSize:12,fontWeight:'900'},nodeOption:{paddingHorizontal:11,paddingVertical:10,borderRadius:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},nodeSelected:{backgroundColor:colors.primarySoft},nodeOptionText:{color:colors.ink,fontSize:12,fontWeight:'700'},nodeSelectedText:{color:colors.primaryDark},

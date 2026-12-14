@@ -110,7 +110,7 @@ function PrincipalHomePage() {
 
   if (previewLayout) return <ComposedStoreFrame layout={previewLayout}><ComposedHome catalog={catalog} layout={previewLayout}/></ComposedStoreFrame>;
   return <Screen>
-    {aislePreview ? <View style={styles.bannerRow}>{bannerCards}</View> : (
+    {aislePreview ? <View style={[styles.bannerRow, styles.aisleBannerRow]}>{bannerCards}</View> : (
     <ScrollView horizontal snapToInterval={bannerWidth + 12} decelerationRate="fast" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bannerRow} onMomentumScrollEnd={event => setActiveBanner(Math.round(event.nativeEvent.contentOffset.x / (bannerWidth + 12)))}>
       {bannerCards}
     </ScrollView>
@@ -156,6 +156,7 @@ function StoryShortcut({ item }: { item: StoryItem }) {
 
 const styles = StyleSheet.create({
   bannerRow: { gap: 12, paddingTop: 10, paddingRight: 4 },
+  aisleBannerRow: { paddingTop: 2 },
   banner: { height: 174, overflow: 'hidden', justifyContent: 'center', borderRadius: 22 },
   bannerImage: { position: 'absolute', right: 0, top: 0, width: '40%', height: '100%' },
   bannerCopy: { width: '60%', zIndex: 1, paddingLeft: 18, paddingRight: 8, paddingVertical: 14 },

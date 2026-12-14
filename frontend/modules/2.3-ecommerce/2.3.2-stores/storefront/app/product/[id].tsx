@@ -1,8 +1,11 @@
+import { ScrollArrows } from '@/components/ScrollArrows';
+import { ProductOverlay } from '@/components/ProductOverlay';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCanDismiss, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
 import { ActivityIndicator, Animated, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { productAssistantLayout } from '@/product-modal-layout';
 import { useStore } from '@/store/StoreProvider';
 import { activePresentations, hasBasePresentation, presentationLabel } from '@/standalone-presentations';
 import { cartLineKey, cartLinePrice, saleAvailability, saleUnitLabel, variantImageUrl, type Product } from '@/types';
@@ -33,15 +36,18 @@ const readFavoriteIds = () => {
 
 function UnavailableProduct() {
   const router = useRouter(), canDismiss = useCanDismiss(), brand = useBrand();
-  const { width } = useWindowDimensions();
-  const panelStyle: ViewStyle = { width: productPanelWidth(width), maxHeight: '94%' };
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const layout = productAssistantLayout(width, height, storefrontConfig.domain, insets.top, insets.bottom);
+  const matching = Platform.OS === 'web' && storefrontConfig.domain === 'tienda-dev.uonify.com';
+  const panelStyle: ViewStyle = matching ? { width: layout.width, height: layout.height, maxHeight: '98%', flex: -1, transform: [{translateY: 0}] } : { width: productPanelWidth(width), maxHeight: '94%' };
   const close = () => canDismiss ? router.dismiss() : router.replace('/');
-  return <SafeAreaView edges={[]} style={styles.overlay}>
+  return <ProductOverlay enabled={matching}><SafeAreaView edges={[]} style={[styles.overlay, matching && { justifyContent: 'flex-end', paddingTop: layout.top, bottom: layout.bottom - 8, paddingBottom: 8 }]}>
     <View style={[styles.sheet, panelStyle]}>
       <View style={styles.topBar}><View /><Pressable onPress={close} style={[styles.iconButton, { backgroundColor: brand.primarySoft }]} accessibilityRole="button" accessibilityLabel={t('Fechar detalhes', 'Cerrar detalle')}><Ionicons name="close" size={22} color={brand.primaryDark} /></Pressable></View>
       <View style={styles.empty}><Text style={[styles.emptyTitle, { color: brand.primaryDark }]}>Producto no disponible</Text><Text style={styles.emptyText}>No encontramos este producto en el catálogo actual.</Text><Pressable onPress={close}><Text style={[styles.backLink, { color: brand.primaryDark }]}>Volver a la tienda</Text></Pressable></View>
     </View>
-  </SafeAreaView>;
+  </SafeAreaView></ProductOverlay>;
 }
 
 const productPanelWidth = (width: number) => Math.max(0, Math.min(375, width - 24));
@@ -63,12 +69,14 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
   const feedback = useCartFeedback();
   const brand = useBrand();
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { catalog, cart, add } = useStore();
   const { assistantOpen } = useAssistantControls();
   const isSalas = storefrontConfig.domain === 'salascorreia.pt';
   const [quantity, setQuantity] = useState(isSalas ? sheet.initialView.quantity : 1);
   const [activeImage, setActiveImage] = useState(isSalas ? sheet.initialView.activeImage : 0);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  const panelRootRef = useRef<ComponentRef<typeof View>>(null);
   const galleryRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [favoriteState, setFavoriteState] = useState(() => ({ id: String(id), value: readFavoriteIds().includes(String(id)) }));
   const [adding, setAdding] = useState(false);
@@ -120,15 +128,18 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
   const categoryProducts = categoryRef
     ? catalog?.products.filter(item => item.category_ref === categoryRef) ?? []
     : [];
-  const panelWidth = productPanelWidth(width);
+  const matching = Platform.OS === 'web' && storefrontConfig.domain === 'tienda-dev.uonify.com' && !assistantOpen;
+  const layout = productAssistantLayout(width, height, storefrontConfig.domain, insets.top, insets.bottom);
+  const panelWidth = matching ? layout.width : productPanelWidth(width);
   const sheetMax = assistantOpen
     ? (Platform.OS === 'web' ? 'min(54%, calc(100% - 11rem))' as ViewStyle['maxHeight'] : '54%')
     : (Platform.OS === 'web' ? 'calc(94% - 5px)' as ViewStyle['maxHeight'] : '94%');
   const panelStyle: ViewStyle = {
     width: panelWidth,
-    maxHeight: sheetMax,
+    maxHeight: matching ? '98%' : sheetMax,
+    ...(matching ? { height: layout.height, flex: -1 } : {}),
   };
-  const panelOffsetY = Platform.OS === 'web' ? 17.5 : 15;
+  const panelOffsetY = matching ? 0 : Platform.OS === 'web' ? 17.5 : 15;
   const imageWidth = Math.max(0, panelWidth - 44);
   const cartCount = cart.reduce((count, line) => count + line.quantity, 0);
 
@@ -288,17 +299,13 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
     recommendations={<SuggestedProductsRail items={suggestedProducts.slice().sort((a,b)=>Number(b.inStock)-Number(a.inStock)).slice(0,6)} width={panelWidth-32} money={money} onOpen={sheet.open} initialOffset={sheet.initialView.recommendationsOffset} onOffset={offset=>sheet.remember({recommendationsOffset:offset})}/> }
   />;
 
-  return <SafeAreaView edges={[]} style={styles.overlay}>
-    <Animated.View {...panResponder.panHandlers} nativeID="storefront-product-panel" style={animatedSheetStyle}>
+  return <ProductOverlay enabled={matching}><SafeAreaView edges={[]} style={[styles.overlay, matching && { justifyContent: 'flex-end', paddingTop: layout.top, bottom: layout.bottom - 8, paddingBottom: 8 }]}>
+    <Animated.View ref={panelRootRef} {...panResponder.panHandlers} nativeID="storefront-product-panel" style={animatedSheetStyle}>
       <View style={styles.topBar}>
-        <Pressable style={[styles.headerButton, { backgroundColor: brand.primaryDark }]} onPress={close}
-          hitSlop={6} accessibilityRole="button" accessibilityLabel={t('Voltar à loja', 'Volver a la tienda')}>
-          <Ionicons name="arrow-back" size={22} color={brand.onPrimary} />
-        </Pressable>
+        <View style={styles.headerButton} />
         <Text style={styles.topTitle} numberOfLines={1}>{category?.name || product.name}</Text>
-        <Pressable style={[styles.headerButton, { backgroundColor: brand.primaryDark }]} onPress={() => router.push('/cart')}
-          hitSlop={6} accessibilityRole="button" accessibilityLabel={`${t('Ver carrinho', 'Ver carrito')}, ${cartCount}`}>
-          <Ionicons name="cart" size={21} color={brand.onPrimary} />
+        <Pressable style={styles.headerButton} onPress={close} hitSlop={6} accessibilityRole="button" accessibilityLabel="Cerrar detalle">
+          <Ionicons name="close" size={20} color={brand.primaryDark} />
         </Pressable>
       </View>
       {swipeHints}
@@ -386,9 +393,10 @@ function ProductDetail({ seenProductIds, product, sheet }: { seenProductIds: Ref
         </View>
         {recommendations}
       </ScrollView>
+      {Platform.OS === 'web' && storefrontConfig.domain === 'tienda-dev.uonify.com' && <ScrollArrows root={panelRootRef} />}
     </Animated.View>
     {swipeDecision}
-  </SafeAreaView>;
+  </SafeAreaView></ProductOverlay>;
 }
 
 const styles = StyleSheet.create({
