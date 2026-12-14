@@ -14,6 +14,7 @@ import { ProductImage } from './ProductImage';
 import { useCartFeedback } from './CartFeedback';
 import { usePanResponder } from './usePanResponder';
 import './product-card-touch.css';
+import { lockProductDragScroll } from '../lock-product-drag-scroll';
 
 // Let a vertical gesture belong to the native product/page scroll containers.
 export function ProductCard({ product, standaloneVariant, width, featured = false, compact = false, row = false, rowAccent, searchResult }: { product: Product; standaloneVariant?: ProductVariant; width: number | string; featured?: boolean; compact?: boolean; row?: boolean; rowAccent?: string; searchResult?: { favorite: boolean; toggleFavorite: () => void; ink: string } }) {
@@ -72,15 +73,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
   const holdPoint = useRef({ x: 0, y: 0 });
   const [dragArmed, setDragArmed] = useState(false);
   const dropPending = useRef(false);
-  // A long press owns the touch gesture until release; ordinary scrolling stays native.
-  useEffect(() => {
-    if (Platform.OS !== 'web' || !dragArmed) return;
-    const preventPageScroll = (event: TouchEvent) => {
-      if (event.cancelable) event.preventDefault();
-    };
-    document.addEventListener('touchmove', preventPageScroll, { passive: false });
-    return () => document.removeEventListener('touchmove', preventPageScroll);
-  }, [dragArmed]);
+  const releaseScroll = useRef<(() => void) | null>(null);
   const suppressProductTap = useCallback(() => {
     suppressProductTapRef.current = true;
     if (suppressTapTimer.current) clearTimeout(suppressTapTimer.current);
@@ -93,6 +86,8 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     holdPoint.current = { x: touch?.pageX ?? point.pageX ?? 0, y: touch?.pageY ?? point.pageY ?? 0 };
     if (holdTimer.current) clearTimeout(holdTimer.current);
     holdTimer.current = setTimeout(() => {
+      releaseScroll.current?.();
+      releaseScroll.current = Platform.OS === 'web' ? lockProductDragScroll() : null;
       setDragArmed(true);
       suppressProductTap();
       feedback.startDrag(holdPoint.current, image || undefined);
@@ -102,6 +97,8 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
   const endHold = useCallback(() => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
     holdTimer.current = null;
+    releaseScroll.current?.();
+    releaseScroll.current = null;
     setDragArmed(false);
     if (!dragging.current) {
       feedback.clearDrag();
@@ -119,6 +116,8 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
   }, [dragArmed]);
   const dropAtCart = useCallback((point: { x: number; y: number }) => {
     if (dropPending.current) return;
+    releaseScroll.current?.();
+    releaseScroll.current = null;
     dropPending.current = true;
     dragging.current = false;
     suppressProductTap();
@@ -132,6 +131,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     });
   }, [feedback, performAdd, suppressProductTap]);
   useEffect(() => () => {
+    releaseScroll.current?.();
     if (holdTimer.current) clearTimeout(holdTimer.current);
     if (suppressTapTimer.current) clearTimeout(suppressTapTimer.current);
   }, []);
