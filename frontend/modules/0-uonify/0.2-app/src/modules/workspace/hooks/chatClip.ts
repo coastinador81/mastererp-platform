@@ -76,6 +76,8 @@ export interface UseChatClipResult {
   card: EstudioCard | null;
   /** El texto del error o, en `delivering`, lo que el cliente tiene que hacer (reconectar). */
   message: string | null;
+  /** 14-12: el permiso de Google caducó: la tarjeta ofrece «Volver a conectar Google». */
+  needsGoogle: boolean;
   /** Ya hay trabajo: un error deja de ser «Para crear». */
   hasJob: boolean;
   /** «Crear»: authorize y confirmations, y después el sondeo. Solo desde `plan`. */
