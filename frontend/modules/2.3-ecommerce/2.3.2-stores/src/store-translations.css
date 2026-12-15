@@ -11,3 +11,10 @@
 .store-translations-module .translation-source { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--finance-muted,#667085); font-size: 14px; }
 .store-translations-module .payment-form-actions { flex-wrap: wrap; }
 @media(max-width:700px) { .store-translations-module form { padding: 16px; } .store-translations-module .payment-fields,.store-translations-module .translation-row { grid-template-columns: minmax(0,1fr); } }
+
+.store-translations-module .translation-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.store-translations-module .translation-toolbar .ops-button { display:inline-flex; align-items:center; justify-content:center; flex:0 1 auto; width:auto; min-height:40px; padding:8px 12px; font-size:14px; font-weight:500; line-height:1.4; }
+.store-translations-module .translation-import { position:relative; cursor:pointer; overflow:hidden; }
+.store-translations-module .translation-file-input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+.store-translations-module .translation-import:focus-within { outline:2px solid var(--uon-color-primary,#096bdc); outline-offset:2px; }
+.store-translations-module fieldset { min-width:0; }

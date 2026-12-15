@@ -694,3 +694,9 @@ proveedores integrados usan su flujo de confirmación. La declaración no se gua
 en el borrador de sesión, y se borra al cambiar de método. Depende de Database 192
 y la API Ecommerce actualizada; ejecutar las pruebas SQL en PostgreSQL desechable
 antes de publicar. Validar en navegador el alta, envío y revisión de un método.
+
+La transferencia internacional muestra titular, datos bancarios e instrucciones
+en el checkout y, si la tienda lo configura, en la confirmación. Esta última usa
+el snapshot devuelto por el servidor, no datos del catálogo que puedan quedar
+antiguos. No pide declarar un pago ya realizado para crear el pedido. Los estados
+de pago visibles al comprador no presuponen que el comercio contrató Finanzas.

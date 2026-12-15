@@ -7,8 +7,9 @@ export default function StoreTranslations({ configuration = {}, domain, onDirty 
   const initial = configuration.localization?.messages || {};
   const languages = storeLanguageOptions(configuration);
   const [messages, setMessages] = useState(initial);
-  const [sourceLocale, setSourceLocale] = useState(() => resolveLocalization(configuration, undefined, domain === 'salascorreia.pt' ? 'pt-PT' : 'es-ES').baseLocale);
-  const [targetLocale, setTargetLocale] = useState(sourceLocale === 'pt-PT' ? 'es-ES' : 'pt-PT');
+  const sourceLocale = 'es-ES';
+  const baseLocale = resolveLocalization(configuration, undefined, domain === 'salascorreia.pt' ? 'pt-PT' : 'es-ES').baseLocale;
+  const [targetLocale, setTargetLocale] = useState(baseLocale.startsWith('es-') ? 'pt-PT' : baseLocale);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
   const [pendingOnly, setPendingOnly] = useState(false);
@@ -49,13 +50,13 @@ export default function StoreTranslations({ configuration = {}, domain, onDirty 
   return <>
     <input type="hidden" name="translationMessages" value={JSON.stringify(messages)} />
     <div className="payment-fields">
-      <label>Idioma original<select value={sourceLocale} onChange={selectLanguage(setSourceLocale)}>{languages.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
-      <label>Traducir a<select value={targetLocale} onChange={selectLanguage(setTargetLocale)}>{languages.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
+      <label>Idioma original del sistema<input value="Español" readOnly /></label>
+      <label>Traducir a<select value={targetLocale} onChange={selectLanguage(setTargetLocale)}>{languages.filter(item => !item.code.startsWith('es-')).map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
       <label>Buscar texto<input value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} /></label>
       <label><input type="checkbox" checked={pendingOnly} onChange={event => { setPendingOnly(event.target.checked); setPage(0); }} /> Solo pendientes</label>
     </div>
-    <p>Textos de la interfaz de compra. Los productos y categorías conservan su contenido original. Guardar traducciones publica las modificaciones de esta tienda.</p>
-    <div className="payment-form-actions"><button type="button" className="ops-button secondary" onClick={download}>Exportar lote JSON</button><label>Importar lote JSON<input type="file" accept="application/json,.json" onChange={upload} /></label><button type="button" className="ops-button secondary" onClick={() => { setMessages(initial); onDirty(); }}>Descartar traducciones sin guardar</button></div>
+    <p>Origen: español. Traduce los textos de la interfaz de compra al idioma de la tienda. Los productos y categorías conservan su contenido original. Guardar traducciones publica las modificaciones de esta tienda.</p>
+    <div className="translation-toolbar"><button type="button" className="ops-button secondary" onClick={download}>Exportar lote JSON</button><label className="ops-button secondary translation-import">Importar lote JSON<input className="translation-file-input" aria-label="Importar lote JSON" type="file" accept="application/json,.json" onChange={upload} /></label><button type="button" className="ops-button secondary" onClick={() => { setMessages(initial); onDirty(); }}>Descartar traducciones sin guardar</button></div>
     <p>La importación completa campos sin personalizar y conserva los textos personalizados existentes.</p>
     {error && <p role="alert" className="notice error">{error}</p>}
     {selected.map(id => <label key={`${targetLocale}:${id}`} className="translation-row">

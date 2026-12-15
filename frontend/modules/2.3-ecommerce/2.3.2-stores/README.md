@@ -92,3 +92,14 @@ configuración heredada cuando la tienda ya la tiene, con nombre visible editabl
 No se migra ni elimina su identidad interna. La tarjeta del método personalizado
 explica la revisión manual y permanece separada de los proveedores automáticos.
 Requiere Database 192 y la API antes de publicar el frontend.
+
+## Origen de traducciones y datos bancarios
+
+La página Traducciones mantiene español como origen y portugués como destino
+inicial para Salas; el idioma base publicado de la tienda sigue siendo pt-PT.
+La barra de importación/exportación usa controles compactos, sin el input de
+archivo nativo extendido. Transferencia bancaria admite el formulario
+internacional dentro del método existente. Una configuración bancaria heredada
+se conserva hasta pulsar Actualizar datos bancarios al formato internacional.
+El plazo automático de reserva no se publica como opción: aún no existe un
+proceso automático que cancele pedidos por vencimiento.

@@ -431,5 +431,17 @@
   "storefront.fe3a5830e39c37c50b08": "Produtos disponíveis nesta loja.",
   "storefront.fe9ef27614974f8329b7": "Só ofertas",
   "storefront.92cc3809a2292deee0d0": "Pagamento manual: aguarda verificação pela loja.",
-  "storefront.07e8d062bb31912da21e": "Reveja a referência (4–40 caracteres) e os dados obrigatórios. Os telefones devem incluir + e o indicativo do país."
+  "storefront.07e8d062bb31912da21e": "Reveja a referência (4–40 caracteres) e os dados obrigatórios. Os telefones devem incluir + e o indicativo do país.",
+  "storefront.2a678b4268bd8209056c": "Pagamento por transferência bancária",
+  "storefront.3b3eca96d13bb537ba17": "Efetue a transferência com estes dados. A encomenda aguarda pagamento até a loja confirmar a receção.",
+  "storefront.c02d968746bc90125dbc": "Titular da conta",
+  "storefront.114b4d276c734689b227": "Dados da conta",
+  "storefront.7e8f6264b4ca2cff8229": "Morada do banco",
+  "storefront.d4dd35528484051511d9": "Número da encomenda para identificar a transferência",
+  "storefront.47d0a2b1d3ba375b6617": "Copiar dados bancários",
+  "storefront.b954b8d1f9331a347e87": "Dados copiados",
+  "storefront.d1573e076a6385a53d6e": "Não foi possível copiar. Selecione os dados para os copiar.",
+  "storefront.2a6b13512b7778678afa": "A aguardar verificação do pagamento",
+  "storefront.2a666f43e325325a5cd8": "Pagamento validado",
+  "storefront.9e6c6b11182eb5449b2f": "Pagamento rejeitado"
 }

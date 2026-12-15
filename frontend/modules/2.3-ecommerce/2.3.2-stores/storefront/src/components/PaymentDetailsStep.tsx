@@ -10,7 +10,7 @@ import { bankNameForCode, formatPagoMovilClipboard, formatTransferClipboard, par
 import { useBrand } from '../brand';
 
 type Props={configuration?:StoreConfiguration;method:PaymentMethod;phase:'instructions'|'report';reference:string;payer:PayerDetails;total:number;onReference:(value:string)=>void;onPayer:(value:PayerDetails)=>void};
-const recipientFor=(method:PaymentMethod,configuration?:StoreConfiguration):PaymentRecipient|null|undefined=>method==='mobile'?configuration?.paymentDetails?.mobilePayment:configuration?.paymentDetails?.bankTransfer;
+const recipientFor=(method:PaymentMethod,configuration?:StoreConfiguration):PaymentRecipient|null|undefined=>{const recipient=method==='mobile'?configuration?.paymentDetails?.mobilePayment:configuration?.paymentDetails?.bankTransfer;return recipient&&'schemaVersion' in recipient?null:recipient;};
 const amount=(total:number,configuration?:StoreConfiguration)=>{const rate=Number(configuration?.exchangeRate?.rate);return Number.isFinite(rate)&&rate>0?total*rate:null;};
 
 

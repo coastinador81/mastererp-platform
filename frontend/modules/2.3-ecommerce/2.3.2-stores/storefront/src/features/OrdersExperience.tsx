@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import {BankTransferInstructions} from '../components/BankTransferInstructions';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -112,6 +113,7 @@ export function OrderDetailExperience({ id }: { id?: string }) {
     <OrderTracking key={order.id} order={order} pickup={pickup} />
     <View style={[styles.deliveryCard,{backgroundColor:brand.primarySoft}]}><Ionicons name={pickup ? 'storefront-outline' : 'bicycle-outline'} size={28} color={brand.primary} /><View style={styles.flex}><Text style={styles.cardLabel}>{pickup ? t("storefront.14a6e1760ab78f650e11") : t("storefront.079de13c3420a99f996d")}</Text><Text style={[styles.cardValue, { color: brand.primary }]}>{deliveryName}</Text><Text style={styles.cardHelp}>{typeof deliveryAddress === 'string' && deliveryAddress.trim() ? deliveryAddress : t("storefront.9ac7be1c5978cdcf68f2")}</Text></View></View>
     <View style={styles.infoCard}><Ionicons name="card-outline" size={23} color={brand.primaryDark} /><View style={styles.flex}><Text style={styles.cardLabel}>{t("storefront.ab82f0014ee49bcdcd02")}</Text><Text style={styles.infoValue}>{paymentLabel(payment.method, payment.name, pickup)}</Text><Text style={styles.cardHelp}>{paymentStatus(payment.status)}{payment.reference ? ` · Ref. ${payment.reference}` : ''}</Text></View></View>
+    {payment.format==='bank-transfer-v2'?<BankTransferInstructions recipient={payment.recipient} orderNumber={order.number}/>:null}
     <Text style={styles.sectionTitle}>{t("storefront.0ae318f9c9a50cf8eade")}</Text><View style={styles.summary}>{order.items.map(item => <View key={item.id} style={styles.summaryRow}><Text style={styles.itemName}>{item.name} ×{item.quantity}</Text><Text style={styles.itemPrice}>{money(Number(item.subtotal), order.currency)}</Text></View>)}<View style={styles.divider} /><View style={styles.summaryRow}><Text style={styles.itemName}>Subtotal</Text><Text style={styles.itemPrice}>{money(subtotal, order.currency)}</Text></View><View style={styles.summaryRow}><Text style={styles.itemName}>Entrega</Text><Text style={styles.itemPrice}>{money(deliveryFee, order.currency)}</Text></View><View style={styles.totalRow}><Text style={styles.totalLabel}>Total</Text><Text style={[styles.total,{color:brand.primaryDark}]}>{money(Number(order.total), order.currency)}</Text></View></View>
     <OrderSupportButton phone={catalog?.store.configuration?.customerSupport?.whatsapp} number={order.number} />
   </View></Screen>;
@@ -131,7 +133,7 @@ function LoginCard({ onLogin }: { onLogin: () => void }) {
   </View>;
 }
 function paymentLabel(value: unknown, name?: unknown, pickup = false) { return value === 'stripe' ? t("storefront.f69ba161f14a4d8b9cb2") : value === 'paypal' ? 'PayPal' : value === 'custom' && typeof name === 'string' && name ? name : value === 'mobile' ? 'Pago móvil' : value === 'transfer' ? 'Transferencia bancaria' : value === 'cash' ? (pickup ? t("storefront.d527f1ef11f5ccae65fa") : t("storefront.71bf396972928a564f43")) : value === 'pos' ? 'Punto de venta' : 'Por confirmar'; }
-function paymentStatus(value: unknown) { if (value === 'PAID' || value === 'SUCCEEDED') return t("storefront.1836dc39c633171185c6"); if (value === 'PENDING_PAYMENT') return t("storefront.4986775f1db9084eea1c"); return value === 'PENDING_VERIFICATION' ? 'En espera de validación de Finanzas' : value === 'PENDING_COLLECTION' ? 'Pendiente de cobro' : value === 'VALIDATED' || value === 'APPROVED' ? 'Pago validado por Finanzas' : value === 'REJECTED' ? 'Pago rechazado por Finanzas' : String(value || 'Estado por confirmar'); }
+function paymentStatus(value: unknown) { if (value === 'PAID' || value === 'SUCCEEDED') return t("storefront.1836dc39c633171185c6"); if (value === 'PENDING_PAYMENT') return t("storefront.4986775f1db9084eea1c"); return value === 'PENDING_VERIFICATION' ? t('storefront.2a6b13512b7778678afa') : value === 'PENDING_COLLECTION' ? 'Pendiente de cobro' : value === 'VALIDATED' || value === 'APPROVED' ? t('storefront.2a666f43e325325a5cd8') : value === 'REJECTED' ? t('storefront.9e6c6b11182eb5449b2f') : String(value || 'Estado por confirmar'); }
 
 
 const styles = StyleSheet.create({

@@ -431,5 +431,17 @@
   "storefront.fe3a5830e39c37c50b08": "Productos disponibles en esta tienda.",
   "storefront.fe9ef27614974f8329b7": "Solo ofertas",
   "storefront.92cc3809a2292deee0d0": "Pago manual: pendiente de verificación por el comercio.",
-  "storefront.07e8d062bb31912da21e": "Revisa la referencia (4–40 caracteres) y los datos requeridos. Los teléfonos deben incluir + y el código del país."
+  "storefront.07e8d062bb31912da21e": "Revisa la referencia (4–40 caracteres) y los datos requeridos. Los teléfonos deben incluir + y el código del país.",
+  "storefront.2a678b4268bd8209056c": "Pago por transferencia bancaria",
+  "storefront.3b3eca96d13bb537ba17": "Realiza la transferencia con estos datos. El pedido seguirá pendiente hasta que el comercio compruebe el ingreso.",
+  "storefront.c02d968746bc90125dbc": "Titular de la cuenta",
+  "storefront.114b4d276c734689b227": "Datos de la cuenta",
+  "storefront.7e8f6264b4ca2cff8229": "Dirección del banco",
+  "storefront.d4dd35528484051511d9": "Número de pedido para identificar la transferencia",
+  "storefront.47d0a2b1d3ba375b6617": "Copiar datos bancarios",
+  "storefront.b954b8d1f9331a347e87": "Datos copiados",
+  "storefront.d1573e076a6385a53d6e": "No se pudo copiar. Selecciona los datos para copiarlos.",
+  "storefront.2a6b13512b7778678afa": "En espera de comprobar el pago",
+  "storefront.2a666f43e325325a5cd8": "Pago validado",
+  "storefront.9e6c6b11182eb5449b2f": "Pago rechazado"
 }

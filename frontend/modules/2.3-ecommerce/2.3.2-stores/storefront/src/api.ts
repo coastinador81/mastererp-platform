@@ -237,7 +237,7 @@ export async function submitCheckout(lines: CartLine[], address: CustomerAddress
     body: JSON.stringify(requestBody),
   });
   if (paymentMethod !== 'stripe' && paymentMethod !== 'paypal') clearCheckoutKey(storageKey);
-  return result as { id: string; number: string; total: number; currency: string };
+  return result as { id: string; number: string; total: number; currency: string; payment?:Record<string,unknown> };
 }
 
 export function clearCheckoutKey(storageKey = `mastererp.storefront.checkout-key:${storefrontConfig.tenant}:${storefrontConfig.domain}`) {

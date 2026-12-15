@@ -5,6 +5,8 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { createPayPalOrder, createStripeCheckoutSession, loadAddresses, loadCatalog, loadDeliveryMethods, loadDeliveryQuote, loadPaymentMethods, submitCheckout } from '../api';
 import { startLogin } from '../auth';
 import { manualMethod, manualReferenceValid, manualFieldsValid } from '../../../../src/manual-payments.mjs';
+import { isGenericBankTransfer } from '../../../../src/bank-transfer.mjs';
+import { BankTransferInstructions } from '../components/BankTransferInstructions';
 import { CustomPaymentStep } from '../components/CustomPaymentStep';
 import { PaymentDetailsStep } from '../components/PaymentDetailsStep';
 import { PaymentMethods, paymentLabel, paymentMethodConfigured } from '../components/PaymentMethods';
@@ -39,7 +41,7 @@ export function CheckoutExperience(){
   const brand=useBrand();
   const[addresses,setAddresses]=useState<CustomerAddress[]>([]),[selected,setSelected]=useState<CustomerAddress|null>(null),[deliverySelected,setDeliverySelected]=useState(false);
   const[deliveryMethods,setDeliveryMethods]=useState<DeliveryMethod[]>([]),[selectedDelivery,setSelectedDelivery]=useState<DeliveryMethod|null>(null);
-  const[method,setMethod]=useState<PaymentMethod>((restoredChoices?.payment || 'cash') as PaymentMethod),[paymentChosen,setPaymentChosen]=useState(Boolean(restoredChoices?.payment)),[reference,setReference]=useState(''),[error,setError]=useState(''),[submitting,setSubmitting]=useState(false),[receipt,setReceipt]=useState<{ id: string; number: string; total: number; currency: string } | null>(null);
+  const[method,setMethod]=useState<PaymentMethod>((restoredChoices?.payment || 'cash') as PaymentMethod),[paymentChosen,setPaymentChosen]=useState(Boolean(restoredChoices?.payment)),[reference,setReference]=useState(''),[error,setError]=useState(''),[submitting,setSubmitting]=useState(false),[receipt,setReceipt]=useState<{ id: string; number: string; total: number; currency: string; payment?:Record<string,unknown> } | null>(null);
   const[payer,setPayer]=useState<PayerDetails>(EMPTY_PAYER),[savedMethods,setSavedMethods]=useState<CustomerPaymentMethod[]>([]),[quotedFee,setQuotedFee]=useState<number|null>(null),[quoteStatus,setQuoteStatus]=useState<ResourceStatus>('idle'),[quoteError,setQuoteError]=useState('');
   const lastPrivateLoadKey=useRef(''),lastDeliveryLoadKey=useRef('');
   const [quoteAttempt, setQuoteAttempt] = useState(0);
@@ -103,11 +105,13 @@ export function CheckoutExperience(){
   const quoteReady = isDeliveryQuoteCurrent(quoteStatus, quoteFor, quoteFingerprint, quotedFee);
   const validAddress = selectedDelivery?.type === 'PICKUP' || Boolean(selected?.address?.trim() && Number.isFinite(selected.latitude) && Number.isFinite(selected.longitude));
   const deliveryReady = Boolean(authenticated && selectedNode && deliverySelected && selectedDelivery && deliveryStatus === 'ready' && validAddress && quoteReady);
+  const genericTransfer = method==='transfer'&&isGenericBankTransfer(catalog?.store.configuration);
+  const requiresPayer=needsPayer(method)&&!genericTransfer,requiresReference=needsReference(method)&&!genericTransfer;
   const custom = manualMethod(catalog?.store.configuration,method);
   const referenceError = method.startsWith('custom:')
     ? (!manualReferenceValid(custom,reference.trim()) || !manualFieldsValid(custom,manualValues) ? t('storefront.07e8d062bb31912da21e') : '')
-    : needsReference(method) && !/^[0-9]{4,40}$/.test(reference.trim()) ? t("storefront.0b3f28142d1cc4e18061") : '';
-  const paymentError = referenceError || payerError(method, cleanPayer(method, payer));
+    : requiresReference && !/^[0-9]{4,40}$/.test(reference.trim()) ? t("storefront.0b3f28142d1cc4e18061") : '';
+  const paymentError = referenceError || (requiresPayer?payerError(method, cleanPayer(method, payer)):'');
   const paymentReady = paymentChosen && paymentMethodConfigured(method,catalog?.store.configuration) && !paymentError;
   const disableRemovalPrevention = usePreventRemove(submitting);
 
@@ -145,7 +149,7 @@ export function CheckoutExperience(){
       const current = await loadCatalog(selectedNode);
       const invalid = cart.find(line => !Number.isInteger(line.quantity) || line.quantity < 1 || cartLineAvailability(current, line) < line.quantity);
       if (invalid) return setError(t("storefront.d76b56d2039f63589e60"));
-      const order = await submitCheckout(cart, selected, method, reference.trim(), cleanPayer(method, payer), selectedNode, selectedDelivery, manualValues);
+      const order = await submitCheckout(cart, selected, method, reference.trim(), requiresPayer?cleanPayer(method, payer):undefined, selectedNode, selectedDelivery, manualValues);
       if (!order || typeof order.id !== 'string' || !order.id.trim() || typeof order.number !== 'string' || !order.number.trim() || !Number.isFinite(order.total) || !/^[A-Z]{3}$/.test(order.currency)) throw new Error('invalid_order_response');
       if (method === 'paypal' || method === 'stripe') {
         const url = method === 'paypal' ? await createPayPalOrder(order.id) : await createStripeCheckoutSession(order.id);
@@ -183,14 +187,15 @@ export function CheckoutExperience(){
     {paymentStatus === 'loading' && <ResourceNotice icon="time-outline" text={t("storefront.7a271226b876e76361ae")} />}
     {paymentStatus === 'error' && <ResourceError text={t("storefront.5d675a1e948eab510b38")} onRetry={() => void refreshPaymentMethods()} />}
     <PaymentMethods configuration={catalog?.store.configuration} method={paymentChosen ? method : undefined} onMethod={chooseMethod} />
-    {paymentChosen && needsPayer(method) && <>
+    {paymentChosen && requiresPayer && <>
       <PaymentDetailsStep configuration={catalog?.store.configuration} method={method} phase="instructions" reference={reference} payer={payer} total={total} onReference={setReference} onPayer={setPayer} />
       <PaymentDetailsStep configuration={catalog?.store.configuration} method={method} phase="report" reference={reference} payer={payer} total={total} onReference={setReference} onPayer={setPayer} />
     </>}
-    {paymentChosen && needsReference(method) && !needsPayer(method) && <CustomPaymentStep method={custom} reference={reference} onReference={setReference} values={manualValues} onValue={(id,value)=>setManualValues(current=>({...current,[id]:value}))} />}
+    {paymentChosen && requiresReference && !requiresPayer && <CustomPaymentStep method={custom} reference={reference} onReference={setReference} values={manualValues} onValue={(id,value)=>setManualValues(current=>({...current,[id]:value}))} />}
+    {paymentChosen && genericTransfer && <BankTransferInstructions recipient={catalog?.store.configuration?.paymentDetails?.bankTransfer}/>}
     {paymentChosen && paymentError && <Text accessibilityRole="alert" style={styles.error}>{paymentError}</Text>}
   </>;
-  if (receipt) return <Screen background={colors.canvas}><OrderSuccess {...receipt} paid={false} payment={method === 'cash' && selectedDelivery?.type === 'PICKUP' ? t("storefront.874e4acb1c42fa46005f") : paymentLabel(method, catalog?.store.configuration)} verification={needsReference(method)} /></Screen>;
+  if (receipt) return <Screen background={colors.canvas}><OrderSuccess {...receipt} paid={false} payment={method === 'cash' && selectedDelivery?.type === 'PICKUP' ? t("storefront.874e4acb1c42fa46005f") : paymentLabel(method, catalog?.store.configuration)} verification={requiresReference} />{receipt.payment?.format==='bank-transfer-v2'?<BankTransferInstructions recipient={receipt.payment.recipient} orderNumber={receipt.number} confirmation/>:null}</Screen>;
   if(!cart.length)return <Screen><View style={styles.success}><Ionicons name="cart-outline" size={52} color={brand.primary}/><Text style={styles.successTitle}>{t("storefront.1980ec19c5cfd4e54469")}</Text><Pressable style={[styles.primary,{backgroundColor:brand.primary}]} onPress={()=>router.replace('/catalog')}><Text style={styles.primaryText}>{t("storefront.d65978ca1faaf81196fb")}</Text></Pressable></View></Screen>;
   return <Screen><View style={styles.fastPage}>
     <Text accessibilityRole="header" style={[styles.fastTitle, { color: brand.primaryDark }]}>{t("storefront.49fc1de45e9c722304b7")}</Text>
