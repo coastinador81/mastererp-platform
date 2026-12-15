@@ -1,10 +1,33 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import {
   DEFAULT_NEXT_PIECE, getEstudioModels, getEstudioNextPiece, nextPieceLabel, saveEstudioNextPiece, totalEur,
   type EstudioModels, type EstudioNextPiece,
 } from '../../api/estudioNextPiece';
 import '../../styles/estudio-next-piece.css';
+import { visibleBottom } from '../../hooks/uiStore';
+import { pickerPlacement, toBox } from '../../model/placement';
+
+const PANEL_MAX = 560;
+
+/**
+ * 15-12-2026 (dueño, captura): en el inicio la caja del chat está en medio de la pantalla y el panel, abierto hacia
+ * arriba con un alto fijo, se salía por arriba y cortaba «Auto (Uony)». Se coloca como los menús de IA: encima si
+ * cabe, debajo si hay más sitio, y nunca más alto que el espacio libre (con su propio desplazamiento).
+ */
+function placePanel(panel: HTMLElement, chip: HTMLElement): void {
+  const form = chip.closest('.composer') ?? chip.parentElement ?? chip;
+  panel.style.animation = 'none';
+  const place = pickerPlacement({
+    picker: toBox(chip), form: toBox(form), menu: toBox(panel),
+    viewportHeight: visibleBottom(), viewportWidth: window.innerWidth,
+    scrollHeight: panel.scrollHeight, desired: PANEL_MAX,
+    landing: Boolean(form.closest('.focus-hero')),
+  });
+  panel.style.animation = '';
+  panel.classList.toggle('composer-popover-below', place.below);
+  panel.style.maxHeight = `${place.maxHeight}px`;
+}
 
 const KINDS: { id: EstudioNextPiece['kind']; label: string }[] = [
   { id: 'image', label: 'Imagen' }, { id: 'video', label: 'Vídeo' }, { id: 'voice', label: 'Voz' }, { id: 'music', label: 'Música' },
@@ -65,6 +88,8 @@ export function EstudioNextPiece() {
   const [models, setModels] = useState<EstudioModels | null>(null);
   const panelId = useId();
   const wrapper = useRef<HTMLDivElement>(null);
+  const chip = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -84,6 +109,14 @@ export function EstudioNextPiece() {
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey); };
   }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const place = () => { if (panel.current && chip.current) placePanel(panel.current, chip.current); };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open, models, value.kind]);
 
   const change = (next: Partial<EstudioNextPiece>) => {
     const previous = value;
@@ -112,14 +145,14 @@ export function EstudioNextPiece() {
 
   return (
     <div className="estudio-next" ref={wrapper}>
-      <button type="button" className="estudio-next-chip" aria-expanded={open} aria-controls={panelId}
+      <button ref={chip} type="button" className="estudio-next-chip" aria-expanded={open} aria-controls={panelId}
         aria-label={`Ajustes de la próxima pieza: ${nextPieceLabel(value)}`} data-tooltip={nextPieceLabel(value)} onClick={() => setOpen(current => !current)}>
         <SlidersHorizontal size={15} strokeWidth={1.8} aria-hidden="true" />
         <span>{nextPieceLabel(value)}</span>
         <ChevronDown size={14} strokeWidth={1.8} aria-hidden="true" />
       </button>
       {open ? (
-        <section className="estudio-next-panel" id={panelId} role="dialog" aria-label="Ajustes de la próxima pieza">
+        <section ref={panel} className="estudio-next-panel" id={panelId} role="dialog" aria-label="Ajustes de la próxima pieza">
           <p className="estudio-next-title">Ajustes de la próxima pieza</p>
           <Choice label="Tipo" options={KINDS} value={value.kind} onChange={changeKind} />
           {visual ? <Choice label="Proporción" options={ASPECTS} value={value.aspect} onChange={aspect => change({ aspect })} /> : null}
