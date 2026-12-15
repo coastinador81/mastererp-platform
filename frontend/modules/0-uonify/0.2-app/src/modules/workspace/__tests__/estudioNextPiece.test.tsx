@@ -85,11 +85,11 @@ describe('ajustes de la próxima pieza (como Flow)', () => {
     const rect = (top: number, bottom: number) => ({ top, bottom, left: 400, right: 800, width: 400, height: bottom - top, x: 400, y: top, toJSON: () => ({}) });
     const { container } = render(<div className="focus-hero"><div className="composer"><EstudioNextPiece /></div></div>);
     const chip = await screen.findByRole('button', { name: /Ajustes de la próxima pieza/ });
-    chip.getBoundingClientRect = () => rect(480, 510);
-    (container.querySelector('.composer') as HTMLElement).getBoundingClientRect = () => rect(420, 560);
+    chip.getBoundingClientRect = () => rect(400, 430);
+    (container.querySelector('.composer') as HTMLElement).getBoundingClientRect = () => rect(300, 440);
     fireEvent.click(chip);
     const panel = await screen.findByRole('dialog', { name: 'Ajustes de la próxima pieza' });
     expect(panel).toHaveClass('composer-popover-below');
-    expect(Number.parseInt(panel.style.maxHeight, 10)).toBeLessThanOrEqual(window.innerHeight - 510 - 30);
+    expect(Number.parseInt(panel.style.maxHeight, 10)).toBeLessThanOrEqual(window.innerHeight - 440 - 30);
   });
 });
