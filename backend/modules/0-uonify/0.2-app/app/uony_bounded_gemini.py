@@ -51,6 +51,11 @@ QUICK_FIRST_CHUNK_MS = 8_000
 QUICK_FIRST_CHUNK_MODELS = frozenset({'gemini-3.5-flash', 'gemini-3.5-flash-lite',
                                       'gemini-3.8-flash'})
 
+# Relevo entre Flash (15-12-2026, ai-dev: 3.8 Flash dio 504 en la última llamada y el turno se perdió). Un fallo
+# pasajero de Google (5xx, 429, red) en una llamada de Flash pasa al otro Flash, que tiene su propia capacidad, al
+# momento y sin pausa; el resto del turno sigue en él. Misma calidad; nunca a Lite. No toca el arranque rápido.
+FLASH_RELAY = {'gemini-3.8-flash': 'gemini-3.5-flash', 'gemini-3.5-flash': 'gemini-3.8-flash'}
+
 SKIP_SIGNATURE = b'skip_thought_signature_validator'
 
 
@@ -224,6 +229,11 @@ class _BoundedGemini(Gemini):
                     # en cualquier llamada del turno, pasa al relevo en vez de repetir.
                     self._start_relay(request, mid_turn=ordinal > 1)
                     wait = 0
+                elif (wait is not None and not self._relay and not isinstance(error, StreamTimeout)
+                        and (request.model or self.model) in FLASH_RELAY):
+                    self._start_relay(request, mid_turn=ordinal > 1,
+                                      to=FLASH_RELAY[request.model or self.model])
+                    wait = 0
                 if (wait is not None and self._policy and
                         attempt <= self._policy.retries_for(kind) and self._policy.fits(wait)
                         and (not self._ledger or self._ledger.retries_left() > 0)):
@@ -236,19 +246,19 @@ class _BoundedGemini(Gemini):
                     self._ledger.failed(ordinal, attempt, kind, code, elapsed)
                 raise
 
-    def _start_relay(self, request, mid_turn=False):
+    def _start_relay(self, request, mid_turn=False, to=RELAY_MODEL):
         """Gemini 4 did not start in time: this call and the rest go to RELAY_MODEL.
         Mid-turn, the history holds Gemini 4's thought signatures: they become the
         signature Google documents for a trace from another model (probado en
         Vertex 11-12: sin firma, 400; con ella, 200)."""
         logger.warning('ADK agent relay from=%s to=%s mid_turn=%s',
-                       request.model or self.model, RELAY_MODEL, mid_turn)
+                       request.model or self.model, to, mid_turn)
         if mid_turn:
             foreign_signatures(request.contents)
-        self._relay = request.model = RELAY_MODEL
-        self._usage['relayModel'] = RELAY_MODEL  # Read by finish; never persisted (safe_usage).
+        self._relay = request.model = to
+        self._usage['relayModel'] = to  # Read by finish; never persisted (safe_usage).
         if self._ledger is not None and hasattr(self._ledger, 'meta'):
-            self._ledger.meta = (RELAY_MODEL, *self._ledger.meta[1:])
+            self._ledger.meta = (to, *self._ledger.meta[1:])
 
     def _unresolved(self, *kinds):
         """A call that ends failed stays unresolved if an attempt of it may have

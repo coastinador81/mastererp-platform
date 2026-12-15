@@ -7,6 +7,7 @@ el recibo pequeño, nunca los bytes inline dentro de PostgreSQL.
 
 from dataclasses import dataclass
 import re
+import time
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -382,6 +383,11 @@ def veo_output_authorization(output_prefix, owner_user_id: str, attempt_id: str,
                                   tuple(allowed_output_buckets))
 
 
+# Solo imágenes (síncronas): códigos 5xx explícitos de Google que se repiten una vez (15-12-2026).
+IMAGE_RETRY_STATUS = frozenset({500, 502, 503, 504})
+IMAGE_RETRY_WAIT_SECONDS = 2.0
+
+
 def dispatch_once(reservation: dict, request, expected_request_sha256: str,
                   token: str, session: requests.Session, *,
                   input_binding: GoogleOwnedInputBinding | None = None,
@@ -389,7 +395,7 @@ def dispatch_once(reservation: dict, request, expected_request_sha256: str,
                   expected_project: str | None = None,
                   expected_location: str | None = None
                   ) -> GoogleDispatchResult:
-    """Envía exactamente un POST; timeout/5xx/200 ilegible quedan `unknown`.
+    """Envía un POST (dos solo si una imagen recibe un 5xx); timeout/5xx/200 ilegible quedan `unknown`.
 
     H5: `expected_project`/`expected_location` (de la autoridad del intento, los pasa el
     envelope en RC2; None en callers pre-wiring) atan el endpoint REHIDRATADO (untrusted)
@@ -498,6 +504,18 @@ def dispatch_once(reservation: dict, request, expected_request_sha256: str,
             'POST', request.endpoint,
             headers=headers,
             json=post_body, timeout=(10, 120), allow_redirects=False)
+        if (isinstance(request, ImageRequest)
+                and getattr(response, 'status_code', None) in IMAGE_RETRY_STATUS):
+            # 15-12-2026 (ai-dev, dueño): una imagen es una llamada síncrona; Google respondió con un 5xx
+            # explícito, así que no entregó la imagen y no la cobra (Vertex solo factura las respuestas 200).
+            # Un segundo POST, uno solo, en vez de dejar la pieza «creándose» sin fin. Timeout/red siguen
+            # siendo `unknown` sin repetir: ahí no hay respuesta que pruebe que no se generó.
+            response.close()
+            time.sleep(IMAGE_RETRY_WAIT_SECONDS)
+            response = session.request(
+                'POST', request.endpoint,
+                headers=headers,
+                json=post_body, timeout=(10, 120), allow_redirects=False)
     except requests.RequestException as error:
         network_error = type(error).__name__
     else:
