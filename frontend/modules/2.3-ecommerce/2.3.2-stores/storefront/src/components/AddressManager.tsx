@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { loadAddressSuggestions, loadAddresses, saveAddress, updateAddress } from '../api';
 import { colors, radii, spacing } from '../theme';
 import type { CustomerAddress } from '../types';
@@ -20,7 +20,7 @@ const saveError = (reason: unknown) => {
   return 'No pudimos guardar la dirección. Inténtalo nuevamente en unos minutos.';
 };
 
-export function AddressManager({ onBack, embedded = false, initialMode, authenticated = true, onAuthenticationRequired }: { onBack: () => void; embedded?: boolean; initialMode?:'manual'|'current'; authenticated?:boolean; onAuthenticationRequired?:()=>void }) {
+export function AddressManager({ onBack, embedded = false, initialMode, authenticated = true, onAuthenticationRequired, onSaved }: { onBack: () => void; embedded?: boolean; initialMode?:'manual'|'current'; authenticated?:boolean; onAuthenticationRequired?:()=>void; onSaved?:(address:CustomerAddress)=>void }) {
   const brand=useBrand();
   const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
   const [draft, setDraft] = useState<Draft>(EMPTY);
@@ -34,20 +34,29 @@ export function AddressManager({ onBack, embedded = false, initialMode, authenti
   const [message, setMessage] = useState('');
   type Suggestion = { display_name: string; lat: string; lon: string };
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [step,setStep]=useState(0);
+  const [invalidField,setInvalidField]=useState('');
+  const addressEdited=useRef(false);
+  const applyLocatedAddress=(value:string)=>{
+    if(addressEdited.current || !value.trim())return;
+    setDraft(current=>({...current,address:value.trim()}));
+    if(value.trim().length>=5)setStep(current=>Math.max(current,1));
+  };
+  const searchQuery=draft.address;
 
   useEffect(() => {
     let active=true;
     const timer=setTimeout(async()=>{
-      if(!formOpen || draft.address.trim().length<3){setSuggestions([]);return;}
+      if(initialMode || !formOpen || searchQuery.trim().length<3){setSuggestions([]);return;}
       if(!authenticated){setSuggestions([]);return;}
       try {
-        const results=await loadAddressSuggestions(draft.address);
+        const results=await loadAddressSuggestions(searchQuery);
         if(active)setSuggestions(results.map(item=>({display_name:item.display_name,lat:String(item.latitude),lon:String(item.longitude)})));
       } catch {if(active){setSuggestions([]);setMessage('No pudimos buscar la dirección. Puedes marcarla en el mapa.');}}
     },350);
     return ()=>{active=false;clearTimeout(timer);};
-  },[draft.address,formOpen,authenticated]);
-  const chooseSuggestion = (item: { display_name: string; lat: string; lon: string }) => { set('address', item.display_name); setLatitude(item.lat); setLongitude(item.lon); setSuggestions([]); };
+  },[searchQuery,formOpen,authenticated,initialMode]);
+  const chooseSuggestion = (item: { display_name: string; lat: string; lon: string }) => { applyLocatedAddress(item.display_name); setLatitude(item.lat); setLongitude(item.lon); setSuggestions([]); setMessage('La búsqueda puede señalar un sector. Ajusta el pin hasta la entrada de tu dirección.'); };
 
   const reload = async () => {
     try { setAddresses(await loadAddresses()); }
@@ -65,7 +74,7 @@ export function AddressManager({ onBack, embedded = false, initialMode, authenti
   }, [authenticated]);
 
   const open = (item: CustomerAddress | null) => {
-    setMenu(''); setMessage(''); setEditing(item); setFormOpen(true);
+    setMenu(''); setMessage(''); setEditing(item); setFormOpen(true); setStep(item ? 4 : 0); setInvalidField(''); addressEdited.current=Boolean(item?.address);
     setDraft(item ? { label: item.label, address: item.address, zone: item.zone, unit: item.unit || '', reference: item.reference || '', latitude: item.latitude, longitude: item.longitude, default: item.default } : EMPTY);
     setLatitude(item ? String(item.latitude) : '');
     setLongitude(item ? String(item.longitude) : '');
@@ -73,16 +82,19 @@ export function AddressManager({ onBack, embedded = false, initialMode, authenti
   const close = () => { if(initialMode){onBack();return;} setFormOpen(false); setEditing(null); setDraft(EMPTY); setLatitude(''); setLongitude(''); };
   const save = async () => {
     const lat = Number(latitude), lng = Number(longitude);
-    if (draft.address.trim().length < 5) return setMessage('Ingresa la dirección de entrega completa.');
-    if (draft.zone.trim().length < 2) return setMessage('Ingresa la zona de entrega.');
+    if (draft.address.trim().length < 5) {setInvalidField('address');return setMessage('Ingresa la dirección de entrega completa.');}
+    if (draft.zone.trim().length < 2) {setInvalidField('zone');setStep(value=>Math.max(value,1));return setMessage('Completa la dirección más específica.');}
     if (!latitude || !longitude || !Number.isFinite(lat) || !Number.isFinite(lng)) return setMessage('Selecciona el punto de entrega en el mapa.');
-    if (!draft.label.trim()) return setMessage('Escribe un nombre para esta dirección.');
+    if (!draft.label.trim()) {setInvalidField('label');return setMessage('Escribe un nombre para esta dirección.');}
     if(!authenticated){onAuthenticationRequired?.();return;}
     setSaving(true); setMessage('');
     const payload = { ...draft, label: draft.label.trim(), address: draft.address.trim(), zone: draft.zone.trim(), latitude: lat, longitude: lng, default: editing?.default || addresses.length === 0 };
     try {
-      if (editing) await updateAddress({ ...payload, id: editing.id, version: editing.version });
-      else await saveAddress(payload);
+      const result=(editing ? await updateAddress({...payload,id:editing.id,version:editing.version}) : await saveAddress(payload)) as {id?:unknown;version?:unknown};
+      if(onSaved){
+        if(typeof result?.id!=='string' || !result.id || typeof result.version!=='number' || !Number.isInteger(result.version))throw new Error('invalid_address_response');
+        onSaved({...payload,id:result.id,version:result.version});return;
+      }
       close(); await reload(); setMessage(editing ? 'Dirección actualizada.' : 'Dirección guardada.');
     } catch (reason) { setMessage(saveError(reason)); }
     finally { setSaving(false); }
@@ -94,31 +106,43 @@ export function AddressManager({ onBack, embedded = false, initialMode, authenti
   };
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft(current => ({ ...current, [key]: value }));
 
+  const advance = (from=step) => {
+    const field=from===0?'address':from===1?'zone':from===4?'label':'';
+    if(field && draft[field].trim().length<(field==='address'?5:field==='zone'?2:1)){
+      setInvalidField(field);setMessage(field==='address'?'Completa la dirección para continuar.':field==='zone'?'Completa la dirección más específica para continuar.':'Escribe un nombre para esta dirección.');return;
+    }
+    setInvalidField('');setMessage('');
+    if(from<4)setStep(value=>Math.max(value,from+1));else void save();
+  };
+  const changeField=(key:'address'|'zone'|'unit'|'reference'|'label',value:string)=>{
+    if(key==='address')addressEdited.current=true;
+    set(key,value);if(invalidField===key){setInvalidField('');setMessage('');}
+  };
+
   if (formOpen) {
     const custom = !PRESETS.includes(draft.label);
-    const locationPicker = <DeliveryMapPicker autoLocate={initialMode==='current' && !editing} latitude={latitude} longitude={longitude} onChange={(lat, lng) => { setLatitude(lat); setLongitude(lng); }} onAddressChange={value => set('address', value)} />;
+    const locationPicker = <DeliveryMapPicker autoLocate={initialMode==='current' && !editing} latitude={latitude} longitude={longitude} onChange={(lat, lng) => { setLatitude(lat); setLongitude(lng); }} onAddressChange={applyLocatedAddress} />;
     return <View style={styles.section}>
       <Header title={editing ? 'Editar dirección' : 'Nueva dirección'} onBack={close} />
       <View style={styles.formCard}>
       {!initialMode && <Text style={styles.sectionTitle}>Detalles de la dirección</Text>}
-      <Field label={initialMode ? "Buscar dirección" : "Dirección"} value={draft.address} onChangeText={value => set('address', value)} placeholder="Calle, avenida, urbanización…" />{suggestions.length ? <View style={styles.suggestions}>{suggestions.map(item => <Pressable key={`${item.lat}:${item.lon}`} style={styles.suggestion} onPress={() => chooseSuggestion(item)}><Ionicons name="location-outline" size={16} color={brand.primaryDark} /><Text style={styles.suggestionText} numberOfLines={2}>{item.display_name}</Text></Pressable>)}</View> : null}
+      <Field label="Dirección" value={draft.address} onChangeText={value=>changeField('address',value)} progressive active={step===0} invalid={invalidField==='address'} onSubmitEditing={()=>advance(0)} onBlur={()=>{if(draft.address.trim().length>=5 && step===0)advance(0);}} placeholder="Calle, avenida, casa o edificio" />
+      {!initialMode && suggestions.length>0 && <View style={styles.suggestions}>{suggestions.map(item=><Pressable key={`${item.lat}:${item.lon}`} style={styles.suggestion} onPress={()=>chooseSuggestion(item)}><Ionicons name="location-outline" size={16} color={brand.primaryDark}/><Text style={styles.suggestionText}>{item.display_name}</Text></Pressable>)}</View>}
       {initialMode && locationPicker}
-      <Field label="Zona de entrega" value={draft.zone} onChangeText={value => set('zone', value)} placeholder="Ej. Paz Castillo, Miranda" />
-      <Field label="Número de piso / Apartamento / Casa" value={draft.unit || ''} onChangeText={value => set('unit', value)} placeholder="Ej. Piso 2, apartamento 2-B" />
+      {step>=1 && <Field label="Dirección más específica" help="Indica el sector o urbanización y los detalles para llegar: calle, número de casa o edificio, punto de referencia, color de la fachada u otra indicación útil." value={draft.zone} onChangeText={value=>changeField('zone',value)} placeholder="Sector, urbanización y referencia para llegar" progressive active={step===1} invalid={invalidField==='zone'} onSubmitEditing={()=>advance(1)} onBlur={()=>{if(draft.zone.trim().length>=2 && step===1)advance(1);}} />}
+      {step>=2 && <Field label="Piso / Apartamento / Casa (opcional)" value={draft.unit || ''} onChangeText={value=>changeField('unit',value)} placeholder="Ej. Piso 2, apartamento 2-B" progressive active={step===2} onSubmitEditing={()=>advance(2)} onBlur={()=>{if(draft.unit?.trim() && step===2)advance(2);}} />}
       {!initialMode && <><Text style={styles.sectionTitle}>Punto de entrega</Text>{locationPicker}</>}
-      <Text style={styles.sectionTitle}>Indicaciones para la entrega</Text>
-      <Field label="Referencias / Indicaciones para la entrega" value={draft.reference || ''} onChangeText={value => set('reference', value.slice(0, 100))} placeholder="Ej. Casa blanca con rejas" multiline />
-      <View style={styles.helperRow}><Text style={styles.help}>Ej: casa blanca con rejas al lado de la tienda.</Text><Text style={styles.help}>{(draft.reference || '').length}/100</Text></View>
-      <Text style={styles.sectionTitle}>¿Qué nombre le damos a esta dirección?</Text>
-      <View style={styles.chips}>{[...PRESETS, 'Otro'].map(option => {
-        const active = option === 'Otro' ? custom : draft.label === option;
-        return <Pressable key={option} style={[styles.chip,active&&{backgroundColor:brand.primary}]} onPress={() => set('label', option === 'Otro' ? (custom ? draft.label : '') : option)} accessibilityRole="button" accessibilityState={{ selected: active }}>
-          <Text style={[styles.chipText, active && { color: brand.onPrimary }]}>{option}</Text>{option === 'Otro' && active ? <Ionicons name="pencil" size={13} color={colors.surface} /> : null}
-        </Pressable>;
-      })}</View>
-      {custom ? <Field label="Otro" value={draft.label} onChangeText={value => set('label', value.slice(0, 60))} placeholder="Ej: Casa de Luis" /> : null}
-      {message ? <Text style={[styles.message,{color:brand.primaryDark}]} accessibilityLiveRegion="polite">{message}</Text> : null}
-      <Pressable style={[styles.primary,{backgroundColor:brand.primary},saving&&styles.disabled]} onPress={() => void save()} disabled={saving}><Text style={[styles.primaryText,{color:brand.onPrimary}]}>{saving ? 'Guardando…' : !authenticated ? 'Continuar' : editing ? 'Guardar cambios' : 'Guardar dirección'}</Text></Pressable>
+      {step>=3 && <Field label="Referencia para llegar (opcional)" value={draft.reference || ''} onChangeText={value=>changeField('reference',value.slice(0,100))} placeholder="Ej. Casa blanca al lado de la tienda" progressive active={step===3} onSubmitEditing={()=>advance(3)} onBlur={()=>{if(draft.reference?.trim() && step===3)advance(3);}} />}
+      {step>=4 && <>
+        <Text style={styles.sectionTitle}>¿Qué nombre le damos a esta dirección?</Text>
+        <View style={styles.chips}>{[...PRESETS, 'Otro'].map(option => {
+          const active = option === 'Otro' ? custom : draft.label === option;
+          return <Pressable key={option} style={[styles.chip,active&&{backgroundColor:brand.primary}]} onPress={() => changeField('label', option === 'Otro' ? (custom ? draft.label : '') : option)} accessibilityRole="button" accessibilityState={{ selected: active }}><Text style={[styles.chipText,active&&{color:brand.onPrimary}]}>{option}</Text></Pressable>;
+        })}</View>
+        {custom && <Field label="Nombre de la dirección" value={draft.label} onChangeText={value=>changeField('label',value.slice(0,60))} placeholder="Ej. Casa de Luis" progressive active invalid={invalidField==='label'} />}
+      </>}
+      {message ? <Text style={[styles.message,{color:invalidField ? '#D50000' : brand.primaryDark}]} accessibilityLiveRegion="polite">{message}</Text> : null}
+      <Pressable style={[styles.primary,{backgroundColor:brand.primary},saving&&styles.disabled]} onPress={() => advance()} disabled={saving}><Text style={[styles.primaryText,{color:brand.onPrimary}]}>{saving ? 'Guardando…' : step<4 || !authenticated ? 'Continuar' : editing ? 'Guardar cambios' : 'Guardar dirección'}</Text></Pressable>
       </View>
     </View>;
   }
@@ -150,7 +174,7 @@ export function AddressManager({ onBack, embedded = false, initialMode, authenti
       {main ? <><Text style={styles.sectionTitle}>Dirección de entrega</Text>{row(main)}</> : null}
       {others.length ? <><Text style={[styles.sectionTitle, styles.spaced]}>Otras direcciones</Text>{others.map(row)}</> : null}
     </>}
-    {message ? <Text style={[styles.message,{color:brand.primaryDark}]} accessibilityLiveRegion="polite">{message}</Text> : null}
+    {message ? <Text style={[styles.message,{color:invalidField ? '#D50000' : brand.primaryDark}]} accessibilityLiveRegion="polite">{message}</Text> : null}
     <Pressable style={[styles.primary,{backgroundColor:brand.primary}]} onPress={() => open(null)}><Text style={[styles.primaryText,{color:brand.onPrimary}]}>Agregar dirección</Text></Pressable>
   </View>;
 }
@@ -162,12 +186,35 @@ function Header({ title, onBack }: { title: string; onBack: () => void }) {
   </View>;
 }
 
-function Field(props: React.ComponentProps<typeof TextInput> & { label: string }) {
-  const { label, multiline, ...inputProps } = props;
-  return <View><Text style={styles.fieldLabel}>{label}</Text><TextInput {...inputProps} multiline={multiline} placeholderTextColor={colors.muted} style={[styles.input, multiline && styles.multiline]} /></View>;
+function Field(props: React.ComponentProps<typeof TextInput> & {label:string;help?:string;progressive?:boolean;active?:boolean;invalid?:boolean}) {
+  const {label,help,multiline,progressive,active,invalid,...inputProps}=props;
+  const [focused,setFocused]=useState(false);
+  const [helpOpen,setHelpOpen]=useState(false);
+  const accent=invalid?'#D50000':focused||active?'#0057FF':colors.line;
+  return <View>
+    <View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={[styles.fieldLabel,active&&{color:'#0057FF'},invalid&&{color:'#D50000'}]}>{label}</Text>
+      {help && <Pressable accessibilityRole="button" accessibilityLabel={`Ayuda: ${label}`} accessibilityState={{expanded:helpOpen}} onPress={()=>setHelpOpen(value=>!value)} hitSlop={10} style={{minWidth:32,minHeight:32,alignItems:'center',justifyContent:'center'}}><Ionicons name="help-circle-outline" size={19} color={invalid?'#D50000':'#0057FF'}/></Pressable>}
+    </View>
+    {help && <Modal visible={helpOpen} transparent animationType="fade" onRequestClose={()=>setHelpOpen(false)}>
+      <View style={styles.helpOverlay}>
+        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Cerrar ayuda" onPress={()=>setHelpOpen(false)}/>
+        <View style={styles.helpDialog} accessibilityViewIsModal>
+          <View style={styles.helpHeading}><Text accessibilityRole="header" style={styles.helpTitle}>{label}</Text><Pressable accessibilityRole="button" accessibilityLabel="Cerrar ayuda" onPress={()=>setHelpOpen(false)} style={styles.helpClose}><Ionicons name="close" size={22} color={colors.ink}/></Pressable></View>
+          <Text style={styles.helpBody}>{help}</Text>
+          <Pressable accessibilityRole="button" onPress={()=>setHelpOpen(false)} style={styles.helpConfirm}><Text style={styles.helpConfirmText}>Entendido</Text></Pressable>
+        </View>
+      </View>
+    </Modal>}
+    <TextInput {...inputProps} accessibilityLabel={inputProps.accessibilityLabel||label} onFocus={event=>{setFocused(true);inputProps.onFocus?.(event);}} onBlur={event=>{setFocused(false);inputProps.onBlur?.(event);}} multiline={multiline} placeholderTextColor={colors.muted} style={[styles.input,multiline&&styles.multiline,progressive&&{borderWidth:0,borderBottomWidth:2,borderRadius:0,borderBottomColor:accent,paddingHorizontal:0}]} />
+  </View>;
 }
 
 const styles = StyleSheet.create({
+  helpOverlay:{flex:1,backgroundColor:'rgba(15,23,42,0.4)',alignItems:'center',justifyContent:'center',padding:20},
+  helpDialog:{width:'100%',maxWidth:380,borderRadius:20,padding:20,gap:16,backgroundColor:colors.surface},
+  helpHeading:{flexDirection:'row',alignItems:'center',gap:12},helpTitle:{flex:1,fontSize:17,fontWeight:'600',color:colors.ink},
+  helpClose:{width:44,height:44,alignItems:'center',justifyContent:'center'},helpBody:{fontSize:14,lineHeight:22,color:colors.text},
+  helpConfirm:{minHeight:44,borderRadius:12,backgroundColor:'#0057FF',alignItems:'center',justifyContent:'center'},helpConfirmText:{color:'#fff',fontSize:14,fontWeight:'600'},
   section: { gap: spacing.md },
   formCard: { gap: spacing.md, padding: 16, borderRadius: 18, backgroundColor: colors.surface },
   addressCard: { padding: 14, borderRadius: 18, backgroundColor: colors.surface },

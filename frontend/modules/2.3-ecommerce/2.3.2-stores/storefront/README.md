@@ -705,3 +705,14 @@ de pago visibles al comprador no presuponen que el comercio contrató Finanzas.
 ## Checkout por pasos
 
 Carrito → acceso (si falta sesión) → Entrega → Pago. Google utiliza Cognito y solicita selección de cuenta. Crear cuenta despliega campos locales de perfil; ese formulario todavía no registra una cuenta. Delivery permite ubicación actual o agregar dirección con mapa y buscador autenticado. Los pagos y la confirmación conservan sus validaciones de servidor y métodos existentes.
+
+
+## Checkout DEV: dirección y pago por pantallas
+
+Recorrido: acceso → Entrega → dirección guardada → Resumen de tu compra → método de pago → datos para pagar → Ya pagué → referencia. Usar mi ubicación actual abre el mapa y solicita geolocalización. La dirección encontrada se completa, puede corregirse y no sobrescribe lo escrito por el cliente. Los campos se revelan progresivamente, con subrayado azul y validación roja; la ayuda de Dirección más específica abre un popup. No se muestra otro buscador en este recorrido.
+
+El resumen aparece antes del pago. Elegir Pago Móvil o Transferencia abre sus instrucciones, y Ya pagué abre la referencia en otra pantalla. Se ocultan efectivo al recibir y punto de venta en este checkout, sin borrar configuración ni historial. Los métodos personalizados y las transferencias internacionales conservan sus contratos existentes; la referencia internacional sigue siendo opcional y admite texto.
+
+La tarifa procede de la cotización real; no se sustituye por cero mientras está pendiente. La declaración de pago por referencia conserva estado pendiente de revisión: no acredita recepción del dinero. La migración Database 195 habilita pagador desconocido sin datos inventados. En la tienda DEV Tumandaito se retiró por decisión del propietario el máximo de 15 km; el cálculo por distancia sigue activo. Corregir el pin si la ubicación del dispositivo es incorrecta y revisar el importe antes de pagar.
+
+Validar tipos, lint, pruebas y build. Las pruebas de SQL/compilación no acreditan por sí solas un pedido HTTP del usuario. Conservar revisión manual del recorrido y persistencia, sin transacciones bancarias reales para probar la interfaz.

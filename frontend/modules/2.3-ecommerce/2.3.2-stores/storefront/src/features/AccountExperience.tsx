@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { createElement, useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { loadProfile, saveProfile } from '../api';
 import { sessionEmail, signOut, startLogin, startRegistration } from '../auth';
@@ -163,10 +163,11 @@ export function ProfileExperience() {
 }
 
 export function AddressesExperience() {
+  const {mode}=useLocalSearchParams<{mode?:string}>();
   const router = useRouter(), { authenticated, sessionLoading } = useStore();
   if(sessionLoading)return <Screen><AppLoading title={t("storefront.34c26e75e7ca1623e532")} detail={t("storefront.f1815362afd2bdcd41bd")} /></Screen>;
   if(!authenticated)return <SignedOut title={t("storefront.c76e3bc831e19613ebd0")}/>;
-  return <AccountPage title={t("storefront.c76e3bc831e19613ebd0")} subtitle={t("storefront.e36bdbd97e7cfcb004dc")}><AddressManager embedded onBack={()=>{if(router.canGoBack())router.back();else router.replace('/account');}} /></AccountPage>;
+  return <AccountPage title={t("storefront.c76e3bc831e19613ebd0")} subtitle={t("storefront.e36bdbd97e7cfcb004dc")}><AddressManager initialMode={mode==='current'?'current':mode==='manual'?'manual':undefined} embedded onBack={()=>{if(router.canGoBack())router.back();else router.replace('/account');}} /></AccountPage>;
 }
 
 function Back(){const router=useRouter();return <Pressable style={styles.back} onPress={()=>{if(router.canGoBack())router.back();else router.replace('/account');}}><Ionicons name="arrow-back" size={19} color={colors.ink}/><Text style={styles.backText}>{t("storefront.bace55ce38560a148670")}</Text></Pressable>;}

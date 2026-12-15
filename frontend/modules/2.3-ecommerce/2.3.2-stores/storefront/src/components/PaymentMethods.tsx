@@ -9,6 +9,7 @@ type Props = {
   configuration?: StoreConfiguration;
   method?: PaymentMethod;
   onMethod: (method: PaymentMethod) => void;
+  excludedMethods?:readonly PaymentMethod[];
 };
 
 type Option = { id: PaymentMethod; title: string; hint: string; icon: keyof typeof Ionicons.glyphMap };
@@ -46,10 +47,10 @@ export function paymentMethodConfigured(method: PaymentMethod, configuration?: S
   return Boolean(customFor(method, configuration));
 }
 
-export function PaymentMethods({ configuration, method, onMethod }: Props) {
+export function PaymentMethods({ configuration, method, onMethod, excludedMethods=[] }: Props) {
   const brand=useBrand();
   const options = [...BUILT_IN, ...customMethods(configuration).map((item): Option => ({ id: `custom:${item.id}`, title: item.name.trim(), hint: t("storefront.802b54e61ff1a01ec38c"), icon: 'wallet-outline' }))]
-    .filter(option => paymentMethodConfigured(option.id, configuration))
+    .filter(option => !excludedMethods.includes(option.id) && paymentMethodConfigured(option.id, configuration))
     .map(option => ({...option, title: paymentLabel(option.id, configuration)}));
   return <View style={styles.wrap}>
     {options.map(option => {
