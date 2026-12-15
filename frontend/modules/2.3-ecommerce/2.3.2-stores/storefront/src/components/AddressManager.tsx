@@ -34,6 +34,8 @@ export function AddressManager({ onBack, embedded = false, initialMode, authenti
   const [message, setMessage] = useState('');
   type Suggestion = { display_name: string; lat: string; lon: string };
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [searchEnabled,setSearchEnabled]=useState(false);
+  const [searchStatus,setSearchStatus]=useState<'idle'|'loading'|'ready'|'error'>('idle');
   const [step,setStep]=useState(0);
   const [invalidField,setInvalidField]=useState('');
   const addressEdited=useRef(false);
@@ -47,16 +49,21 @@ export function AddressManager({ onBack, embedded = false, initialMode, authenti
   useEffect(() => {
     let active=true;
     const timer=setTimeout(async()=>{
-      if(initialMode || !formOpen || searchQuery.trim().length<3){setSuggestions([]);return;}
-      if(!authenticated){setSuggestions([]);return;}
+      if(!formOpen || !searchEnabled || searchQuery.trim().length<3 || !authenticated){setSuggestions([]);setSearchStatus('idle');return;}
+      setSearchStatus('loading');
       try {
-        const results=await loadAddressSuggestions(searchQuery);
-        if(active)setSuggestions(results.map(item=>({display_name:item.display_name,lat:String(item.latitude),lon:String(item.longitude)})));
-      } catch {if(active){setSuggestions([]);setMessage('No pudimos buscar la dirección. Puedes marcarla en el mapa.');}}
+        const results=await loadAddressSuggestions(searchQuery.trim());
+        if(active){setSuggestions(results.map(item=>({display_name:item.display_name,lat:String(item.latitude),lon:String(item.longitude)})));setSearchStatus('ready');}
+      } catch {if(active){setSuggestions([]);setSearchStatus('error');}}
     },350);
     return ()=>{active=false;clearTimeout(timer);};
-  },[searchQuery,formOpen,authenticated,initialMode]);
-  const chooseSuggestion = (item: { display_name: string; lat: string; lon: string }) => { applyLocatedAddress(item.display_name); setLatitude(item.lat); setLongitude(item.lon); setSuggestions([]); setMessage('La búsqueda puede señalar un sector. Ajusta el pin hasta la entrada de tu dirección.'); };
+  },[searchQuery,formOpen,authenticated,searchEnabled]);
+  const chooseSuggestion=(item:Suggestion)=>{
+    // Explicit selection replaces the search text; a later GPS response must not replace it.
+    addressEdited.current=true;setDraft(current=>({...current,address:item.display_name}));
+    setLatitude(item.lat);setLongitude(item.lon);setSuggestions([]);setSearchEnabled(false);setSearchStatus('idle');
+    setInvalidField('');setMessage('');setStep(current=>Math.max(current,1));
+  };
 
   const reload = async () => {
     try { setAddresses(await loadAddresses()); }
@@ -74,7 +81,7 @@ export function AddressManager({ onBack, embedded = false, initialMode, authenti
   }, [authenticated]);
 
   const open = (item: CustomerAddress | null) => {
-    setMenu(''); setMessage(''); setEditing(item); setFormOpen(true); setStep(item ? 4 : 0); setInvalidField(''); addressEdited.current=Boolean(item?.address);
+    setMenu(''); setMessage(''); setEditing(item); setFormOpen(true); setStep(item ? 4 : 0); setInvalidField('');setSuggestions([]);setSearchEnabled(false);setSearchStatus('idle'); addressEdited.current=Boolean(item?.address);
     setDraft(item ? { label: item.label, address: item.address, zone: item.zone, unit: item.unit || '', reference: item.reference || '', latitude: item.latitude, longitude: item.longitude, default: item.default } : EMPTY);
     setLatitude(item ? String(item.latitude) : '');
     setLongitude(item ? String(item.longitude) : '');
@@ -115,7 +122,7 @@ export function AddressManager({ onBack, embedded = false, initialMode, authenti
     if(from<4)setStep(value=>Math.max(value,from+1));else void save();
   };
   const changeField=(key:'address'|'zone'|'unit'|'reference'|'label',value:string)=>{
-    if(key==='address')addressEdited.current=true;
+    if(key==='address'){addressEdited.current=true;setSearchEnabled(true);setSuggestions([]);setSearchStatus('idle');}
     set(key,value);if(invalidField===key){setInvalidField('');setMessage('');}
   };
 
@@ -127,7 +134,10 @@ export function AddressManager({ onBack, embedded = false, initialMode, authenti
       <View style={styles.formCard}>
       {!initialMode && <Text style={styles.sectionTitle}>Detalles de la dirección</Text>}
       <Field label="Dirección" value={draft.address} onChangeText={value=>changeField('address',value)} progressive active={step===0} invalid={invalidField==='address'} onSubmitEditing={()=>advance(0)} onBlur={()=>{if(draft.address.trim().length>=5 && step===0)advance(0);}} placeholder="Calle, avenida, casa o edificio" />
-      {!initialMode && suggestions.length>0 && <View style={styles.suggestions}>{suggestions.map(item=><Pressable key={`${item.lat}:${item.lon}`} style={styles.suggestion} onPress={()=>chooseSuggestion(item)}><Ionicons name="location-outline" size={16} color={brand.primaryDark}/><Text style={styles.suggestionText}>{item.display_name}</Text></Pressable>)}</View>}
+      {suggestions.length>0 && <View style={styles.suggestions}>{suggestions.map(item=><Pressable key={`${item.lat}:${item.lon}`} style={styles.suggestion} accessibilityRole="button" accessibilityLabel={`Usar ${item.display_name}`} onPress={()=>chooseSuggestion(item)}><Ionicons name="location-outline" size={16} color={brand.primaryDark}/><Text style={styles.suggestionText}>{item.display_name}</Text></Pressable>)}</View>}
+      {searchStatus==='loading' && <Text style={styles.help} accessibilityLiveRegion="polite">Buscando direcciones…</Text>}
+      {searchStatus==='ready' && !suggestions.length && searchEnabled && <Text style={styles.help}>No encontramos opciones. Prueba con calle, sector y ciudad o ajusta el punto en el mapa.</Text>}
+      {searchStatus==='error' && <Text style={styles.help} accessibilityLiveRegion="polite">No pudimos consultar las direcciones. Puedes ajustar el punto en el mapa.</Text>}
       {initialMode && locationPicker}
       {step>=1 && <Field label="Dirección más específica" help="Indica el sector o urbanización y los detalles para llegar: calle, número de casa o edificio, punto de referencia, color de la fachada u otra indicación útil." value={draft.zone} onChangeText={value=>changeField('zone',value)} placeholder="Sector, urbanización y referencia para llegar" progressive active={step===1} invalid={invalidField==='zone'} onSubmitEditing={()=>advance(1)} onBlur={()=>{if(draft.zone.trim().length>=2 && step===1)advance(1);}} />}
       {step>=2 && <Field label="Piso / Apartamento / Casa (opcional)" value={draft.unit || ''} onChangeText={value=>changeField('unit',value)} placeholder="Ej. Piso 2, apartamento 2-B" progressive active={step===2} onSubmitEditing={()=>advance(2)} onBlur={()=>{if(draft.unit?.trim() && step===2)advance(2);}} />}
