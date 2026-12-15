@@ -54,6 +54,9 @@ PARALLEL_READ_TOOLS = frozenset({
     # Estudio (12-12): las fotos y los Elementos del cliente son lecturas sin efectos. Gemini las pide juntas al
     # preparar una imagen con referencias; sin ellas aquí, el turno acababa en «No he podido terminar esto».
     'list_estudio_photos', 'list_estudio_elements',
+    # 15-12 (fallo real en ai-dev): Gemini pidió juntas get_estudio_progress y get_estudio_projects para ver en qué
+    # punto iba el vídeo; las dos solo leen, pero el lote se rechazaba y Uony no respondía («La petición no terminó»).
+    'get_estudio_progress', 'get_estudio_projects',
 })
 # The four audited read kinds can be combined in one model response. The
 # per-turn budget below still bounds repeated database work across responses.
