@@ -7,7 +7,6 @@ el recibo pequeño, nunca los bytes inline dentro de PostgreSQL.
 
 from dataclasses import dataclass
 import re
-import time
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -25,6 +24,7 @@ from .creative_google_dispatch_codes import (
     ENDPOINT_PROJECT_MISMATCH, INLINE_MEDIA_UNMANIFESTED,
     INPUT_BINDING_UNEXPECTED, OUTPUT_BUCKET_NOT_ALLOWED, OWNED_INPUTS_INVALID,
     RESERVATION_INVALID, SHA_MISMATCH, TOKEN_INVALID)
+from . import creative_google_image_retry as image_retry
 from .creative_image_contracts import ImageRequest, image_completed
 from .creative_music_contracts import MusicRequest, music_completed
 from .creative_request_fingerprint import fingerprint
@@ -383,11 +383,6 @@ def veo_output_authorization(output_prefix, owner_user_id: str, attempt_id: str,
                                   tuple(allowed_output_buckets))
 
 
-# Solo imágenes (síncronas): códigos 5xx explícitos de Google que se repiten una vez (15-12-2026).
-IMAGE_RETRY_STATUS = frozenset({500, 502, 503, 504})
-IMAGE_RETRY_WAIT_SECONDS = 2.0
-
-
 def dispatch_once(reservation: dict, request, expected_request_sha256: str,
                   token: str, session: requests.Session, *,
                   input_binding: GoogleOwnedInputBinding | None = None,
@@ -500,22 +495,7 @@ def dispatch_once(reservation: dict, request, expected_request_sha256: str,
                    'Content-Type': 'application/json'}
         if isinstance(request, CloudTtsRequest):
             headers['x-goog-user-project'] = project
-        response = session.request(
-            'POST', request.endpoint,
-            headers=headers,
-            json=post_body, timeout=(10, 120), allow_redirects=False)
-        if (isinstance(request, ImageRequest)
-                and getattr(response, 'status_code', None) in IMAGE_RETRY_STATUS):
-            # 15-12-2026 (ai-dev, dueño): una imagen es una llamada síncrona; Google respondió con un 5xx
-            # explícito, así que no entregó la imagen y no la cobra (Vertex solo factura las respuestas 200).
-            # Un segundo POST, uno solo, en vez de dejar la pieza «creándose» sin fin. Timeout/red siguen
-            # siendo `unknown` sin repetir: ahí no hay respuesta que pruebe que no se generó.
-            response.close()
-            time.sleep(IMAGE_RETRY_WAIT_SECONDS)
-            response = session.request(
-                'POST', request.endpoint,
-                headers=headers,
-                json=post_body, timeout=(10, 120), allow_redirects=False)
+        response = image_retry.post(session, request, headers, post_body)  # 15-12: 5xx de imagen, 1 vez más.
     except requests.RequestException as error:
         network_error = type(error).__name__
     else:

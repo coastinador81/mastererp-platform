@@ -130,7 +130,7 @@ def test_omni_background_acceptance_returns_interaction_without_polling():
 
 
 def test_transport_never_retries_or_accepts_changed_request(monkeypatch):
-    monkeypatch.setattr('app.creative_google_transport.IMAGE_RETRY_WAIT_SECONDS', 0)
+    monkeypatch.setattr('app.creative_google_image_retry.IMAGE_RETRY_WAIT_SECONDS', 0)
     request = image_request(PROJECT, 'gemini-3.1-flash-image', 'Ciudad futurista')
     for response, error in ((requests.Timeout(), GoogleDispatchUnknown),
                             (Response(429, {}), GoogleDispatchError),
@@ -163,7 +163,7 @@ class Sequence(Session):
 def test_image_5xx_is_retried_once_and_the_second_answer_counts(monkeypatch):
     """15-12 (ai-dev): Nano Banana devolvió un 5xx y la pieza se quedó «creándose». Una imagen es síncrona y un
     5xx no se cobra: un segundo POST con el mismo cuerpo, y su respuesta es la que vale."""
-    monkeypatch.setattr('app.creative_google_transport.IMAGE_RETRY_WAIT_SECONDS', 0)
+    monkeypatch.setattr('app.creative_google_image_retry.IMAGE_RETRY_WAIT_SECONDS', 0)
     request = image_request(PROJECT, 'gemini-3.1-flash-image', 'Ciudad futurista')
     png = b64encode(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00'
                     + b'\x00' * 32).decode()
@@ -178,7 +178,7 @@ def test_image_5xx_is_retried_once_and_the_second_answer_counts(monkeypatch):
 
 
 def test_only_images_are_retried_after_a_5xx(monkeypatch):
-    monkeypatch.setattr('app.creative_google_transport.IMAGE_RETRY_WAIT_SECONDS', 0)
+    monkeypatch.setattr('app.creative_google_image_retry.IMAGE_RETRY_WAIT_SECONDS', 0)
     request = omni_background_request(PROJECT, 'Ciudad nocturna', 'gs://uonify-private-media/creative/attempt-123/')
     session = Session(Response(503, {}))
     with pytest.raises(GoogleDispatchUnknown):
