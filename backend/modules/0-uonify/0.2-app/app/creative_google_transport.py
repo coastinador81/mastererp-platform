@@ -24,7 +24,6 @@ from .creative_google_dispatch_codes import (
     ENDPOINT_PROJECT_MISMATCH, INLINE_MEDIA_UNMANIFESTED,
     INPUT_BINDING_UNEXPECTED, OUTPUT_BUCKET_NOT_ALLOWED, OWNED_INPUTS_INVALID,
     RESERVATION_INVALID, SHA_MISMATCH, TOKEN_INVALID)
-from . import creative_google_image_retry as image_retry
 from .creative_image_contracts import ImageRequest, image_completed
 from .creative_music_contracts import MusicRequest, music_completed
 from .creative_request_fingerprint import fingerprint
@@ -390,7 +389,7 @@ def dispatch_once(reservation: dict, request, expected_request_sha256: str,
                   expected_project: str | None = None,
                   expected_location: str | None = None
                   ) -> GoogleDispatchResult:
-    """Envía un POST (dos solo si una imagen recibe un 5xx); timeout/5xx/200 ilegible quedan `unknown`.
+    """Envía exactamente un POST; timeout/5xx/200 ilegible quedan `unknown`.
 
     H5: `expected_project`/`expected_location` (de la autoridad del intento, los pasa el
     envelope en RC2; None en callers pre-wiring) atan el endpoint REHIDRATADO (untrusted)
@@ -495,7 +494,10 @@ def dispatch_once(reservation: dict, request, expected_request_sha256: str,
                    'Content-Type': 'application/json'}
         if isinstance(request, CloudTtsRequest):
             headers['x-goog-user-project'] = project
-        response = image_retry.post(session, request, headers, post_body)  # 15-12: 5xx de imagen, 1 vez más.
+        response = session.request(
+            'POST', request.endpoint,
+            headers=headers,
+            json=post_body, timeout=(10, 120), allow_redirects=False)
     except requests.RequestException as error:
         network_error = type(error).__name__
     else:
