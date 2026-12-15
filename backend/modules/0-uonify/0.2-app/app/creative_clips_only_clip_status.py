@@ -160,6 +160,23 @@ def _stalled(created_at, now: datetime) -> bool:
     return isinstance(created_at, datetime) and created_at.tzinfo is not None and now - created_at > STALLED_AFTER
 
 
+# Piezas que Google entrega en la misma llamada (sin operación que sondear después). 15-12-2026 (ai-dev): una imagen
+# cuyo trabajo acabó `unknown` (Google respondió 5xx dos veces o se cortó) nunca va a llegar; la tarjeta seguía
+# «creándose» hasta STALLED_AFTER. Se da por «No terminó» en cuanto el trabajo termina así. Nada afirma sobre el coste.
+SYNCHRONOUS_KINDS = frozenset({'image_generation', 'voice_generation', 'music_generation'})
+
+
+def _synchronous_unknown(c, user, job_id: str, quote_row: dict) -> bool:
+    operations = (((quote_row.get('quote_snapshot') or {}).get('execution') or {}).get('requestOperations') or [])
+    kind = operations[0].get('kind') if operations and isinstance(operations[0], dict) else None
+    if kind not in SYNCHRONOUS_KINDS:
+        return False
+    row = c.execute(
+        '''SELECT status, finished_at FROM creative_execution_jobs
+           WHERE user_id=%s AND id=%s''', (str(user['id']), job_id)).fetchone()
+    return bool(row and row['status'] == 'unknown' and row['finished_at'] is not None)
+
+
 def quote_job_status(c, user, quote_row: dict, now: datetime) -> dict:
     """Estado de la cotización `quote_row` (ya del usuario y del hilo) y de su trabajo, si lo hay. Solo lee.
 
@@ -195,6 +212,7 @@ def quote_job_status(c, user, quote_row: dict, now: datetime) -> dict:
             return {'quoteId': quote_id, 'status': 'expired'}
     elif status == 'generated_delivery_failed' and _google_gave_no_video(c, user, job_id):
         status = 'google_no_video'
-    elif status == 'creating' and _stalled(_created_at(c, user, job_id), now):
+    elif status == 'creating' and (_stalled(_created_at(c, user, job_id), now)
+                                   or _synchronous_unknown(c, user, job_id, quote_row)):
         status = 'stalled'
     return {'quoteId': quote_id, 'status': status, 'jobId': job_id}

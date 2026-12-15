@@ -31,6 +31,7 @@ from typing import Protocol, runtime_checkable
 
 import requests
 
+from .creative_google_image_retry import ImageRetrySession
 from .creative_execution_coordinator import CreativeAttemptClaim
 from .creative_envelope_journal import CreativeExecutionEnvelopeJournal
 from .creative_google_capabilities import GoogleCreativeCatalog
@@ -146,7 +147,8 @@ class GoogleGenerationClaimHandler:
         self.max_attempts = max_attempts
 
     def run(self, claim: CreativeAttemptClaim) -> GoogleGenerationHandlerResult:
-        session = self.session_factory()
+        # 15-12-2026: un 5xx explícito de Google a una IMAGEN se repite una vez (creative_google_image_retry).
+        session = ImageRetrySession(self.session_factory())
         try:
             result = run_google_generation_once(
                 self.database, self.settings, claim,

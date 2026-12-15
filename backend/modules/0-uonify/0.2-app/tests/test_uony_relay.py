@@ -116,14 +116,30 @@ def test_gemini_4_server_error_after_a_tool_relays_with_skip_signature(monkeypat
     assert usage['relayModel'] == 'gemini-3.5-flash'
 
 
-def test_flash_server_error_is_retried_on_flash(monkeypatch):
+def test_flash_server_error_relays_to_the_other_flash(monkeypatch):
+    """15-12 (ai-dev): 3.8 Flash dio 504 tras las herramientas y el turno se perdió. Pasa al otro Flash al momento."""
     def behaviour(request, n):
         if n == 1:
-            raise errors.ServerError(503, {'error': {'code': 503, 'status': 'UNAVAILABLE'}})
+            raise errors.ServerError(504, {'error': {'code': 504, 'status': 'DEADLINE_EXCEEDED'}})
         return 'ok'
     model, usage, seen = _model(monkeypatch, behaviour)
+    waits = []
     real_sleep = asyncio.sleep
-    monkeypatch.setattr(bg.asyncio, 'sleep', lambda s: real_sleep(0))
-    assert asyncio.run(model._call(_request('gemini-3.5-flash'))) == 'ok'
-    assert [m for m, _ in seen] == ['gemini-3.5-flash', 'gemini-3.5-flash']
-    assert 'relayModel' not in usage
+    async def sleep(seconds):
+        waits.append(seconds)
+        await real_sleep(0)
+    monkeypatch.setattr(bg.asyncio, 'sleep', sleep)
+    usage['calls'] = 2
+    request = _request('gemini-3.8-flash', _signed_history())
+    assert asyncio.run(model._call(request)) == 'ok'
+    assert [m for m, _ in seen] == ['gemini-3.8-flash', 'gemini-3.5-flash']
+    assert waits == [0]
+    assert request.contents[0].parts[0].thought_signature == bg.SKIP_SIGNATURE
+    assert usage['relayModel'] == 'gemini-3.5-flash'
+
+
+def test_flash_3_5_relays_to_3_8_and_lite_never_relays():
+    assert bg.FLASH_RELAY['gemini-3.5-flash'] == 'gemini-3.8-flash'
+    assert 'gemini-3.5-flash-lite' not in bg.FLASH_RELAY
+    from app.uony_call_policy import ALLOWED_AGENT_MODELS
+    assert set(bg.FLASH_RELAY) | set(bg.FLASH_RELAY.values()) <= ALLOWED_AGENT_MODELS
