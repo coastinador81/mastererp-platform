@@ -5,6 +5,7 @@ import { colors, radii, spacing } from '../theme';
 import { useBrand } from '../brand';
 
 type Props = {
+  autoLocate?: boolean;
   latitude: string;
   longitude: string;
   onChange: (latitude: string, longitude: string) => void;
@@ -13,7 +14,7 @@ type Props = {
 
 const CARACAS = { latitude: 10.4806, longitude: -66.9036 };
 
-export function DeliveryMapPicker({ latitude, longitude, onChange, onAddressChange }: Props) {
+export function DeliveryMapPicker({ latitude, longitude, onChange, onAddressChange, autoLocate = false }: Props) {
   const brand=useBrand();
   const iframe = useRef<HTMLIFrameElement | null>(null);
   const request = useRef(0);
@@ -58,7 +59,7 @@ export function DeliveryMapPicker({ latitude, longitude, onChange, onAddressChan
     return () => window.removeEventListener('message', receivePoint);
   }, [setPoint]);
 
-  const useCurrentLocation = () => {
+  const requestCurrentLocation = useCallback(() => {
     if (!navigator.geolocation) return setMessage('Tu navegador no permite obtener la ubicación.');
     setLocating(true);
     setMessage('Obteniendo tu ubicación…');
@@ -67,11 +68,17 @@ export function DeliveryMapPicker({ latitude, longitude, onChange, onAddressChan
       () => { setLocating(false); setMessage('No pudimos obtener tu ubicación. Revisa el permiso del navegador.'); },
       { enableHighAccuracy: true, timeout: 12000 },
     );
-  };
+  },[setPoint]);
+  const locationRequested=useRef(false);
+  useEffect(()=>{
+    if(!autoLocate || locationRequested.current)return;
+    locationRequested.current=true;
+    requestCurrentLocation();
+  },[autoLocate,requestCurrentLocation]);
 
   return <View style={styles.wrapper}>
     {createElement('iframe', { ref: iframe, title: 'Punto de entrega', srcDoc: mapHtml(coordinate.latitude, coordinate.longitude,brand.primary), style: iframeStyle, sandbox: 'allow-scripts allow-same-origin' })}
-    <Pressable style={[styles.locationButton,{borderColor:brand.primary},locating&&styles.disabled]} onPress={useCurrentLocation} disabled={locating} accessibilityRole="button">
+    <Pressable style={[styles.locationButton,{borderColor:brand.primary},locating&&styles.disabled]} onPress={requestCurrentLocation} disabled={locating} accessibilityRole="button">
       <Ionicons name="locate-outline" size={20} color={brand.primaryDark} />
       <Text style={[styles.locationText,{color:brand.primaryDark}]}>{locating ? 'Ubicando…' : 'Usar mi ubicación'}</Text>
     </Pressable>

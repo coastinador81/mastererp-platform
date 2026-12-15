@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { colors, radii, spacing } from '../theme';
 
 type Props = {
+  autoLocate?: boolean;
   latitude: string;
   longitude: string;
   onChange: (latitude: string, longitude: string) => void;

@@ -20,22 +20,33 @@ const saveError = (reason: unknown) => {
   return 'No pudimos guardar la dirección. Inténtalo nuevamente en unos minutos.';
 };
 
-export function AddressManager({ onBack, embedded = false }: { onBack: () => void; embedded?: boolean }) {
+export function AddressManager({ onBack, embedded = false, initialMode, authenticated = true, onAuthenticationRequired }: { onBack: () => void; embedded?: boolean; initialMode?:'manual'|'current'; authenticated?:boolean; onAuthenticationRequired?:()=>void }) {
   const brand=useBrand();
   const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [editing, setEditing] = useState<CustomerAddress | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(Boolean(initialMode));
   const [menu, setMenu] = useState('');
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(authenticated);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   type Suggestion = { display_name: string; lat: string; lon: string };
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
 
-  useEffect(() => { const timer = setTimeout(async () => { if (!formOpen || draft.address.trim().length < 3) { setSuggestions([]); return; } try { const results = await loadAddressSuggestions(draft.address); setSuggestions(results.map(item => ({ display_name: item.display_name, lat: String(item.latitude), lon: String(item.longitude) }))); } catch { setSuggestions([]); } }, 350); return () => clearTimeout(timer); }, [draft.address, formOpen]);
+  useEffect(() => {
+    let active=true;
+    const timer=setTimeout(async()=>{
+      if(!formOpen || draft.address.trim().length<3){setSuggestions([]);return;}
+      if(!authenticated){setSuggestions([]);return;}
+      try {
+        const results=await loadAddressSuggestions(draft.address);
+        if(active)setSuggestions(results.map(item=>({display_name:item.display_name,lat:String(item.latitude),lon:String(item.longitude)})));
+      } catch {if(active){setSuggestions([]);setMessage('No pudimos buscar la dirección. Puedes marcarla en el mapa.');}}
+    },350);
+    return ()=>{active=false;clearTimeout(timer);};
+  },[draft.address,formOpen,authenticated]);
   const chooseSuggestion = (item: { display_name: string; lat: string; lon: string }) => { set('address', item.display_name); setLatitude(item.lat); setLongitude(item.lon); setSuggestions([]); };
 
   const reload = async () => {
@@ -44,13 +55,14 @@ export function AddressManager({ onBack, embedded = false }: { onBack: () => voi
     finally { setLoading(false); }
   };
   useEffect(() => {
+    if(!authenticated)return;
     let active = true;
     void loadAddresses()
       .then(items => { if (active) setAddresses(items); })
       .catch(() => { if (active) setMessage('No pudimos cargar tus direcciones.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [authenticated]);
 
   const open = (item: CustomerAddress | null) => {
     setMenu(''); setMessage(''); setEditing(item); setFormOpen(true);
@@ -58,13 +70,14 @@ export function AddressManager({ onBack, embedded = false }: { onBack: () => voi
     setLatitude(item ? String(item.latitude) : '');
     setLongitude(item ? String(item.longitude) : '');
   };
-  const close = () => { setFormOpen(false); setEditing(null); setDraft(EMPTY); setLatitude(''); setLongitude(''); };
+  const close = () => { if(initialMode){onBack();return;} setFormOpen(false); setEditing(null); setDraft(EMPTY); setLatitude(''); setLongitude(''); };
   const save = async () => {
     const lat = Number(latitude), lng = Number(longitude);
     if (draft.address.trim().length < 5) return setMessage('Ingresa la dirección de entrega completa.');
     if (draft.zone.trim().length < 2) return setMessage('Ingresa la zona de entrega.');
     if (!latitude || !longitude || !Number.isFinite(lat) || !Number.isFinite(lng)) return setMessage('Selecciona el punto de entrega en el mapa.');
     if (!draft.label.trim()) return setMessage('Escribe un nombre para esta dirección.');
+    if(!authenticated){onAuthenticationRequired?.();return;}
     setSaving(true); setMessage('');
     const payload = { ...draft, label: draft.label.trim(), address: draft.address.trim(), zone: draft.zone.trim(), latitude: lat, longitude: lng, default: editing?.default || addresses.length === 0 };
     try {
@@ -83,15 +96,16 @@ export function AddressManager({ onBack, embedded = false }: { onBack: () => voi
 
   if (formOpen) {
     const custom = !PRESETS.includes(draft.label);
+    const locationPicker = <DeliveryMapPicker autoLocate={initialMode==='current' && !editing} latitude={latitude} longitude={longitude} onChange={(lat, lng) => { setLatitude(lat); setLongitude(lng); }} onAddressChange={value => set('address', value)} />;
     return <View style={styles.section}>
       <Header title={editing ? 'Editar dirección' : 'Nueva dirección'} onBack={close} />
       <View style={styles.formCard}>
-      <Text style={styles.sectionTitle}>Detalles de la dirección</Text>
-      <Field label="Dirección" value={draft.address} onChangeText={value => set('address', value)} placeholder="Calle, avenida, urbanización…" />{suggestions.length ? <View style={styles.suggestions}>{suggestions.map(item => <Pressable key={`${item.lat}:${item.lon}`} style={styles.suggestion} onPress={() => chooseSuggestion(item)}><Ionicons name="location-outline" size={16} color={brand.primaryDark} /><Text style={styles.suggestionText} numberOfLines={2}>{item.display_name}</Text></Pressable>)}</View> : null}
+      {!initialMode && <Text style={styles.sectionTitle}>Detalles de la dirección</Text>}
+      <Field label={initialMode ? "Buscar dirección" : "Dirección"} value={draft.address} onChangeText={value => set('address', value)} placeholder="Calle, avenida, urbanización…" />{suggestions.length ? <View style={styles.suggestions}>{suggestions.map(item => <Pressable key={`${item.lat}:${item.lon}`} style={styles.suggestion} onPress={() => chooseSuggestion(item)}><Ionicons name="location-outline" size={16} color={brand.primaryDark} /><Text style={styles.suggestionText} numberOfLines={2}>{item.display_name}</Text></Pressable>)}</View> : null}
+      {initialMode && locationPicker}
       <Field label="Zona de entrega" value={draft.zone} onChangeText={value => set('zone', value)} placeholder="Ej. Paz Castillo, Miranda" />
       <Field label="Número de piso / Apartamento / Casa" value={draft.unit || ''} onChangeText={value => set('unit', value)} placeholder="Ej. Piso 2, apartamento 2-B" />
-      <Text style={styles.sectionTitle}>Punto de entrega</Text>
-      <DeliveryMapPicker latitude={latitude} longitude={longitude} onChange={(lat, lng) => { setLatitude(lat); setLongitude(lng); }} onAddressChange={value => set('address', value)} />
+      {!initialMode && <><Text style={styles.sectionTitle}>Punto de entrega</Text>{locationPicker}</>}
       <Text style={styles.sectionTitle}>Indicaciones para la entrega</Text>
       <Field label="Referencias / Indicaciones para la entrega" value={draft.reference || ''} onChangeText={value => set('reference', value.slice(0, 100))} placeholder="Ej. Casa blanca con rejas" multiline />
       <View style={styles.helperRow}><Text style={styles.help}>Ej: casa blanca con rejas al lado de la tienda.</Text><Text style={styles.help}>{(draft.reference || '').length}/100</Text></View>
@@ -104,7 +118,7 @@ export function AddressManager({ onBack, embedded = false }: { onBack: () => voi
       })}</View>
       {custom ? <Field label="Otro" value={draft.label} onChangeText={value => set('label', value.slice(0, 60))} placeholder="Ej: Casa de Luis" /> : null}
       {message ? <Text style={[styles.message,{color:brand.primaryDark}]} accessibilityLiveRegion="polite">{message}</Text> : null}
-      <Pressable style={[styles.primary,{backgroundColor:brand.primary},saving&&styles.disabled]} onPress={() => void save()} disabled={saving}><Text style={[styles.primaryText,{color:brand.onPrimary}]}>{saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Guardar dirección'}</Text></Pressable>
+      <Pressable style={[styles.primary,{backgroundColor:brand.primary},saving&&styles.disabled]} onPress={() => void save()} disabled={saving}><Text style={[styles.primaryText,{color:brand.onPrimary}]}>{saving ? 'Guardando…' : !authenticated ? 'Continuar' : editing ? 'Guardar cambios' : 'Guardar dirección'}</Text></Pressable>
       </View>
     </View>;
   }

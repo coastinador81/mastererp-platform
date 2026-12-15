@@ -700,3 +700,8 @@ en el checkout y, si la tienda lo configura, en la confirmación. Esta última u
 el snapshot devuelto por el servidor, no datos del catálogo que puedan quedar
 antiguos. No pide declarar un pago ya realizado para crear el pedido. Los estados
 de pago visibles al comprador no presuponen que el comercio contrató Finanzas.
+
+
+## Checkout por pasos
+
+Carrito → acceso (si falta sesión) → Entrega → Pago. Google utiliza Cognito y solicita selección de cuenta. Crear cuenta despliega campos locales de perfil; ese formulario todavía no registra una cuenta. Delivery permite ubicación actual o agregar dirección con mapa y buscador autenticado. Los pagos y la confirmación conservan sus validaciones de servidor y métodos existentes.
