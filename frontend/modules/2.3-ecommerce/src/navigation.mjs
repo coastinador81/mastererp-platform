@@ -2,7 +2,7 @@ export const operations = [
   ['summary', 'Resumen', 'summary'], ['orders', 'Pedidos', 'order'],
   ['preparation', 'Preparación', 'document'], ['routes', 'Rutas', 'route'],
   ['nodes', 'Nodos', 'location'], ['payments', 'Configuración de tienda', 'invoice'],
-  ['delivery', 'Entrega por tienda', 'route'],
+  ['delivery', 'Entrega por tienda', 'route'], ['translations', 'Traducciones', 'quote'],
 ];
 export const catalog = [
   ['products', 'Productos', 'package'], ['categories', 'Categorías', 'order'],
@@ -14,7 +14,7 @@ export const catalog = [
 export const workspaceRoot = '/espacio/ecommerce';
 export const workspaceSections = Object.freeze({
   summary: 'resumen', orders: 'pedidos', preparation: 'preparacion', routes: 'rutas',
-  nodes: 'nodos', payments: 'configuracion-tienda', delivery: 'entrega-por-tienda',
+  nodes: 'nodos', payments: 'configuracion-tienda', delivery: 'entrega-por-tienda', translations: 'traducciones',
   products: 'catalogo/productos', categories: 'catalogo/categorias',
   attributes: 'catalogo/atributos', brands: 'catalogo/marcas',
   suppliers: 'catalogo/proveedores', inventory: 'inventario',

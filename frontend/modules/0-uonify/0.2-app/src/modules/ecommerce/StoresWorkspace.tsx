@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from '@/shared/i18n';
 import DeliveryConfiguration from '../../../../../2.3-ecommerce/2.3.2-stores/src/DeliveryConfiguration.jsx';
+import TranslationConfiguration from '../../../../../2.3-ecommerce/2.3.2-stores/src/TranslationConfiguration.jsx';
 import PaymentConfiguration from '../../../../../2.3-ecommerce/2.3.2-stores/src/PaymentConfiguration.jsx';
 import type { StoreSummary, StoreWorkspaceRuntime } from '../../../../../2.3-ecommerce/2.3.2-stores/src/storeWorkspace';
 
 type BaseRuntime = Pick<StoreWorkspaceRuntime, 'api' | 'tenant' | 'company' | 'request' | 'permissions'> & { invalidateReads?: () => void };
 
-export function StoresWorkspace({ runtime, section }: { runtime: BaseRuntime; section: 'payments' | 'delivery' }) {
+export function StoresWorkspace({ runtime, section }: { runtime: BaseRuntime; section: 'payments' | 'delivery' | 'translations' }) {
   const { t } = useTranslation();
   const { api, tenant, company, request, permissions } = runtime;
   const [stores, setStores] = useState<StoreSummary[]>([]);
@@ -62,6 +63,7 @@ export function StoresWorkspace({ runtime, section }: { runtime: BaseRuntime; se
     if (force) runtime.invalidateReads?.();
     return refresh();
   } };
+  if (section === 'translations') return <TranslationConfiguration key={`${tenant}:${company}:${store}`} runtime={storeRuntime} />;
   return section === 'payments'
     ? <PaymentConfiguration runtime={storeRuntime} />
     : <DeliveryConfiguration runtime={storeRuntime} />;

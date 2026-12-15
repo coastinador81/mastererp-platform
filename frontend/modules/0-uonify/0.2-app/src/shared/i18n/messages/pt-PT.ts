@@ -29,7 +29,7 @@ export const ptPT = {
   },
   ecommerce: {
     summary: 'Resumo', orders: 'Encomendas', preparation: 'Preparação', routes: 'Rotas', nodes: 'Nós',
-    payments: 'Configuração da loja', delivery: 'Entrega por loja', products: 'Produtos',
+    payments: 'Configuração da loja', delivery: 'Entrega por loja', translations: 'Traduções', products: 'Produtos',
     categories: 'Categorias', attributes: 'Atributos', brands: 'Marcas', suppliers: 'Fornecedores', inventory: 'Inventário',
     administration: 'Administração', operations: 'Operações', stores: 'Lojas', catalog: 'Catálogo',
     liveData: 'Dados reais de Ecommerce',

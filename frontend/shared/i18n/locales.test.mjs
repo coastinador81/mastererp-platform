@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resolveLocalization, translateMessage, samePlaceholders } from './locales.mjs';
+import { resolveLocalization, translateMessage, samePlaceholders, storeLanguageOptions } from './locales.mjs';
 
 test('the configured store language wins over legacy domain and device preferences', () => {
   const configuration = { localization: { baseLocale: 'pt-PT', enabledLocales: ['pt-PT', 'es-ES'] } };
@@ -23,4 +23,11 @@ test('translations fall back to the store base and interpolate without evaluatin
   assert.equal(translateMessage(catalogs, 'Sin entrada', { locale: 'pt-PT', baseLocale: 'pt-PT' }), 'Sin entrada');
   assert.equal(samePlaceholders('Hola {name}', 'Olá {other}'), false);
   assert.equal(samePlaceholders('{name}: {count}', '{count} · {name}'), true);
+});
+
+test('store selectors show one Spanish entry while retaining the configured regional locale', () => {
+  assert.deepEqual(storeLanguageOptions({}).map(item => item.name), ['Español', 'Português']);
+  const existing = {localization: {baseLocale: 'es-VE', enabledLocales: ['es-VE', 'es-ES', 'pt-PT']}};
+  assert.deepEqual(storeLanguageOptions(existing).map(item => item.code), ['es-VE', 'pt-PT']);
+  assert.equal(storeLanguageOptions({localization: {baseLocale: 'pt-PT', enabledLocales: ['pt-PT', 'es-VE']}})[0].code, 'es-VE');
 });

@@ -1,0 +1,13 @@
+.store-translations-module { display: grid; gap: 20px; }
+.store-translations-module form { display: grid; gap: 24px; background: var(--uon-theme-surface,#fff); padding: 24px; border: 1px solid var(--finance-border,#e8edf3); border-radius: 12px; }
+.store-translations-module label { display: grid; gap: 6px; color: var(--finance-text,#4b5563); font-size: 14px; }
+.store-translations-module input:not([type="checkbox"]):not([type="hidden"]),.store-translations-module select,.store-translations-module textarea { box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; padding: 10px 12px; border: 1px solid var(--finance-border,#e8edf3); border-radius: 8px; background: var(--uon-theme-surface,#fff); color: var(--finance-text,#4b5563); font: inherit; }
+.store-translations-module textarea { resize: vertical; }
+.store-translations-module :is(input,select,textarea):focus-visible { outline: 2px solid var(--finance-primary,#096bdc); outline-offset: 2px; }
+.store-translations-module .translations-store-selector { max-width: 400px; }
+.store-translations-module label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; }
+.store-translations-module input[type="checkbox"] { width: 16px; height: 16px; min-height: 0; padding: 0; flex-shrink: 0; }
+.store-translations-module .translation-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--finance-border,#e8edf3); }
+.store-translations-module .translation-source { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--finance-muted,#667085); font-size: 14px; }
+.store-translations-module .payment-form-actions { flex-wrap: wrap; }
+@media(max-width:700px) { .store-translations-module form { padding: 16px; } .store-translations-module .payment-fields,.store-translations-module .translation-row { grid-template-columns: minmax(0,1fr); } }

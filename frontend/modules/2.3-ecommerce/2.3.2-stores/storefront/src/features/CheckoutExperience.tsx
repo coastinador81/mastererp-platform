@@ -1,9 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect, usePreventRemove, useRouter } from 'expo-router';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { createPayPalOrder, createStripeCheckoutSession, loadAddresses, loadCatalog, loadDeliveryMethods, loadDeliveryQuote, loadPaymentMethods, submitCheckout } from '../api';
 import { startLogin } from '../auth';
+import { manualMethod, manualReferenceValid, manualFieldsValid } from '../../../../src/manual-payments.mjs';
+import { CustomPaymentStep } from '../components/CustomPaymentStep';
 import { PaymentDetailsStep } from '../components/PaymentDetailsStep';
 import { PaymentMethods, paymentLabel, paymentMethodConfigured } from '../components/PaymentMethods';
 import { storeCopy as t } from '../storefront-copy';
@@ -13,7 +15,7 @@ import { Screen, useAssistantControls } from '../components/Screen';
 import { cleanPayer, needsPayer, needsReference, payerError } from '../payer.mjs';
 import { useStore } from '../store/StoreProvider';
 import { colors, radii, spacing } from '../theme';
-import {cartLineKey,cartLinePrice,cartLineAvailability,type CustomerAddress,type CustomerPaymentMethod,type DeliveryMethod,type PayerDetails,type PaymentMethod,type StoreConfiguration} from '../types';
+import {cartLineKey,cartLinePrice,cartLineAvailability,type CustomerAddress,type CustomerPaymentMethod,type DeliveryMethod,type PayerDetails,type PaymentMethod} from '../types';
 import { useBrand } from '../brand';
 import { isDeliveryQuoteCurrent } from '../checkout-confirmation.mjs';
 import {addressOptionTitle} from '../checkoutDelivery.mjs';
@@ -32,6 +34,7 @@ export function CheckoutExperience(){
   const providerRedirect = useRef(false);
   const [deliveryOpen, setDeliveryOpen] = useState(true);
   const [paymentOpen, setPaymentOpen] = useState(true);
+  const [manualValues,setManualValues]=useState<Record<string,string>>({});
   const currency=storeCurrency(catalog);
   const brand=useBrand();
   const[addresses,setAddresses]=useState<CustomerAddress[]>([]),[selected,setSelected]=useState<CustomerAddress|null>(null),[deliverySelected,setDeliverySelected]=useState(false);
@@ -96,11 +99,14 @@ export function CheckoutExperience(){
   useEffect(()=>{
     if(!cart.length)clearCheckoutDraft(typeof sessionStorage==='undefined' ? null : sessionStorage,storefrontScope());
   },[cart.length]);
-  const chooseMethod=(value:PaymentMethod)=>{setMethod(value);setPaymentChosen(true);setReference('');setPayer(savedPayer(savedMethods,value));setError('');};
+  const chooseMethod=(value:PaymentMethod)=>{setMethod(value);setPaymentChosen(true);setReference('');setManualValues({});setPayer(savedPayer(savedMethods,value));setError('');};
   const quoteReady = isDeliveryQuoteCurrent(quoteStatus, quoteFor, quoteFingerprint, quotedFee);
   const validAddress = selectedDelivery?.type === 'PICKUP' || Boolean(selected?.address?.trim() && Number.isFinite(selected.latitude) && Number.isFinite(selected.longitude));
   const deliveryReady = Boolean(authenticated && selectedNode && deliverySelected && selectedDelivery && deliveryStatus === 'ready' && validAddress && quoteReady);
-  const referenceError = needsReference(method) && !/^[0-9]{4,40}$/.test(reference.trim()) ? t("storefront.0b3f28142d1cc4e18061") : '';
+  const custom = manualMethod(catalog?.store.configuration,method);
+  const referenceError = method.startsWith('custom:')
+    ? (!manualReferenceValid(custom,reference.trim()) || !manualFieldsValid(custom,manualValues) ? t('storefront.07e8d062bb31912da21e') : '')
+    : needsReference(method) && !/^[0-9]{4,40}$/.test(reference.trim()) ? t("storefront.0b3f28142d1cc4e18061") : '';
   const paymentError = referenceError || payerError(method, cleanPayer(method, payer));
   const paymentReady = paymentChosen && paymentMethodConfigured(method,catalog?.store.configuration) && !paymentError;
   const disableRemovalPrevention = usePreventRemove(submitting);
@@ -139,7 +145,7 @@ export function CheckoutExperience(){
       const current = await loadCatalog(selectedNode);
       const invalid = cart.find(line => !Number.isInteger(line.quantity) || line.quantity < 1 || cartLineAvailability(current, line) < line.quantity);
       if (invalid) return setError(t("storefront.d76b56d2039f63589e60"));
-      const order = await submitCheckout(cart, selected, method, reference.trim(), cleanPayer(method, payer), selectedNode, selectedDelivery);
+      const order = await submitCheckout(cart, selected, method, reference.trim(), cleanPayer(method, payer), selectedNode, selectedDelivery, manualValues);
       if (!order || typeof order.id !== 'string' || !order.id.trim() || typeof order.number !== 'string' || !order.number.trim() || !Number.isFinite(order.total) || !/^[A-Z]{3}$/.test(order.currency)) throw new Error('invalid_order_response');
       if (method === 'paypal' || method === 'stripe') {
         const url = method === 'paypal' ? await createPayPalOrder(order.id) : await createStripeCheckoutSession(order.id);
@@ -181,7 +187,7 @@ export function CheckoutExperience(){
       <PaymentDetailsStep configuration={catalog?.store.configuration} method={method} phase="instructions" reference={reference} payer={payer} total={total} onReference={setReference} onPayer={setPayer} />
       <PaymentDetailsStep configuration={catalog?.store.configuration} method={method} phase="report" reference={reference} payer={payer} total={total} onReference={setReference} onPayer={setPayer} />
     </>}
-    {paymentChosen && needsReference(method) && !needsPayer(method) && <CustomPaymentStep method={method} configuration={catalog?.store.configuration} reference={reference} onReference={setReference} />}
+    {paymentChosen && needsReference(method) && !needsPayer(method) && <CustomPaymentStep method={custom} reference={reference} onReference={setReference} values={manualValues} onValue={(id,value)=>setManualValues(current=>({...current,[id]:value}))} />}
     {paymentChosen && paymentError && <Text accessibilityRole="alert" style={styles.error}>{paymentError}</Text>}
   </>;
   if (receipt) return <Screen background={colors.canvas}><OrderSuccess {...receipt} paid={false} payment={method === 'cash' && selectedDelivery?.type === 'PICKUP' ? t("storefront.874e4acb1c42fa46005f") : paymentLabel(method, catalog?.store.configuration)} verification={needsReference(method)} /></Screen>;
@@ -222,7 +228,6 @@ function DeliveryStep({authenticated,addressStatus,deliveryStatus,addresses,meth
 }
 function ResourceNotice({icon,text}:{icon:keyof typeof Ionicons.glyphMap;text:string}){return <View style={styles.resourceNotice}><Ionicons name={icon} size={20} color={colors.muted}/><Text style={styles.resourceText}>{text}</Text></View>;}
 function ResourceError({text,onRetry}:{text:string;onRetry:()=>void}){const brand=useBrand();return <View style={styles.resourceError}><Text style={styles.resourceErrorText}>{text}</Text><Pressable style={styles.retryButton} onPress={onRetry}><Ionicons name="refresh" size={17} color={brand.primaryDark}/><Text style={[styles.retryText,{color:brand.primaryDark}]}>{t("storefront.585d2dbecff9f65894f1")}</Text></Pressable></View>;}
-function CustomPaymentStep({method,configuration,reference,onReference}:{method:PaymentMethod;configuration?:StoreConfiguration;reference:string;onReference:(value:string)=>void}){const custom=configuration?.paymentDetails?.customMethods?.find(item=>method===`custom:${item.id}`);return <><Text style={styles.sectionTitle}>{custom?.name||t("storefront.28b15aa5f045445d11a0")}</Text><Text style={styles.hint}>{custom?.instructions||t("storefront.e491454755e1c028cdd4")}</Text><Text style={styles.fieldLabel}>{t("storefront.920ccf4668b5baa0b03e")}</Text><TextInput value={reference} onChangeText={value=>onReference(value.replace(/\D/g,''))} inputMode="numeric" maxLength={40} placeholder="Ej. 12345678" placeholderTextColor={colors.muted} style={styles.simpleInput}/></>;}
 function Summary({cart,subtotal,deliveryFee,currency,compact=false,initiallyOpen=false}:{cart:ReturnType<typeof useStore>['cart'];subtotal:number;deliveryFee:number|null;currency:string;compact?:boolean;initiallyOpen?:boolean}){const[open,setOpen]=useState(initiallyOpen);const brand=useBrand();const money=(value:number)=>formatStoreMoney(value,currency);const count=cart.reduce((sum,line)=>sum+line.quantity,0),detail=!compact||open;return <View style={[styles.summary,compact&&styles.summaryCompact]}>{compact?<Pressable style={styles.summaryTrigger} onPress={()=>setOpen(value=>!value)} accessibilityRole="button" accessibilityState={{expanded:open}}><View><Text style={styles.summaryCaption}>{count} {count===1?t("storefront.b8cbd641c066a47bb2b4"):t("storefront.1a2c8f9d32f426f7c224")}</Text><Text style={styles.summaryTitleCompact}>{t("storefront.43d97311c980e11531a8")}</Text></View><View style={styles.summaryTriggerTotal}><Text style={[styles.total,{color:brand.primaryDark}]}>{money(subtotal+(deliveryFee ?? 0))}</Text><Ionicons name={open?'chevron-up':'chevron-down'} size={18} color={colors.muted}/></View></Pressable>:<Text style={styles.summaryTitle}>{t("storefront.43d97311c980e11531a8")}</Text>}{detail?<View style={compact&&styles.summaryDetail}>{cart.map(line=><View key={cartLineKey(line)} style={styles.row}><Text style={styles.item}>{line.quantity} × {line.product.name}{line.variant?` · ${line.variant.label || Object.values(line.variant.values||{}).join(' / ')}`:''}</Text><Text style={styles.itemPrice}>{money(cartLinePrice(line)*line.quantity)}</Text></View>)}<View style={styles.divider}/><View style={styles.row}><Text style={styles.item}>Subtotal</Text><Text style={styles.itemPrice}>{money(subtotal)}</Text></View><View style={styles.row}><Text style={styles.item}>Entrega</Text><Text style={styles.itemPrice}>{deliveryFee==null ? t("storefront.b484d28b39484d58a482") : money(deliveryFee)}</Text></View>{compact?null:<View style={styles.row}><Text style={styles.totalLabel}>Total</Text><Text style={[styles.total,{color:brand.primaryDark}]}>{money(subtotal+(deliveryFee ?? 0))}</Text></View>}<Text style={styles.deliveryNote}>Los precios se validarán nuevamente al confirmar.</Text></View>:null}</View>;}
 
 const styles=StyleSheet.create({

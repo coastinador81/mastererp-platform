@@ -25,6 +25,7 @@ const customMethods = (configuration?: StoreConfiguration) => (configuration?.pa
 const customFor = (method: PaymentMethod, configuration?: StoreConfiguration) => method.startsWith('custom:') ? customMethods(configuration).find(item => `custom:${item.id}` === method) : undefined;
 
 export function paymentLabel(method: PaymentMethod, configuration?: StoreConfiguration) {
+  if (method === 'mobile' && configuration?.paymentDetails?.mobilePayment?.name) return configuration.paymentDetails.mobilePayment.name;
   return customFor(method, configuration)?.name || BUILT_IN.find(option => option.id === method)?.title || t("storefront.d480eadcdc405eb6dacb");
 }
 
@@ -48,7 +49,8 @@ export function paymentMethodConfigured(method: PaymentMethod, configuration?: S
 export function PaymentMethods({ configuration, method, onMethod }: Props) {
   const brand=useBrand();
   const options = [...BUILT_IN, ...customMethods(configuration).map((item): Option => ({ id: `custom:${item.id}`, title: item.name.trim(), hint: t("storefront.802b54e61ff1a01ec38c"), icon: 'wallet-outline' }))]
-    .filter(option => paymentMethodConfigured(option.id, configuration));
+    .filter(option => paymentMethodConfigured(option.id, configuration))
+    .map(option => ({...option, title: paymentLabel(option.id, configuration)}));
   return <View style={styles.wrap}>
     {options.map(option => {
       const selected = method === option.id;

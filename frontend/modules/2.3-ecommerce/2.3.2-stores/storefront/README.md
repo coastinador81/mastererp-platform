@@ -684,3 +684,13 @@ el deslizador para conservar sus interacciones. En contenido desplazable, el
 scroll tiene prioridad: bajar el dedo desde el inicio sube de nivel y subirlo
 desde el final baja al siguiente. En zonas sin scroll admite ambas direcciones.
 No se captura el gesto horizontal ni se habilita en fichas o asistente abiertos.
+
+## Declaraciones de pago manual
+
+`CustomPaymentStep` consume la definición publicada de cada método y valida
+referencia y campos requeridos antes de confirmar; el servidor vuelve a validar.
+No infiere pago, moneda o integración a partir del nombre comercial. Solo los
+proveedores integrados usan su flujo de confirmación. La declaración no se guarda
+en el borrador de sesión, y se borra al cambiar de método. Depende de Database 192
+y la API Ecommerce actualizada; ejecutar las pruebas SQL en PostgreSQL desechable
+antes de publicar. Validar en navegador el alta, envío y revisión de un método.

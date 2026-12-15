@@ -197,7 +197,7 @@ export const updateAddress = (address: CustomerAddress) => authorizedIdentityFet
 export const loadPaymentMethods = async () => (await authorizedIdentityFetch(portalUrl('/v1/storefront/me/payment-methods'), portalOptions()) as { items: CustomerPaymentMethod[] }).items;
 export const loadOrders = async () => (await authorizedIdentityFetch(`${portalUrl('/v1/storefront/orders')}&limit=100`, portalOptions()) as { items: CustomerOrder[] }).items;
 export const loadOrder = (id: string) => authorizedIdentityFetch(portalUrl(`/v1/storefront/orders/${encodeURIComponent(id)}`), portalOptions()) as Promise<CustomerOrder>;
-export async function submitCheckout(lines: CartLine[], address: CustomerAddress | null, paymentMethod: PaymentMethod, paymentReference?: string, payer?: PayerDetails, nodeId?: string, deliveryMethod?: DeliveryMethod | null) {
+export async function submitCheckout(lines: CartLine[], address: CustomerAddress | null, paymentMethod: PaymentMethod, paymentReference?: string, payer?: PayerDetails, nodeId?: string, deliveryMethod?: DeliveryMethod | null, manualFields: Record<string,string> = {}) {
   assertStorefrontContext();
   const storageKey = `mastererp.storefront.checkout-key:${storefrontConfig.tenant}:${storefrontConfig.domain}`;
   const detail = {
@@ -212,6 +212,7 @@ export async function submitCheckout(lines: CartLine[], address: CustomerAddress
     payment_method: paymentMethod.startsWith('custom:') ? 'custom' : paymentMethod,
     payment_method_id: paymentMethod.startsWith('custom:') ? paymentMethod.slice(7) : undefined,
     payment_reference: paymentReference || undefined,
+    ...(paymentMethod.startsWith('custom:') ? {payment_fields: manualFields} : {}),
   };
   const requestBody = { domain: storefrontConfig.domain, ...detail,
     payer: paymentMethod === 'mobile' || paymentMethod === 'transfer' ? payer : undefined };

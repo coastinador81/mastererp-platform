@@ -15,7 +15,7 @@ const fieldLabels={name:'Nombre',email:'Correo',phone:'Teléfono',document:'Docu
 const snapshotValue=(key,value)=>/(?:^|_)at$/.test(key)&&!Number.isNaN(Date.parse(value))?dateTime(value):String(value);
 function SnapshotFields({value,exclude=[]}){const fields=Object.entries(value||{}).filter(([key,item])=>!exclude.includes(key)&&!/(^id$|_id$|uuid|customer.?id)/i.test(key)&&item!=null&&item!==''&&typeof item!=='object'&&!/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(String(item)));return fields.length?<dl className="snapshot-fields">{fields.map(([key,item])=><div key={key}><dt>{fieldLabels[key]||key.replaceAll('_',' ')}</dt><dd>{snapshotValue(key,item)}</dd></div>)}</dl>:null}
 
-const paymentKeys=['method','status','provider','paid_at','currency','amount','amounts_by_currency','reference','exchangeRate','exchangeRateSource','exchangeRateEffectiveDate','paymentDate'];
+const paymentKeys=['method','status','provider','paid_at','currency','amount','amounts_by_currency','reference','exchangeRate','exchangeRateSource','exchangeRateEffectiveDate','paymentDate','referenceFormat'];
 const deliveryKeys=['address','address_line_1','zone','label','latitude','longitude'];
 const decimal=value=>new Intl.NumberFormat('es-VE',{maximumFractionDigits:4}).format(Number(value));
 function PaymentDetails({payment}) {
@@ -37,6 +37,7 @@ function PaymentDetails({payment}) {
     {payment.exchangeRateEffectiveDate && <div><dt>Fecha de la tasa</dt><dd>{date(payment.exchangeRateEffectiveDate)}</dd></div>}
     {payment.paymentDate && <div><dt>Fecha del pago</dt><dd>{date(payment.paymentDate)}</dd></div>}
     {!payment.paymentDate && payment.paid_at && <div><dt>Fecha del pago</dt><dd>{dateTime(payment.paid_at)}</dd></div>}
+    {(payment.fieldDefinitions||[]).map(field=>payment.fields?.[field.id] ? <div key={field.id}><dt>{field.label}</dt><dd>{payment.fields[field.id]}</dd></div>:null)}
   </dl><SnapshotFields value={payment} exclude={[...paymentKeys, ...legacy.map(([key]) => key)]}/></>;
 }
 function DeliveryDetails({delivery}){return <><dl className="snapshot-fields">{delivery.label&&<div><dt>Tipo de dirección</dt><dd>{delivery.label}</dd></div>}{delivery.zone&&<div><dt>Zona</dt><dd>{delivery.zone}</dd></div>}{delivery.latitude!=null&&delivery.longitude!=null&&<div><dt>Ubicación</dt><dd>Ubicación registrada</dd></div>}</dl><SnapshotFields value={delivery} exclude={deliveryKeys}/></>}

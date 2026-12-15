@@ -39,7 +39,7 @@ const preview = import.meta.env.DEV && USE_MOCKS && import.meta.env.VITE_ECOMMER
 const sections: Readonly<Record<string, string>> = ecommerceSections;
 const screens = { preparacion: Preparation, rutas: Routes, nodos: Nodes, inventario: InventoryWorkspace };
 const DRAWER = 'ecommerce-drawer';
-const storeRoutes = new Set(['payments', 'delivery']);
+const storeRoutes = new Set(['payments', 'delivery', 'translations']);
 const groupTitleKeys: Record<string, string> = { Operaciones: 'operations', Tiendas: 'stores', 'Catálogo': 'catalog' };
 const groups = [
   { title: 'Operaciones', icon: 'grid', items: operations.filter(([route]) => !storeRoutes.has(route)) },
@@ -93,7 +93,7 @@ export function OrdersWorkspace() {
 
   const route = Object.keys(sections).find(key => sections[key] === section);
   const catalogSection = isCatalogSection(route) ? route : null;
-  const storeSection = route === 'payments' || route === 'delivery' ? route : null;
+  const storeSection = route === 'payments' || route === 'delivery' || route === 'translations' ? route : null;
   const allowed = Boolean(route && context?.modules.includes('digital_sales.ecommerce') && canOpenOperationsRoute(context, route));
   const account = currentAccountEmail();
   const connectedAccount = status === 'connected' || status === 'checking' ? account : null;

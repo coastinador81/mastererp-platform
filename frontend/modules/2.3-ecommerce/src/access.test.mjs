@@ -24,3 +24,10 @@ test('requires the Ecommerce read permission for payment configuration', () => {
   assert.equal(canOpenOperationsRoute(ecommerce, 'delivery'), true);
   assert.equal(canOpenOperationsRoute({...authorized, permissions: []}, 'payments'), false);
 });
+
+test('translations use Ecommerce read access and never inherit Operations access', () => {
+  const context = {modules: ['digital_sales.ecommerce'], permissions: ['digital_sales.ecommerce.read']};
+  assert.equal(canOpenOperationsRoute(context, 'translations'), true);
+  assert.equal(canOpenOperationsRoute({...context, permissions: []}, 'translations'), false);
+  assert.equal(canOpenOperationsRoute(authorized, 'translations'), false);
+});

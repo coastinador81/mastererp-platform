@@ -39,7 +39,7 @@ export const esES = {
   },
   ecommerce: {
     summary: 'Resumen', orders: 'Pedidos', preparation: 'Preparación', routes: 'Rutas', nodes: 'Nodos',
-    payments: 'Configuración de tienda', delivery: 'Entrega por tienda', products: 'Productos',
+    payments: 'Configuración de tienda', delivery: 'Entrega por tienda', translations: 'Traducciones', products: 'Productos',
     categories: 'Categorías', attributes: 'Atributos', brands: 'Marcas', suppliers: 'Proveedores', inventory: 'Inventario',
     administration: 'Administración', operations: 'Operaciones', stores: 'Tiendas', catalog: 'Catálogo',
     liveData: 'Datos reales de Ecommerce',

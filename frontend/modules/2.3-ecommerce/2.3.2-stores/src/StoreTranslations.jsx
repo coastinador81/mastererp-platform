@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { ecommerceMessages } from '../../src/message-catalogs.mjs';
-import { LOCALES, resolveLocalization, samePlaceholders } from '../../../../shared/i18n/locales.mjs';
+import { storeLanguageOptions, resolveLocalization, samePlaceholders } from '../../../../shared/i18n/locales.mjs';
 import { exportTranslationBatch, importTranslationBatch } from '../../../../shared/i18n/translation-batch.mjs';
 
-export default function StoreTranslations({ configuration = {}, domain }) {
+export default function StoreTranslations({ configuration = {}, domain, onDirty = () => {} }) {
   const initial = configuration.localization?.messages || {};
+  const languages = storeLanguageOptions(configuration);
   const [messages, setMessages] = useState(initial);
   const [sourceLocale, setSourceLocale] = useState(() => resolveLocalization(configuration, undefined, domain === 'salascorreia.pt' ? 'pt-PT' : 'es-ES').baseLocale);
   const [targetLocale, setTargetLocale] = useState(sourceLocale === 'pt-PT' ? 'es-ES' : 'pt-PT');
@@ -19,6 +20,7 @@ export default function StoreTranslations({ configuration = {}, domain }) {
   const selected = ids.slice(page * 20, (page + 1) * 20);
   const selectLanguage = setter => event => { setter(event.target.value); setPage(0); setError(''); };
   const update = (id, text) => {
+    onDirty();
     setError('');
     setMessages(current => {
       const entries = { ...current[targetLocale] };
@@ -40,23 +42,24 @@ export default function StoreTranslations({ configuration = {}, domain }) {
       if (file.size > 512 * 1024) throw new Error('El lote debe ocupar menos de 512 KB.');
       const batch = JSON.parse(await file.text());
       setMessages(importTranslationBatch(ecommerceMessages, batch, sourceLocale, targetLocale, messages));
+      onDirty();
       setError('');
     } catch (reason) { setError(reason.message || 'No se pudo leer el lote.'); }
   };
   return <>
     <input type="hidden" name="translationMessages" value={JSON.stringify(messages)} />
     <div className="payment-fields">
-      <label>Idioma original<select value={sourceLocale} onChange={selectLanguage(setSourceLocale)}>{LOCALES.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
-      <label>Traducir a<select value={targetLocale} onChange={selectLanguage(setTargetLocale)}>{LOCALES.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
+      <label>Idioma original<select value={sourceLocale} onChange={selectLanguage(setSourceLocale)}>{languages.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
+      <label>Traducir a<select value={targetLocale} onChange={selectLanguage(setTargetLocale)}>{languages.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
       <label>Buscar texto<input value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} /></label>
       <label><input type="checkbox" checked={pendingOnly} onChange={event => { setPendingOnly(event.target.checked); setPage(0); }} /> Solo pendientes</label>
     </div>
-    <p>Textos de la interfaz de compra. Los productos y categorías conservan su contenido original. Guardar la tienda publica las modificaciones de esta tienda.</p>
-    <div className="payment-form-actions"><button type="button" className="ops-button secondary" onClick={download}>Exportar lote JSON</button><label>Importar lote JSON<input type="file" accept="application/json,.json" onChange={upload} /></label><button type="button" className="ops-button secondary" onClick={() => setMessages(initial)}>Descartar traducciones sin guardar</button></div>
+    <p>Textos de la interfaz de compra. Los productos y categorías conservan su contenido original. Guardar traducciones publica las modificaciones de esta tienda.</p>
+    <div className="payment-form-actions"><button type="button" className="ops-button secondary" onClick={download}>Exportar lote JSON</button><label>Importar lote JSON<input type="file" accept="application/json,.json" onChange={upload} /></label><button type="button" className="ops-button secondary" onClick={() => { setMessages(initial); onDirty(); }}>Descartar traducciones sin guardar</button></div>
     <p>La importación completa campos sin personalizar y conserva los textos personalizados existentes.</p>
     {error && <p role="alert" className="notice error">{error}</p>}
-    {selected.map(id => <label key={`${targetLocale}:${id}`} style={{ display: 'block', marginBlock: 12 }}>
-      <span>{source[id]}</span>
+    {selected.map(id => <label key={`${targetLocale}:${id}`} className="translation-row">
+      <span className="translation-source">{source[id]}</span>
       <textarea aria-label={`Traducción: ${source[id]}`} value={target[id] || ''} maxLength={4000} rows={2} onChange={event => {
         event.target.setCustomValidity(event.target.value && !samePlaceholders(source[id], event.target.value) ? 'Conserva las variables entre llaves.' : '');
         update(id, event.target.value);

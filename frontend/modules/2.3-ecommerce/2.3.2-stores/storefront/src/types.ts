@@ -29,8 +29,10 @@ export type StorefrontCatalog = {
 };
 
 export type PaymentMethod = 'cash' | 'pos' | 'mobile' | 'transfer' | 'stripe' | 'paypal' | `custom:${string}`;
-export type CustomPaymentMethod = { id: string; name: string; instructions: string; enabled: boolean };
+export type ManualPaymentField = {id: string; label: string; type: 'text' | 'tel'; required: boolean};
+export type CustomPaymentMethod = { id: string; name: string; instructions: string; enabled: boolean; referenceFormat?: 'numeric' | 'text'; fields?: ManualPaymentField[] };
 export type PaymentRecipient = {
+  name?: string;
   document: string;
   phone?: string;
   bankCode: string;

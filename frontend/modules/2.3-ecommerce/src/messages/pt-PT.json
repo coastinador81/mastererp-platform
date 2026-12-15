@@ -429,5 +429,7 @@
   "storefront.fc9c3596e79d3c3f21ee": "Alterar",
   "storefront.fcff531d5a6e5c495065": "Não foi possível criar o pedido ou iniciar o pagamento. Tenta novamente.",
   "storefront.fe3a5830e39c37c50b08": "Produtos disponíveis nesta loja.",
-  "storefront.fe9ef27614974f8329b7": "Só ofertas"
+  "storefront.fe9ef27614974f8329b7": "Só ofertas",
+  "storefront.92cc3809a2292deee0d0": "Pagamento manual: aguarda verificação pela loja.",
+  "storefront.07e8d062bb31912da21e": "Reveja a referência (4–40 caracteres) e os dados obrigatórios. Os telefones devem incluir + e o indicativo do país."
 }

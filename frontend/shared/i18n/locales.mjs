@@ -34,3 +34,14 @@ export function samePlaceholders(source, translation) {
     .map(match => match[1]).sort().join(',');
   return names(source) === names(translation);
 }
+
+/** One entry per translated language; preserve the store's existing Spanish locale. */
+export function storeLanguageOptions(configuration) {
+  const { baseLocale, enabledLocales } = resolveLocalization(configuration);
+  const spanish = baseLocale.startsWith('es-') ? baseLocale
+    : enabledLocales.find(code => code.startsWith('es-')) || 'es-ES';
+  return [
+    { code: spanish, name: 'Español' },
+    { code: 'pt-PT', name: 'Português' },
+  ];
+}
