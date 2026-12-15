@@ -24,3 +24,4 @@ export const tab: PimTabDefinition = {
 export { tab as imagenesTab };
 export { IMAGES_ENDPOINTS } from './api/endpoints';
 export type { ImageItem, ImageSource, ImageStatus } from './model/types';
+export { fetchImageBlob } from './api/imagesApi';

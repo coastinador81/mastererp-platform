@@ -62,7 +62,24 @@ it('un elemento se renombra y cambia de tipo desde su ficha', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Personaje' }));
   await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
   await waitFor(() => expect(onChanged).toHaveBeenCalled());
-  expect(elements.update).toHaveBeenCalledWith(RELOJ.id, { name: 'Kheled', type: 'character' });
+  expect(elements.update).toHaveBeenCalledWith(RELOJ.id, { name: 'Kheled', type: 'character', voice: null });
+});
+
+it('un personaje elige su voz y la ficha la enseña; un producto no tiene voz', async () => {
+  const elements = client();
+  const onChanged = vi.fn();
+  const ana: EstudioElement = { ...RELOJ, type: 'character', name: 'Ana', voice: 'Kore' };
+  const { unmount } = render(<EstudioElementViewer element={ana} client={elements} onClose={vi.fn()} onChanged={onChanged} />);
+  expect(screen.getByText(/Voz de mujer, cálida/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Editar' }));
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Voz' }), 'Charon');
+  await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+  await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  expect(elements.update).toHaveBeenCalledWith(ana.id, { name: 'Ana', type: 'character', voice: 'Charon' });
+  unmount();
+  render(<EstudioElementViewer element={RELOJ} client={client()} onClose={vi.fn()} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Editar' }));
+  expect(screen.queryByRole('combobox', { name: 'Voz' })).toBeNull();
 });
 
 it('un elemento se borra tras confirmarlo y la ficha se cierra', async () => {

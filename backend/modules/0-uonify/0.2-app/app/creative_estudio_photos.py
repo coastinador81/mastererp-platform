@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .creative_media_limits import VOICES
 from .creative_image_references import ImageGcsReference
 
 MAX_PHOTOS = 14
@@ -133,13 +134,16 @@ class ElementPhotos:
 
 def list_elements(c, user) -> list[dict]:
     rows = c.execute(
-        """SELECT e.id, e.type, e.name, count(r.input_id) AS photos
+        """SELECT e.id, e.type, e.name, e.voice_prebuilt_id, count(r.input_id) AS photos
              FROM creative_elements e
              LEFT JOIN creative_element_references r ON r.user_id=e.user_id AND r.element_id=e.id
             WHERE e.user_id=%s AND e.type = ANY(%s)
-            GROUP BY e.id, e.type, e.name ORDER BY e.name""",
+            GROUP BY e.id, e.type, e.name, e.voice_prebuilt_id ORDER BY e.name""",
         (str(user['id']), list(ELEMENT_TYPES))).fetchall()
-    return [{'handle': element_handle(r['name']), 'type': ELEMENT_TYPES[r['type']], 'photos': int(r['photos'] or 0)}
+    # Paso 5 (15-12-2026): un Personaje con voz la trae, para que Uony la use en su voz en off.
+    return [{'handle': element_handle(r['name']), 'type': ELEMENT_TYPES[r['type']], 'photos': int(r['photos'] or 0),
+             **({'voice': r['voice_prebuilt_id']} if r['type'] == 'character' and r.get('voice_prebuilt_id') in VOICES
+                else {})}
             for r in rows]
 
 
@@ -186,7 +190,8 @@ ELEMENTS_DECLARATION = {
         'Lista los Elementos del Estudio del cliente (personajes, productos u objetos y lugares), cada uno con su '
         'nombre @ y su número de fotos. Cuando el cliente cite un @nombre, pásalo en elements de prepare_image para '
         'que sus fotos hagan de referencia y salga idéntico. Devuelve también las fotos numeradas del cliente: con esta '
-        'lectura basta, no llames también a list_estudio_photos. Solo lee; no crea ni gasta.'),
+        'lectura basta, no llames también a list_estudio_photos. Un Personaje puede traer voice (Kore, Aoede, Charon o '
+        'Puck): si la voz en off la dice ese personaje, usa esa voz en prepare_voiceover. Solo lee; no crea ni gasta.'),
     'parameters': {'type': 'OBJECT', 'properties': {}},
 }
 

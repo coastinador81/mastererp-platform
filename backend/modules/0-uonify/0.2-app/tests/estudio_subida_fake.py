@@ -95,7 +95,7 @@ class Base:
             return self._insert_ref(params)
         if 'FROM creative_elements e LEFT JOIN creative_element_references r' in text:
             return self._listar(params[0])
-        if text.startswith('SELECT id,type,name FROM creative_elements WHERE user_id=%s AND id=%s'):
+        if text.startswith('SELECT id,type,name,voice_prebuilt_id FROM creative_elements WHERE user_id=%s AND id=%s'):
             return Rows(e for e in self.elements if (e['user_id'], e['id']) == params)
         if text.startswith('DELETE FROM creative_element_references'):
             self.refs = [r for r in self.refs if (r['user_id'], r['element_id']) != params]
@@ -103,10 +103,10 @@ class Base:
         if text.startswith('DELETE FROM creative_elements'):
             self.elements = [e for e in self.elements if (e['user_id'], e['id']) != params]
             return Rows([])
-        if text.startswith('UPDATE creative_elements SET name=%s,type=%s'):
+        if text.startswith('UPDATE creative_elements SET name=%s,type=%s,voice_prebuilt_id=%s'):
             for e in self.elements:
-                if (e['user_id'], e['id']) == params[2:]:
-                    e['name'], e['type'] = params[0], params[1]
+                if (e['user_id'], e['id']) == params[3:]:
+                    e['name'], e['type'], e['voice_prebuilt_id'] = params[0], params[1], params[2]
             return Rows([])
         if text.startswith('SELECT count(*) AS n FROM creative_element_references'):
             return Rows([{'n': sum((r['user_id'], r['element_id']) == params for r in self.refs)}])
@@ -169,7 +169,7 @@ class Base:
         propios = sorted((e for e in self.elements if e['user_id'] == user_id),
                          key=lambda e: (e['name'], e['id']))
         return Rows({'id': e['id'], 'type': e['type'], 'name': e['name'],
-                     'photo_count': sum(1 for r in self.refs if (r['user_id'], r['element_id'])
+                     'voice_prebuilt_id': e.get('voice_prebuilt_id'), 'photo_count': sum(1 for r in self.refs if (r['user_id'], r['element_id'])
                                         == (user_id, e['id']))} for e in propios)
 
 
