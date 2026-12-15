@@ -51,12 +51,13 @@ def _message(status: str, snapshot) -> tuple[str, str, str] | None:
     noun, gender = _kind(snapshot)
     tu = f'Tu {noun}'
     done = 'lista' if gender == 'f' else 'listo'
+    it = 'la' if gender == 'f' else 'lo'  # «Tu vídeo está listo. Ábrelo…» (12-12-2026: decía «Ábrela» también al vídeo)
     if status == 'ready':
-        return 'video_ready', f'{tu} está {done}', 'Ábrela en tu Biblioteca de Estudio.'
+        return 'video_ready', f'{tu} está {done}', f'Ábre{it} en tu Biblioteca de Estudio.'
     if status == 'generated_delivery_failed':
-        return 'announcement', f'{tu} no se pudo guardar', 'Ábrela en Estudio y pulsa «Comprobar de nuevo».'
+        return 'announcement', f'{tu} no se pudo guardar', f'Ábre{it} en Estudio y pulsa «Comprobar de nuevo».'
     if status == 'stalled':
-        return 'announcement', f'{tu} no terminó', 'Puedes borrarla en Estudio y pedírsela de nuevo a Uony.'
+        return 'announcement', f'{tu} no terminó', f'Puedes borrar{it} en Estudio y pedírse{it} de nuevo a Uony.'
     if status in ('failed', 'google_no_video'):
         return 'announcement', f'{tu} no se pudo crear', 'Cuéntale a Uony otra versión cuando quieras.'
     return None
