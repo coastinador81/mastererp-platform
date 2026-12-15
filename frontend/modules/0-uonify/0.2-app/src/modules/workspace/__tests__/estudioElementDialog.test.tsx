@@ -81,7 +81,10 @@ it('el diálogo valida en el cliente antes de enviar nada', async () => {
   await user.click(await screen.findByRole('button', { name: 'Nuevo elemento' }));
   const dialog = screen.getAllByRole('dialog')[0];
   expect(within(dialog).getByText('Lo podrás usar en cualquier pieza por su nombre.')).toBeInTheDocument();
-  expect(within(dialog).queryByText(/Drive|ficha|voz/)).not.toBeInTheDocument();
+  // Paso 5 (15-12-2026): Drive y la ficha ya se ofrecen; «genéralo con Uony» y la voz aún no.
+  expect(within(dialog).getByRole('button', { name: 'Desde Drive' })).toBeInTheDocument();
+  expect(within(dialog).getByRole('button', { name: 'Fotos de la ficha' })).toBeInTheDocument();
+  expect(within(dialog).queryByText(/voz|Uony/)).not.toBeInTheDocument();
   await user.click(within(dialog).getByRole('button', { name: 'Guardar elemento' }));
   expect(within(dialog).getByText('Elige qué tipo de elemento es.')).toBeInTheDocument();
   expect(within(dialog).getByText('Ponle un nombre: así lo reconocerá Uony.')).toBeInTheDocument();
