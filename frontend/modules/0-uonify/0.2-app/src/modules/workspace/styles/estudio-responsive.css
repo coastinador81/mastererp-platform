@@ -13,7 +13,10 @@
    desplazamiento; antes la Biblioteca tenía su propia barra de 40 % de alto y tapaba los Elementos. */
 @media (max-width: 760px) {
   .estudio-view > .estudio-stage, .estudio-view > .module-empty { order: -1; }
-  .estudio-view > .estudio-library { max-height: none; overflow: visible; border-top: 1px solid var(--line); border-bottom: 0; }
+  /* flex-basis: auto anula los 256 px del portátil: en columna eran alto fijo y la lista se salía por debajo. */
+  .estudio-view > .estudio-library { flex-basis: auto; max-height: none; overflow: visible; border-top: 1px solid var(--line); border-bottom: 0; }
+  /* La píldora de la conversación flota abajo: este hueco deja ver la última pieza por encima de ella. */
+  .workspace-column:has(.chat-panel-fab:not([hidden])) .estudio-view { padding-bottom: 84px; }
   .estudio-view .estudio-library-actions { grid-template-columns: 1fr 1fr; }
   .estudio-view .estudio-stage-head { flex-wrap: wrap; }
   .estudio-view .estudio-stage-titles { flex: 1 1 160px; }
