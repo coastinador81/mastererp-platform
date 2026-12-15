@@ -1,6 +1,5 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { colors, radii, spacing } from '../theme';
 import { useBrand } from '../brand';
 
@@ -82,10 +81,6 @@ export function DeliveryMapPicker({ latitude, longitude, onChange, onAddressChan
 
   return <View style={styles.wrapper}>
     {autoLocate && locating && !latitude && !longitude ? <Text style={styles.message} accessibilityLiveRegion="polite">Buscando tu ubicación actual…</Text> : <iframe ref={iframe} title="Punto de entrega" srcDoc={document} onLoad={syncMapPoint} style={iframeStyle} sandbox="allow-scripts allow-same-origin" referrerPolicy="strict-origin-when-cross-origin" />}
-    {!autoLocate && <Pressable style={[styles.locationButton,{borderColor:brand.primary},locating&&styles.disabled]} onPress={requestCurrentLocation} disabled={locating} accessibilityRole="button">
-      <Ionicons name="locate-outline" size={20} color={brand.primaryDark} />
-      <Text style={[styles.locationText,{color:brand.primaryDark}]}>{locating ? 'Ubicando…' : 'Usar mi ubicación actual'}</Text>
-    </Pressable>}
     <Text style={styles.hint}>Toca el mapa o arrastra el pin hasta la entrada.</Text>
     {accuracy!==null && <Text style={styles.hint}>Precisión aproximada del dispositivo: {accuracy} m. Comprueba y ajusta el pin.</Text>}
     {message ? <Text style={styles.message} accessibilityLiveRegion="polite">{message}</Text> : null}
@@ -99,9 +94,6 @@ function mapHtml(latitude: number, longitude: number, primary: string) {
 const iframeStyle: CSSProperties = { width: '100%', height: 240, border: 0, borderRadius: radii.md };
 const styles = StyleSheet.create({
   wrapper: { gap: spacing.sm },
-  locationButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: colors.primary, borderRadius: radii.md, backgroundColor: colors.surface },
-  locationText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
   hint: { color: colors.muted, fontSize: 11, textAlign: 'center' },
   message: { color: colors.text, fontSize: 11, lineHeight: 17, textAlign: 'center' },
-  disabled: { opacity: 0.6 },
 });
