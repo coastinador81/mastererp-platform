@@ -13,6 +13,9 @@ from decimal import ROUND_CEILING, Decimal
 _CENT = Decimal('0.01')
 # Indicación larga y unas fotos de referencia: el peor caso habitual de una imagen de Estudio.
 _IMAGE_PROMPT = 'x' * 1800
+# Fotos de referencia del peor caso habitual (dos Elementos de 3 fotos). Sin ellas el panel salía por debajo de la
+# tarjeta de Uony (0,09 € frente a 0,10 € con el @KheledAutomatic, 12-12-2026): el panel nunca debe prometer menos.
+_IMAGE_REFERENCES = 6
 
 
 def _cent(value: Decimal) -> Decimal:
@@ -40,8 +43,13 @@ def image_estimate_usd(quality: str, *, now: datetime, model: str | None = None)
     from .creative_image_contracts import image_request
     from .creative_planning import AUDITED_PROJECT
     request = image_request(AUDITED_PROJECT, image_model(quality, model), _IMAGE_PROMPT, aspect_ratio='16:9')
-    amount, _usage = _image_maximum(request, table_generation_rates(now=now))
-    return _cent(amount) + _infrastructure_usd(media_usage_ceiling('image'), now)
+    rates = table_generation_rates(now=now)
+    amount, _usage = _image_maximum(request, rates)
+    from .model_catalog import canonical_model
+    rated = request.model if request.model in rates.image_input_tokens else canonical_model(request.model)
+    references = (Decimal(_IMAGE_REFERENCES * rates.image_input_tokens[rated])
+                  * rates.image_input_per_million_usd[rated] / Decimal(1_000_000))
+    return _cent(amount + references) + _infrastructure_usd(media_usage_ceiling('image'), now)
 
 
 def next_piece_estimate_eur(kind: str, quality: str, seconds: int, count: int = 1,

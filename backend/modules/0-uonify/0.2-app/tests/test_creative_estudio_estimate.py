@@ -28,3 +28,17 @@ def test_without_a_price_table_there_is_no_estimate(monkeypatch):
     import app.creative_estudio_estimate as estimate
     monkeypatch.setattr(estimate, 'video_estimate_usd', lambda *a, **k: (_ for _ in ()).throw(ValueError('sin tabla')))
     assert next_piece_estimate_eur('video', 'media', 8, now=_now()) is None
+
+
+def test_the_image_estimate_counts_reference_photos_so_it_is_never_below_the_card():
+    # 12-12-2026: el panel daba 0,09 € y la tarjeta con el @KheledAutomatic (3 fotos) 0,10 €.
+    import app.creative_estudio_estimate as estimate
+    with_refs = estimate.image_estimate_usd('media', now=_now())
+    original = estimate._IMAGE_REFERENCES
+    try:
+        estimate._IMAGE_REFERENCES = 0
+        without = estimate.image_estimate_usd('media', now=_now())
+    finally:
+        estimate._IMAGE_REFERENCES = original
+    assert with_refs > without
+    assert float(next_piece_estimate_eur('image', 'alta', 8, now=_now())) >= 0.10
