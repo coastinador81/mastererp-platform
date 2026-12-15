@@ -3,8 +3,8 @@ import clsx from 'clsx';
 import { Dialog } from '@/shared/ui';
 import {
   ESTUDIO_ELEMENT_LABELS, ESTUDIO_ELEMENT_MAX_PHOTOS, ESTUDIO_ELEMENT_NAME_MAX, ESTUDIO_ELEMENT_TYPES, estudioElementServerError,
-  estudioElementThumbUrl, estudioPhotoCount, httpEstudioElementsClient,
-  type EstudioElement, type EstudioElementType, type EstudioElementsClient, type EstudioPhotoProblem,
+  estudioElementThumbUrl, estudioPhotoCount, httpEstudioElementsClient, ESTUDIO_VOICES,
+  type EstudioElement, type EstudioElementType, type EstudioElementsClient, type EstudioPhotoProblem, type EstudioVoice,
 } from '../../api/estudioElements';
 import { useEstudioElementPhoto } from '../../hooks/estudioElementPhoto';
 import type { GoogleCloudReturn } from '../../hooks/googleCloudReturn';
@@ -50,6 +50,7 @@ export function EstudioElementViewer({ element, client = httpEstudioElementsClie
   const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view');
   const [name, setName] = useState(element.name);
   const [type, setType] = useState<EstudioElementType>(element.type);
+  const [voice, setVoice] = useState<EstudioVoice | null>(element.voice ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canEdit = !!client.update;
@@ -59,7 +60,7 @@ export function EstudioElementViewer({ element, client = httpEstudioElementsClie
     if (!clean) { setError('Escribe un nombre.'); return; }
     if (!client.update) return;
     setBusy(true); setError(null);
-    client.update(element.id, { name: clean, type })
+    client.update(element.id, type === 'character' ? { name: clean, type, voice } : { name: clean, type })
       .then(() => { setBusy(false); setMode('view'); onChanged?.(); })
       .catch(failure => { setBusy(false); setError(estudioElementServerError(failure).message); });
   };
@@ -74,7 +75,7 @@ export function EstudioElementViewer({ element, client = httpEstudioElementsClie
     <div className="estudio-element-footer">
       {error ? <p className="estudio-element-footer-error" role="alert">{error}</p> : null}
       <div className="estudio-element-footer-end">
-        <button type="button" className="estudio-secondary" onClick={() => { setMode('view'); setName(element.name); setType(element.type); setError(null); }} disabled={busy}>Cancelar</button>
+        <button type="button" className="estudio-secondary" onClick={() => { setMode('view'); setName(element.name); setType(element.type); setVoice(element.voice ?? null); setError(null); }} disabled={busy}>Cancelar</button>
         <button type="button" className="primary-action" onClick={save} disabled={busy}>{busy ? 'Guardando…' : 'Guardar cambios'}</button>
       </div>
     </div>
@@ -124,7 +125,8 @@ export function EstudioElementViewer({ element, client = httpEstudioElementsClie
 
   return (
     <Dialog open onClose={onClose} title={element.name} size="lg" className="estudio-element-viewer" footer={footer}
-      description={`${ESTUDIO_ELEMENT_LABELS[element.type].one} · ${estudioPhotoCount(element.photoCount)}`}>
+      description={[ESTUDIO_ELEMENT_LABELS[element.type].one, estudioPhotoCount(element.photoCount),
+        element.voice ? ESTUDIO_VOICES[element.voice] : null].filter(Boolean).join(' · ')}>
       {mode === 'edit' ? (
         <div className="estudio-element-edit">
           <label>Nombre
@@ -137,6 +139,16 @@ export function EstudioElementViewer({ element, client = httpEstudioElementsClie
               </button>
             ))}
           </div>
+          {type === 'character' ? (
+            <label>Voz
+              <select value={voice ?? ''} onChange={event => setVoice((event.target.value || null) as EstudioVoice | null)}>
+                <option value="">Sin voz</option>
+                {(Object.keys(ESTUDIO_VOICES) as EstudioVoice[]).map(option => (
+                  <option key={option} value={option}>{ESTUDIO_VOICES[option]}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
         </div>
       ) : null}
       {count > 0 ? <div className="estudio-element-photo" ref={zone} tabIndex={-1}>{shown}</div> : null}

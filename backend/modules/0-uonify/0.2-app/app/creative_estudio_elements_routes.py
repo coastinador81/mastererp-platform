@@ -32,6 +32,7 @@ from .creative_clips_only_token_provider import ClipsOnlyTokenError
 from .creative_clips_only_uploader import ClipsOnlyUploadError, upload_clip_input
 from .creative_estudio_upload_phases import MAX_FOTO_BYTES, cerrar_sesion, preparar_subida
 from .creative_generation_ledger import _active_user
+from .creative_media_limits import VOICES
 from .creative_storage_transport import StorageTransportError
 from .google_cloud_provider import CloudError
 from .onboarding import require_user
@@ -194,20 +195,25 @@ def routes(settings, database, cloud):
         recibos = _subir(fase, fotos)
         return _registrar(fase.owner_id, tipo, nombre, recibos)
 
+    def _voz(row) -> dict:
+        """Paso 5 (15-12-2026): la voz del Personaje (columna voice_prebuilt_id de la migración 140)."""
+        voz = row.get("voice_prebuilt_id")
+        return {"voice": voz} if row.get("type") == "character" and voz in VOICES else {}
+
     @router.get(RUTA)
     def listar(request: Request):
         with database.connect() as c:
             user = _active_user(c, require_user(c, request))
             rows = c.execute(
-                """SELECT e.id,e.type,e.name,count(r.input_id) AS photo_count
+                """SELECT e.id,e.type,e.name,e.voice_prebuilt_id,count(r.input_id) AS photo_count
                    FROM creative_elements e
                    LEFT JOIN creative_element_references r
                      ON r.user_id=e.user_id AND r.element_id=e.id
                    WHERE e.user_id=%s
-                   GROUP BY e.user_id,e.id,e.type,e.name
+                   GROUP BY e.user_id,e.id,e.type,e.name,e.voice_prebuilt_id
                    ORDER BY e.name,e.id""", (user["id"],)).fetchall()
         return {"elements": [{"id": str(r["id"]), "type": r["type"], "name": r["name"],
-                              "photoCount": int(r["photo_count"])} for r in rows]}
+                              "photoCount": int(r["photo_count"]), **_voz(r)} for r in rows]}
 
     @router.post(RUTA)
     async def crear(request: Request):
@@ -223,7 +229,7 @@ def routes(settings, database, cloud):
             eid = str(UUID(element_id))
         except (ValueError, TypeError):
             _fallar(404, "element_not_found", "Ese elemento no existe.")
-        row = c.execute("SELECT id,type,name FROM creative_elements WHERE user_id=%s AND id=%s",
+        row = c.execute("SELECT id,type,name,voice_prebuilt_id FROM creative_elements WHERE user_id=%s AND id=%s",
                         (owner_id, eid)).fetchone()
         if not row:
             _fallar(404, "element_not_found", "Ese elemento no existe.")
@@ -248,9 +254,13 @@ def routes(settings, database, cloud):
             body = await request.json()
         except ValueError:
             _invalido("Petición no válida.")
-        if not isinstance(body, dict) or not body or not set(body) <= {"name", "type"}:
+        if not isinstance(body, dict) or not body or not set(body) <= {"name", "type", "voice"}:
             _invalido("Petición no válida.")
         tipo, nombre = body.get("type"), body.get("name")
+        # Paso 5 (15-12-2026): voz del Personaje (Kore, Aoede, Charon o Puck); null la quita.
+        cambia_voz, voz = "voice" in body, body.get("voice")
+        if cambia_voz and voz is not None and voz not in VOICES:
+            _invalido("Elige una de las voces: Kore, Aoede, Charon o Puck.")
         if tipo is not None and tipo not in TIPOS:
             _invalido("Elige Personaje, Producto u objeto o Lugar.")
         if nombre is not None:
@@ -266,12 +276,15 @@ def routes(settings, database, cloud):
                 if nombre is not None and nombre.lower() != row["name"].strip().lower():
                     _nombre_libre(c, owner_id, nombre)
                 nuevo_nombre, nuevo_tipo = nombre or row["name"], tipo or row["type"]
-                c.execute("UPDATE creative_elements SET name=%s,type=%s WHERE user_id=%s AND id=%s",
-                          (nuevo_nombre, nuevo_tipo, owner_id, row["id"]))
+                # Solo un Personaje lleva voz (CHECK de la migración 140): al dejar de serlo, se quita.
+                nueva_voz = (voz if cambia_voz else row.get("voice_prebuilt_id")) if nuevo_tipo == "character" else None
+                c.execute("UPDATE creative_elements SET name=%s,type=%s,voice_prebuilt_id=%s WHERE user_id=%s AND id=%s",
+                          (nuevo_nombre, nuevo_tipo, nueva_voz, owner_id, row["id"]))
                 count = c.execute(
                     "SELECT count(*) AS n FROM creative_element_references WHERE user_id=%s AND element_id=%s",
                     (owner_id, row["id"])).fetchone()
-            return {"id": str(row["id"]), "type": nuevo_tipo, "name": nuevo_nombre, "photoCount": int(count["n"])}
+            return {"id": str(row["id"]), "type": nuevo_tipo, "name": nuevo_nombre, "photoCount": int(count["n"]),
+                    **_voz({"type": nuevo_tipo, "voice_prebuilt_id": nueva_voz})}
 
         return {"element": await run_in_threadpool(_guardar)}
 

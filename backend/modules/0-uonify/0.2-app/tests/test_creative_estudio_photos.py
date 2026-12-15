@@ -125,3 +125,12 @@ def test_unknown_or_photoless_element_fails_closed():
 def test_list_elements_is_card_safe():
     conn = _ElementsConn([{'id': 'e1', 'type': 'character', 'name': 'Ana', 'photos': 2}], {})
     assert list_elements(conn, {'id': 'u'}) == [{'handle': '@Ana', 'type': 'Personaje', 'photos': 2}]
+
+
+def test_list_elements_brings_the_character_voice_for_uony():
+    # Paso 5 (15-12-2026): con la voz del Personaje Uony narra con ella; un producto nunca la trae.
+    conn = _ElementsConn([{'id': 'e1', 'type': 'character', 'name': 'Ana', 'photos': 2, 'voice_prebuilt_id': 'Aoede'},
+                          {'id': 'e2', 'type': 'product', 'name': 'Reloj', 'photos': 3, 'voice_prebuilt_id': 'Kore'}], {})
+    assert list_elements(conn, {'id': 'u'}) == [
+        {'handle': '@Ana', 'type': 'Personaje', 'photos': 2, 'voice': 'Aoede'},
+        {'handle': '@Reloj', 'type': 'Producto u objeto', 'photos': 3}]

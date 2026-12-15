@@ -46,6 +46,12 @@ it('falla cerrado si la lista no tiene la forma del contrato', async () => {
   expect(estudioElementOf({ id: ID1, type: 'style', name: 'Luz', photoCount: 1.5 })).toBeNull();
 });
 
+it('solo un personaje trae voz, y solo una de las cuatro', () => {
+  expect(estudioElementOf({ id: ID1, type: 'character', name: 'Ana', photoCount: 1, voice: 'Kore' })?.voice).toBe('Kore');
+  expect(estudioElementOf({ id: ID1, type: 'character', name: 'Ana', photoCount: 1, voice: 'Otra' })?.voice).toBeUndefined();
+  expect(estudioElementOf({ id: ID1, type: 'product', name: 'Reloj', photoCount: 1, voice: 'Kore' })?.voice).toBeUndefined();
+});
+
 it('crea con multipart: type, name recortado y files repetido; devuelve el elemento validado', async () => {
   const fetchMock = respond(201, { element: { id: ID1, type: 'place', name: 'Salón', photoCount: 2 } });
   const files = [photo('a.jpg'), photo('b.png', 'image/png')];

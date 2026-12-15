@@ -39,7 +39,21 @@ export interface EstudioElement {
   type: EstudioElementType;
   name: string;
   photoCount: number;
+  /** Voz de un personaje (paso 5): la que Uony usa al ponerle voz en off. Solo personajes. */
+  voice?: EstudioVoice;
 }
+
+/** Voces de Google que puede llevar un personaje, con su descripción en llano. */
+export const ESTUDIO_VOICES = {
+  Kore: 'Voz de mujer, cálida',
+  Aoede: 'Voz de mujer, enérgica',
+  Charon: 'Voz de hombre, grave',
+  Puck: 'Voz de hombre, cercana',
+} as const;
+export type EstudioVoice = keyof typeof ESTUDIO_VOICES;
+const VOICE_IDS = Object.keys(ESTUDIO_VOICES) as EstudioVoice[];
+
+export interface EstudioElementChange { name?: string; type?: EstudioElementType; voice?: EstudioVoice | null }
 
 /** Rótulos en español: singular para la tarjeta y el diálogo, plural para las pestañas. */
 export const ESTUDIO_ELEMENT_LABELS: Record<EstudioElementType, { one: string; many: string }> = {
@@ -74,7 +88,9 @@ export function estudioElementOf(value: unknown): EstudioElement | null {
   if (!READABLE_TYPES.includes(v.type as EstudioElementType)) return null;
   if (typeof v.name !== 'string' || !v.name.trim() || v.name.length > ESTUDIO_ELEMENT_NAME_MAX) return null;
   if (!Number.isInteger(v.photoCount) || (v.photoCount as number) < 0) return null;
-  return { id: v.id, type: v.type as EstudioElementType, name: v.name, photoCount: v.photoCount as number };
+  const element: EstudioElement = { id: v.id, type: v.type as EstudioElementType, name: v.name, photoCount: v.photoCount as number };
+  if (element.type === 'character' && VOICE_IDS.includes(v.voice as EstudioVoice)) element.voice = v.voice as EstudioVoice;
+  return element;
 }
 
 const byName = (a: EstudioElement, b: EstudioElement) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' });
@@ -157,12 +173,12 @@ export interface EstudioElementsClient {
   create(draft: EstudioElementDraft, signal?: AbortSignal): Promise<EstudioElement>;
   photo(elementId: string, position: number, signal?: AbortSignal): Promise<Blob>;
   /** Renombra o cambia de tipo (boceto v3). Opcional: los dobles antiguos de las pruebas no lo traen. */
-  update?(elementId: string, change: { name?: string; type?: EstudioElementType }, signal?: AbortSignal): Promise<EstudioElement>;
+  update?(elementId: string, change: EstudioElementChange, signal?: AbortSignal): Promise<EstudioElement>;
   /** Borra el elemento; las piezas ya creadas no cambian. */
   remove?(elementId: string, signal?: AbortSignal): Promise<void>;
 }
 
-export async function updateEstudioElement(elementId: string, change: { name?: string; type?: EstudioElementType },
+export async function updateEstudioElement(elementId: string, change: EstudioElementChange,
   signal?: AbortSignal): Promise<EstudioElement> {
   const data = await api.patch<{ element?: unknown } | null>(`${PATH}/${encodeURIComponent(elementId)}`, change, { signal });
   const element = estudioElementOf(data?.element);

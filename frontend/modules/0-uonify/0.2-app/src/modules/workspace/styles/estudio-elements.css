@@ -108,7 +108,7 @@
 /* Ficha del elemento: editar y borrar. */
 .estudio-element-edit { display: grid; gap: 12px; }
 .estudio-element-edit label { display: grid; gap: 6px; font-size: 13px; font-weight: 650; color: var(--ink); }
-.estudio-element-edit input { min-height: 40px; padding: 8px 12px; border: 1px solid #d5e0ec; border-radius: 9px; font: inherit; }
+.estudio-element-edit input, .estudio-element-edit select { min-height: 40px; padding: 8px 12px; border: 1px solid #d5e0ec; border-radius: 9px; font: inherit; }
 .estudio-element-types { display: flex; flex-wrap: wrap; gap: 8px; }
 .estudio-element-types button { min-height: 36px; padding: 6px 12px; border: 1px solid #d5e0ec; border-radius: 9px; background: #fff; font-size: 13px; }
 .estudio-element-types button[aria-pressed="true"] { border-color: #9ec1ee; background: #eaf2fd; color: var(--blue-dark); font-weight: 650; }
