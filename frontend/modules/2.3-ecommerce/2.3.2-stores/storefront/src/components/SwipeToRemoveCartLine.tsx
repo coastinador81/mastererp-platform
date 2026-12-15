@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useRef, type PropsWithChildren } from 'react';
+import { useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { Animated, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import { usePanResponder } from './usePanResponder';
 import { useReducedMotion } from './useReducedMotion';
@@ -7,7 +7,7 @@ import { shouldRemoveCartLine } from '../cart-remove-gesture.mjs';
 
 /** Only horizontal gestures claim the row; vertical movement belongs to page scroll. */
 export function SwipeToRemoveCartLine({children,onRemove}:PropsWithChildren<{onRemove:()=>void}>) {
-  const x=useRef(new Animated.Value(0)).current;
+  const [x]=useState(()=>new Animated.Value(0));
   const width=useRef(320), busy=useRef(false), skip=useRef(false), mounted=useRef(true);
   const reduced=useReducedMotion();
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;x.stopAnimation();};},[x]);
