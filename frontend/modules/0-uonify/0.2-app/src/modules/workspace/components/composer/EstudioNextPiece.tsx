@@ -19,7 +19,8 @@ function placePanel(panel: HTMLElement, chip: HTMLElement): void {
   const form = chip.closest('.composer') ?? chip.parentElement ?? chip;
   panel.style.animation = 'none';
   const place = pickerPlacement({
-    picker: toBox(chip), form: toBox(form), menu: toBox(panel),
+    // El panel cuelga de la caja del chat (no del chip): el sitio libre se mide desde ella, sin tapar la cabecera.
+    picker: toBox(form), form: toBox(form), menu: toBox(panel),
     viewportHeight: visibleBottom(), viewportWidth: window.innerWidth,
     scrollHeight: panel.scrollHeight, desired: PANEL_MAX,
     landing: Boolean(form.closest('.focus-hero')),
