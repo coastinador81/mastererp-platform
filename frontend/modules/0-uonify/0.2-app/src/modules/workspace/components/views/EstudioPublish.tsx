@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Send } from 'lucide-react';
 import { errorMessage } from '@/shared/api/client';
@@ -26,15 +26,12 @@ function newRequestId(): string {
 
 export function EstudioPublishButton({ jobId, title }: { jobId: string; title: string }) {
   const [open, setOpen] = useState(false);
-  const panel = useRef<HTMLElement>(null);
-  // El panel se abre bajo los botones: se trae a la vista para que no quede escondido debajo del vídeo.
-  useEffect(() => { if (open) panel.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }, [open]);
   return (
     <>
       <button type="button" className="estudio-primary estudio-publish-open" aria-expanded={open} onClick={() => setOpen(value => !value)}>
         <Send size={14} strokeWidth={1.8} aria-hidden="true" /> Publicar en redes
       </button>
-      {open ? <EstudioPublishPanel ref={panel} jobId={jobId} title={title} onClose={() => setOpen(false)} /> : null}
+      {open ? <EstudioPublishPanel jobId={jobId} title={title} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
@@ -42,10 +39,12 @@ export function EstudioPublishButton({ jobId, title }: { jobId: string; title: s
 type RowState = { busy: boolean; publication: SocialPublication | null; error: string | null };
 const IDLE: RowState = { busy: false, publication: null, error: null };
 
-function EstudioPublishPanel({ ref, jobId, title, onClose }: {
-  ref?: Ref<HTMLElement>; jobId: string; title: string; onClose: () => void;
-}) {
+function EstudioPublishPanel({ jobId, title, onClose }: { jobId: string; title: string; onClose: () => void }) {
   const networks = useSocialNetworks();
+  const ref = useRef<HTMLElement>(null);
+  // El panel se abre bajo el vídeo: cuando ya están las redes (y tiene su alto de verdad) se trae a la vista entero.
+  const loaded = networks.isSuccess;
+  useEffect(() => { if (loaded) ref.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); }, [loaded]);
   const [caption, setCaption] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
   const [rows, setRows] = useState<Record<string, RowState>>({});
