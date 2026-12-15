@@ -77,7 +77,7 @@ const nativeAuthPending = () => {
 export const startLogin = (provider?: 'Google', destination?: string) => Platform.OS === 'web'
   ? (rememberAuthReturn(destination), login(effectiveAuthConfig, {
     ...(provider ? { identityProvider: provider } : {}),
-    prompt: 'login',
+    prompt: provider === 'Google' ? 'select_account' : 'login',
   }))
   : Promise.resolve(nativeAuthPending());
 export const startRegistration = () => Platform.OS === 'web'
