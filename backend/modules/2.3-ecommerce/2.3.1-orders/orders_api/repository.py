@@ -39,6 +39,10 @@ class OrdersRepository:
         result["notes"] = self.connection.execute(
             "SELECT operaciones.pedido_notas_leer(%s::uuid,%s::uuid) AS value", (company_id, order_id)
         ).fetchone()["value"]
+        result["payment_review"] = self.connection.execute(
+            "SELECT ventas_digitales.pago_manual_revision_contexto(%s::uuid,%s::uuid) AS value",
+            (company_id, order_id),
+        ).fetchone()["value"]
         if result.get("status") in ("READY", "CANCELLED") and any(
             event.get("reason") in ("DELIVERY_FAILED", "FAILED_DELIVERY_RETURN_RECEIVED")
             for event in result.get("history", [])
@@ -140,6 +144,12 @@ class OrdersRepository:
         return rate["rate"], rate["effectiveDate"], rate["source"]
 
     def transition(self, company_id: str, order_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        if payload.get("payment_review") is True:
+            self.connection.execute(
+                "SELECT ventas_digitales.pago_manual_revisar(%s::uuid,%s::uuid,%s::bigint,%s,%s) AS value",
+                (company_id, order_id, payload["version"], payload["detail"], payload["_idempotency_key"]),
+            )
+            return self.get(company_id, order_id)
         if "return_items" in payload:
             self.connection.execute(
                 """SELECT operaciones.retorno_entrega_fallida_registrar(

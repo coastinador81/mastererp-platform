@@ -109,3 +109,14 @@ conserva las etiquetas y valores para revisión; siempre PENDING_VERIFICATION.
 No guarda métodos personalizados en la libreta bancaria ni interpreta una
 referencia como confirmación. Los `mobile`/`transfer` existentes mantienen reglas,
 tasa de cambio y referencias numéricas. Requiere Database 192 antes del despliegue.
+
+## Transferencia bancaria internacional
+
+`bankTransfer.schemaVersion=2` reutiliza el método transfer con titular, datos
+bancarios (IBAN/BIC u otros formatos), dirección e instrucciones. No exige RIF,
+código de banco venezolano, datos del pagador ni tasa BCV. La referencia no es
+obligatoria al crear el pedido; permanece PENDING_VERIFICATION. La API deriva el
+formato desde la tienda publicada y SQL lo comprueba de nuevo. La confirmación
+recibe las instrucciones del snapshot del servidor. Las configuraciones
+venezolanas previas conservan sus validaciones hasta actualizarse explícitamente.
+Requiere Database 193. No incorpora caducidad automática de reservas.

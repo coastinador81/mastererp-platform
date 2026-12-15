@@ -601,3 +601,28 @@ class EcommerceApiTest(unittest.TestCase):
             rejected = {**valid, field: value}
             with self.assertRaises(HttpError):
                 _verified_profile(rejected)
+
+    @patch("ecommerce_api.handler._verified_profile")
+    def test_international_transfer_creates_pending_order_without_payer_or_bcv(self, verify):
+        import json
+        verify.return_value={'iss':'issuer','sub':'subject'}
+        repository=Mock();repository.payment_configuration.return_value={'paymentDetails':{'bankTransfer':{'schemaVersion':2}}}
+        repository.checkout.return_value={'id':'order','status':'PENDING'}
+        payload={'domain':'shop.example.invalid','node_id':self.NODE_ID,'items':[{'product_id':'product','quantity':1}],
+                 'delivery':{},'delivery_method':'pickup','delivery_method_id':'00000000-0000-0000-0000-000000000020','payment_method':'transfer'}
+        event={'headers':{'Idempotency-Key':'international-transfer'},'body':json.dumps(payload)}
+        self.assertEqual(_checkout(event,repository,verify.return_value)[0],201)
+        sent=repository.checkout.call_args.args[1]
+        self.assertTrue(sent['_generic_transfer']);self.assertIsNone(sent['_payer']);self.assertIsNone(sent['_exchange_rate'])
+        repository.published_exchange_rate.assert_not_called();repository.save_payment_method.assert_not_called()
+
+    @patch("ecommerce_api.handler._verified_profile")
+    def test_client_cannot_enable_international_transfer_for_a_legacy_store(self, verify):
+        import json
+        verify.return_value={'iss':'issuer','sub':'subject'}
+        repository=Mock();repository.payment_configuration.return_value={'paymentDetails':{'bankTransfer':None}}
+        payload={'domain':'shop.example.invalid','node_id':self.NODE_ID,'items':[{'product_id':'product','quantity':1}],
+                 'delivery':{},'delivery_method':'pickup','delivery_method_id':'00000000-0000-0000-0000-000000000020','payment_method':'transfer','_generic_transfer':True}
+        with self.assertRaises(HttpError):
+            _checkout({'headers':{'Idempotency-Key':'forged-format'},'body':json.dumps(payload)},repository,verify.return_value)
+        repository.checkout.assert_not_called()

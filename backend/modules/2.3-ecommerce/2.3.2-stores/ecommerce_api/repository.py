@@ -129,8 +129,16 @@ class EcommerceRepository:
             (claims["iss"], claims["sub"], claims["email"], claims.get("name") or claims["email"], domain),
         ).fetchone()["value"]
 
+    def payment_configuration(self, domain, node_id):
+        return self.connection.execute(
+            "SELECT ventas_digitales.catalogo_publico(%s,1,%s::uuid)->'store'->'configuration' value",
+            (domain,node_id),
+        ).fetchone()["value"] or {}
+
     def checkout(self, claims, payload, idempotency_key):
         payment = {"method": payload["payment_method"], "reference": payload.get("payment_reference")}
+        if payload.get("_generic_transfer"):
+            payment["format"] = "bank-transfer-v2"
         if payload["payment_method"] == "custom":
             payment["methodId"] = payload.get("payment_method_id")
             if payload.get("payment_fields"):

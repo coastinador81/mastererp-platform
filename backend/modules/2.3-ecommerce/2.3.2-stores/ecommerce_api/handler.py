@@ -16,6 +16,7 @@ from .media import StoreMedia
 from .phone import normalize_phone, profile_country
 from .discovery import validate_discovery_configuration as _validate_discovery_configuration
 from .localization import validate_localization
+from .bank_transfer import validate_bank_transfer
 from .manual_payments import validate_custom_methods as _validate_custom_methods, declaration_fields
 
 
@@ -84,7 +85,9 @@ def _validate_payment_configuration(changes):
             or not re.fullmatch(r"0\d{10}", str(mobile.get("phone", "")))
             or not re.fullmatch(r"\d{4}", str(mobile.get("bankCode", "")))):
         raise HttpError(400, "Invalid mobile payment recipient", code="invalid_request")
-    if payments.get("transferencia") is True and (not isinstance(transfer, dict)
+    if payments.get("transferencia") is True and isinstance(transfer, dict) and transfer.get("schemaVersion") == 2:
+        validate_bank_transfer(transfer)
+    elif payments.get("transferencia") is True and (not isinstance(transfer, dict)
             or not re.fullmatch(r"[VEJG]-?\d{6,12}", str(transfer.get("document", "")), re.I)
             or not re.fullmatch(r"\d{4}", str(transfer.get("bankCode", "")))
             or not re.fullmatch(r"\d{10,30}", str(transfer.get("accountNumber", "")))):
@@ -320,20 +323,25 @@ def _checkout(event, repository, claims):
             raise HttpError(400, "A geocoded delivery address is required", code="invalid_delivery_address")
     method = payload.get("payment_method")
     reference = payload.get("payment_reference")
+    generic_transfer = method == "transfer" and (repository.payment_configuration(payload["domain"], payload["node_id"]).get("paymentDetails", {}).get("bankTransfer") or {}).get("schemaVersion") == 2
+    payload["_generic_transfer"] = bool(generic_transfer)
+    if generic_transfer:
+        if reference is not None and (not isinstance(reference,str) or len(reference)>80):
+            raise HttpError(400,"Invalid bank transfer reference",code="invalid_request")
     valid_reference = isinstance(reference, str) and bool(re.fullmatch(
         r"[A-Za-z0-9][A-Za-z0-9 ._/-]{3,39}" if method == "custom" else r"[0-9]{4,40}", reference))
-    if method not in ("cash", "pos", "mobile", "transfer", "custom", "stripe", "paypal") or (method not in ("cash", "pos", "stripe", "paypal") and not valid_reference):
+    if method not in ("cash", "pos", "mobile", "transfer", "custom", "stripe", "paypal") or (method not in ("cash", "pos", "stripe", "paypal") and not valid_reference and not generic_transfer):
         raise HttpError(400, "Valid payment method and reference are required", code="invalid_request")
     if method == "custom" and not re.fullmatch(r"[a-z0-9-]{1,40}", str(payload.get("payment_method_id", ""))):
         raise HttpError(400, "Valid payment method is required", code="invalid_request")
     if method == "custom":
         payload["payment_fields"] = declaration_fields(payload.get("payment_fields", {}))
-    payer = _payer(method, payload.get("payer"))
+    payer = None if generic_transfer else _payer(method, payload.get("payer"))
     profile = _verified_profile(claims)
     # The checkout Lambda runs in a private network. Never block an already
     # reported payment while attempting an outbound BCV request here.
-    rate = _declared_exchange_rate(repository.published_exchange_rate(payload["domain"], payload["node_id"])) if method in ("mobile", "transfer") else None
-    if method in ("mobile", "transfer") and rate is None:
+    rate = _declared_exchange_rate(repository.published_exchange_rate(payload["domain"], payload["node_id"])) if method in ("mobile", "transfer") and not generic_transfer else None
+    if method in ("mobile", "transfer") and not generic_transfer and rate is None:
         raise HttpError(409, "Published exchange rate is unavailable", code="exchange_rate_unavailable")
     order = repository.checkout(profile, {**payload, "_payer": payer, "_exchange_rate": rate}, key)
     if payer:

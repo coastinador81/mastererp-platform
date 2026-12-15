@@ -82,3 +82,15 @@ Se conservan ventas selladas de prueba en un tenant DEV suspendido con pertenenc
 Pendientes: frontend propio de Ventas, otros orígenes, documentos fiscales,
 comprobantes de entrega y contrato separado de devoluciones/reembolsos. La
 validación del pago pertenece a Finanzas y Pedidos solo consume su estado.
+
+## Comprobación manual sin Finanzas
+
+Con Database 194, el detalle incluye payment_review derivado de permisos y del
+contrato real de módulos, no de si el actor ve el menú de Finanzas. Un POST a
+transitions con payment_review=true, CONFIRMED, PAYMENT_VALIDATED, evidencia e
+Idempotency-Key ejecuta la revisión canónica y confirma en una transacción.
+Requiere orders.write y digital_sales.ecommerce.payments.review, con alcance de
+empresa/sede. Reutiliza revisiones_pago, auditoría e idempotencia; no emite venta
+ni asiento financiero para un tenant sin Finanzas. Rechaza pagos de proveedor,
+usuarios sin permiso, versiones antiguas y el uso de este flujo con Finanzas
+contratado. Si está contratado, se conserva la revisión de Finanzas existente.

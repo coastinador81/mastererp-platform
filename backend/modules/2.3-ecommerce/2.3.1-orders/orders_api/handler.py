@@ -158,6 +158,10 @@ def _request(event: dict[str, Any], repository: OrdersRepository) -> tuple[int, 
             if (payload["status"] != "CANCELLED" or payload["reason"] != "FAILED_DELIVERY_RETURN_RECEIVED"
                     or not key or not isinstance(items, list) or not 1 <= len(items) <= 100):
                 raise HttpError(400, "Indica las cantidades y la evidencia de recepción.", code="invalid_return_receipt")
+        if "payment_review" in payload and (payload["payment_review"] is not True or payload["status"] != "CONFIRMED"
+                or payload["reason"] != "PAYMENT_VALIDATED" or not key
+                or not isinstance(payload.get("detail"), str) or not 3 <= len(payload["detail"].strip()) <= 300):
+            raise HttpError(400, "Explicit payment review evidence is required", code="invalid_request")
         payload["_idempotency_key"] = key
         return 200, repository.transition(company_id, order_id, payload)
     if method == "POST" and not order_id:

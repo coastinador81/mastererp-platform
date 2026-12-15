@@ -21,12 +21,12 @@ class SalesRepositoryTests(unittest.TestCase):
         c = Mock()
         c.execute.side_effect = [
             row(True), Mock(**{"fetchone.return_value": None}), Mock(), row({"id": "sale"}), Mock(),
-            row({"status": "CONFIRMED"}), row(None), row([]),
+            row({"status": "CONFIRMED"}), row(None), row([]), row(None),
         ]
         result = OrdersRepository(c).transition("company", "order", {"status": "CONFIRMED", "version": 3})
         self.assertEqual(result, {
             "status": "CONFIRMED", "delivery_method_snapshot": None,
-            "notes": [], "sale": {"id": "sale"},
+            "notes": [], "payment_review": None, "sale": {"id": "sale"},
         })
         calls = c.execute.call_args_list
         self.assertIn("venta_desde_pedido", calls[3].args[0])
@@ -38,7 +38,7 @@ class SalesRepositoryTests(unittest.TestCase):
         c = Mock()
         c.execute.side_effect = [
             row(True), Mock(**{"fetchone.return_value": {"base_currency": "EUR", "order_currency": "EUR"}}),
-            Mock(), row({"id": "sale"}), Mock(), row({"status": "CONFIRMED"}), row(None), row([]),
+            Mock(), row({"id": "sale"}), Mock(), row({"status": "CONFIRMED"}), row(None), row([]), row(None),
         ]
         OrdersRepository(c).transition("company", "order", {"status": "CONFIRMED", "version": 1})
         self.assertFalse(any("tasa_cambio_actual" in call.args[0] for call in c.execute.call_args_list))
@@ -49,7 +49,7 @@ class SalesRepositoryTests(unittest.TestCase):
         c.execute.side_effect = [
             row(True), Mock(**{"fetchone.return_value": {"base_currency": "VES", "order_currency": "USD"}}),
             row({"rate": 900, "effectiveDate": "2026-12-07", "source": "bcv.today"}),
-            Mock(), row({"id": "sale"}), Mock(), row({"status": "CONFIRMED"}), row(None), row([]),
+            Mock(), row({"id": "sale"}), Mock(), row({"status": "CONFIRMED"}), row(None), row([]), row(None),
         ]
         result = OrdersRepository(c).transition("company", "order", {"status": "CONFIRMED", "version": 1})
         self.assertEqual(result["status"], "CONFIRMED")
@@ -99,7 +99,7 @@ class SalesRepositoryTests(unittest.TestCase):
 
     def test_explicit_key_is_forwarded(self):
         c = Mock()
-        c.execute.side_effect = [row(True), Mock(**{"fetchone.return_value": None}), Mock(), row({"id": "sale"}), Mock(), row({}), row(None), row([])]
+        c.execute.side_effect = [row(True), Mock(**{"fetchone.return_value": None}), Mock(), row({"id": "sale"}), Mock(), row({}), row(None), row([]), row(None)]
         OrdersRepository(c).transition("company", "order", {"status": "CONFIRMED", "version": 2, "_idempotency_key": "explicit"})
         self.assertEqual(c.execute.call_args_list[3].args[1][3], "explicit")
 
@@ -113,7 +113,7 @@ class SalesRepositoryTests(unittest.TestCase):
         self.assertEqual(c.execute.call_args_list[0].args[1], ("operations.orders.cancel",))
 
     def test_get_includes_persistent_notes(self):
-        c = Mock(); c.execute.side_effect = [row({"id": "order"}), row(None), row([{"id": "note"}])]
+        c = Mock(); c.execute.side_effect = [row({"id": "order"}), row(None), row([{"id": "note"}]), row(None)]
         self.assertEqual(OrdersRepository(c).get("company", "order")["notes"], [{"id": "note"}])
         self.assertIn("pedido_metodo_entrega_leer", c.execute.call_args_list[1].args[0])
         self.assertIn("%s::uuid,%s::uuid", c.execute.call_args_list[2].args[0])
@@ -141,3 +141,12 @@ class SalesRepositoryTests(unittest.TestCase):
                                             {"status": "CANCELLED", "reason": "BULK"})
         self.assertEqual(result, [{"id": "one"}, {"id": "two"}])
         self.assertEqual(repository.transition.call_count, 2)
+
+    def test_explicit_manual_review_uses_authorized_sql_and_never_creates_finance_sale(self):
+        c=Mock(); c.execute.return_value=row({})
+        repository=OrdersRepository(c); repository.get=Mock(return_value={'status':'CONFIRMED'})
+        result=repository.transition('company','order',{'status':'CONFIRMED','version':12,'payment_review':True,'detail':'Bank receipt checked','_idempotency_key':'review-key'})
+        self.assertEqual(result['status'],'CONFIRMED')
+        self.assertIn('ventas_digitales.pago_manual_revisar',c.execute.call_args.args[0])
+        self.assertEqual(c.execute.call_args.args[1],('company','order',12,'Bank receipt checked','review-key'))
+        self.assertFalse(any('venta_desde_pedido' in call.args[0] for call in c.execute.call_args_list))
