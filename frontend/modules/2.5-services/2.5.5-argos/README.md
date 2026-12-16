@@ -18,7 +18,7 @@ Infrastructure declara los recursos de hosting en `modules/2.5-services/2.5.5-ar
 
 ## Estado
 
-Interfaz inicial y empaquetado estático. Inventario conectado, operaciones de administración, descubrimiento, conexiones, topología, historial, chat y contexto/autorización permanecen pendientes de contratos backend. La definición de schemas, migraciones y pruebas SQL queda fuera de esta entrega.
+Interfaz inicial y empaquetado estático. La parte superior muestra el aviso «En mantenimiento». Inventario conectado, operaciones de administración, descubrimiento, conexiones, topología, historial, chat y contexto/autorización permanecen pendientes de contratos backend. La definición de schemas, migraciones y pruebas SQL queda fuera de esta entrega.
 
 ## UX/UI
 

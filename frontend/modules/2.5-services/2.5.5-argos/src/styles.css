@@ -1,4 +1,6 @@
-:root { color-scheme: light; font-family: var(--finance-font, var(--uon-font-ui, Inter, sans-serif)); color: #4b5563; background: #f6f8fc; font-size: 14px; font-weight: 400; }
+:root { color-scheme: light; font-family: var(--finance-font, var(--uon-font-ui, Inter, sans-serif)); color: #4b5563; background: #f6f8fc; font-size: 14px; font-weight: 400; --argos-maintenance-height: 44px; }
+.argos-maintenance { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: center; min-height: var(--argos-maintenance-height); margin: 0; padding: 10px 16px; border-bottom: 1px solid #f1dfc5; background: #fffaf3; color: #8a5b1d; font-size: 13px; font-weight: 600; letter-spacing: .02em; text-align: center; }
+.finance-app .integrated-header.application-header { top: var(--argos-maintenance-height); }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; min-height: 100vh; }
 button, input { font: inherit; }
