@@ -73,8 +73,10 @@ def selectable_companies(context):
             'catalog.brands.read', 'catalog.suppliers.read', 'catalog.inventory.read',
         ))
     )
+    has_nexus_access = ('uonify.core' in context['modules']
+                        and 'uonify.connections.manage' in context['permissions'])
     if (FINANCE_MODULE in context['modules'] or can_read_orders(context)
-            or has_ecommerce_operations or has_store_access or has_catalog_access):
+            or has_ecommerce_operations or has_store_access or has_catalog_access or has_nexus_access):
         return context['companies']
     return []
 

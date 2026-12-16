@@ -248,3 +248,7 @@ migración parcial. Inglés continúa deshabilitado.
 Validaciones pendientes: typecheck, lint, pruebas i18n/contexto, LanguageGlobe,
 ConnectionRecovery, RealData y OrdersWorkspace. Al preparar publicación, compilar
 con `VITE_SITE_URL=https://dev.uonify.com` y regenerar la puerta existente.
+
+## Gestión NEXUS dentro del espacio Uonify
+
+Stripe y PayPal reutilizan el panel canónico de `0.3-nexus` dentro de `/espacio/nexus`. Las consultas y acciones pasan por `/api/nexus/v1/companies/{company}/nexus/payment-providers`; el servidor conserva las credenciales ERP, comprueba selección activa y permiso `uonify.connections.manage`, y deja la autorización final a NEXUS. No exige contratar Ecommerce para administrar la conexión. Las URLs registradas en el proveedor conservan la entrada de compatibilidad NEXUS, que deriva exclusivamente los campos del retorno a Uonify; ambas webs deben publicarse. Los transportistas sin adaptador siguen identificados como no disponibles y remiten a Entrega por tienda para modalidades existentes.

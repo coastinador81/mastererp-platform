@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Search, RefreshCw, Plus, ChevronRight, Check, Link2, X, ShieldCheck } from 'lucide-react';
 import { currentAccountEmail } from '@/modules/auth';
@@ -12,6 +12,7 @@ import { Dialog } from '@/shared/ui';
 import { useServiceStatus } from '../hooks/serviceStatus';
 import { NEXUS_APP_DETAILS, NEXUS_APPS, NEXUS_CONNECTOR_ICONS, NEXUS_CONNECTORS, NEXUS_PLATFORMS, type NexusApp, type NexusConnector } from '../../../../../0.3-nexus/src/model/nexusCatalog';
 import { NexusConnectorPanel } from './nexus/NexusConnectorPanel';
+import { ShippingProviderEntry } from './nexus/ShippingProviderEntry';
 import { PaymentProviderEntry } from './nexus/PaymentProviderEntry';
 import '../styles/connection-center.css';
 import '../styles/nexus-connector.css';
@@ -29,6 +30,9 @@ function ConnectorLogo({ connector }: { connector: NexusConnector }) {
 /** Catálogo de conexiones: cada una se conecta con su flujo real o explica en su ficha por qué aún no se puede. */
 export function LiveNexus() {
   const account = currentAccountEmail() ?? '';
+  const erpStatus = useMastererp(value => value.status);
+  const checkErp = useMastererp(value => value.check);
+  useEffect(() => { if (erpStatus === 'idle') void checkErp(); }, [erpStatus, checkErp]);
   const canManageConnections = useMastererp(state => state.context?.permissions.includes('uonify.connections.manage') ?? false);
   const state = useServiceStatus();
   const amazon = useAmazonConnection(account);
@@ -41,7 +45,12 @@ export function LiveNexus() {
   const [filter, setFilter] = useState<'all' | 'connected'>('all');
   const [search, setSearch] = useState('');
   const [selection, setSelected] = useState<NexusApp | null>(null);
-  const [connector, setConnector] = useState<NexusConnector | null>(null);
+  const [connector, setConnector] = useState<NexusConnector | null>(() => {
+    const query = new URLSearchParams(window.location.search);
+    const stripe = /^[a-f0-9]{64}$/.test(query.get('state') || '');
+    const paypal = /^[a-f0-9]{64}$/.test(query.get('paypal_state') || '');
+    return NEXUS_CONNECTORS.find(item => item.id === (stripe ? 'payments-stripe' : paypal ? 'payments-paypal' : '')) ?? null;
+  });
   const [blenderPair, setBlenderPair] = useState(() => new URLSearchParams(window.location.search).get('blenderPair'));
   const [pairDismissed, setPairDismissed] = useState(false);
   const amazonApp = NEXUS_APPS.find(app => app.id === 'amazon')!;
@@ -138,7 +147,8 @@ export function LiveNexus() {
     </>}
     <footer className="nxs-footer"><ShieldCheck size={16} /><span>Tú decides qué conectar. Tus permisos se gestionan con cada aplicación.</span></footer>
     <Dialog open={!!selected || !!connector} onClose={close} title={dialogTitle} size="md" className="nxs-dialog">
-      {connector?.id === 'payments-stripe' || connector?.id === 'payments-paypal' ? <PaymentProviderEntry name={connector.name} canManage={canManageConnections} />
+      {connector?.id === 'payments-stripe' || connector?.id === 'payments-paypal' ? <PaymentProviderEntry key={connector.id} connector={connector} canManage={canManageConnections} />
+        : connector?.platform === 'shipping' ? <ShippingProviderEntry connector={connector} />
         : connector ? <NexusConnectorPanel key={connector.id} name={connector.name} details={connector} />
         : selected && selectedDetails ? <NexusConnectorPanel key={selected.id} name={selected.name} details={selectedDetails} />
         : selected?.id === 'cloud' ? <GoogleCloudConnection account={account} /> : selected?.id === 'drive' ? <DriveConnectionSettings account={account} /> : selected?.id === 'amazon' ? <AmazonConnectionSettings account={account} intentId={amazonIntent?.id} onIntentHandled={handleIntent} /> : selected?.id === 'amazon-vendor' ? <AmazonVendorConnectionSettings account={account} /> : selected && isSocial(selected.id) ? <SocialConnectionSettings key={selected.id} network={selected.id} /> : selected?.id === 'blender' ? <BlenderConnectionSettings key={account} account={account} pairId={blenderPair} onPairHandled={handleBlenderPair} /> : null}

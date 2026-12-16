@@ -33,7 +33,7 @@ export default function PayPalConnectionPanel({workspace, canManage, eligibility
     if (returned) {
       const url = new URL(location.href);
       for (const key of ['paypal_state', 'paypal_company', 'merchantId', 'merchantIdInPayPal', 'permissionsGranted', 'consentStatus', 'accountStatus', 'isEmailConfirmed']) url.searchParams.delete(key);
-      history.replaceState(null, '', url.pathname + url.search + '#/payments');
+      history.replaceState(null, '', (workspace.returnPath || url.pathname) + url.search + (workspace.returnPath ? '' : '#/payments'));
     }
   });
   const start = () => run(async () => {

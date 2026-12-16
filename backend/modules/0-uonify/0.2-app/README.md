@@ -431,3 +431,7 @@ Las pruebas unitarias `test_mastererp_api.py` y `test_mastererp_localization.py`
 se añaden a la QA local y a la lista explícita del CI backend. Pendientes de
 ejecución por Andrea. También hay cambios en la Lambda de espacios y el servicio
 de altas: la publicación de la imagen de Uonify por sí sola no los despliega.
+
+## Puente NEXUS
+
+`ecommerce_routes.py` comparte el transporte autenticado para `/api/nexus/v1/companies/{company}/nexus/payment-providers`. Solo permite elegibilidad y consultas/alta/verificación/continuación/desconexión Stripe/PayPal. No permite webhooks, cobros ni destinos arbitrarios. Exige sesión, selección vigente, empresa y tenant coincidentes, permiso `uonify.connections.manage` y origen válido en escrituras; conserva idempotencia y los códigos del servicio canónico. No depende de la suscripción Ecommerce. Prueba de integración: `test_nexus_proxy_is_scoped_and_does_not_require_ecommerce`.

@@ -8,7 +8,7 @@ import {paypalReturn} from './api/paypalOnboarding.js';
 const ACTIVE_IN_UONIFY = new Set(['cloud', 'drive', 'blender', 'amazon', 'amazon-vendor']);
 const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
-function ConnectorDialog({item, onClose, canManage, workspace, eligibility, stripeConnection, onStripeConnectionChanged}) {
+export function ConnectorDialog({item, onClose, canManage, workspace, eligibility, stripeConnection, onStripeConnectionChanged, embedded = false}) {
   const [setupMode, setSetupMode] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -34,9 +34,7 @@ function ConnectorDialog({item, onClose, canManage, workspace, eligibility, stri
     try { window.location.assign(await resumeStripeOnboarding(workspace)); }
     catch (reason) { setError(reason?.message || 'No se pudo continuar la verificación de Stripe.'); setSubmitting(false); }
   };
-  return <div className="nexus-dialog-layer" role="presentation" onMouseDown={event => event.target === event.currentTarget && onClose()}>
-    <section className="nexus-dialog" role="dialog" aria-modal="true" aria-labelledby="nexus-dialog-title">
-      <header><span className="nexus-card-mark" aria-hidden="true">{item.name.slice(0, 2)}</span><h2 id="nexus-dialog-title">{item.name}</h2><button type="button" onClick={onClose} aria-label="Cerrar">×</button></header>
+  const content = <>
       <p>{item.does || item.description}</p>
       {item.uony?.length ? <><h3>Qué podrá hacer Uony</h3><ul>{item.uony.map(value => <li key={value}>{value}</li>)}</ul></> : null}
       {item.permissions?.length ? <><h3>Permisos que controlarás</h3><ul>{item.permissions.map(value => <li key={value}>{value}</li>)}</ul></> : null}
@@ -59,6 +57,12 @@ function ConnectorDialog({item, onClose, canManage, workspace, eligibility, stri
         : !canManage ? <p className="nexus-dialog-note">Puedes consultar la conexión, pero tu rol no permite administrarla.</p>
         : active ? <a className="nexus-primary" href={`https://dev.uonify.com/espacio/nexus`}>Gestionar conexión actual</a>
           : <p className="nexus-dialog-note">Este conector todavía no se puede conectar. Falta que Uonify termine de prepararlo; no tienes que hacer nada.</p>}
+  </>;
+  if (embedded) return content;
+  return <div className="nexus-dialog-layer" role="presentation" onMouseDown={event => event.target === event.currentTarget && onClose()}>
+    <section className="nexus-dialog" role="dialog" aria-modal="true" aria-labelledby="nexus-dialog-title">
+      <header><h2 id="nexus-dialog-title">{item.name}</h2><button type="button" onClick={onClose} aria-label="Cerrar">×</button></header>
+      {content}
     </section>
   </div>;
 }

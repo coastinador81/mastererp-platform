@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '@/shared/api/client';
+import * as apiClient from '@/shared/api/client';
 import { LiveNexus } from '../components/LiveNexus';
 import { useGoogleOptions, useGooglePreferences } from '../hooks/googlePreferences';
 import { useMastererp } from '@/modules/erp';
@@ -66,12 +67,16 @@ it('muestra el catálogo por plataforma, incluidos envíos y pagos; un conector 
 });
 
 it.each(['Stripe', 'PayPal'])('abre el flujo existente de %s sin solicitar una activación ficticia', async name => {
-  useMastererp.setState(state => ({ ...state, context: { permissions: ['uonify.connections.manage'] } as never }));
+  useMastererp.setState(state => ({ ...state, status: 'connected', tenant: 'tenant', company: 'company', context: { permissions: ['uonify.connections.manage'] } as never }));
+  vi.spyOn(apiClient, 'request').mockImplementation(async (_method, path) => (path.endsWith('/payment-providers')
+    ? { schema_version: 'payment-provider-eligibility-v1', providers: [{ provider_code: 'stripe', eligible: true }, { provider_code: 'paypal', eligible: true }] }
+    : { schema_version: 'payment-provider-connection-v1', status: 'DISCONNECTED' }) as never);
   vi.spyOn(api, 'get').mockResolvedValue({ googleCloud: 'disconnected', drive: 'disconnected', projectReady: false });
   mount();
   fireEvent.click(await screen.findByRole('button', { name: `Conectar ${name}` }));
   const dialog = screen.getByRole('dialog');
-  expect(within(dialog).getByRole('link', { name: `Gestionar ${name} en NEXUS` })).toHaveAttribute('href', 'https://nexus-dev.uonify.com/#/payments');
+  expect(await within(dialog).findByRole('button', { name: name === 'Stripe' ? 'Continuar con Stripe' : 'Continuar en PayPal' })).toBeDisabled();
+  expect(within(dialog).queryByRole('link', { name: /Gestionar .* en NEXUS/ })).not.toBeInTheDocument();
   expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
   expect(within(dialog).queryByRole('button', { name: /Solicitar activación/ })).not.toBeInTheDocument();
 });
