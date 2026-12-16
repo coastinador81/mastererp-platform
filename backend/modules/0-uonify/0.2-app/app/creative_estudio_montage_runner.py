@@ -126,8 +126,9 @@ def run_montage(*, record: dict, adopted, cloud_token: str, store,
     pieces, gets = [], {}
     for number, (piece, found) in enumerate(adopted, 1):
         # Paso real a la vista del cliente (16-12): qué pieza se está preparando ahora mismo.
-        store.update(montage_id, state='running', step='preparando', piece=number, pieces=len(adopted),
-                     pieceKind=piece['kind'])
+        # Ojo: «pieces» del registro es la lista de piezas del montaje; el avance va en progress.
+        store.update(montage_id, state='running', step='preparando',
+                     progress={'piece': number, 'of': len(adopted), 'kind': piece['kind']})
         receipt = found.receipt
         data = download_verified(receipt, cloud_token, session)
         try:

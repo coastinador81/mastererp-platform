@@ -49,10 +49,16 @@ def view(record: dict) -> dict:
     saved = record.get('cloud') if isinstance(record.get('cloud'), dict) else None
     return {'state': state, 'step': record.get('step'), 'fileId': record.get('fileId'),
             'seconds': record.get('seconds'), 'message': record.get('message'),
-            'piece': record.get('piece'), 'pieces': record.get('pieces'), 'pieceKind': record.get('pieceKind'),
+            **_progress(record),
             'hasMedia': bool(saved and state == 'ready'),
             'folderUrl': cloud_folder_url(saved['bucket'], saved['name'], saved.get('project'))
             if saved and state == 'ready' else None}
+
+
+def _progress(record: dict) -> dict:
+    """Pieza que se prepara ahora (k de N y su tipo), solo mientras se monta."""
+    progress = record.get('progress') if isinstance(record.get('progress'), dict) else {}
+    return {'piece': progress.get('piece'), 'pieces': progress.get('of'), 'pieceKind': progress.get('kind')}
 
 
 def _cloud_token(c, owner: dict, cipher, cloud) -> str:
@@ -151,7 +157,7 @@ def routes(settings, database, cloud, drive, store: MontageStore | None = None, 
         if not store.claim(montage_id, STALE_SECONDS):
             return view(store.get(montage_id) or record)
         record = store.update(montage_id, state='running', step='preparando', message=None, fileId=None, cloud=None,
-                              piece=None, pieces=None, pieceKind=None)
+                              progress=None)
         spawn(execute, {'database': database, 'settings': settings, 'cloud': cloud, 'drive': drive, 'store': store,
                         'owner': {'id': owner['id'], 'google_subject': owner.get('google_subject')},
                         'montage_id': montage_id})

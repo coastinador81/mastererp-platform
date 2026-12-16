@@ -214,7 +214,8 @@ def test_run_montage_uploads_measured_pieces_invokes_the_engine_and_saves_to_the
     adopted = _adopted(monkeypatch, [('video', 'video/mp4', _mp4(8, 1280, 720)), ('image', 'image/png', _png(1280, 720)),
                                      ('music', 'audio/mpeg', frame * 1200)])
     monkeypatch.setattr(runner, 'today', lambda: '2026-12-16')
-    store, s3, lam = _Store({'id': str(uuid4()), 'title': 'Anuncio del reloj'}), _S3(b'mp4' * 10), _Lambda()
+    pieces = [piece for piece, _found in adopted]
+    store, s3, lam = _Store({'id': str(uuid4()), 'title': 'Anuncio del reloj', 'pieces': pieces}), _S3(b'mp4' * 10), _Lambda()
     session = _Session(taken={'montaje/anuncio-del-reloj_2026-12-16.mp4'})
     result = runner.run_montage(record=store.record, adopted=adopted, cloud_token='c',
                                 store=store, session=session, clients=(s3, lam))
@@ -225,7 +226,8 @@ def test_run_montage_uploads_measured_pieces_invokes_the_engine_and_saves_to_the
     assert [u[1] for u in session.uploads] == ['montaje/anuncio-del-reloj_2026-12-16.mp4',
                                               'montaje/anuncio-del-reloj_2026-12-16-2.mp4']
     assert '/b/bucket-cliente/o' in session.uploads[0][0] and store.record['state'] == 'delivering'
-    assert (store.record['piece'], store.record['pieces'], store.record['pieceKind']) == (3, 3, 'music')
+    assert store.record['progress'] == {'piece': 3, 'of': 3, 'kind': 'music'}
+    assert store.record['pieces'] == pieces  # el avance no pisa la lista de piezas del montaje
     assert {'piece': 3, 'pieces': 3, 'pieceKind': 'music'}.items() <= view(store.record).items()
 
 
@@ -253,6 +255,9 @@ def test_a_ready_montage_in_the_cloud_offers_its_media_and_folder():
     assert shown['hasMedia'] is True and shown['fileId'] is None
     assert shown['folderUrl'] == 'https://console.cloud.google.com/storage/browser/b-cliente/montaje?project=p-1'
     assert view({'state': 'ready', 'fileId': 'drive1'})['hasMedia'] is False
+    running = view({'state': 'running', 'updatedAt': 9e12, 'pieces': [{'kind': 'video'}],
+                    'progress': {'piece': 1, 'of': 2, 'kind': 'video'}})
+    assert (running['piece'], running['pieces'], running['pieceKind']) == (1, 2, 'video')
 
 
 def test_a_piece_whose_drive_copy_is_pending_can_still_be_montaged():
