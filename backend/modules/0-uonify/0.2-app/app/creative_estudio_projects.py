@@ -23,6 +23,8 @@ from .creative_clips_only_plan_bootstrap import ESTUDIO_CLIP_THREAD_PREFIX
 ASPECTS = ('16:9', '9:16')
 RESOLUTIONS = ('720p', '1080p')
 DURATIONS = (4, 6, 8)
+MAX_TRIM_SECONDS = 600
+MIN_TRIM_SECONDS = 0.5
 KINDS = ('imagen', 'video', 'voz', 'musica')
 MAX_SCENES = 60
 MAX_ELEMENTS = 8
@@ -77,6 +79,14 @@ CREATE INDEX IF NOT EXISTS creative_estudio_scene_pieces_scene
     ON creative_estudio_scene_pieces(user_id,scene_id,created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS creative_estudio_scene_pieces_chosen
     ON creative_estudio_scene_pieces(user_id,scene_id,kind) WHERE chosen;
+-- Paso 7 del boceto v3 (15-12-2026): Recortar una escena, y la voz, la música y el último «Unir» del proyecto.
+ALTER TABLE creative_estudio_scenes ADD COLUMN IF NOT EXISTS trim_in_ms integer
+    CHECK (trim_in_ms IS NULL OR trim_in_ms BETWEEN 0 AND 600000);
+ALTER TABLE creative_estudio_scenes ADD COLUMN IF NOT EXISTS trim_out_ms integer
+    CHECK (trim_out_ms IS NULL OR trim_out_ms BETWEEN 500 AND 600000);
+ALTER TABLE creative_estudio_projects ADD COLUMN IF NOT EXISTS voice_quote_id uuid;
+ALTER TABLE creative_estudio_projects ADD COLUMN IF NOT EXISTS music_quote_id uuid;
+ALTER TABLE creative_estudio_projects ADD COLUMN IF NOT EXISTS montage_id uuid;
 """
 
 _ready: set[str] = set()  # Una vez por base y esquema (las pruebas usan un esquema por prueba).
@@ -165,7 +175,21 @@ def scene_fields(c, user_id, body: dict, *, partial=False) -> dict:
         fields['duration_sec'] = duration
     if not partial or 'elements' in body:
         fields['element_ids'] = resolve_elements(c, user_id, body.get('elements'))
+    if 'trim' in body:
+        fields['trim_in_ms'], fields['trim_out_ms'] = trim_fields(body.get('trim'))
     return fields
+
+
+def trim_fields(value) -> tuple[int | None, int | None]:
+    """Recortar (paso 7): {"inSec","outSec"} en segundos de la pieza, o null para quitar el recorte."""
+    if value is None:
+        return None, None
+    start, end = (value.get('inSec'), value.get('outSec')) if isinstance(value, dict) else (None, None)
+    numbers = all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (start, end))
+    if (not numbers or not 0 <= start < end <= MAX_TRIM_SECONDS or end - start < MIN_TRIM_SECONDS):
+        raise ProjectError(422, 'project_invalid', 'El recorte no es válido: el final debe ir al menos medio '
+                                                   'segundo después del inicio.')
+    return round(start * 1000), round(end * 1000)
 
 
 def project_fields(body: dict, *, partial=False) -> dict:
@@ -401,7 +425,15 @@ def _scene_view(scene, versions, elements):
     return {'id': str(scene['id']), 'position': scene['position'], 'title': scene['title'],
             'direction': scene['direction'], 'durationSec': scene['duration_sec'],
             'elements': [elements[e] for e in scene['element_ids'] if e in elements],
+            'trim': _trim_view(scene),
             'state': state, 'stage': stage, 'current': current, 'versions': versions}
+
+
+def _trim_view(scene):
+    start, end = scene.get('trim_in_ms'), scene.get('trim_out_ms')
+    if start is None or end is None:
+        return None
+    return {'inSec': start / 1000, 'outSec': end / 1000}
 
 
 def _project_state(scenes):
@@ -446,7 +478,13 @@ def _header(project, views, state, done):
             'threadId': project['thread_id'], 'aspect': project['aspect'], 'resolution': project['resolution'],
             'sceneCount': len(views), 'durationSec': sum(v['durationSec'] for v in views), 'state': state,
             'progress': {'done': done, 'total': len(views), 'creatingScene': creating},
+            'voiceQuoteId': _str(project.get('voice_quote_id')), 'musicQuoteId': _str(project.get('music_quote_id')),
+            'montageId': _str(project.get('montage_id')),
             'createdAt': project['created_at'].isoformat(), 'updatedAt': project['updated_at'].isoformat()}
+
+
+def _str(value):
+    return str(value) if value is not None else None
 
 
 def list_projects(c, user, *, thread_id: str | None = None, limit: int = 40) -> list[dict]:

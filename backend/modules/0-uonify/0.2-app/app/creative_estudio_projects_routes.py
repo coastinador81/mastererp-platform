@@ -11,6 +11,12 @@ Contrato acordado con el hilo de pantalla «Dejar Estudio como el boceto v3»:
   DELETE /api/uony/estudio/projects/{id}/scenes/{sceneId} → {"project":detalle}
   POST   /api/uony/estudio/projects/{id}/scenes/reorder   → {"project":detalle} ({"sceneIds":[…]} con todas)
   POST   /api/uony/estudio/projects/{id}/scenes/{sceneId}/versions/{quoteId}/choose → {"project":detalle}
+Paso 7 (15-12-2026, montaje de Uonify, sin coste):
+  POST   /api/uony/estudio/projects/{id}/extend   → 201 {"project"} (Alargar: {"quoteId","title?"} pieza lista)
+  PATCH  /api/uony/estudio/projects/{id}/audio    → {"project"} (Voz y música: voiceQuoteId/musicQuoteId o null)
+  PATCH  …/scenes/{sceneId} con {"trim":{"inSec","outSec"}|null} → Recortar
+  POST   /api/uony/estudio/projects/{id}/montage  → 201 {"montageId","project"} (Unir; se arranca con
+         POST /api/uony/estudio/montages/{montageId}/start, como la tarjeta «Para montar»)
 Nada de aquí cotiza ni gasta. Errores {"error","message"} en español llano.
 """
 from __future__ import annotations
@@ -21,6 +27,8 @@ from fastapi.responses import JSONResponse, Response
 from .creative_estudio_projects import (ProjectError, add_scene, choose_version, create_project, delete_project,
                                         delete_scene, ensure_schema, list_projects, project_detail, project_fields,
                                         reorder_scenes, scene_fields, update_project, update_scene)
+from .creative_estudio_montage_tool import MontageStore
+from .creative_estudio_project_edit import extend_with_piece, prepare_project_montage, set_audio
 from .creative_generation_ledger import _active_user
 from .onboarding import require_user
 from .security import require_origin
@@ -38,8 +46,9 @@ async def _body(request: Request) -> dict:
     return body
 
 
-def routes(settings, database):
+def routes(settings, database, store: MontageStore | None = None):
     router = APIRouter(prefix=RUTA)
+    store = store or MontageStore()
 
     def run(request: Request, action, *, write=False):
         if write:
@@ -133,5 +142,36 @@ def routes(settings, database):
             choose_version(c, str(user['id']), project_id, scene_id, quote_id)
             return project_detail(c, user, project_id)
         return {'project': run(request, action, write=True)}
+
+    @router.post('/{project_id}/extend')
+    async def alargar(project_id: str, request: Request):
+        body = await _body(request)
+
+        def action(c, user):
+            extend_with_piece(c, user, project_id, body)
+            return project_detail(c, user, project_id)
+        return JSONResponse({'project': run(request, action, write=True)}, status_code=201)
+
+    @router.patch('/{project_id}/audio')
+    async def voz_y_musica(project_id: str, request: Request):
+        body = await _body(request)
+
+        def action(c, user):
+            set_audio(c, user, project_id, body)
+            return project_detail(c, user, project_id)
+        return {'project': run(request, action, write=True)}
+
+    @router.post('/{project_id}/montage')
+    def unir(project_id: str, request: Request):
+        def action(c, user):
+            try:
+                montage_id = prepare_project_montage(c, user, project_id, store)
+            except ProjectError:
+                raise
+            except Exception:  # Redis caído: sin montaje, con un texto honesto.
+                raise ProjectError(503, 'montage_unavailable',
+                                   'No he podido preparar el montaje ahora. Inténtalo en un momento.') from None
+            return {'montageId': montage_id, 'project': project_detail(c, user, project_id)}
+        return JSONResponse(run(request, action, write=True), status_code=201)
 
     return router

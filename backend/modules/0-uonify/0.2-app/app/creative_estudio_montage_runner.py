@@ -118,8 +118,10 @@ def run_montage(*, record: dict, adopted, cloud_token: str, drive_token: str, dr
         s3.put_object(Bucket=BUCKET, Key=key, Body=data)
         gets[found.asset_id] = s3.generate_presigned_url(
             'get_object', Params={'Bucket': BUCKET, 'Key': key}, ExpiresIn=3600)
+        trim = piece.get('trim') if piece['kind'] == 'video' else None
         pieces.append(MontagePiece(found.asset_id, piece['kind'], receipt.sha256, receipt.byte_size, extension,
-                                   measured.seconds, measured.width, measured.height))
+                                   measured.seconds, measured.width, measured.height,
+                                   trim[0] if trim else None, trim[1] if trim else None))
     out_keys = {path: f"{prefix}/out/{path.rsplit('/', 1)[-1]}" for path in (OUTPUT, PROJECT, RECEIPT)}
     puts = {path: s3.generate_presigned_url('put_object', Params={'Bucket': BUCKET, 'Key': key}, ExpiresIn=3600)
             for path, key in out_keys.items()}
