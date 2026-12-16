@@ -8,7 +8,7 @@ import {paypalReturn} from './api/paypalOnboarding.js';
 const ACTIVE_IN_UONIFY = new Set(['cloud', 'drive', 'blender', 'amazon', 'amazon-vendor']);
 const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
-export function ConnectorDialog({item, onClose, canManage, workspace, eligibility, stripeConnection, onStripeConnectionChanged, embedded = false}) {
+export function ConnectorDialog({item, onClose, canManage, workspace, eligibility, stripeConnection, onStripeConnectionChanged, paypalConnection, onPayPalConnectionChanged, embedded = false, ActionButton = 'button'}) {
   const [setupMode, setSetupMode] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -35,22 +35,22 @@ export function ConnectorDialog({item, onClose, canManage, workspace, eligibilit
     catch (reason) { setError(reason?.message || 'No se pudo continuar la verificación de Stripe.'); setSubmitting(false); }
   };
   const content = <>
-      <p>{item.does || item.description}</p>
-      {item.uony?.length ? <><h3>Qué podrá hacer Uony</h3><ul>{item.uony.map(value => <li key={value}>{value}</li>)}</ul></> : null}
-      {item.permissions?.length ? <><h3>Permisos que controlarás</h3><ul>{item.permissions.map(value => <li key={value}>{value}</li>)}</ul></> : null}
+      <p className="nxs-provider-intro">{item.does || item.description}</p>
+      {!embedded && item.uony?.length ? <><h3>Qué podrá hacer Uony</h3><ul>{item.uony.map(value => <li key={value}>{value}</li>)}</ul></> : null}
+      {item.permissions?.length ? <details className="nxs-provider-permissions"><summary>Permisos de la conexión</summary><ul>{item.permissions.map(value => <li key={value}>{value}</li>)}</ul></details> : null}
       {unavailable ? <p className="nexus-dialog-note" role="status">No disponible para empresas con país legal {eligibility.value.country_code}. {provider.reason}</p>
-        : item.id === 'payments-paypal' ? <PayPalConnectionPanel key={`${workspace.tenant}:${workspace.company}`} workspace={workspace} canManage={canManage} eligibility={eligibility?.value}/>
+        : item.id === 'payments-paypal' ? <PayPalConnectionPanel key={`${workspace.tenant}:${workspace.company}`} workspace={workspace} canManage={canManage} eligibility={eligibility?.value} connection={paypalConnection} onChanged={onPayPalConnectionChanged} ActionButton={ActionButton}/>
         : item.id === 'payments-stripe' && stripeConnection?.status === 'CONNECTED'
           ? <StripeConnectionPanel connection={stripeConnection} workspace={workspace} canManage={canManage}
-              onChanged={onStripeConnectionChanged} />
+              onChanged={onStripeConnectionChanged} ActionButton={ActionButton} />
         : item.id === 'payments-stripe' && stripeConnection?.status === 'ACTION_REQUIRED'
-          ? <section className="nexus-provider-setup"><p className="nexus-dialog-note" role="status">La cuenta Stripe está creada, pero aún requiere completar su verificación.</p><button type="button" className="nexus-primary" disabled={submitting} onClick={resumeStripe}>{submitting ? 'Abriendo Stripe…' : 'Continuar verificación'}</button>{error ? <p className="nexus-dialog-note is-error" role="alert">{error}</p> : null}</section>
+          ? <section className="nexus-provider-setup"><p className="nexus-dialog-note" role="status">La cuenta Stripe está creada, pero aún requiere completar su verificación.</p><ActionButton type="button" className="nexus-primary" disabled={submitting} onClick={resumeStripe}>{submitting ? 'Abriendo Stripe…' : 'Continuar verificación'}</ActionButton>{error ? <p className="nexus-dialog-note is-error" role="alert">{error}</p> : null}</section>
         : item.id === 'payments-stripe' && canManage ? <section className="nexus-provider-setup" aria-labelledby="nexus-provider-setup-title">
         <h3 id="nexus-provider-setup-title">¿Cómo quieres empezar?</h3>
         <p>La cuenta pertenece a tu empresa. NEXUS solo conservará una referencia segura y el estado de la autorización.</p>
-        <div className="nexus-setup-options" role="radiogroup" aria-label="Tipo de cuenta Stripe">{STRIPE_SETUP_OPTIONS.map(option => <button key={option.id} type="button" role="radio" aria-checked={setupMode === option.id} className={setupMode === option.id ? 'is-selected' : ''} onClick={() => setSetupMode(option.id)}><strong>{option.title}</strong><span>{option.description}</span></button>)}</div>
+        <div className="nexus-setup-options" role="radiogroup" aria-label="Tipo de cuenta Stripe">{STRIPE_SETUP_OPTIONS.map(option => <ActionButton key={option.id} type="button" role="radio" aria-checked={setupMode === option.id} className={setupMode === option.id ? 'is-selected' : ''} onClick={() => setSetupMode(option.id)}><strong>{option.title}</strong><span>{option.description}</span></ActionButton>)}</div>
         <div className="nexus-provider-actions">
-          <button type="button" className="nexus-primary" disabled={!setupMode || submitting} onClick={beginStripe}>{submitting ? 'Abriendo Stripe…' : 'Continuar con Stripe'}</button>
+          <ActionButton type="button" className="nexus-primary" disabled={!setupMode || submitting} onClick={beginStripe}>{submitting ? 'Abriendo Stripe…' : 'Continuar con Stripe'}</ActionButton>
           {error ? <p className="nexus-dialog-note is-error" role="alert">{error}</p> : <p className="nexus-dialog-note" role="status">{setupMode ? 'Stripe se abrirá en un entorno seguro para continuar el alta.' : 'Selecciona una opción para continuar.'}</p>}
         </div>
       </section>

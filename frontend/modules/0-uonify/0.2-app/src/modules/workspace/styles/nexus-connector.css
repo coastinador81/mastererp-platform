@@ -30,3 +30,25 @@
 .nxs-dialog .nexus-disconnect-confirm { padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
 .nxs-dialog .nexus-disconnect-confirm > div { display: flex; gap: 10px; flex-wrap: wrap; }
 @media (max-width: 540px) { .nxs-dialog .nexus-connection-detail dl { grid-template-columns: 1fr; } }
+
+/* Provider management uses the Uonify kit rather than browser-default controls. */
+.nxs-provider-panel { display: grid; gap: 18px; color: var(--ink); font-size: 14px; line-height: 1.55; }
+.nxs-provider-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.nxs-provider-toolbar > span { color: var(--muted); font-size: 12px; }
+.nxs-provider-panel .nxs-provider-intro { margin: 0; color: var(--muted); }
+.nxs-provider-permissions { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--soft); }
+.nxs-provider-permissions summary { cursor: pointer; color: var(--ink); font-weight: 500; }
+.nxs-provider-permissions ul { padding-left: 20px; margin: 12px 0 0; color: var(--muted); }
+.nxs-provider-panel .nexus-connection-detail { padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.nxs-provider-panel .nexus-connection-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.nxs-provider-panel .nexus-connection-heading h3 { margin: 0; font-size: 16px; font-weight: 500; }
+.nxs-provider-panel .nexus-connection-heading p { margin: 4px 0 0; color: var(--muted); }
+.nxs-provider-panel .nexus-connection-heading > span { padding: 4px 9px; border-radius: 20px; background: var(--soft); color: var(--blue-dark); font-size: 12px; }
+.nxs-provider-panel .nexus-connection-detail dl { margin: 18px 0; gap: 0; }
+.nxs-provider-panel .nexus-connection-detail dl > div { padding: 12px 0; border-top: 1px solid var(--line); }
+.nxs-provider-panel .nexus-connection-detail dd { font-size: 14px; }
+.nxs-provider-panel .nexus-danger-link { color: var(--danger, #b42318); }
+.nxs-provider-panel .nexus-disconnect-confirm .pim-btn { margin: 0; }
+.nxs-provider-panel .nexus-provider-setup { display: grid; gap: 12px; }
+.nxs-provider-panel .nexus-provider-setup > label { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+@media (max-width: 540px) { .nxs-provider-panel .nexus-connection-heading { flex-wrap: wrap; } }

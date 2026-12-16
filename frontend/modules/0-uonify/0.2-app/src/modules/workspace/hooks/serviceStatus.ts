@@ -16,5 +16,5 @@ export interface ServiceStatus {
 }
 export function useServiceStatus(enabled = true) {
   const account = currentAccountEmail();
-  return useQuery({ queryKey: ['uony-services', account], queryFn: () => api.get<ServiceStatus>('/uony/services'), enabled: enabled && !USE_MOCKS && !!account, retry: false });
+  return useQuery({ queryKey: ['uony-services', account], queryFn: () => api.get<ServiceStatus>('/uony/services'), enabled: enabled && !USE_MOCKS && !!account, retry: false, staleTime: 5 * 60_000, gcTime: 30 * 60_000 });
 }

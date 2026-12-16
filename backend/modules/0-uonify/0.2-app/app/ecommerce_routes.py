@@ -192,7 +192,7 @@ def routes(settings, database):
                 upstream = client.request(
                     request.method, config.admin_api + path,
                     params=request.query_params.multi_items(), content=body, headers=headers,
-                    timeout=TIMEOUT, follow_redirects=False,
+                    timeout=20.0 if module is None else TIMEOUT, follow_redirects=False,
                 )
             if request.method == 'GET':
                 require_active_selection(database, user['id'], credential)

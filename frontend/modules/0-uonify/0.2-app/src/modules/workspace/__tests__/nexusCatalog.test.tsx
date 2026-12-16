@@ -79,6 +79,16 @@ it.each(['Stripe', 'PayPal'])('abre el flujo existente de %s sin solicitar una a
   expect(within(dialog).queryByRole('link', { name: /Gestionar .* en NEXUS/ })).not.toBeInTheDocument();
   expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
   expect(within(dialog).queryByRole('button', { name: /Solicitar activación/ })).not.toBeInTheDocument();
+  const reads = vi.mocked(apiClient.request).mock.calls.length;
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+  fireEvent.click(screen.getByRole('button', { name: `Conectar ${name}` }));
+  const reopened = screen.getByRole('dialog');
+  expect(within(reopened).queryByText('Consultando conexión y disponibilidad…')).not.toBeInTheDocument();
+  expect(await within(reopened).findByRole('button', { name: name === 'Stripe' ? 'Continuar con Stripe' : 'Continuar en PayPal' })).toBeDisabled();
+  expect(vi.mocked(apiClient.request).mock.calls).toHaveLength(reads);
+  await act(async () => { useMastererp.setState({ company: 'another-company', tenant: 'another-tenant' }); });
+  expect(await within(screen.getByRole('dialog')).findByRole('button', { name: name === 'Stripe' ? 'Continuar con Stripe' : 'Continuar en PayPal' })).toBeDisabled();
+  expect(apiClient.request).toHaveBeenCalledWith('GET', expect.stringContaining('/companies/another-company/nexus/payment-providers'), expect.objectContaining({ headers: expect.objectContaining({ 'x-tenant-id': 'another-tenant' }) }));
 });
 
 it('no ofrece administrar PayPal cuando el rol no lo permite', async () => {

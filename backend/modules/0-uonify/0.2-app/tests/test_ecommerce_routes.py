@@ -250,6 +250,7 @@ def test_nexus_proxy_is_scoped_and_does_not_require_ecommerce(environment, erp, 
         connect(client, erp)
         response = client.get(base + '/stripe/connection', headers=headers)
         assert response.status_code == 200, response.text
+        assert upstream.request.call_args.kwargs['timeout'] == 20.0
         assert client.post(base + '/stripe/onboarding', headers=headers, json={'setup_mode': 'CREATE_NEW'}).status_code == 200
         assert upstream.request.call_args.kwargs['headers']['Idempotency-Key'] == headers['Idempotency-Key']
         upstream.request.reset_mock()

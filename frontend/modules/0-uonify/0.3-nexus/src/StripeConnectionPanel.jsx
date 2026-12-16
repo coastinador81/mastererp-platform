@@ -4,7 +4,7 @@ import {disconnectStripeConnection} from './api/stripeOnboarding.js';
 const yesNo = value => value ? 'Habilitado' : 'Pendiente';
 const setupLabel = value => value === 'CREATE_NEW' ? 'Creada desde NEXUS' : 'Cuenta Stripe existente';
 
-export default function StripeConnectionPanel({connection, workspace, canManage, onChanged}) {
+export default function StripeConnectionPanel({connection, workspace, canManage, onChanged, ActionButton = 'button'}) {
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -32,14 +32,14 @@ export default function StripeConnectionPanel({connection, workspace, canManage,
       <div><dt>Requisitos pendientes</dt><dd>{connection.requirements_due_count ?? 0}</dd></div>
       <div><dt>Última actualización</dt><dd>{updated}</dd></div>
     </dl>
-    {canManage && !confirming ? <button type="button" className="nexus-danger-link"
-      onClick={() => setConfirming(true)}>Desconectar Stripe</button> : null}
+    {canManage && !confirming ? <ActionButton type="button" className="nexus-danger-link"
+      onClick={() => setConfirming(true)}>Desconectar Stripe</ActionButton> : null}
     {confirming ? <div className="nexus-disconnect-confirm" role="alertdialog" aria-labelledby="disconnect-title">
       <strong id="disconnect-title">¿Desconectar Stripe de esta empresa?</strong>
       <p>Se impedirán nuevos cobros desde MasterERP. La cuenta y su historial no se eliminarán de Stripe.</p>
-      <div><button type="button" className="nexus-danger" disabled={submitting} onClick={disconnect}>
-        {submitting ? 'Desconectando…' : 'Sí, desconectar'}</button>
-      <button type="button" disabled={submitting} onClick={() => setConfirming(false)}>Cancelar</button></div>
+      <div><ActionButton type="button" className="nexus-danger" disabled={submitting} onClick={disconnect}>
+        {submitting ? 'Desconectando…' : 'Sí, desconectar'}</ActionButton>
+      <ActionButton type="button" disabled={submitting} onClick={() => setConfirming(false)}>Cancelar</ActionButton></div>
     </div> : null}
     {error ? <p className="nexus-dialog-note is-error" role="alert">{error}</p> : null}
   </section>;

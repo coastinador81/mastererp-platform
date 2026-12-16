@@ -76,16 +76,17 @@ export function LiveNexus() {
     const platform = NEXUS_PLATFORMS.find(entry => entry.id === item.platform)?.name ?? '';
     return matches(`${item.name} ${item.description} ${item.category} ${platform}`);
   });
-  const refresh = () => {
+  const refresh = (providers = true) => {
     void state.refetch();
     void amazon.refetch();
     void vendor.refetch();
     void blender.refetch();
     void social.refetch();
+    if (providers) for (const key of ['nexus-providers', 'nexus-stripe', 'nexus-paypal']) void cache.invalidateQueries({ queryKey: [key, account] });
     // Al conectar o cambiar de proyecto, el chat necesita su catálogo actual.
     void cache.invalidateQueries({ queryKey: ['uony-options', account] });
   };
-  const close = () => { setSelected(null); setConnector(null); setPairDismissed(true); clearAmazonIntent(); refresh(); };
+  const close = () => { setSelected(null); setConnector(null); setPairDismissed(true); clearAmazonIntent(); if (!connector) refresh(false); };
   const appRow = (app: NexusApp) => {
     const probe = own(app.id);
     const checking = !!probe?.isLoading;
@@ -126,7 +127,7 @@ export function LiveNexus() {
     <header className="nxs-header">
       <div><p className="nxs-eyebrow">TUS HERRAMIENTAS, CONECTADAS</p><h1>Nexus</h1><p>Todo lo que necesitas, en tu espacio Uonify.</p></div>
       <div className="nxs-tools"><label className="nxs-search"><Search size={16} aria-hidden="true" /><input type="search" aria-label="Buscar conexiones" placeholder="Buscar conexiones" value={search} onChange={event => setSearch(event.target.value)} />{search && <button onClick={() => setSearch('')} aria-label="Limpiar búsqueda"><X size={14} /></button>}</label>
-        <button className="nxs-icon-button" aria-label="Actualizar conexiones" title="Actualizar conexiones" disabled={fetching} onClick={refresh}><RefreshCw size={17} className={fetching ? 'nxs-spin' : ''} /></button>
+        <button className="nxs-icon-button" aria-label="Actualizar conexiones" title="Actualizar conexiones" disabled={fetching} onClick={() => refresh()}><RefreshCw size={17} className={fetching ? 'nxs-spin' : ''} /></button>
       </div>
     </header>
     <nav className="nxs-filters" aria-label="Filtrar conexiones">
