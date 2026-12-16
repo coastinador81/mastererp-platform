@@ -560,6 +560,26 @@ class EcommerceApiTest(unittest.TestCase):
         repository.customer_read.assert_called_once_with(
             claims, "shop.example.invalid", "orders", limit=25)
 
+    @patch("ecommerce_api.handler._verified_profile")
+    def test_customer_payment_report_uses_verified_identity_and_global_text(self, verify):
+        verify.return_value = {"iss": "issuer", "sub": "subject"}
+        repository = Mock()
+        repository.report_customer_payment.return_value = {"status": "PENDING"}
+        event = {"requestContext": {"http": {"method": "PATCH"}},
+                 "headers": {"Idempotency-Key": "report-1"},
+                 "queryStringParameters": {"domain": "shop.example.invalid"},
+                 "body": '{"version":2,"reference":" PT-ABC-01 ","bank":" Banco Portugal "}'}
+        path = "/v1/storefront/orders/00000000-0000-0000-0000-000000000001"
+        self.assertEqual(_customer_portal(event, repository, {}, path), (200, {"status": "PENDING"}))
+        args = repository.report_customer_payment.call_args.args
+        self.assertEqual(args[0], verify.return_value)
+        self.assertEqual(args[3:], (2, "PT-ABC-01", "Banco Portugal", "report-1"))
+        for body in ['{"version":true,"reference":"ABC"}', '{"version":2,"reference":"ABC","status":"PAID"}',
+                     '{"version":2,"reference":""}', '{"version":2,"reference":"ABC","bank":23}']:
+            event["body"] = body
+            with self.assertRaises(HttpError):
+                _customer_portal(event, repository, {}, path)
+
     def test_address_coordinates_are_cast_to_numeric(self):
         from ecommerce_api.repository import EcommerceRepository
         connection = Mock()

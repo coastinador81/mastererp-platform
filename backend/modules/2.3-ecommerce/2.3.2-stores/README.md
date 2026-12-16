@@ -120,3 +120,15 @@ formato desde la tienda publicada y SQL lo comprueba de nuevo. La confirmación
 recibe las instrucciones del snapshot del servidor. Las configuraciones
 venezolanas previas conservan sus validaciones hasta actualizarse explícitamente.
 Requiere Database 193. No incorpora caducidad automática de reservas.
+
+## Registro posterior de referencia por el comprador
+
+Candidato: `PATCH /v1/storefront/orders/{order_id}?domain=...`, JWT y tenant
+existentes, `Idempotency-Key`, cuerpo `{version,reference,bank?}`. Referencia de
+1–80 caracteres y banco libre opcional de hasta 120; sin códigos nacionales ni
+campos de liquidación aceptados. Identidad verificada y dominio resuelven el
+cliente; Database 196 valida propiedad, estado pendiente, versión y unicidad.
+El resultado es el pedido actualizado, todavía PENDING/PENDING_VERIFICATION.
+Reintentos idénticos no duplican cambios. Una declaración registrada no se
+sobrescribe; no confirma ingreso ni realiza asientos. Requiere migración 196 y
+ruta JWT en Infrastructure antes del frontend. No desplegado por este cambio.

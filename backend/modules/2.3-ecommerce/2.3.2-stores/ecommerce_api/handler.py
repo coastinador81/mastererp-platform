@@ -416,6 +416,18 @@ def _customer_portal(event, repository, claims, path):
         return 200, {"items": repository.payment_methods(profile, domain)}
     if path == "/v1/storefront/orders" and method == "GET":
         return 200, {"items": repository.customer_read(profile, domain, "orders", limit=int(query.get("limit", 25)))}
+    if re.fullmatch(r"/v1/storefront/orders/[0-9a-fA-F-]{36}", path) and method == "PATCH":
+        order_id = UUID(path.rsplit("/", 1)[1])
+        payload = parse_body(event)
+        version, reference, bank = payload.get("version"), payload.get("reference"), payload.get("bank", "")
+        key = _header(event, "idempotency-key")
+        if (set(payload) - {"version", "reference", "bank"} or type(version) is not int or version < 1
+                or not isinstance(reference, str) or not 1 <= len(reference.strip()) <= 80
+                or not isinstance(bank, str) or len(bank.strip()) > 120
+                or re.search(r"[\x00-\x1f\x7f]", reference + bank)
+                or not isinstance(key, str) or not 1 <= len(key) <= 100):
+            raise HttpError(400, "Valid payment reference, version and idempotency key are required", code="invalid_request")
+        return 200, repository.report_customer_payment(profile, domain, order_id, version, reference.strip(), bank.strip(), key)
     if path.startswith("/v1/storefront/orders/") and method == "GET":
         order_id = UUID((event.get("pathParameters") or {}).get("order_id") or "")
         return 200, repository.customer_read(profile, domain, "orders", item_id=order_id, limit=1)
