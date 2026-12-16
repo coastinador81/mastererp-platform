@@ -11,7 +11,7 @@ import { useReducedMotion } from './useReducedMotion';
 import type { Product } from '../types';
 import './shopping-aisles.css';
 
-/** La portada existente se monta íntegra en Principal, no se reconstruye. Sólo web local. */
+/** La portada existente se conserva en Principal; los pasillos organizan el catálogo web. */
 export function ShoppingAisles({ children }: { children: ReactNode }) {
   const { catalog } = useStore();
   return catalog ? <Aisles key={catalog.store.node_id} principal={children} /> : children;
@@ -81,8 +81,9 @@ function Aisles({ principal }: { principal: ReactNode }) {
         {group.sections.map(category => <div className="shopping-category" key={category.slug}>
           <Banner eyebrow="Explora esta categoría" title={category.name} image={category.image_url || category.products.find(product => product.image_url)?.image_url} />
           <Products title={`Productos de ${category.name}`} products={category.products} />
+          {!category.products.length && <p className="shopping-aisle-empty">Todavía no hay productos disponibles en {category.name.toLocaleLowerCase()}.</p>}
         </div>)}
-        {!group.sections.length && <p className="shopping-aisle-empty">Todavía no hay productos de este pasillo disponibles en el catálogo del nodo.</p>}
+        {!group.products.length && <p className="shopping-aisle-empty">Todavía no hay productos de este pasillo disponibles en el catálogo del nodo.</p>}
       </section>)}
     </div>
     <span className="shopping-aisle-announcement" aria-live="polite">{tabs[index].name}</span>

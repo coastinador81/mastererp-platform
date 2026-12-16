@@ -549,7 +549,7 @@ Decisión comercial de Andrea (11-12-2026): Salas Correia no ofrece asistente IA
 ## Pasillos — prototipo corregido, habilitación DEV
 
 La bandera `EXPO_PUBLIC_STOREFRONT_AISLES_PREVIEW=true` activa en web la
-navegación Principal → Despensa → Desayuno → Limpieza. Principal monta la
+navegación Principal → diez pasillos (ver organización acordada al final). Principal monta la
 portada existente íntegra, incluidos banners, promociones y accesos actuales.
 Cada pasillo agrupa varias categorías: banner principal, destacados y una
 secuencia vertical de banner de categoría y sus productos. No hay un pasillo
@@ -716,3 +716,24 @@ El resumen aparece antes del pago. Elegir Pago Móvil o Transferencia abre sus i
 La tarifa procede de la cotización real; no se sustituye por cero mientras está pendiente. La declaración de pago por referencia conserva estado pendiente de revisión: no acredita recepción del dinero. La migración Database 195 habilita pagador desconocido sin datos inventados. En la tienda DEV Tumandaito se retiró por decisión del propietario el máximo de 15 km; el cálculo por distancia sigue activo. Corregir el pin si la ubicación del dispositivo es incorrecta y revisar el importe antes de pagar.
 
 Validar tipos, lint, pruebas y build. Las pruebas de SQL/compilación no acreditan por sí solas un pedido HTTP del usuario. Conservar revisión manual del recorrido y persistencia, sin transacciones bancarias reales para probar la interfaz.
+
+## Pasillos — organización acordada
+
+Principal se conserva separada con su contenido informativo, banners y promociones. A su derecha se presentan diez pasillos, definidos en src/shopping-aisles.mjs, en este orden:
+
+| # | Pasillo | Subcategorías |
+|---|---|---|
+| 1 | Víveres y Despensa | Arroz, Harinas, Aceites, Enlatados |
+| 2 | Desayunos y Panadería | Panes, Café, Leche, Galletas |
+| 3 | Carnes, Aves y Congelados | Pollo, Res, Cerdo, Congelados |
+| 4 | Charcutería y Lácteos | Quesos, Embutidos, Mantequilla, Huevos |
+| 5 | Frutas y Verduras | Verduras, Tubérculos, Frutas, Hortalizas |
+| 6 | Bebidas y Licores | Agua, Refrescos, Jugos, Cervezas |
+| 7 | Chucherías y Snacks | Salados, Chocolates, Frutos secos, Caramelos |
+| 8 | Limpieza y Mascotas | Detergentes, Limpieza, Papel, Mascotas |
+| 9 | Cuidado Personal y Bebé | Aseo, Cuidado bucal, Cremas, Pañales |
+| 10 | Combos y Ofertas | Combos familiares, Emprendedores, Ofertas, Bultos |
+
+Cada pasillo conserva banner, destacados y bloques verticales de banner de subcategoría y productos. Los gestos existentes, comercios a la izquierda y pisos/sótanos no cambian. Se conservan los IDs despensa, desayuno y limpieza.
+
+Es una agrupación editorial frontend por nombres de categorías, normalizando tildes; no crea ni modifica datos del catálogo. Los bloques vacíos se muestran sin productos ficticios. Las categorías no clasificadas siguen en la portada/catálogo original. No se repiten productos entre bloques. Una clasificación administrativa explícita queda para otra tarea. El título Ofertas no acredita descuentos reales.
