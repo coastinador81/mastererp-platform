@@ -225,6 +225,8 @@ def test_run_montage_uploads_measured_pieces_invokes_the_engine_and_saves_to_the
     assert [u[1] for u in session.uploads] == ['montaje/anuncio-del-reloj_2026-12-16.mp4',
                                               'montaje/anuncio-del-reloj_2026-12-16-2.mp4']
     assert '/b/bucket-cliente/o' in session.uploads[0][0] and store.record['state'] == 'delivering'
+    assert (store.record['piece'], store.record['pieces'], store.record['pieceKind']) == (3, 3, 'music')
+    assert {'piece': 3, 'pieces': 3, 'pieceKind': 'music'}.items() <= view(store.record).items()
 
 
 def test_a_cloud_that_refuses_the_upload_asks_to_reconnect(monkeypatch):

@@ -124,7 +124,10 @@ def run_montage(*, record: dict, adopted, cloud_token: str, store,
     session = session or requests.Session()
     prefix = f'{PREFIX}/{montage_id}/{uuid4()}'
     pieces, gets = [], {}
-    for piece, found in adopted:
+    for number, (piece, found) in enumerate(adopted, 1):
+        # Paso real a la vista del cliente (16-12): qué pieza se está preparando ahora mismo.
+        store.update(montage_id, state='running', step='preparando', piece=number, pieces=len(adopted),
+                     pieceKind=piece['kind'])
         receipt = found.receipt
         data = download_verified(receipt, cloud_token, session)
         try:

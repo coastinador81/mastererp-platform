@@ -1,0 +1,35 @@
+/* «Vídeo unido» en la pantalla del proyecto (16-12-2026): no es una tarjeta del chat. Uony trabajando a la vista
+   mientras se une (pasos reales y escenas que se iluminan) y, al terminar, solo el reproductor. */
+.estudio-montage-box { display: grid; gap: 12px; padding: 16px; border: 1px solid #d5e0ec; border-radius: 12px; background: #fff; color: var(--ink); font-size: 14px; }
+.estudio-montage-box p { margin: 0; }
+.estudio-montage-box.is-ready { padding: 0; border: 0; background: transparent; }
+.estudio-montage-video { width: 100%; max-height: 520px; border-radius: 12px; background: #0b1119; }
+.estudio-montage-muted { color: var(--muted); font-size: 13px; }
+
+.estudio-montage-head { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.estudio-montage-pulse { position: relative; width: 10px; height: 10px; border-radius: 50%; background: var(--blue); }
+.estudio-montage-pulse::after { position: absolute; inset: -6px; border-radius: 50%; background: var(--blue); opacity: .25; animation: estudio-montage-pulse 1.4s ease-out infinite; content: ''; }
+@keyframes estudio-montage-pulse { from { transform: scale(.5); opacity: .45; } to { transform: scale(1.6); opacity: 0; } }
+
+.estudio-montage-bar { position: relative; height: 6px; overflow: hidden; border-radius: 99px; background: #e8edf3; }
+.estudio-montage-bar span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg, var(--blue), #5b9cf6, var(--blue)); background-size: 200% 100%; transition: width .6s ease; animation: estudio-montage-flow 1.6s linear infinite; }
+@keyframes estudio-montage-flow { to { background-position: -200% 0; } }
+
+.estudio-montage-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.estudio-montage-steps li { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+.estudio-montage-steps li.is-done { color: #13854e; }
+.estudio-montage-steps li.is-now { color: var(--ink); font-weight: 600; }
+.estudio-montage-steps li.is-now svg { color: var(--blue); }
+.estudio-montage-dot { width: 15px; height: 15px; border: 1.5px solid #c9d3df; border-radius: 50%; box-sizing: border-box; }
+
+.estudio-montage-scenes { display: flex; gap: 8px; margin: 0; padding: 0; overflow-x: auto; list-style: none; }
+.estudio-montage-scenes li { position: relative; flex: 0 0 96px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px; background: #1f2937; opacity: .35; filter: grayscale(1); transition: opacity .4s, filter .4s, box-shadow .4s; }
+.estudio-montage-scenes li.is-in { opacity: 1; filter: none; }
+.estudio-montage-scenes li.is-now { opacity: 1; filter: none; box-shadow: 0 0 0 2px var(--blue); animation: estudio-montage-glow 1.2s ease-in-out infinite alternate; }
+@keyframes estudio-montage-glow { to { box-shadow: 0 0 0 2px var(--blue), 0 0 14px rgba(26, 115, 232, .45); } }
+.estudio-montage-scenes img, .estudio-montage-scenes video { width: 100%; height: 100%; object-fit: cover; }
+.estudio-montage-scenes span { position: absolute; left: 6px; bottom: 4px; color: #fff; font-size: 11px; font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+
+@media (prefers-reduced-motion: reduce) {
+  .estudio-montage-pulse::after, .estudio-montage-bar span, .estudio-montage-scenes li.is-now { animation: none; }
+}

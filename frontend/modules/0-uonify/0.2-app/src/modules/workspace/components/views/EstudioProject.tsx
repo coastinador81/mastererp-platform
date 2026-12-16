@@ -9,9 +9,8 @@ import {
   ESTUDIO_PROJECT_STATE_LABEL, estudioProjectDetail, extendEstudioProject, getEstudioProject, prepareEstudioProjectMontage,
   formatSeconds, setEstudioProjectAudio, trimEstudioScene, type EstudioProject, type EstudioProjectScene,
 } from '../../api/estudioProjects';
-import type { EstudioCard } from '../../model/estudioCard';
 import type { EstudioPieceKind } from '../../model/estudioLibrary';
-import { ConversationMontageCard } from '../ConversationMontageCard';
+import { EstudioProjectMontage } from './EstudioProjectMontage';
 import '../../styles/estudio-project.css';
 
 /** Una pieza lista de la Biblioteca que se puede usar en el proyecto (Alargar, Voz y música). */
@@ -114,8 +113,9 @@ export function EstudioProjectStage({ projectId, pieces, onClose, onChanged }: {
     setBusy(true); setNotice(null);
     try {
       const prepared = await prepareEstudioProjectMontage(project.id);
-      setProject(prepared.project);
+      // Primero arranca y después se enseña: si se leyera antes, lo vería sin empezar y no lo seguiría.
       await startMontage(prepared.montageId);
+      setProject(prepared.project);
       setMontageId(prepared.montageId);
       onChanged?.();
     } catch (reason) {
@@ -125,10 +125,7 @@ export function EstudioProjectStage({ projectId, pieces, onClose, onChanged }: {
     }
   };
 
-  const montageCard: EstudioCard = {
-    kind: 'plan', threadId: '', title: project.title, meta: { format: 'Montaje', engineLabel: 'Montaje de Uonify' },
-    scenes: scenes.map((s, index) => ({ index: index + 1, title: s.title, subtitle: sceneState(s) })),
-  };
+  const montageScenes = scenes.map(s => ({ title: s.title, thumb: sceneMedia(s) }));
 
   return (
     <section className="estudio-stage estudio-project" aria-labelledby="estudio-project-title">
@@ -217,7 +214,8 @@ export function EstudioProjectStage({ projectId, pieces, onClose, onChanged }: {
       {lastMontage ? (
         <div className="estudio-project-montage">
           <h3>Vídeo unido</h3>
-          <ConversationMontageCard key={lastMontage} card={montageCard} montageId={lastMontage} active inProject />
+          <EstudioProjectMontage key={lastMontage} montageId={lastMontage} scenes={montageScenes}
+            withAudio={!!(project.voiceQuoteId || project.musicQuoteId)} />
         </div>
       ) : null}
     </section>

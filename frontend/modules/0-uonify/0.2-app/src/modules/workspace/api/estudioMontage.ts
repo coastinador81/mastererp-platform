@@ -16,6 +16,10 @@ export interface MontageStatus {
   fileId?: string | null;
   seconds?: number | null;
   message?: string | null;
+  /** Paso real mientras se prepara (16-12): pieza k de N y su tipo (video, image, voice, music). */
+  piece?: number | null;
+  pieces?: number | null;
+  pieceKind?: string | null;
   hasMedia?: boolean;
   folderUrl?: string | null;
 }

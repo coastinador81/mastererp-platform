@@ -78,13 +78,18 @@ describe('Proyecto en Estudio (pasos 6 y 7)', () => {
     const ready = project([scene(1), scene(2)]);
     vi.spyOn(projects, 'getEstudioProject').mockResolvedValue(ready);
     const prepare = vi.spyOn(projects, 'prepareEstudioProjectMontage').mockResolvedValue({ montageId: 'm1', project: { ...ready, montageId: 'm1' } });
-    const start = vi.spyOn(montage, 'startMontage').mockResolvedValue({ state: 'running' });
-    vi.spyOn(montage.httpEstudioMontageClient, 'status').mockResolvedValue({ state: 'running', step: 'montando' });
+    let started!: (value: { state: 'running' }) => void;
+    const start = vi.spyOn(montage, 'startMontage').mockReturnValue(new Promise(resolve => { started = resolve; }));
+    const status = vi.spyOn(montage.httpEstudioMontageClient, 'status').mockResolvedValue({ state: 'running', step: 'montando' });
     render(<EstudioProjectStage projectId="p1" pieces={pieces} />);
     fireEvent.click(await screen.findByRole('button', { name: /Unir$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Unir 2 escenas' }));
     await waitFor(() => expect(start).toHaveBeenCalledWith('m1'));
     expect(prepare).toHaveBeenCalledWith('p1');
-    expect(await screen.findByText('Montando tu vídeo')).toBeInTheDocument();
+    // 16-12: mientras arranca, la tarjeta no lee el estado (si no, lo veía «Para montar» y no lo seguía).
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(status).not.toHaveBeenCalled();
+    started({ state: 'running' });
+    expect(await screen.findByText(/Uony está uniendo tu vídeo/)).toBeInTheDocument();
   });
 });
