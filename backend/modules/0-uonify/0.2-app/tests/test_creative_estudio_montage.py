@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import struct
+from dataclasses import replace
 import zlib
 from hashlib import sha256
 from pathlib import Path
@@ -240,3 +241,25 @@ def test_montage_reply_wording():
     two = montage_reply('Reloj', [{'kind': 'image'}, {'kind': 'video'}, {'kind': 'music'}])
     assert 'Un solo plano.' in one and 'Uno' not in one
     assert 'Une 2 planos seguidos con la música debajo.' in two
+
+
+def test_recortar_places_only_the_chosen_span_and_passes_the_lambda_contract():
+    # Paso 7 (15-12-2026): una escena recortada de 2 s a 6,5 s entra con sourceIn/sourceOut y dura 4,5 s.
+    first = _piece('video', 8.0)
+    cut = replace(_piece('video', 8.0), trim_in=2.0, trim_out=6.5)
+    event, total = _event([first, cut])
+    assert contrato.validar(event) is event
+    assert total == 12.5
+    places = [c['params'] for c in event['controlDocument']['commands'] if c['id'] == 'timeline.place']
+    assert 'sourceIn' not in places[0]
+    assert (places[1]['seconds'], places[1]['sourceIn'], places[1]['sourceOut']) == (8.0, 2 * plan.TICKS,
+                                                                                     round(6.5 * plan.TICKS))
+    assert places[1]['duration'] == places[1]['sourceOut'] - places[1]['sourceIn']
+
+
+def test_a_trim_beyond_the_clip_is_clamped_and_a_too_short_one_fails_closed():
+    long_cut = replace(_piece('video', 6.0), trim_in=1.0, trim_out=9.0)
+    _event_, total = _event([long_cut])
+    assert total == 5.0
+    with pytest.raises(plan.MontagePlanError):
+        _event([replace(_piece('video', 6.0), trim_in=5.8, trim_out=6.0)])

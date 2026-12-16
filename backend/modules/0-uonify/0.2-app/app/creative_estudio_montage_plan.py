@@ -28,6 +28,7 @@ MAX_PIECES = 12
 MAX_TOTAL_SECONDS = 180.0
 MUSIC_DB_WITH_VOICE, MUSIC_DB_ALONE = -14.0, -4.0
 FADE_SECONDS = 1.5
+MIN_CLIP_SECONDS = 0.5
 KINDS = ('video', 'image', 'voice', 'music')
 EXTENSIONS = {'video': 'mp4', 'image_png': 'png', 'image_jpeg': 'jpg', 'voice': 'mp3', 'music': 'mp3'}
 LIMITS = {'plazoSegundos': 900, 'salidaBytes': 512 << 20, 'ficheros': 512, 'hilos': 512}
@@ -48,6 +49,18 @@ class MontagePiece:
     seconds: float | None = None
     width: int | None = None
     height: int | None = None
+    trim_in: float | None = None   # Recortar (15-12-2026): tramo del clip que entra, en segundos de la fuente
+    trim_out: float | None = None
+
+
+def clip_span(piece: MontagePiece) -> tuple[float, float]:
+    """El tramo [inicio, fin) del vídeo que entra en el montaje: entero o el recortado, dentro de lo que mide."""
+    total = float(piece.seconds)
+    start = min(max(float(piece.trim_in or 0.0), 0.0), total)
+    end = total if piece.trim_out is None else min(max(float(piece.trim_out), 0.0), total)
+    if end - start < MIN_CLIP_SECONDS:
+        raise MontagePlanError('Un recorte deja la escena demasiado corta (mínimo medio segundo).')
+    return start, end
 
 
 def canonical(value) -> bytes:
@@ -95,10 +108,16 @@ def timeline(pieces: tuple[MontagePiece, ...]) -> tuple[list[dict], float]:
     _check(pieces)
     rows, cursor = [], 0.0
     for piece in pieces:
-        if piece.kind in ('video', 'image'):
-            length = float(piece.seconds) if piece.kind == 'video' else IMAGE_SECONDS
-            rows.append({'piece': piece, 'track': 'V1', 'start': cursor, 'seconds': length})
-            cursor += length
+        if piece.kind == 'video':
+            start, end = clip_span(piece)
+            row = {'piece': piece, 'track': 'V1', 'start': cursor, 'seconds': end - start}
+            if start > 0 or end < float(piece.seconds):
+                row['source'] = (start, end)
+            rows.append(row)
+            cursor += end - start
+        elif piece.kind == 'image':
+            rows.append({'piece': piece, 'track': 'V1', 'start': cursor, 'seconds': IMAGE_SECONDS})
+            cursor += IMAGE_SECONDS
     total = round(cursor, 6)
     if total > MAX_TOTAL_SECONDS:
         raise MontagePlanError('El montaje no puede pasar de 3 minutos.')
@@ -125,9 +144,14 @@ def control_document(pieces: tuple[MontagePiece, ...], *, job_id: str) -> tuple[
         {'id': 'media_import', 'params': {'paths': ['/work/inputs/' + input_name(piece) for piece in pieces]}}]
     for row in rows:
         audio = row['track'].startswith('A')
-        commands.append({'id': 'timeline.place', 'params': {
-            'item': f"asset:{row['piece'].asset_id}", 'track': row['track'], 'seconds': round(row['start'], 6),
-            'duration': _ticks(row['seconds']), 'video': not audio, 'audio': audio}})
+        params = {'item': f"asset:{row['piece'].asset_id}", 'track': row['track'], 'seconds': round(row['start'], 6),
+                  'duration': _ticks(row['seconds']), 'video': not audio, 'audio': audio}
+        if 'source' in row:
+            # Recortar: el tramo de la fuente (sourceIn/sourceOut en ticks, lo admite el contrato de la Lambda).
+            params['sourceIn'] = round(row['source'][0] * TICKS)
+            params['sourceOut'] = round(row['source'][1] * TICKS)
+            params['duration'] = params['sourceOut'] - params['sourceIn']
+        commands.append({'id': 'timeline.place', 'params': params})
     music = next((row for row in rows if row['track'] == 'A2'), None)
     if music is not None:
         commands.append({'id': 'clip.audioGain', 'params': {

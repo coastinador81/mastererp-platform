@@ -1,0 +1,49 @@
+/* Proyecto abierto en el Estudio (boceto v3, pasos 6 y 7, 15-12-2026). Mismas variables que estudio-view.css. */
+.estudio-project .estudio-stage-titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.estudio-project-badge { align-self: flex-start; margin-top: 4px; padding: 2px 8px; border: 1px solid #d5e0ec; border-radius: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.estudio-project-badge.is-creandose { border-color: #b7dcd7; color: #00695f; }
+.estudio-project-badge.is-lista { border-color: #bfe3cf; color: #13854e; }
+
+.estudio-project-preview { display: grid; place-items: center; }
+.estudio-project-empty { margin: 0; padding: 0 24px; color: #c9d3df; font-size: 14px; text-align: center; }
+.estudio-project-caption { position: absolute; left: 16px; bottom: 54px; padding: 4px 8px; border-radius: 6px; background: rgba(11, 17, 25, .6); color: #fff; font-size: 13px; font-weight: 600; pointer-events: none; }
+
+.estudio-project-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 18px 0 12px; }
+.estudio-project-bar h3, .estudio-project-montage h3 { margin: 0; color: var(--ink); font-size: 16px; font-weight: 650; }
+.estudio-project-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.estudio-project-tools .estudio-secondary.is-active { border-color: var(--blue); background: #eef4fd; color: var(--blue); }
+
+.estudio-project-panel { display: grid; gap: 10px; margin-bottom: 14px; padding: 14px 16px; border: 1px solid #d5e0ec; border-radius: 12px; background: #fff; font-size: 14px; }
+.estudio-project-panel p { margin: 0; color: var(--ink); }
+.estudio-project-warn { color: #b06000 !important; font-size: 13px; }
+.estudio-project-hint { color: var(--muted) !important; font-size: 13px; }
+.estudio-project-notice { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+
+.estudio-project-picks { display: grid; gap: 6px; max-height: 260px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.estudio-project-picks li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid #eef2f7; }
+.estudio-project-picks li > span { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.estudio-project-trim { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.estudio-project-trim label, .estudio-project-audio { display: grid; gap: 4px; color: var(--muted); font-size: 12.5px; }
+.estudio-project-trim input { width: 96px; min-height: 38px; padding: 6px 10px; border: 1px solid #d5e0ec; border-radius: 9px; font: inherit; color: var(--ink); }
+.estudio-project-audio span { display: inline-flex; align-items: center; gap: 6px; }
+.estudio-project-audio select { max-width: 420px; min-height: 38px; padding: 6px 10px; border: 1px solid #d5e0ec; border-radius: 9px; background: #fff; font: inherit; color: var(--ink); }
+
+.estudio-project-scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.estudio-project-scene { display: grid; gap: 8px; width: 100%; padding: 8px; border: 1px solid #d5e0ec; border-radius: 12px; background: #fff; color: var(--ink); text-align: left; }
+.estudio-project-scene:hover { background: var(--soft); }
+.estudio-project-scene.is-selected { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+.estudio-project-thumb { display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px; background: #1f2937; color: #c9d3df; }
+.estudio-project-thumb img, .estudio-project-thumb video { width: 100%; height: 100%; object-fit: cover; }
+.estudio-project-scene-text { display: grid; gap: 2px; min-width: 0; }
+.estudio-project-scene-text strong { overflow: hidden; font-size: 13.5px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.estudio-project-scene-text small { color: var(--muted); font-size: 12px; }
+.estudio-project-scene-elements { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.estudio-project-montage { display: grid; gap: 10px; margin-top: 20px; }
+
+@media (max-width: 760px) {
+  .estudio-project-tools { width: 100%; }
+  .estudio-project-tools .estudio-secondary { flex: 1 1 calc(50% - 8px); justify-content: center; }
+  .estudio-project-scenes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

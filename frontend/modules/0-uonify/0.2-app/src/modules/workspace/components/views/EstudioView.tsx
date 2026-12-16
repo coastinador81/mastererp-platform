@@ -7,7 +7,9 @@ import { prefetchEstudioMedia } from '../../model/estudioMediaCache';
 import { serviceIcon } from '../../model/services';
 import { EstudioElementDialog } from './EstudioElementDialog';
 import type { EstudioNavigationState } from './EstudioElementsView';
-import { askUonyInEstudio, estudioEmptyTitle, useEstudioLibrary } from './EstudioLibrary';
+import { askUonyInEstudio, estudioEmptyTitle, estudioProjectKey, useEstudioLibrary } from './EstudioLibrary';
+import { EstudioProjectStage, type EstudioReadyPiece } from './EstudioProject';
+import { estudioPieceKind } from '../../model/estudioLibrary';
 import { EstudioLibraryPane } from './EstudioLibraryPane';
 import { EstudioStage } from './EstudioStage';
 import '../../styles/estudio-view.css';
@@ -47,8 +49,13 @@ export function EstudioView({ client, elementsClient = httpEstudioElementsClient
   const { shown, created, views, checking, filter, query } = library;
   const filteredOut = created.length > 0 && shown.length === 0;
 
+  // Proyectos (pasos 6 y 7): la selección puede ser un proyecto en vez de una pieza.
+  const project = closed ? undefined : library.projects.find(p => estudioProjectKey(p.id) === chosen);
+  const readyPieces: EstudioReadyPiece[] = library.created
+    .filter(entry => views[entry.key]?.phase === 'ready')
+    .map(entry => ({ quoteId: entry.quoteId, title: entry.plan.title, kind: estudioPieceKind(entry.plan, views[entry.key]?.card) }));
   // Al entrar se ve el vídeo terminado más reciente; después, el que elija el cliente.
-  const selected = closed ? undefined : shown.find(entry => entry.key === chosen)
+  const selected = closed || project ? undefined : shown.find(entry => entry.key === chosen)
     ?? shown.find(entry => views[entry.key]?.phase === 'ready') ?? shown[0];
   const choose = (key: string) => {
     setClosed(false); setChosen(key);
@@ -69,9 +76,12 @@ export function EstudioView({ client, elementsClient = httpEstudioElementsClient
   return (
     <div className="estudio-view">
       <h1 className="sr-only">Estudio</h1>
-      <EstudioLibraryPane library={library} elements={elements} client={client} selectedKey={selected?.key}
-        onSelect={choose} onNewElement={() => setCreating(true)} />
-      {selected ? (
+      <EstudioLibraryPane library={library} elements={elements} client={client}
+        onSelect={choose} onNewElement={() => setCreating(true)} selectedKey={project ? estudioProjectKey(project.id) : selected?.key} />
+      {project ? (
+        <EstudioProjectStage key={project.id} projectId={project.id} pieces={readyPieces}
+          onClose={() => { setClosed(true); library.reloadProjects(); }} />
+      ) : selected ? (
         <EstudioStage key={selected.key} entry={selected} view={views[selected.key]}
           onDelete={async () => { await library.remove(selected); setChosen(null); }} onClose={() => setClosed(true)} />
       ) : filteredOut ? (
