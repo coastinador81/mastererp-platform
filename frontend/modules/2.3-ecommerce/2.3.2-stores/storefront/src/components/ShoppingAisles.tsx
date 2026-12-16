@@ -75,8 +75,8 @@ function Aisles({ principal }: { principal: ReactNode }) {
       </section>
       {groups.map((group, offset) => <section key={group.id} id={`shopping-panel-${offset + principalIndex + 1}`} className="shopping-aisle-panel"
         role="tabpanel" aria-labelledby={`shopping-tab-${offset + principalIndex + 1}`} inert={index !== offset + principalIndex + 1}>
-        <Banner eyebrow={`Pasillo ${offset + 1}`} title={group.name} image={group.products.find(product => product.image_url)?.image_url}
-          description={`Descubre los productos de ${group.name.toLocaleLowerCase()} disponibles en tu nodo.`} />
+        <Banner variant="hero" eyebrow={`Pasillo ${String(offset + 1).padStart(2, '0')}`} title={group.name} image={group.products.find(product => product.image_url)?.image_url}
+          description="Encuentra tus favoritos y descubre algo nuevo." />
         <Products title="Destacados del pasillo" products={group.products.filter(product => product.available > 0).slice(0, 4)} />
         {group.sections.map(category => <div className="shopping-category" key={category.slug}>
           <Banner eyebrow="Explora esta categoría" title={category.name} image={category.image_url || category.products.find(product => product.image_url)?.image_url} />
@@ -89,9 +89,27 @@ function Aisles({ principal }: { principal: ReactNode }) {
     <span className="shopping-aisle-announcement" aria-live="polite">{tabs[index].name}</span>
   </div>;
 }
-function Banner({title, eyebrow, image, description}: {title:string; eyebrow:string; image?:string; description?:string}) {
-  return <div className="shopping-aisle-banner"><div><span>{eyebrow}</span><h2>{title}</h2>{description && <p>{description}</p>}</div>
-    {image && <ProductImage uri={image} style={{width:90,height:100}} resizeMode="contain" />}</div>;
+function Banner({title, eyebrow, image, description, variant = 'category'}: {
+  title:string; eyebrow:string; image?:string; description?:string; variant?:'hero'|'category';
+}) {
+  return <div className={`shopping-aisle-banner shopping-aisle-banner--${variant}`}>
+    <div className="shopping-banner-copy">
+      <span className="shopping-banner-eyebrow"><i aria-hidden="true" />{eyebrow}</span>
+      <h2>{title}</h2>
+      {description && <p>{description}</p>}
+      {variant === 'hero' && <span className="shopping-banner-rule" aria-hidden="true" />}
+    </div>
+    <div className={`shopping-banner-art${image ? ' shopping-banner-art--product' : ''}`} aria-hidden="true">
+      <span className="shopping-banner-orbit" />
+      <div className="shopping-banner-image">
+        {image ? <ProductImage uri={image} style={{width:'100%',height:'100%'}} resizeMode="contain" /> :
+          <svg viewBox="0 0 64 64" fill="none" focusable="false">
+            <path d="M16 24h32l4 31H12l4-31Z" />
+            <path d="M24 26V18a8 8 0 0 1 16 0v8M26 38c5 6 13 6 18 0" />
+          </svg>}
+      </div>
+    </div>
+  </div>;
 }
 function Products({title, products}: {title:string; products:Product[]}) {
   if (!products.length) return null;

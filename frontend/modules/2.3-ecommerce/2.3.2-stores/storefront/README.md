@@ -737,3 +737,8 @@ Principal se conserva separada con su contenido informativo, banners y promocion
 Cada pasillo conserva banner, destacados y bloques verticales de banner de subcategoría y productos. Los gestos existentes, comercios a la izquierda y pisos/sótanos no cambian. Se conservan los IDs despensa, desayuno y limpieza.
 
 Es una agrupación editorial frontend por nombres de categorías, normalizando tildes; no crea ni modifica datos del catálogo. Los bloques vacíos se muestran sin productos ficticios. Las categorías no clasificadas siguen en la portada/catálogo original. No se repiten productos entre bloques. Una clasificación administrativa explícita queda para otra tarea. El título Ofertas no acredita descuentos reales.
+
+
+### Acabado visual de los banners de pasillo
+
+Los banners principales usan composición editorial clara, degradado suave derivado de la marca, etiqueta de pasillo, título con peso moderado y producto del catálogo sobre un fondo circular decorativo. Las subcategorías usan una versión compacta del mismo componente. Sin fotografía disponible se muestra un icono decorativo, nunca una imagen de producto inventada. Los ajustes viven en ShoppingAisles.tsx y shopping-aisles.css; incluyen tamaños para pantallas estrechas y no alteran catálogo, precios ni gestos. Este acabado no reemplaza los banners de Principal.
