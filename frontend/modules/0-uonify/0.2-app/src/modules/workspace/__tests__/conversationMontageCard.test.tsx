@@ -57,4 +57,12 @@ it('el vídeo unido guardado en su Google Cloud se ve al momento, se descarga y 
   expect(screen.getByRole('link', { name: /Abrir carpeta en Cloud/ }).getAttribute('href')).toBe(folder);
   expect(screen.queryByText(/Drive puede tardar/)).toBeNull();
   expect(screen.queryByRole('button', { name: 'Publicar' })).toBeNull();
+  expect(screen.getByText(/Montaje · 12,5 s · 720p/)).toBeTruthy();
+});
+
+it('dentro del proyecto el vídeo unido se descarga sin «Cambiar una escena»', async () => {
+  const client = stub([{ state: 'ready', hasMedia: true, seconds: 8 }]);
+  render(<ConversationMontageCard card={card} montageId={ID} active inProject client={client} />);
+  await screen.findByRole('link', { name: /Descargar/ });
+  expect(screen.queryByRole('button', { name: /Cambiar una escena/ })).toBeNull();
 });

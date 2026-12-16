@@ -100,9 +100,14 @@ export async function prepareEstudioProjectMontage(id: string): Promise<{ montag
 }
 
 /** «Proyecto · 3 escenas · 24 s · 16:9 · 720p» */
+/** Segundos como se escriben en español: «12,5», «8». */
+export function formatSeconds(seconds: number): string {
+  return (Math.round(seconds * 10) / 10).toLocaleString('es-ES');
+}
+
 export function estudioProjectDetail(p: EstudioProjectHeader): string {
   const scenes = p.sceneCount === 1 ? '1 escena' : `${p.sceneCount} escenas`;
-  return ['Proyecto', scenes, `${p.durationSec} s`, p.aspect, p.resolution].join(' · ');
+  return ['Proyecto', scenes, `${formatSeconds(p.durationSec)} s`, p.aspect, p.resolution].join(' · ');
 }
 
 export const ESTUDIO_PROJECT_STATE_LABEL: Record<EstudioProjectState, string> = {

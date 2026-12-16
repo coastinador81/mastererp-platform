@@ -7,7 +7,7 @@ import { clipMediaUrl } from '../../api/estudioClip';
 import { startMontage } from '../../api/estudioMontage';
 import {
   ESTUDIO_PROJECT_STATE_LABEL, estudioProjectDetail, extendEstudioProject, getEstudioProject, prepareEstudioProjectMontage,
-  setEstudioProjectAudio, trimEstudioScene, type EstudioProject, type EstudioProjectScene,
+  formatSeconds, setEstudioProjectAudio, trimEstudioScene, type EstudioProject, type EstudioProjectScene,
 } from '../../api/estudioProjects';
 import type { EstudioCard } from '../../model/estudioCard';
 import type { EstudioPieceKind } from '../../model/estudioLibrary';
@@ -29,7 +29,7 @@ const sceneState = (scene: EstudioProjectScene): string => {
   return 'sin crear';
 };
 
-const fmt = (seconds: number) => (Math.round(seconds * 10) / 10).toLocaleString('es-ES');
+const fmt = formatSeconds;
 
 /** La pieza elegida de la escena que se ve en la vista previa: el vídeo si está listo; si no, la imagen. */
 function sceneMedia(scene: EstudioProjectScene | undefined): { url: string; kind: 'video' | 'image' } | null {
@@ -217,7 +217,7 @@ export function EstudioProjectStage({ projectId, pieces, onClose, onChanged }: {
       {lastMontage ? (
         <div className="estudio-project-montage">
           <h3>Vídeo unido</h3>
-          <ConversationMontageCard key={lastMontage} card={montageCard} montageId={lastMontage} active={false} />
+          <ConversationMontageCard key={lastMontage} card={montageCard} montageId={lastMontage} active inProject />
         </div>
       ) : null}
     </section>
