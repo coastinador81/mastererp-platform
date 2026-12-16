@@ -103,8 +103,9 @@ export function EstudioLibrary({ library, elements, client, selectedKey, element
 }) {
   const { entries, created, shown, checking, query, setQuery, filter, setFilter, onState, projects } = library;
   const pieces = created.length === 1 ? '1 pieza' : `${created.length} piezas`;
+  // Rótulo del boceto v3: «N proyectos · N elementos»; sin proyectos todavía, cuenta las piezas (16-12-2026).
   const count = [
-    projects.length ? (projects.length === 1 ? '1 proyecto' : `${projects.length} proyectos`) : null, pieces,
+    projects.length ? (projects.length === 1 ? '1 proyecto' : `${projects.length} proyectos`) : pieces,
     elements.elements.length ? (elements.elements.length === 1 ? '1 elemento' : `${elements.elements.length} elementos`) : null,
   ].filter(Boolean).join(' · ');
   const shownProjects = query.trim() ? projects.filter(p => estudioMatches({ kind: 'plan', threadId: '', title: p.title }, query)) : projects;
@@ -186,7 +187,7 @@ export function EstudioLibrary({ library, elements, client, selectedKey, element
                     <strong>{project.title}</strong>
                     <small>{estudioProjectDetail(project).replace(/ · (16:9|9:16) · .*$/, '')}</small>
                   </span>
-                  <span className={clsx('estudio-library-dot', project.state === 'lista' ? 'is-ready' : 'is-busy')} aria-hidden="true" />
+                  <span className={clsx('estudio-library-dot', project.state === 'lista' ? 'is-ready' : project.state === 'creandose' ? 'is-busy' : 'is-draft')} aria-hidden="true" />
                 </button>
               </li>
             );

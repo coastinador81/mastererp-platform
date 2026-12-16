@@ -46,10 +46,12 @@ function sceneMedia(scene: EstudioProjectScene | undefined): { url: string; kind
  * la fila de escenas y las herramientas Alargar, Recortar, Unir y Voz y música. Todo se edita con el montaje de
  * Uonify y no tiene coste; crear un plano nuevo sigue siendo el «Crear» del cliente en el chat con Uony.
  */
-export function EstudioProjectStage({ projectId, pieces, onClose }: {
+export function EstudioProjectStage({ projectId, pieces, onClose, onChanged }: {
   projectId: string;
   pieces: EstudioReadyPiece[];
   onClose?: () => void;
+  /** Tras cada cambio guardado: la Biblioteca vuelve a leer sus proyectos (escenas, duración y estado al día). */
+  onChanged?: () => void;
 }) {
   const [project, setProject] = useState<EstudioProject | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +83,7 @@ export function EstudioProjectStage({ projectId, pieces, onClose }: {
     setBusy(true); setNotice(null);
     try {
       setProject(await action());
+      onChanged?.();
       if (done) setNotice(done);
       return true;
     } catch (reason) {
@@ -114,6 +117,7 @@ export function EstudioProjectStage({ projectId, pieces, onClose }: {
       setProject(prepared.project);
       await startMontage(prepared.montageId);
       setMontageId(prepared.montageId);
+      onChanged?.();
     } catch (reason) {
       setNotice(errorMessage(reason, 'No se ha podido unir ahora. No tiene coste; inténtalo de nuevo.'));
     } finally {

@@ -80,7 +80,7 @@ export function EstudioView({ client, elementsClient = httpEstudioElementsClient
         onSelect={choose} onNewElement={() => setCreating(true)} selectedKey={project ? estudioProjectKey(project.id) : selected?.key} />
       {project ? (
         <EstudioProjectStage key={project.id} projectId={project.id} pieces={readyPieces}
-          onClose={() => { setClosed(true); library.reloadProjects(); }} />
+          onClose={() => { setClosed(true); library.reloadProjects(); }} onChanged={library.reloadProjects} />
       ) : selected ? (
         <EstudioStage key={selected.key} entry={selected} view={views[selected.key]}
           onDelete={async () => { await library.remove(selected); setChosen(null); }} onClose={() => setClosed(true)} />

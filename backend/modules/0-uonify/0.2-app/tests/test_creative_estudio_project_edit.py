@@ -82,6 +82,8 @@ def test_alargar_recortar_voz_musica_y_unir(db, piezas):
         edit.set_audio(c, user, pid, {'voiceQuoteId': str(voice), 'musicQuoteId': str(music)})
         detail = store.project_detail(c, user, pid)
         assert detail['scenes'][1]['trim'] == {'inSec': 1.5, 'outSec': 6.0}
+        scenes = detail['scenes']
+        assert detail['durationSec'] == scenes[0]['durationSec'] + 4.5 + scenes[2]['durationSec']
         assert (detail['voiceQuoteId'], detail['musicQuoteId']) == (str(voice), str(music))
 
         # Unir: un montaje con las 3 escenas en orden, el recorte, la voz y la música.

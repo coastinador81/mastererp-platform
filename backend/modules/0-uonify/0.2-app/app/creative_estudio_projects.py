@@ -466,17 +466,16 @@ def project_detail(c, user, project_id, now: datetime | None = None) -> dict:
     state, done = _project_state(views)
     used = []
     for view in views:
-        for element in view['elements']:
-            if element not in used:
-                used.append(element)
+        used += [element for element in view['elements'] if element not in used]
     return {**_header(project, views, state, done), 'scenes': views, 'elements': used}
 
 
 def _header(project, views, state, done):
     creating = next((v['position'] for v in views if v['state'] in ('creandose', 'imagen_lista')), None)
+    seconds = sum(v['trim']['outSec'] - v['trim']['inSec'] if v['trim'] else v['durationSec'] for v in views)
     return {'id': str(project['id']), 'title': project['title'], 'productLabel': project['product_label'],
             'threadId': project['thread_id'], 'aspect': project['aspect'], 'resolution': project['resolution'],
-            'sceneCount': len(views), 'durationSec': sum(v['durationSec'] for v in views), 'state': state,
+            'sceneCount': len(views), 'durationSec': round(seconds, 1), 'state': state,
             'progress': {'done': done, 'total': len(views), 'creatingScene': creating},
             'voiceQuoteId': _str(project.get('voice_quote_id')), 'musicQuoteId': _str(project.get('music_quote_id')),
             'montageId': _str(project.get('montage_id')),
