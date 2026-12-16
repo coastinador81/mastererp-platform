@@ -19,6 +19,7 @@ import time
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
+from . import creative_estudio_chat_notes as chat_notes
 from .creative_clips_only_clip_status import quote_job_status
 from .creative_clips_only_drive_delivery_store import (ClipsOnlyDriveDeliveryStoreError,
                                                        clips_only_resolve_adopted_clip)
@@ -128,8 +129,9 @@ def montage_pieces(c, user: dict, project_id) -> tuple[dict, list[dict]]:
     return detail, pieces
 
 
-def prepare_project_montage(c, user: dict, project_id, store) -> str:
-    """Guarda el montaje del proyecto (estado «plan») y lo apunta en el proyecto. Devuelve su id."""
+def prepare_project_montage(c, user: dict, project_id, store, chat_thread=None) -> str:
+    """Guarda el montaje del proyecto (estado «plan») y lo apunta en el proyecto. Devuelve su id. Con la conversación
+    abierta (o, si no vale, la del proyecto), Uony avisa allí de que está uniendo (creative_estudio_chat_notes)."""
     detail, pieces = montage_pieces(c, user, project_id)
     montage_id = str(uuid4())
     store.put({'id': montage_id, 'userId': str(user['id']), 'threadId': detail['threadId'],
@@ -138,4 +140,7 @@ def prepare_project_montage(c, user: dict, project_id, store) -> str:
     c.execute('UPDATE creative_estudio_projects SET montage_id=%s WHERE user_id=%s AND id=%s',
               (UUID(montage_id), str(user['id']), UUID(detail['id'])))
     _touch(c, str(user['id']), UUID(detail['id']))
+    chat_notes.record(c, user, montage_id=montage_id, threads=[chat_thread, detail.get('threadId')],
+                      title=detail['title'], scenes=chat_notes.scenes_of(detail, pieces),
+                      with_audio=any(p['kind'] in _AUDIO for p in pieces))
     return montage_id

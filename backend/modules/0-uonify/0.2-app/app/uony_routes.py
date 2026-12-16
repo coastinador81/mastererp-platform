@@ -36,7 +36,7 @@ from .product_proposals import routes as product_proposal_routes
 from .uony_live_bridge import pilot_budget_available
 from .creative_planning import latest as latest_creative_plan
 from .creative_model_selection import submit_if_answer as submit_creative_model_choice
-from . import uony_followup_store
+from . import creative_estudio_chat_notes, uony_followup_store
 from .uony_followups import routes as followup_routes
 from .uony_admission_budget import admission_budget
 
@@ -249,6 +249,10 @@ def routes(settings,database,cloud,provider,incidents=None,requirements=None,mat
                         if row['reply_to_turn_id'] else {})}))
             for thread_id,at,message in uony_followup_store.history(connection,user):
                 timeline.setdefault(thread_id,[]).append((at,0,message))
+            # Estudio (16-12-2026): «Estoy uniendo tus escenas…» y el vídeo unido, en la conversación.
+            for thread_id,at,message in creative_estudio_chat_notes.history(connection,user):
+                if thread_id in timeline:
+                    timeline[thread_id].append((at,0,message))
             for thread_id,items in timeline.items():
                 grouped[thread_id]['messages']=[message for _,_,message in
                     sorted(items,key=lambda item:(item[0],item[1]))]

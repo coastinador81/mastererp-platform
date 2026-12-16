@@ -91,8 +91,8 @@ export async function setEstudioProjectAudio(id: string, audio: { voiceQuoteId?:
 }
 
 /** Unir: prepara el montaje del proyecto; se arranca con startMontage(montageId). */
-export async function prepareEstudioProjectMontage(id: string): Promise<{ montageId: string; project: EstudioProject }> {
-  const data = await api.post<{ montageId?: unknown; project?: unknown }>(`${at(id)}/montage`, undefined);
+export async function prepareEstudioProjectMontage(id: string, threadId?: string | null): Promise<{ montageId: string; project: EstudioProject }> {
+  const data = await api.post<{ montageId?: unknown; project?: unknown }>(`${at(id)}/montage`, threadId ? { threadId } : undefined);
   if (!data || typeof data.montageId !== 'string') {
     throw new ApiError(502, data, 'El Estudio devolvió una respuesta inesperada. Inténtalo de nuevo.');
   }

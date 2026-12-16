@@ -27,6 +27,7 @@ from fastapi.responses import JSONResponse, Response
 from .creative_estudio_projects import (ProjectError, add_scene, choose_version, create_project, delete_project,
                                         delete_scene, ensure_schema, list_projects, project_detail, project_fields,
                                         reorder_scenes, scene_fields, update_project, update_scene)
+from .creative_estudio_chat_notes import ensure_schema as ensure_notes_schema
 from .creative_estudio_montage_tool import MontageStore
 from .creative_estudio_project_edit import extend_with_piece, prepare_project_montage, set_audio
 from .creative_generation_ledger import _active_user
@@ -54,6 +55,7 @@ def routes(settings, database, store: MontageStore | None = None):
         if write:
             require_origin(request, settings.origin)
         ensure_schema(database)
+        ensure_notes_schema(database)
         try:
             with database.connect() as c:
                 user = _active_user(c, require_user(c, request))
@@ -162,10 +164,16 @@ def routes(settings, database, store: MontageStore | None = None):
         return {'project': run(request, action, write=True)}
 
     @router.post('/{project_id}/montage')
-    def unir(project_id: str, request: Request):
+    async def unir(project_id: str, request: Request):
+        try:  # {"threadId"} opcional: la conversación abierta, donde Uony avisa de que está uniendo.
+            body = await request.json()
+        except Exception:
+            body = None
+        chat_thread = body.get('threadId') if isinstance(body, dict) else None
+
         def action(c, user):
             try:
-                montage_id = prepare_project_montage(c, user, project_id, store)
+                montage_id = prepare_project_montage(c, user, project_id, store, chat_thread)
             except ProjectError:
                 raise
             except Exception:  # Redis caído: sin montaje, con un texto honesto.

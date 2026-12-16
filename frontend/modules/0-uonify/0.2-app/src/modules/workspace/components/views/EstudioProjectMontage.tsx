@@ -32,16 +32,21 @@ export function montageStep(status: MontageStatus | null): StepId {
  * a Uony trabajando con los pasos reales del montaje (cada escena se ilumina cuando entra) y, al terminar, solo el
  * reproductor con Descargar y la carpeta en su Google Cloud.
  */
-export function EstudioProjectMontage({ montageId, scenes, withAudio, client = httpEstudioMontageClient }: {
+export function EstudioProjectMontage({ montageId, scenes, withAudio, onSettled, client = httpEstudioMontageClient }: {
   montageId: string;
   scenes: MontageSceneThumb[];
   withAudio: boolean;
+  /** Se llama una vez cuando un montaje que se estaba uniendo termina (unido o no). */
+  onSettled?: () => void;
   client?: EstudioMontageClient;
 }) {
   const [status, setStatus] = useState<MontageStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const working = useRef(false);
+  const settled = useRef(onSettled);
+  useEffect(() => { settled.current = onSettled; }, [onSettled]);
 
   const stop = useCallback(() => {
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
@@ -59,7 +64,10 @@ export function EstudioProjectMontage({ montageId, scenes, withAudio, client = h
         if (ctrl.signal.aborted) return;
         setError(null);
         setStatus(next);
-        if (next.state !== 'running' && next.state !== 'delivering') return;
+        const busy = next.state === 'running' || next.state === 'delivering';
+        if (working.current && !busy) settled.current?.();
+        working.current = busy;
+        if (!busy) return;
         if (attempt + 1 >= MAX_POLLS) { setError(UNKNOWN); return; }
         timer.current = setTimeout(() => pump(attempt + 1, client.status(montageId, ctrl.signal)), POLL_MS);
       }).catch(reason => {

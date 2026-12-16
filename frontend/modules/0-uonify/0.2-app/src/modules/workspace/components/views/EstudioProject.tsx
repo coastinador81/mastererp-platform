@@ -10,6 +10,7 @@ import {
   formatSeconds, setEstudioProjectAudio, trimEstudioScene, type EstudioProject, type EstudioProjectScene,
 } from '../../api/estudioProjects';
 import type { EstudioPieceKind } from '../../model/estudioLibrary';
+import { useWorkspaceStore } from '../../hooks/workspaceStore';
 import { EstudioProjectMontage } from './EstudioProjectMontage';
 import '../../styles/estudio-project.css';
 
@@ -31,6 +32,9 @@ const sceneState = (scene: EstudioProjectScene): string => {
 const fmt = formatSeconds;
 
 /** La pieza elegida de la escena que se ve en la vista previa: el vídeo si está listo; si no, la imagen. */
+/** Relee la conversación: el aviso de Uony sobre el vídeo unido aparece o cambia su texto. */
+const refreshHistory = () => useWorkspaceStore.getState().retryHistory?.();
+
 function sceneMedia(scene: EstudioProjectScene | undefined): { url: string; kind: 'video' | 'image' } | null {
   if (!scene) return null;
   const ready = (kind: 'video' | 'imagen') => scene.versions.find(v => v.kind === kind && v.chosen && v.state === 'lista' && v.jobId);
@@ -112,11 +116,14 @@ export function EstudioProjectStage({ projectId, pieces, onClose, onChanged }: {
   const unir = async () => {
     setBusy(true); setNotice(null);
     try {
-      const prepared = await prepareEstudioProjectMontage(project.id);
+      // La conversación abierta: allí Uony dice «Estoy uniendo tus escenas…» y deja el vídeo al terminar.
+      const prepared = await prepareEstudioProjectMontage(project.id, useWorkspaceStore.getState().activeThreadId);
       // Primero arranca y después se enseña: si se leyera antes, lo vería sin empezar y no lo seguiría.
       await startMontage(prepared.montageId);
       setProject(prepared.project);
       setMontageId(prepared.montageId);
+      setTool(null);
+      refreshHistory();
       onChanged?.();
     } catch (reason) {
       setNotice(errorMessage(reason, 'No se ha podido unir ahora. No tiene coste; inténtalo de nuevo.'));
@@ -215,7 +222,7 @@ export function EstudioProjectStage({ projectId, pieces, onClose, onChanged }: {
         <div className="estudio-project-montage">
           <h3>Vídeo unido</h3>
           <EstudioProjectMontage key={lastMontage} montageId={lastMontage} scenes={montageScenes}
-            withAudio={!!(project.voiceQuoteId || project.musicQuoteId)} />
+            withAudio={!!(project.voiceQuoteId || project.musicQuoteId)} onSettled={refreshHistory} />
         </div>
       ) : null}
     </section>

@@ -34,3 +34,29 @@ it('al terminar es solo el reproductor desde su Google Cloud, sin tarjeta de cha
   expect(screen.getByRole('link', { name: /Abrir carpeta en Cloud/ }).getAttribute('href')).toBe(folder);
   expect(screen.queryByText(/Para montar/)).toBeNull();
 });
+
+it('avisa una sola vez cuando un montaje que se estaba uniendo termina', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const status = vi.fn<EstudioMontageClient['status']>()
+      .mockResolvedValueOnce({ state: 'running', step: 'montando' })
+      .mockResolvedValue({ state: 'ready', hasMedia: true, seconds: 8 });
+    const onSettled = vi.fn();
+    render(<EstudioProjectMontage montageId="m1" scenes={scenes} withAudio={false} onSettled={onSettled}
+      client={{ status, start: vi.fn() }} />);
+    expect(await screen.findByText('Uony está uniendo tu vídeo')).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(await screen.findByText('8 s · 720p · Montaje de Uonify')).toBeInTheDocument();
+    expect(onSettled).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('un montaje ya unido al abrirlo no avisa de nada', async () => {
+  const onSettled = vi.fn();
+  render(<EstudioProjectMontage montageId="m1" scenes={scenes} withAudio={false} onSettled={onSettled}
+    client={client({ state: 'ready', hasMedia: true, seconds: 8 })} />);
+  expect(await screen.findByText('8 s · 720p · Montaje de Uonify')).toBeInTheDocument();
+  expect(onSettled).not.toHaveBeenCalled();
+});

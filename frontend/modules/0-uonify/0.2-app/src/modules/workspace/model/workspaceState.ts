@@ -38,6 +38,8 @@ export interface ChatMessage {
   productProposal?: ProductProposal;
   /** Tarjeta del Estudio en el chat (plan, creándose, resultado, imágenes, publicar). */
   estudioCard?: EstudioCard;
+  /** Aviso de Uony al unir un proyecto: sus pasos y, al terminar, el vídeo unido. */
+  estudioMontage?: import('./estudioMontageNote').EstudioMontageNote;
   /** Solo una entrega nueva abre las preguntas; el historial espera la acción del cliente. */
   conversationFormFresh?: boolean;
   role: ChatRole;

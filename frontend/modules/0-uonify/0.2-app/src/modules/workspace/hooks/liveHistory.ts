@@ -13,6 +13,7 @@ import { materialAnalysisOf } from '../model/materialAnalysis';
 import { productIntakeOf } from '../model/productIntake';
 import { productProposalForThread } from '../model/productProposal';
 import { estudioCardOf } from '../model/estudioCard';
+import { estudioMontageOf } from '../model/estudioMontageNote';
 import type { ChatMessage, Thread } from '../model/workspaceState';
 import { deferredThreadIdsFor, forgetManualDurableRetry, MANUAL_RETRY_STATUS, manualDurableRetriesFor } from './manualDurableRetry';
 
@@ -134,6 +135,7 @@ export function useLiveHistory() {
       productIntake: productIntakeOf(message.productIntake, message.role),
       productProposal: productProposalForThread(message.productProposal, message.role, thread.id),
       estudioCard: estudioCardOf(message.estudioCard, message.role),
+      estudioMontage: estudioMontageOf(message.estudioMontage, message.role),
     })) }));
     const threads = sameAccount ? reconcileUnsentLocalThreads(canonical, store.threads, account, epoch,
       store.pendingLiveThreadIds) : canonical;

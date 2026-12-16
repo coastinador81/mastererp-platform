@@ -35,6 +35,7 @@ import { estudioClipThreadId } from '../api/estudioClip';
 import { ConversationEstudioCard } from './ConversationEstudioCard';
 import { ConversationClipVersions } from './ConversationClipVersions';
 import { ConversationMontageCard, montageIdOf } from './ConversationMontageCard';
+import { ConversationProjectMontage } from './ConversationProjectMontage';
 import { ConversationRecovery } from './ConversationRecovery';
 import { ConversationFollowUpCards } from './ConversationFollowUpCards';
 import { ConversationProductProposal } from './ConversationProductProposal';
@@ -292,6 +293,8 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
             ? <ConversationClipVersions key={clipQuote} card={estudio} quoteId={clipQuote} active={index === lastClipIndex}
               last={index === thread.messages.length - 1} />
             : <ConversationEstudioCard card={estudio} active={index === thread.messages.length - 1} />)}
+          {!USE_MOCKS && account && entry.role === 'assistant' && entry.estudioMontage
+            ? <ConversationProjectMontage key={entry.estudioMontage.montageId} note={entry.estudioMontage} /> : null}
         </div>
         {entry.role === 'user' && assistantPreviewFor(entry.turnId)}
         </Fragment>

@@ -33,3 +33,6 @@
 @media (prefers-reduced-motion: reduce) {
   .estudio-montage-pulse::after, .estudio-montage-bar span, .estudio-montage-scenes li.is-now { animation: none; }
 }
+
+/* El vídeo unido dentro de la conversación con Uony (16-12-2026). */
+.conversation-project-montage { margin-top: 8px; max-width: 100%; }

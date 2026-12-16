@@ -24,6 +24,7 @@ from uuid import uuid4
 import requests
 from cryptography.fernet import Fernet
 
+from . import creative_estudio_chat_notes as chat_notes
 from .creative_clips_only_drive_delivery_store import clips_only_resolve_adopted_clip
 from .creative_clips_only_live_provider import ClipsOnlyIdentity
 from .creative_clips_only_token_provider import clips_only_token_provider
@@ -181,10 +182,13 @@ def execute(*, database, settings, cloud, drive, store, owner: dict, montage_id:
         store.update(montage_id, state='ready', step=None, fileId=None, cloud=saved,
                      seconds=delivered['seconds'], message=None)
         logger.info('montage ready ms=%s', round((time.time() - started) * 1000))
+        chat_notes.settle(database, owner, montage_id, 'ready')
     except MontageRunError as error:
         store.update(montage_id, state='failed', step=None, message=error.message, code=error.code)
+        chat_notes.settle(database, owner, montage_id, 'failed')
     except Exception as error:  # noqa: BLE001 - el hilo no puede morir sin estado
         logger.warning('montage fallo error_class=%s', type(error).__name__)
         store.update(montage_id, state='failed', step=None, message=FAILED, code='failed')
+        chat_notes.settle(database, owner, montage_id, 'failed')
     finally:
         store.release(montage_id)

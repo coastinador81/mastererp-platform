@@ -4,6 +4,7 @@ import * as montage from '../api/estudioMontage';
 import * as projects from '../api/estudioProjects';
 import type { EstudioProject, EstudioProjectScene } from '../api/estudioProjects';
 import { EstudioProjectStage } from '../components/views/EstudioProject';
+import { useWorkspaceStore } from '../hooks/workspaceStore';
 
 const scene = (n: number, extra: Partial<EstudioProjectScene> = {}): EstudioProjectScene => ({
   id: `s${n}`, position: n, title: `Plano ${n}`, direction: '', durationSec: 8, elements: [], trim: null,
@@ -81,15 +82,20 @@ describe('Proyecto en Estudio (pasos 6 y 7)', () => {
     let started!: (value: { state: 'running' }) => void;
     const start = vi.spyOn(montage, 'startMontage').mockReturnValue(new Promise(resolve => { started = resolve; }));
     const status = vi.spyOn(montage.httpEstudioMontageClient, 'status').mockResolvedValue({ state: 'running', step: 'montando' });
+    const retryHistory = vi.fn();
+    useWorkspaceStore.setState({ activeThreadId: 'chat-1', retryHistory });
     render(<EstudioProjectStage projectId="p1" pieces={pieces} />);
     fireEvent.click(await screen.findByRole('button', { name: /Unir$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Unir 2 escenas' }));
     await waitFor(() => expect(start).toHaveBeenCalledWith('m1'));
-    expect(prepare).toHaveBeenCalledWith('p1');
+    // 16-12: con la conversación abierta, para que Uony avise allí; el panel Unir se cierra.
+    expect(prepare).toHaveBeenCalledWith('p1', 'chat-1');
     // 16-12: mientras arranca, la tarjeta no lee el estado (si no, lo veía «Para montar» y no lo seguía).
     await new Promise(resolve => setTimeout(resolve, 50));
     expect(status).not.toHaveBeenCalled();
     started({ state: 'running' });
     expect(await screen.findByText(/Uony está uniendo tu vídeo/)).toBeInTheDocument();
+    expect(retryHistory).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Unir 2 escenas' })).not.toBeInTheDocument();
   });
 });
