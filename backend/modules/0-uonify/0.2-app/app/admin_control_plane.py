@@ -1,5 +1,6 @@
 """Uonify admin facade for customer installations; credentials never reach the browser."""
 import re
+from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request
@@ -9,6 +10,7 @@ from .admin_security import require_admin, require_capability, audit
 from .mastererp_control import ControlPlaneUnavailable, installation_path, request as control_request
 from .onboarding import StrictBody
 from .security import require_origin
+from .admin_installation_plans import build_plan_payload
 
 
 class AssessmentBody(StrictBody):
@@ -26,6 +28,14 @@ class DecisionBody(StrictBody):
     decision: str
     reason: str = Field(min_length=3, max_length=1000)
     version: int = Field(ge=1)
+
+
+class CreatePlanBody(StrictBody):
+    installationId: str = Field(pattern=r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$')
+    assessmentId: str = Field(pattern=r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$')
+    planVersion: int = Field(ge=1)
+    resourceSetRef: str = Field(pattern=r'^[a-z0-9][a-z0-9._-]{2,99}$')
+    isolation: Literal['POOLED', 'DEDICATED']
 
 
 def _binding(connection, customer_id):
@@ -183,6 +193,33 @@ def routes(settings, database):
             audit(connection, admin, 'customer.provisioning.assessment_decision', target_type='cliente',
                   target_id=customer_id, target_label=customer_id, reason=body.reason, detail=body.decision)
             return {'assessment': _assessment(result['assessment'], None)}
+
+    @router.post('/{customer_id}/control-plane/plans')
+    def create_plan(customer_id: str, body: CreatePlanBody, incoming: Request):
+        require_origin(incoming, settings.origin)
+        with database.connect() as connection:
+            admin = require_admin(connection, incoming)
+            require_capability(admin, 'customers.provisioningReview')
+            binding = _binding(connection, customer_id)
+            installation_id = str(body.installationId)
+            owned = connection.execute('''SELECT installation_id FROM admin_customer_installations
+                WHERE customer_id=%s AND installation_id=%s''',
+                (customer_id, UUID(body.installationId))).fetchone()
+            if not owned:
+                raise HTTPException(404, detail={'error': 'installation_not_found'})
+            remote = _remote('GET', installation_path(installation_id), binding, admin)
+            modules = connection.execute('''SELECT module_code,contract_version
+                FROM admin_customer_modules WHERE customer_id=%s AND status='CONTRACTED'
+                ORDER BY module_code''', (customer_id,)).fetchall()
+            payload = build_plan_payload(remote, binding['company_id'], body, modules)
+            result = _remote('POST', installation_path(installation_id, '/plans'), binding, admin, payload)
+            plan = result['plan']
+            audit(connection, admin, 'customer.provisioning.plan_created', target_type='cliente',
+                  target_id=customer_id, target_label=customer_id,
+                  detail='Plan creado pendiente de aprobación')
+            return {'plan': {'id': str(plan['id']), 'version': plan['plan_version'],
+                             'optimisticVersion': plan['version'], 'status': plan['status']},
+                    'idempotent': result.get('idempotent', False)}
 
     @router.post('/{customer_id}/control-plane/plans/{plan_id}/decision')
     def decide_plan(customer_id: str, plan_id: str, body: DecisionBody, incoming: Request):

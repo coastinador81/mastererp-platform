@@ -1,5 +1,18 @@
 # Aplicación Uonify
 
+### Creación de planes desde el control administrativo
+
+`POST /api/admin/customers/{customerRef}/control-plane/plans` registra un plan
+pendiente de aprobación mediante el firmador existente. Exige sesión administrativa,
+origen permitido, capacidad `customers.provisioningReview` y pertenencia local de
+la instalación al cliente. Recibe `installationId`, `assessmentId`, `planVersion`,
+`resourceSetRef` e `isolation`. El perfil procede de una evaluación aprobada para
+la empresa, los módulos/versiones del contrato local y los metadatos de la
+instalación canónica. La fachada no acepta manifiestos ni huellas del navegador,
+no aprueba planes, no materializa bindings y no ejecuta AWS. El contrato remoto
+conserva la idempotencia por versión del plan y rechaza versiones incompatibles.
+La ruta necesita publicar el backend Uonify antes de usarse en DEV.
+
 ## Skills de Uony — 17 de diciembre de 2026
 
 Como en Claude: una skill es un `SKILL.md` (cabecera con `name`, `description` y, opcional, `title`; debajo, las
