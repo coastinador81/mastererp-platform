@@ -763,3 +763,6 @@ Por decisión del propietario se retiran de la experiencia los comercios de mues
 
 
 Los banners principales de los pasillos igualan el primer banner de Principal: 174 px de alto, radio 22 px y ancho disponible con los mismos márgenes. El texto se ajusta a ese tamaño; los sub-banners mantienen 140 px (130 px en pantallas estrechas).
+
+
+La alineación de los principales comparte también el inicio de Principal: 2 px desde el borde superior del contenido y 16 px de margen lateral, incluso en móvil estrecho. Los paneles ocultan la barra nativa sin desactivar el scroll; así no se resta ancho al banner. Alto fijo de 174 px, ancho completo de la misma zona útil y radio 22 px.

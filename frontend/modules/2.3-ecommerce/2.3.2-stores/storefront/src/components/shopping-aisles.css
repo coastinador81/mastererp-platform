@@ -12,7 +12,8 @@
 .shopping-aisle-pager::-webkit-scrollbar,.shopping-aisle-tabs::-webkit-scrollbar{display:none}
 .shopping-principal,.shopping-aisle-panel{flex:0 0 100%;min-width:0;width:100%;height:100%;box-sizing:border-box;scroll-snap-align:start;scroll-snap-stop:always}
 .shopping-principal{display:flex;flex-direction:column;overflow:hidden}
-.shopping-aisle-panel{overflow-y:auto;overflow-x:hidden;padding:12px 16px 28px;overscroll-behavior-y:contain;scrollbar-width:thin}
+.shopping-aisle-panel{overflow-y:auto;overflow-x:hidden;padding:2px 16px 28px;overscroll-behavior-y:contain;scrollbar-width:none}
+.shopping-aisle-panel::-webkit-scrollbar{display:none}
 .shopping-aisle-banner{--banner-tint:var(--aisle-soft,#edf4ff);--banner-ink:var(--aisle-ink,#173b75);position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr) 88px;align-items:center;gap:14px;min-height:120px;padding:20px;margin-bottom:16px;overflow:hidden;box-sizing:border-box;border:1px solid #e8edf3;border-radius:22px;color:var(--banner-ink);background:linear-gradient(125deg,#fff 12%,#f5f8fc 100%);box-shadow:0 4px 16px #19375a05}
 .shopping-aisle-banner::after{content:"";position:absolute;z-index:-1;width:190px;height:190px;border-radius:50%;right:-84px;top:-102px;border:1px solid #dce7f2;pointer-events:none}
 .shopping-aisle-banner--hero{grid-template-columns:minmax(0,1fr) 112px;min-height:208px;padding:26px 22px;margin-bottom:24px;border-radius:26px;background:linear-gradient(120deg,#fff 4%,var(--banner-tint) 140%);border-color:#e1e9f3}
@@ -37,7 +38,7 @@
 .shopping-aisle-products>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .shopping-aisle-empty{font-size:13px;line-height:1.6;color:#6b7280}
 .shopping-aisle-announcement{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-@media(max-width:360px){.shopping-aisle-tabs button{font-size:11px;padding:10px 6px}.shopping-aisle-panel{padding-inline:12px}.shopping-aisle-products>div{gap:8px}}
+@media(max-width:360px){.shopping-aisle-tabs button{font-size:11px;padding:10px 6px}.shopping-aisle-panel{padding-inline:16px}.shopping-aisle-products>div{gap:8px}}
 
 @media(max-width:360px){.shopping-aisle-banner{grid-template-columns:minmax(0,1fr) 68px;padding:17px;gap:10px;border-radius:20px}.shopping-aisle-banner--hero{grid-template-columns:minmax(0,1fr) 86px;min-height:192px;padding:22px 18px}.shopping-aisle-banner h2{font-size:20px}.shopping-aisle-banner--hero h2{font-size:25px}.shopping-banner-eyebrow{font-size:8px;letter-spacing:1px}.shopping-banner-image{width:64px;height:76px}.shopping-aisle-banner--hero .shopping-banner-image{width:82px;height:110px}}
 @media(prefers-reduced-motion:reduce){.shopping-banner-art{transform:none}}
@@ -63,9 +64,9 @@
 @media(max-width:360px){.shopping-aisle-banner--subcategory{min-height:130px;padding:18px 16px;border-radius:18px}.shopping-aisle-banner--subcategory .shopping-banner-copy{width:65%}.shopping-aisle-banner--subcategory h2{font-size:21px}.shopping-aisle-banner--subcategory .shopping-banner-eyebrow{font-size:7px;letter-spacing:.8px}}
 
 /* Match Principal's first banner: 174px high, 22px radius and full available width. */
-.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory){height:174px;min-height:174px;padding:16px 20px;border-radius:22px}
+.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory){height:174px;min-height:174px;width:100%;margin-inline:0;padding:16px 20px;border-radius:22px}
 .shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory) .shopping-banner-eyebrow{font-size:8px;line-height:12px;letter-spacing:1.2px}
 .shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory) h2{font-size:24px;line-height:1.12;margin-top:7px;letter-spacing:-.6px}
 .shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory) p{font-size:10px;line-height:15px;margin-top:7px;max-width:23ch}
 .shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory) .shopping-banner-rule{margin-top:9px;width:26px}
-@media(max-width:360px){.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory){width:calc(100% - 8px);margin-inline:4px;padding:14px 16px}.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory) h2{font-size:22px}.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory) .shopping-banner-copy{width:65%}}
+@media(max-width:360px){.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory){width:100%;margin-inline:0;padding:14px 16px}.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory) h2{font-size:22px}.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory) .shopping-banner-copy{width:65%}}
