@@ -747,3 +747,6 @@ Los banners principales usan composición editorial clara, degradado suave deriv
 ### Banners principales fotográficos
 
 Los diez pasillos ahora usan imágenes editoriales distintas en assets/aisles/*-v1.jpg, vinculadas desde src/aisle-banners.ts. Son escenas generadas sin marcas ni precios, no fotografías de SKU ni evidencia de existencias. El título HTML y el número de pasillo se superponen con fondo suave para legibilidad; las imágenes tienen carga diferida, tamaño reservado y no capturan el arrastre. Principal, subcategorías, carrito y datos de catálogo no cambian. Los banners compactos de subcategoría conservan imágenes del catálogo cuando existen. Ver assets/aisles/README.md para procedencia y límites de uso.
+
+
+Los banners usan las exportaciones web de Metro (`uri` o cadena) mediante web-image-uri.mjs; no invocar Image.resolveAssetSource, que no existe en React Native Web. La prueba aisle-banners.test.mjs verifica que las diez imágenes se inicializan sin esa API nativa. Es una comprobación local de carga, no una prueba visual en navegador.
