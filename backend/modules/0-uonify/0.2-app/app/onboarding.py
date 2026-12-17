@@ -66,12 +66,19 @@ def onboarding_state(connection, user):
             'outdated': outdated}
 
 
+_READ_METHODS = frozenset({'GET', 'HEAD'})
+
+
 def require_user(connection, request, allow_deleting=False):
     token = request.cookies.get(SESSION_COOKIE, '')
     user = None
     if token and len(token) <= 256:
+        # 17-12-2026 (pruebas de ai-dev): con FOR UPDATE, cada lectura de la pantalla esperaba a la anterior del
+        # mismo usuario (12 GET a la vez = 12 en fila, ~200 ms cada una; Estudio abría con 40 y tardaba 3-9 s).
+        # Las lecturas (GET/HEAD) ya no bloquean la fila del usuario; lo que escribe sigue igual que antes.
+        lock = '' if getattr(request, 'method', None) in _READ_METHODS else ' FOR UPDATE OF users'
         user = connection.execute('''SELECT users.* FROM users JOIN sessions ON users.id=sessions.user_id
-            WHERE token_hash=%s AND expires_at>now() FOR UPDATE OF users''', (digest(token),)).fetchone()
+            WHERE token_hash=%s AND expires_at>now()''' + lock, (digest(token),)).fetchone()
     if not user:
         raise HTTPException(401, detail={'error': 'session_required', 'message': 'Vuelve a iniciar sesión para guardar tus datos.'})
     if user.get('deletion_requested_at') and not allow_deleting:

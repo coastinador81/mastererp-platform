@@ -22,7 +22,7 @@ from urllib.parse import quote
 import requests
 from cryptography.fernet import Fernet
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 
 from .creative_clips_only_drive_delivery import DELIVERABLE_MIMES
 from .creative_clips_only_drive_delivery_store import (
@@ -37,6 +37,7 @@ from uuid import UUID
 from .creative_asset_registry import revoke_creative_asset
 from .creative_clips_only_clip_status import quote_job_status
 from .creative_estudio_cloud_files import delete_piece_files, ensure_organized_copy
+from .creative_estudio_media_cache import MediaDiskCache
 from .security import require_origin
 from .google_cloud_provider import SCOPE, CloudError
 from .onboarding import require_user
@@ -111,6 +112,7 @@ def routes(settings, database, cloud):
         return token
 
     organized: dict[tuple[str, str, str], str] = {}
+    media_cache = MediaDiskCache()
 
     def _role(c, owner_id: str, asset_id: str) -> str | None:
         row = c.execute(
@@ -172,8 +174,16 @@ def routes(settings, database, cloud):
         wanted = request.headers.get('range')
         if wanted and _RANGE.fullmatch(wanted.strip()):
             headers['Range'] = wanted.strip()
-        upstream = requests.get(url, params={'alt': 'media', 'generation': str(receipt.generation)},
-                                headers=headers, stream=True, timeout=(10, 60))
+        params = {'alt': 'media', 'generation': str(receipt.generation)}
+        # 17-12-2026: ya vista una vez, la pieza sale del disco del servidor (con Range), sin volver a Google.
+        cached = media_cache.hit(receipt)
+        if cached:
+            filed = _organized(owner_id, job_id, adopted, role, token, title) if download else None
+            name = filed.rsplit('/', 1)[-1] if filed else media_file_name(job_id, receipt.mime_type)
+            return FileResponse(cached, media_type=receipt.mime_type, headers={
+                'Cache-Control': 'private, max-age=86400',
+                'Content-Disposition': f'{"attachment" if download else "inline"}; filename="{name}"'})
+        upstream = requests.get(url, params=params, headers=headers, stream=True, timeout=(10, 60))
         if upstream.status_code in (401, 403):
             upstream.close()
             with lock:
@@ -198,11 +208,21 @@ def routes(settings, database, cloud):
             if upstream.headers.get(key):
                 out[key] = upstream.headers[key]
 
+        # Pieza entera (sin Range o desde el byte 0 hasta el final): se guarda a la vez en el disco del servidor.
+        whole = upstream.status_code == 200 or (upstream.headers.get('Content-Range', '').startswith('bytes 0-')
+                                                and upstream.headers.get('Content-Length') == str(receipt.byte_size))
+        copy = media_cache.writer(receipt) if whole else None
+
         def body():
             try:
-                yield from upstream.iter_content(_CHUNK)
+                for chunk in upstream.iter_content(_CHUNK):
+                    if copy:
+                        copy.write(chunk)
+                    yield chunk
             finally:
                 upstream.close()
+                if copy:
+                    copy.close()
 
         return StreamingResponse(body(), status_code=upstream.status_code, headers=out)
 
