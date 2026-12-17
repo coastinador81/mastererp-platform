@@ -3,6 +3,7 @@ import { brandsHandlers } from './brandsHandlers';
 import { connectionsHandlers } from './connectionsHandlers';
 import { privacyHandlers } from './privacyHandlers';
 import { securityHandlers } from './securityHandlers';
+import { skillsHandlers } from './skillsHandlers';
 import { teamHandlers } from './teamHandlers';
 
 /**
@@ -18,4 +19,5 @@ export const handlers = [
   ...teamHandlers,
   ...brandsHandlers,
   ...privacyHandlers,
+  ...skillsHandlers,
 ];
