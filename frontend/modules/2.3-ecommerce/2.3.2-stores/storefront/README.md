@@ -760,3 +760,6 @@ Cada una de las cuarenta subcategorías usa su propia escena editorial en assets
 ### Navegación vigente: Principal y pasillos a la derecha
 
 Por decisión del propietario se retiran de la experiencia los comercios de muestra a la izquierda y los cambios de nivel verticales (pisos/sótanos). ShoppingAisles empieza en Principal y continúa con los diez pasillos. Se conserva el regreso a Principal o al pasillo anterior, teclado, desplazamiento vertical normal de productos, carrito y asistente. StorefrontAppShell ya no registra useFloorEdgeSwipe ni sustituye la cabecera por comercios de muestra. Los parámetros históricos ropa/joyas/nivel no activan esas vistas; una referencia de pasillo desconocida muestra Principal. Los archivos anteriores quedan sin conectar para no borrar trabajo histórico; sus descripciones previas no representan la navegación vigente. El deslizador amarillo solo desplaza el contenido, no cambia de planta.
+
+
+Los banners principales de los pasillos igualan el primer banner de Principal: 174 px de alto, radio 22 px y ancho disponible con los mismos márgenes. El texto se ajusta a ese tamaño; los sub-banners mantienen 140 px (130 px en pantallas estrechas).

@@ -61,3 +61,11 @@
 .shopping-aisle-banner--subcategory h2{font-size:24px;line-height:1.18;letter-spacing:-.55px;margin-top:10px}
 .shopping-aisle-banner--subcategory .shopping-banner-photo-shade{background:linear-gradient(90deg,#faf8f3f7 0%,#faf8f3ee 25%,#faf8f3b8 43%,#faf8f330 64%,transparent 83%)}
 @media(max-width:360px){.shopping-aisle-banner--subcategory{min-height:130px;padding:18px 16px;border-radius:18px}.shopping-aisle-banner--subcategory .shopping-banner-copy{width:65%}.shopping-aisle-banner--subcategory h2{font-size:21px}.shopping-aisle-banner--subcategory .shopping-banner-eyebrow{font-size:7px;letter-spacing:.8px}}
+
+/* Match Principal's first banner: 174px high, 22px radius and full available width. */
+.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory){height:174px;min-height:174px;padding:16px 20px;border-radius:22px}
+.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory) .shopping-banner-eyebrow{font-size:8px;line-height:12px;letter-spacing:1.2px}
+.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory) h2{font-size:24px;line-height:1.12;margin-top:7px;letter-spacing:-.6px}
+.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory) p{font-size:10px;line-height:15px;margin-top:7px;max-width:23ch}
+.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory) .shopping-banner-rule{margin-top:9px;width:26px}
+@media(max-width:360px){.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory){width:calc(100% - 8px);margin-inline:4px;padding:14px 16px}.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory) h2{font-size:22px}.shopping-aisle-banner--photographic:not(.shopping-aisle-banner--subcategory) .shopping-banner-copy{width:65%}}
