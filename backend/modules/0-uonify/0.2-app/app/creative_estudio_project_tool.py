@@ -211,8 +211,11 @@ class EstudioProjectTools:
         if not scene:
             return {'error': 'scene_not_found', 'message': 'Ese número de escena no existe.'}
         self.scene_for_piece = scene['id']
-        return {'ok': True, 'message': (f'La pieza de este mensaje quedará en la escena {scene["position"]} '
-                                        f'«{scene["title"]}».')}
+        # 17-12: la pieza de una escena sale con la proporción del proyecto y los segundos de la escena,
+        # aunque los ajustes de la próxima pieza del chat digan otra cosa (prueba de /video-cine en ai-dev).
+        return {'ok': True, 'aspectRatio': project['aspect'], 'durationSec': scene['durationSec'],
+                'message': (f'La pieza de este mensaje quedará en la escena {scene["position"]} '
+                            f'«{scene["title"]}».')}
 
     def commit(self, c, user, *, piece_kind=None, quote_id=None) -> None:
         """En finish(), bajo el lease. Guarda el proyecto o las ediciones y enlaza la pieza del turno."""

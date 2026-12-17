@@ -152,7 +152,8 @@ def test_herramientas_de_uony_guardan_en_commit_y_enlazan_la_pieza(db, estados):
     read = tools.call('get_estudio_projects', {})
     assert read['projects'][0]['scenes'][0]['elements'] == ['@KheledAutomatic']
     assert tools.call('use_estudio_scene', {'projectNumber': 1, 'scene': 9})['error'] == 'scene_not_found'
-    assert tools.call('use_estudio_scene', {'projectNumber': 1, 'scene': 2})['ok']
+    used = tools.call('use_estudio_scene', {'projectNumber': 1, 'scene': 2})
+    assert used['ok'] and used['aspectRatio'] == '16:9' and used['durationSec'] == 6
     assert tools.call('edit_estudio_scene', {'projectNumber': 1, 'scene': 1, 'durationSec': 4})['prepared']
     with db.connect() as c:
         quote = _quote(c, user)
