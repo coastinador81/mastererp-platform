@@ -33,6 +33,15 @@ export { askUonyInEstudio };
  */
 /** Cuántas piezas de la Biblioteca (las primeras) se bajan por adelantado. */
 const PREFETCH_PIECES = 12;
+const PICK_KEY = 'uonify.estudio.pick';
+
+function rememberedEstudioPick(): string | null {
+  try { return window.sessionStorage.getItem(PICK_KEY); } catch { return null; }
+}
+
+function rememberEstudioPick(key: string) {
+  try { window.sessionStorage.setItem(PICK_KEY, key); } catch { /* sin almacenamiento: se abre la más reciente */ }
+}
 
 export function EstudioView({ client, elementsClient = httpEstudioElementsClient }: {
   client?: EstudioClipClient;
@@ -42,7 +51,9 @@ export function EstudioView({ client, elementsClient = httpEstudioElementsClient
   const library = useEstudioLibrary();
   const elements = useEstudioElements(elementsClient);
   // Al volver desde Elementos con un vídeo elegido, se abre ese.
-  const [chosen, setChosen] = useState<string | null>((location.state as EstudioNavigationState | null)?.estudioVideo ?? null);
+  // 17-12-2026: y si se fue a Elementos (u otra pantalla) y vuelve, sigue en la pieza o el proyecto que tenía abierto.
+  const [chosen, setChosen] = useState<string | null>(
+    (location.state as EstudioNavigationState | null)?.estudioVideo ?? rememberedEstudioPick());
   const [creating, setCreating] = useState(false);
   // X de la pieza (boceto v3): el centro queda libre hasta que el cliente elija otra.
   const [closed, setClosed] = useState(false);
@@ -59,7 +70,7 @@ export function EstudioView({ client, elementsClient = httpEstudioElementsClient
   const selected = closed || project ? undefined : shown.find(entry => entry.key === chosen)
     ?? shown.find(entry => views[entry.key]?.phase === 'ready') ?? shown[0];
   const choose = (key: string) => {
-    setClosed(false); setChosen(key);
+    setClosed(false); setChosen(key); rememberEstudioPick(key);
     // 17-12-2026 (pruebas del dueño): el chat de la derecha pasa a la conversación de la pieza o del proyecto elegido.
     const pick = library.projects.find(p => estudioProjectKey(p.id) === key)?.threadId
       ?? library.entries.find(entry => entry.key === key)?.chatThreadId;

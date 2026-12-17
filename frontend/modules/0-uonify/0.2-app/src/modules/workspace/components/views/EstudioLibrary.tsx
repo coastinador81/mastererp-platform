@@ -115,15 +115,17 @@ export function EstudioLibrary({ library, elements, client, selectedKey, element
   return (
     <aside className="estudio-library" aria-labelledby="estudio-library-title">
       <div className="estudio-library-head">
-        {onBack ? (
-          <button type="button" className="estudio-icon-button estudio-library-back" aria-label="Volver a tus proyectos"
-            title="Volver a tus proyectos" onClick={onBack}>
-            <ArrowLeft size={17} strokeWidth={1.8} aria-hidden="true" />
-          </button>
-        ) : null}
         <div className="estudio-library-heading">
           <p className="module-eyebrow">{checking && !created.length ? 'Tus piezas' : count}</p>
-          <h2 id="estudio-library-title">Biblioteca</h2>
+          <div className="estudio-library-title-row">
+            {onBack ? (
+              <button type="button" className="estudio-library-back" aria-label="Volver a tus proyectos"
+                title="Volver a tus proyectos" onClick={onBack}>
+                <ArrowLeft size={18} strokeWidth={2} aria-hidden="true" />
+              </button>
+            ) : null}
+            <h2 id="estudio-library-title">Biblioteca</h2>
+          </div>
         </div>
         {/* Boceto v3: chat y panel junto al título. */}
         <div className="estudio-library-tools">
