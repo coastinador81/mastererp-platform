@@ -85,3 +85,22 @@ def test_the_turn_carries_the_approval_only_while_fresh(monkeypatch):
     assert approval.approval_of(conn, USER['id'], Q2) == {'quoteIds': [Q1]}
     conn.saved_row = {'quote_ids': [Q1], 'created_at': datetime.now(timezone.utc) - timedelta(minutes=16)}
     assert approval.approval_of(conn, USER['id'], Q2) is None
+
+
+def test_a_plain_yes_is_recognised_and_anything_else_goes_to_uony():
+    for text in ('sí, adelante', 'Sí', 'vale', 'ok perfecto, hazlo', 'Adelante, créala', 'de acuerdo'):
+        assert approval.plain_acceptance(text) == 'last', text
+    assert approval.plain_acceptance('sí, créalas todas') == 'all'
+    for text in ('no, mejor al atardecer', '¿cuánto cuesta?', 'sí pero con el segundero visible',
+                 'perfecto deja activo el piloto automatico', 'vale, ¿y la música?', ''):
+        assert approval.plain_acceptance(text) is None, text
+
+
+def test_quick_reply_approves_and_answers_without_the_model(monkeypatch):
+    _setup(monkeypatch, {Q1: 'quoted'})
+    tool = _tool(_Conn([Q1], {Q1: {'execution': {'requestOperations': [{'kind': 'image_generation'}]}}}))
+    assert approval.quick_reply(tool, 'sí, adelante').startswith('Perfecto, la pongo en marcha')
+    assert tool.approved == [Q1]
+    assert approval.quick_reply(_tool(_Conn([Q1], {Q1: {}})), 'cámbiala a horizontal') is None
+    _setup(monkeypatch, {Q1: 'ready'})
+    assert approval.quick_reply(_tool(_Conn([Q1], {Q1: {}})), 'sí') is None  # nada pendiente: responde Uony

@@ -293,6 +293,10 @@ class ConversationWorker:
                 if direct_reply is None:
                     direct_reply=resolve_request(self,user,job,body,context,status,
                         selected_folder,semantic,handoff)
+                if direct_reply is None and not handoff and not body.photoIds:
+                    # Aprobar por chat (17-12): un mensaje que solo acepta el precio pone en marcha sus tarjetas.
+                    from .creative_estudio_chat_approval import quick_reply
+                    direct_reply=quick_reply(context.estudio_approval,body.text)
                 if direct_reply is not None:
                     if direct_reply and body.text != job['payload']['text']:
                         direct_reply = 'He recuperado la petición anterior. ' + direct_reply
