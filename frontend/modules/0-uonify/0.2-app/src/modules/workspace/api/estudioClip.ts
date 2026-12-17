@@ -164,6 +164,22 @@ export async function clipLatest(threadId: string, signal?: AbortSignal): Promis
  *  cotización, un estado desconocido o un jobId que falta o sobra son una respuesta inesperada. */
 export async function clipQuoteJob(threadId: string, quoteId: string, signal?: AbortSignal): Promise<ClipQuoteJob> {
   const q = await api.get<Partial<ClipQuoteJob> | null>(`${base(threadId)}/quotes/${encodeURIComponent(quoteId)}/job`, { signal });
+  return readQuoteJob(quoteId, q);
+}
+
+/**
+ * Lecturas de cotización agrupadas (pruebas de ai-dev, 17-12-2026): la Biblioteca montaba ~40 tarjetas y cada una
+ * pedía su `quotes/{quoteId}/job` por separado (3-9 s cada una, las piezas salían de una en una). Las lecturas que
+ * llegan en el mismo instante viajan juntas en UNA petición (`GET /uony/estudio/library/jobs`). Si esa lectura
+ * agrupada falla (o una pieza vuelve con error), esa pieza se lee sola como antes: mismo resultado y mismos errores.
+ */
+const BATCH_WAIT_MS = 15;
+const BATCH_MAX = 60;
+interface PendingQuoteJob { threadId: string; quoteId: string; signal?: AbortSignal; resolve: (job: ClipQuoteJob) => void; reject: (error: unknown) => void }
+const pendingQuoteJobs: PendingQuoteJob[] = [];
+let batchTimer: ReturnType<typeof setTimeout> | null = null;
+
+function readQuoteJob(quoteId: string, q: Partial<ClipQuoteJob> | null): ClipQuoteJob {
   const status = q?.status as ClipQuoteJobState;
   if (!q || q.quoteId !== quoteId || !QUOTE_STATES.includes(status)) throw bad(q);
   if (WITHOUT_JOB.includes(status)) {
@@ -172,6 +188,44 @@ export async function clipQuoteJob(threadId: string, quoteId: string, signal?: A
   }
   if (!text(q.jobId)) throw bad(q);
   return { quoteId, status, jobId: q.jobId };
+}
+
+async function flushQuoteJobs(): Promise<void> {
+  batchTimer = null;
+  const batch = pendingQuoteJobs.splice(0, BATCH_MAX);
+  if (pendingQuoteJobs.length) batchTimer = setTimeout(() => { void flushQuoteJobs(); }, 0);
+  if (!batch.length) return;
+  const single = (p: PendingQuoteJob) => { clipQuoteJob(p.threadId, p.quoteId, p.signal).then(p.resolve, p.reject); };
+  if (batch.length === 1) { single(batch[0]); return; }
+  try {
+    const items = batch.map(p => `${p.threadId}~${p.quoteId}`).join(',');
+    const data = await api.get<{ items?: Array<Partial<ClipQuoteJob> & { threadId?: string; error?: string }> } | null>(
+      '/uony/estudio/library/jobs', { params: { items } });
+    const found = new Map((data?.items ?? []).map(item => [`${item.threadId}~${item.quoteId}`, item]));
+    for (const p of batch) {
+      const item = found.get(`${p.threadId}~${p.quoteId}`);
+      if (!item || item.error) { single(p); continue; }
+      try { p.resolve(readQuoteJob(p.quoteId, item)); } catch { single(p); }
+    }
+  } catch {
+    batch.forEach(single);
+  }
+}
+
+/** Como `clipQuoteJob`, pero agrupada con las demás lecturas del mismo instante. */
+export function batchedClipQuoteJob(threadId: string, quoteId: string, signal?: AbortSignal): Promise<ClipQuoteJob> {
+  return new Promise<ClipQuoteJob>((resolve, reject) => {
+    if (signal?.aborted) { reject(new DOMException('Aborted', 'AbortError')); return; }
+    let settled = false;
+    const onAbort = () => { if (!settled) { settled = true; reject(new DOMException('Aborted', 'AbortError')); } };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    const done = <T,>(fn: (value: T) => void) => (value: T) => {
+      signal?.removeEventListener('abort', onAbort);
+      if (!settled) { settled = true; fn(value); }
+    };
+    pendingQuoteJobs.push({ threadId, quoteId, signal, resolve: done(resolve), reject: done(reject) });
+    if (!batchTimer) batchTimer = setTimeout(() => { void flushQuoteJobs(); }, BATCH_WAIT_MS);
+  });
 }
 
 /** 5) POST /api/uony/estudio/clips/{jobId}/preview — «Listo» (reproductor nativo en el Drive del cliente). */
@@ -244,7 +298,7 @@ export const httpEstudioClipClient: EstudioClipClient = {
   confirm: confirmClip,
   status: clipStatus,
   latest: clipLatest,
-  quoteJob: clipQuoteJob,
+  quoteJob: batchedClipQuoteJob,
   preview: clipPreview,
   cloud: clipCloud,
 };
