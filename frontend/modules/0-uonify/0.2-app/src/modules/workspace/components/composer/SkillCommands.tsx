@@ -2,7 +2,7 @@ import { useMemo, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useSkills, type UonySkill } from '@/modules/settings';
 
 /**
- * «/» en el chat (dueño, 17-12-2026, como en Claude): al empezar el mensaje con / aparecen las skills activas del
+ * «/» en el chat (dueño, 17-12-2026): al empezar el mensaje con / aparecen las skills activas del
  * cliente (Configuración → Skills). Al elegir una se escribe «/nombre » y Uony la sigue en ese mensaje.
  */
 
@@ -61,7 +61,7 @@ export function useSkillCommands(draft: RefObject<HTMLTextAreaElement | null>, t
   };
 
   const menu = open ? (
-    <ul className="composer-mentions composer-skills" role="listbox" aria-label="Skills de Uony">
+    <ul className="composer-mentions composer-skills" role="listbox" aria-label="Tus skills">
       {matches.map((skill, index) => (
         <li key={skill.name} role="option" aria-selected={index === current}>
           <button type="button" className={index === current ? 'is-selected' : undefined}

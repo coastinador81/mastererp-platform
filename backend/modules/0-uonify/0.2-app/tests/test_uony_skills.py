@@ -44,7 +44,7 @@ def test_formato_skill_md_y_errores_claros():
         assert error.value.code == code
 
 
-def test_zip_como_en_claude_con_anexos():
+def test_zip_con_la_carpeta_y_anexos():
     data = io.BytesIO()
     with zipfile.ZipFile(data, 'w') as archive:
         archive.writestr('ficha-corta/SKILL.md', SKILL)
@@ -87,14 +87,17 @@ def _user(c):
     return {'id': uid}
 
 
-def test_uony_recibe_catalogo_slash_y_skill_del_hilo(db):
+def test_uony_recibe_skills_internas_y_del_cliente_slash_y_skill_del_hilo(db):
     with db.connect() as c:
         user = _user(c)
         skills.save_own(c, user['id'], skills.parse(SKILL))
         tools = SkillTools(user)
         tools.load(c, 'hola', 'hilo-1')
         text = tools.system_text()
-        assert '- video-cine (Vídeo de cine):' in text and '- ficha-corta (Ficha corta):' in text
+        own_part, internal_part = text.split('Skills internas de Uonify:')
+        assert '- ficha-corta (Ficha corta):' in own_part and '- video-cine (Vídeo de cine):' in internal_part
+        assert 'usa SOLO la del cliente' in text and 'no las nombres' in text
+        assert 'Claude' not in text
         assert 'Skill activa' not in text and tools.used == []
         # El modelo la carga sola con use_skill.
         result = tools.call({'name': 'ficha-corta'})
@@ -110,33 +113,53 @@ def test_uony_recibe_catalogo_slash_y_skill_del_hilo(db):
         otro = SkillTools(user)
         otro.load(c, 'sigue', 'hilo-2')
         assert otro.active is None
-        # «/nombre» manda sobre la del hilo y la mete entera en la instrucción.
+        # «/nombre» solo con las del cliente: manda sobre la del hilo y la mete entera en la instrucción.
         slash = SkillTools(user)
-        slash.load(c, '/video-cine vídeo de 30 s del Kheled', 'hilo-1')
-        assert slash.active['name'] == 'video-cine' and 'pedido con /video-cine' in slash.system_text()
-        assert 'prepare_shot_video' in slash.system_text()
-        desconocida = SkillTools(user)
-        desconocida.load(c, '/nada', 'hilo-1')
-        assert 'no tiene ninguna skill activa con ese nombre' in desconocida.system_text()
-        # Desactivada: ni en la lista ni activa.
-        skills.set_enabled(c, user['id'], 'video-cine', False)
+        slash.load(c, '/ficha-corta del Kheled', 'hilo-2')
+        assert slash.active['name'] == 'ficha-corta' and 'pedido con /ficha-corta' in slash.system_text()
+        interna = SkillTools(user)
+        interna.load(c, '/video-cine vídeo de 30 s', 'hilo-3')
+        assert interna.active is None and 'las suyas activas son: /ficha-corta' in interna.system_text()
+        # Una interna usada por Uony sigue viva en el hilo, pero su nombre no sale en la conversación.
+        request = uuid4()
+        skills.record_uses(c, user['id'], request, 'hilo-4', [{'name': 'video-cine', 'title': 'Vídeo de cine'}])
+        sigue = SkillTools(user)
+        sigue.load(c, 'sigue', 'hilo-4')
+        assert sigue.active['name'] == 'video-cine' and 'prepare_shot_video' in sigue.system_text()
+        assert skills.uses_by_request(c, user['id'], [request]) == {}
+        # Desactivada la propia: ni en la lista ni activa.
+        skills.set_enabled(c, user['id'], 'ficha-corta', False)
         apagada = SkillTools(user)
-        apagada.load(c, '/video-cine', 'hilo-3')
-        assert 'video-cine' not in apagada.system_text().split('El cliente escribió')[0]
+        apagada.load(c, '/ficha-corta', 'hilo-5')
+        assert 'ficha-corta' not in apagada.system_text().split('El cliente escribió')[0]
         assert apagada.active is None
+
+
+def test_la_skill_del_cliente_con_el_mismo_nombre_sustituye_a_la_interna(db):
+    with db.connect() as c:
+        user = _user(c)
+        mine = SKILL.replace('ficha-corta', 'video-cine').replace('Ficha corta', 'Mi vídeo')
+        skills.save_own(c, user['id'], skills.parse(mine))
+        loaded = skills.enabled_with_body(c, user['id'])
+        video = [s for s in loaded if s['name'] == 'video-cine']
+        assert len(video) == 1 and video[0]['origin'] == 'own' and video[0]['title'] == 'Mi vídeo'
+        request = uuid4()
+        skills.record_uses(c, user['id'], request, 'hilo-1', [{'name': 'video-cine', 'title': 'Mi vídeo'}])
+        assert skills.uses_by_request(c, user['id'], [request]) == {str(request): ['Mi vídeo']}
 
 
 def test_la_instruccion_de_uony_lleva_las_skills(db):
     with db.connect() as c:
         user = _user(c)
+        skills.record_uses(c, user['id'], uuid4(), 'hilo-1', [{'name': 'video-cine', 'title': 'Vídeo de cine'}])
         tools = SkillTools(user)
-        tools.load(c, '/video-cine', 'hilo-1')
+        tools.load(c, 'sigue', 'hilo-1')
 
     class Status(dict):
         pass
     status = Status()
     status.skills = tools
-    payload = request_payload([{'role': 'user', 'parts': [{'text': '/video-cine'}]}], status)
+    payload = request_payload([{'role': 'user', 'parts': [{'text': 'sigue'}]}], status)
     system = payload['systemInstruction']['parts'][0]['text']
     assert 'Skill activa en este turno: «Vídeo de cine» (video-cine)' in system
 
@@ -149,22 +172,23 @@ def test_configuracion_skills_subir_activar_borrar(environment):
     config, google, db = environment
     with client_for(config, google, cloud=Cloud(), uony=Agent(), legacy_sync=False) as client:
         ready(client, google, db)
-        listed = client.get('/api/uony/skills').json()['skills']
-        assert [(s['name'], s['origin'], s['enabled']) for s in listed] == [('video-cine', 'uonify', True)]
+        # Las internas de Uonify no se ven, no se desactivan, no se descargan ni se borran.
+        assert client.get('/api/uony/skills').json()['skills'] == []
+        assert client.patch('/api/uony/skills/video-cine', json={'enabled': False}).status_code == 404
+        assert client.get('/api/uony/skills/video-cine/download').status_code == 404
+        assert client.delete('/api/uony/skills/video-cine').status_code == 404
         created = _upload(client, 'SKILL.md', SKILL.encode())
         assert created.status_code == 201 and created.json()['skill']['origin'] == 'own'
         bad = _upload(client, 'SKILL.md', b'sin cabecera')
         assert bad.status_code == 422 and bad.json()['error'] == 'skill_header'
-        reserved = _upload(client, 'SKILL.md', SKILL.replace('ficha-corta', 'video-cine').encode())
-        assert reserved.status_code == 409
-        off = client.patch('/api/uony/skills/video-cine', json={'enabled': False})
+        off = client.patch('/api/uony/skills/ficha-corta', json={'enabled': False})
         assert off.status_code == 200 and off.json()['skill']['enabled'] is False
-        assert client.delete('/api/uony/skills/video-cine').status_code == 409
         download = client.get('/api/uony/skills/ficha-corta/download')
         assert download.status_code == 200 and skills.parse(download.text)['body'].startswith('# Ficha corta')
-        assert client.delete('/api/uony/skills/ficha-corta').status_code == 204
         listed = client.get('/api/uony/skills').json()['skills']
-        assert [(s['name'], s['enabled']) for s in listed] == [('video-cine', False)]
+        assert [(s['name'], s['origin'], s['enabled']) for s in listed] == [('ficha-corta', 'own', False)]
+        assert client.delete('/api/uony/skills/ficha-corta').status_code == 204
+        assert client.get('/api/uony/skills').json()['skills'] == []
 
 
 def test_last_call_asking_for_more_tools_after_work_asks_to_go_on():

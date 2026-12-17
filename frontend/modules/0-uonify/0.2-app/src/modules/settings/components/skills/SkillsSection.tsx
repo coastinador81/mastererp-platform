@@ -10,9 +10,9 @@ import { Loading, LoadError, SettingRow, SettingsCard } from '../common';
 import '../../styles/index.css';
 
 /**
- * Configuración → Skills (dueño, 17-12-2026, «como lo hacemos en Claude»). Las skills de Uonify y las del cliente:
- * subir un SKILL.md o el .zip de una skill, activar o desactivar cada una, verla (descargar) y borrar las propias.
- * Uony usa las activas sola cuando encajan, o el cliente las pide escribiendo «/nombre» en el chat.
+ * Configuración → Skills (dueño, 17-12-2026). Solo las skills del cliente: subir un SKILL.md o el .zip de una
+ * skill, activar o desactivar cada una, verla (descargar) y borrarla. Las internas de Uonify no se enseñan: las
+ * controla Uonify. Uony usa las del cliente cuando encajan (mandan sobre las internas) o el cliente las pide con «/nombre».
  */
 export function SkillsSection() {
   const query = useSkills();
@@ -47,8 +47,7 @@ export function SkillsSection() {
 
   if (query.isPending) return <Loading />;
   if (!query.data) return <LoadError error={query.error} onRetry={() => void query.refetch()} />;
-  const uonify = query.data.filter(skill => skill.origin === 'uonify');
-  const own = query.data.filter(skill => skill.origin === 'own');
+  const own = query.data;
 
   const row = (skill: UonySkill) => (
     <SettingRow key={skill.name} className="uset-skill" title={skill.title}
@@ -56,9 +55,9 @@ export function SkillsSection() {
       description={<span className="uset-skill-description">{skill.description}</span>}
       actions={<>
         <Button size="sm" variant="ghost" onClick={() => void download(skill)}>Ver</Button>
-        {skill.origin === 'own' ? <Button size="sm" variant="ghost" disabled={remove.isPending} onClick={async () => {
+        <Button size="sm" variant="ghost" disabled={remove.isPending} onClick={async () => {
           if (await dialog.confirm({ title: 'Borrar skill', description: `Uony dejará de usar «${skill.title}».`, confirmLabel: 'Borrar' })) remove.mutate(skill.name);
-        }}>Borrar</Button> : null}
+        }}>Borrar</Button>
         <Switch checked={skill.enabled} disabled={toggle.isPending}
           label={`${skill.enabled ? 'Desactivar' : 'Activar'} ${skill.title}`}
           onCheckedChange={enabled => toggle.mutate({ name: skill.name, enabled })} />
@@ -67,19 +66,16 @@ export function SkillsSection() {
 
   return <div className="pim-stack">
     <SettingsCard title="Cómo funcionan"
-      description="Instrucciones guardadas para tareas concretas. Uony usa las activas cuando encajan con lo que le pides, o las eliges tú escribiendo / en el chat."
+      description="Uony usa tus skills activas cuando encajan con lo que le pides, o las eliges tú escribiendo / en el chat."
       actions={<>
         <input ref={input} type="file" accept={SKILL_ACCEPT} hidden
           onChange={event => { pick(event.target.files?.[0]); event.target.value = ''; }} />
         <Button variant="primary" icon="upload" loading={upload.isPending} onClick={() => input.current?.click()}>Subir skill</Button>
       </>}>
-      <p className="uset-skill-help">Sube un archivo SKILL.md (con name y description en la cabecera) o el .zip de una skill, como en Claude. Una skill solo enseña a Uony a hacer una tarea: no le da permisos nuevos.</p>
+      <p className="uset-skill-help">Sube un archivo SKILL.md (con name y description en la cabecera) o el .zip de una skill. Una skill solo enseña a Uony a hacer una tarea: no le da permisos nuevos.</p>
     </SettingsCard>
     <SettingsCard title="Tus skills" badge={<Badge>{own.length}</Badge>}>
       {own.length ? own.map(row) : <p className="uset-skill-help">Aún no has subido ninguna. Pulsa «Subir skill» para añadir la primera.</p>}
-    </SettingsCard>
-    <SettingsCard title="Skills de Uonify" badge={<Badge>{uonify.length}</Badge>}>
-      {uonify.map(row)}
     </SettingsCard>
   </div>;
 }

@@ -27,7 +27,7 @@ export const SECTION_META: Readonly<Record<SettingsSectionId, SectionMeta>> = {
   cuenta: { id: 'cuenta', label: 'Cuenta', icon: 'uset-user', description: 'Tu nombre, tu foto, tu correo, el idioma y la zona horaria.' },
   seguridad: { id: 'seguridad', label: 'Seguridad', icon: 'shield', description: 'Verificación en dos pasos, sesiones abiertas y formas de entrar en Uonify.' },
   conexiones: { id: 'conexiones', label: 'Conexiones', icon: 'uset-plug', description: 'Tu plan de ChatGPT y tus canales de venta.' },
-  skills: { id: 'skills', label: 'Skills', icon: 'sparkles', description: 'Las instrucciones que Uony usa para tareas concretas: las de Uonify y las tuyas.' },
+  skills: { id: 'skills', label: 'Skills', icon: 'sparkles', description: 'Enseña a Uony a hacer tareas a tu manera. Si una de tus skills encaja con lo que pides, Uony usa la tuya.' },
   uso: { id: 'uso', label: 'Uso', icon: 'uset-chart', description: 'Los límites de tu plan de ChatGPT y tus tokens de Uonify.' },
   plan: { id: 'plan', label: 'Plan y facturación', icon: 'uset-card', description: 'Tu plan, los pagos, las facturas y las recargas de tokens de Uonify.' },
   usuarios: { id: 'usuarios', label: 'Usuarios', icon: 'uset-users', description: 'Las personas que trabajan en tu espacio y lo que puede hacer cada una.' },

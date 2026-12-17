@@ -4,16 +4,16 @@ import { ENDPOINTS } from '../api/endpoints';
 import type { UonySkill } from '../model/skills';
 
 /**
- * Skills de Uony (/api/uony/skills), mismo contrato que el backend (uony_skills_routes.py):
+ * Skills del cliente (/api/uony/skills), mismo contrato que el backend (uony_skills_routes.py):
  *   GET    /uony/skills                 → { skills: UonySkill[] }
  *   POST   /uony/skills  multipart file → 201 { skill }
  *   PATCH  /uony/skills/:name {enabled} → { skill } · 404
- *   DELETE /uony/skills/:name           → 204 · 409 si es de Uonify
+ *   DELETE /uony/skills/:name           → 204
  *   GET    /uony/skills/:name/download  → el SKILL.md
  */
 const skills: UonySkill[] = [
-  { name: 'video-cine', title: 'Vídeo de cine', origin: 'uonify', enabled: true,
-    description: 'Vídeo del producto del cliente con calidad de cine, en varias escenas unidas.' },
+  { name: 'ficha-amazon', title: 'Ficha de Amazon', origin: 'own', enabled: true,
+    description: 'Escribe la ficha de Amazon con el estilo de mi marca.' },
 ];
 const notFound = () => HttpResponse.json({ error: 'skill_not_found', message: 'Esa skill no existe.' }, { status: 404 });
 
@@ -42,7 +42,6 @@ export const skillsHandlers = [
   http.delete(mock('/uony/skills/:name'), ({ params }) => {
     const index = skills.findIndex(item => item.name === params.name);
     if (index < 0) return notFound();
-    if (skills[index].origin === 'uonify') return HttpResponse.json({ error: 'skill_uonify', message: 'Las skills de Uonify no se borran: puedes desactivarlas.' }, { status: 409 });
     skills.splice(index, 1);
     return new HttpResponse(null, { status: 204 });
   }),
