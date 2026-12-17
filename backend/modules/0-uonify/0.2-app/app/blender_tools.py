@@ -194,6 +194,10 @@ class BusinessTools(ProductTools):
                     return mismatch
                 args=apply_next_piece(name,args,self.next_piece(),image_tool=TEXT_IMAGE_TOOL,video_tool=TEXT_VIDEO_TOOL,
                                       shot_tool=SHOT_VIDEO_TOOL)
+                if scene:  # 17-12: la pieza de una escena, con el formato del proyecto y los segundos de la escena.
+                    args={**args,'aspectRatio':linked.get('aspectRatio',args.get('aspectRatio'))}
+                    if name==SHOT_VIDEO_TOOL and linked.get('durationSec'):
+                        args['durationSeconds']=linked['durationSec']
             result=tool.call(args,written=not self.get('liveHandoffIntent'))
             if result.get('error'):  # 12-12: sin esto, un rechazo de la pieza no dejaba rastro en el registro.
                 logging.getLogger(__name__).info('Estudio piece refused tool=%s error=%s fields=%s',name,
