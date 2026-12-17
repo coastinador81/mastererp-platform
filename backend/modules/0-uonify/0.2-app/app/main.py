@@ -1,3 +1,4 @@
+import os
 from .products import routes as product_routes
 from .product_preparation import routes as preparation_routes
 from .brands import routes as brand_routes
@@ -109,7 +110,8 @@ async def private_responses(request: Request, call_next):
 
 
 def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uony=None, amazon=None, incidents=None, requirements=None, materials=None, billing_reports=None, live=None):
-    database = Database(settings.database)
+    # Conexiones reutilizadas solo en el proceso de la API (run.py fija el tamaño); los tests siguen sin pool.
+    database = Database(settings.database, pool_size=os.environ.get('UONIFY_API_DB_POOL', '0'))
     stripe = stripe or StripeProvider(settings)
 
     @asynccontextmanager
