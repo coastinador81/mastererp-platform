@@ -7,6 +7,7 @@ import { settingsKeys } from '../../api/endpoints';
 import { useSkills } from '../../hooks/queries';
 import { SKILL_ACCEPT, SKILL_MAX_BYTES, type UonySkill } from '../../model/skills';
 import { Loading, LoadError, SettingRow, SettingsCard } from '../common';
+import '../../styles/index.css';
 
 /**
  * Configuración → Skills (dueño, 17-12-2026, «como lo hacemos en Claude»). Las skills de Uonify y las del cliente:
