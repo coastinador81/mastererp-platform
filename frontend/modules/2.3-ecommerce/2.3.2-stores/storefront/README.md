@@ -773,3 +773,8 @@ La alineación de los principales comparte también el inicio de Principal: 2 px
 Cada banner principal tiene cuatro enlaces reales a sus subcategorías: teclado, nueva pestaña y URL recargable `?pasillo=<id>&subcategoria=<slug>`. Al cambiar de pasillo se limpia la subcategoría anterior. Se mantiene el azul actual de Tumandaito (#0064A4), alto de 174 px, radio de 22 px y márgenes de 16 px. Los identificadores se conservan aunque cambien los títulos.
 
 La clasificación prioriza las categorías específicas sobre sus padres y tolera ciclos sin modificar el catálogo. Quedan pendientes las reglas de stock mínimo, promociones reales, medición de clics y renovación de las escenas fotográficas conforme a todos los motivos propuestos. Las imágenes actuales son ilustrativas.
+
+
+Los banners principales alternan por orden: azul de marca en los pasillos impares y amarillo de marca en los pares. Se usan primary/secondary y sus colores de texto calculados; no se cambia Principal ni el tamaño de los banners.
+
+Las cuatro subcategorías de cada pasillo alternan también azul/amarillo (azul, amarillo, azul, amarillo), conservando imágenes, títulos y altura compacta de 140 px/130 px en móvil estrecho. El catálogo y los productos no se modifican.

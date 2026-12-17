@@ -88,3 +88,16 @@
 .shopping-category:focus{outline:none}
 .shopping-category:focus-visible>.shopping-aisle-banner{outline:2px solid var(--aisle-primary,#0064a4);outline-offset:2px}
 @media(max-width:360px){.shopping-aisle-banner--photographic.shopping-aisle-banner--with-links{padding:11px 13px}.shopping-aisle-banner--with-links .shopping-banner-copy{width:76%}.shopping-aisle-banner--photographic.shopping-aisle-banner--with-links h2{font-size:20px}.shopping-banner-links{gap:4px;margin-top:7px}.shopping-banner-links a{font-size:8px;line-height:10px;min-height:29px;padding:4px 5px}}
+
+/* Alternate the existing brand colors without changing banner geometry. */
+.shopping-aisle-banner--photographic.shopping-aisle-banner--alternate{background:var(--aisle-secondary,#ffc928);color:var(--aisle-on-secondary,#000)}
+.shopping-aisle-banner--alternate .shopping-banner-photo-shade{background:linear-gradient(90deg,var(--aisle-secondary,#ffc928) 0%,var(--aisle-secondary,#ffc928) 34%,transparent 100%)}
+.shopping-aisle-banner--alternate .shopping-banner-links a:focus-visible{outline-color:var(--aisle-primary,#0064a4)}
+
+/* Subcategories share the approved blue/yellow rhythm, keeping their compact size. */
+.shopping-aisle-banner--photographic.shopping-aisle-banner--brand-category{background:var(--aisle-primary,#0064a4);color:var(--aisle-on-primary,#fff)}
+.shopping-aisle-banner--brand-category .shopping-banner-photo-shade{background:linear-gradient(90deg,var(--aisle-primary,#0064a4) 0%,var(--aisle-primary,#0064a4) 34%,transparent 100%)}
+.shopping-aisle-banner--brand-category .shopping-banner-eyebrow{color:inherit}
+.shopping-aisle-banner--brand-category .shopping-banner-eyebrow i{background:currentColor}
+.shopping-aisle-banner--photographic.shopping-aisle-banner--brand-category.shopping-aisle-banner--alternate{background:var(--aisle-secondary,#ffc928);color:var(--aisle-on-secondary,#000)}
+.shopping-aisle-banner--brand-category.shopping-aisle-banner--alternate .shopping-banner-photo-shade{background:linear-gradient(90deg,var(--aisle-secondary,#ffc928) 0%,var(--aisle-secondary,#ffc928) 34%,transparent 100%)}
