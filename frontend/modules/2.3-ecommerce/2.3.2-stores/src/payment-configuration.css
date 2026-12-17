@@ -52,3 +52,5 @@
 .payment-config-module :is(button,input):disabled { cursor: not-allowed; }
 @media(max-width:900px) { .ecommerce-app .payment-config-module .operation-master-detail { grid-template-columns: minmax(0,1fr); } }
 @media(max-width:600px) { .payment-fields { grid-template-columns: minmax(0,1fr); } .payment-logo-control { grid-template-columns: minmax(0,1fr); } }
+.payment-custom-fields input[type="checkbox"] { width: 16px; min-height: 16px; height: 16px; padding: 0; flex-shrink: 0; }
+.payment-custom-fields select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--finance-border,#e8edf3); border-radius: 8px; background: var(--uon-theme-surface,#fff); color: var(--finance-text,#4b5563); font: inherit; }

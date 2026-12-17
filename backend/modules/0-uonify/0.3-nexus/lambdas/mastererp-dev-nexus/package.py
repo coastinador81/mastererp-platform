@@ -14,6 +14,8 @@ def package(destination, dependencies=None):
         sources[f'nexus_api/{source.name}'] = source
     for name in ('__init__.py', 'auth.py', 'db.py', 'http.py', 'rds-us-west-1-bundle.pem'):
         sources[f'tenant_security/{name}'] = shared / name
+    for source in sorted((backend / 'shared/standard-serverless/standard_serverless').glob('*.py')):
+        sources[f'standard_serverless/{source.name}'] = source
     if dependencies:
         for source in dependencies.rglob('*'):
             if source.is_file() and '__pycache__' not in source.parts:

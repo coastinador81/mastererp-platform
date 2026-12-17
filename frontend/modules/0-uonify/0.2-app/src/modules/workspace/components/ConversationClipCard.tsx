@@ -16,7 +16,7 @@ export const CHAT_CLIP_EXPIRED = 'Este precio ha caducado. Pídeme el precio de 
 export const CHAT_CLIP_NO_VIDEO = 'Google terminó sin crear el vídeo; a veces lo frena su filtro de contenido. No hay nada que ver ni que guardar en tu Drive, y Google puede cobrarlo en tu proyecto. Si quieres, cuéntame otra versión.';
 export const CHAT_CLIP_FAILED = 'No se pudo crear esta vez y no se te ha cobrado nada. Si quieres, pídemelo de nuevo.';
 // Pieza atascada (11-12-2026): no se afirma si hubo coste, porque no se sabe.
-export const CHAT_CLIP_STALLED = 'Esta pieza lleva horas sin terminar y ya no terminará. Puedes borrarla y pedírmela de nuevo.';
+export const CHAT_CLIP_STALLED = 'Esta pieza no terminó y ya no terminará. Puedes borrarla y pedírmela de nuevo.';
 export const CHAT_CLIP_STUCK = 'No he podido ponerlo en marcha y no se te ha cobrado nada. Si quieres, pídemelo de nuevo.';
 // Texto exacto del dueño (02-12-2026) para la tarjeta del vídeo terminado.
 export const CHAT_CLIP_DRIVE_NOTE = 'Drive puede tardar unos minutos en dejar el vídeo listo para verse.';
@@ -35,7 +35,8 @@ const RESULT: EstudioResultState = {
  * aprobadas («Para crear», «Creando», resultado y la entrega honesta) con el título y la escena del propio turno.
  * `active`: es la tarjeta de vídeo más reciente del hilo (la última «Para crear», tenga precio o no). Solo ella tiene
  * «Crear», aunque el cliente escriba después, mientras su precio valga (decisión del dueño del 02-12-2026, opción (a)
- * de H1): solo su clic crea el vídeo; si escribe «sí», no se crea nada y Uony le recuerda que pulse «Crear». Si ese
+ * de H1). Desde el 17-12-2026 (dueño) un «sí» escrito al precio también vale: la respuesta de Uony trae la aprobación y
+ * la tarjeta hace sola lo mismo que «Crear» (useChatClip, model/estudioApproval). Si ese
  * clic falla sin coste, su «Reintentar» sigue la misma regla. Las tarjetas de vídeo anteriores conservan su precio, sin
  * «Crear» ni «Reintentar». `last`: está en el último mensaje del hilo. El resto de acciones (las del vídeo terminado,
  * el «Cambiar» de los avisos y «Comprobar de nuevo» como botón sólido) sigue la regla del resto de tarjetas del

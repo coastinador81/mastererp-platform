@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import '../../../../shared/ui/design-tokens.css';
 import './style.css';
 import './directory.css';
@@ -50,6 +50,18 @@ export default function Orders({ runtime, navigation }) {
   const pageItems=items;
   async function nextPage(){if(!nextCursor)return;setPrevious(value=>[...value,cursor]);setCursor(nextCursor);setChecked([]);await load(nextCursor);}
   async function previousPage(){if(!previous.length)return;const prior=previous.at(-1)||null;setPrevious(value=>value.slice(0,-1));setCursor(prior);setChecked([]);await load(prior);}
+  const reviewKey=useRef(null);
+  async function reviewPayment(detail) {
+    const scope=JSON.stringify([selected.id,selected.version,detail.trim()]);
+    if(reviewKey.current?.scope!==scope)reviewKey.current={scope,key:`payment-review:${crypto.randomUUID()}`};
+    try {
+      const updated=await call(runtime,`/v1/companies/${runtime.company}/orders/${selected.id}/transitions`,{
+        method:'POST',headers:{'Idempotency-Key':reviewKey.current.key},
+        body:JSON.stringify({version:selected.version,status:'CONFIRMED',reason:'PAYMENT_VALIDATED',payment_review:true,detail}),
+      });
+      setSelected(updated);setNotice('Ingreso comprobado y pedido confirmado.');reviewKey.current=null;await load();return true;
+    }catch(problem){setError(problem.message);return false;}
+  }
   async function transition(nextStatus, receipt) {
     if (!(NEXT[selected.status] || []).includes(nextStatus)) return;
     const reason = receipt ? 'FAILED_DELIVERY_RETURN_RECEIVED'
@@ -103,7 +115,7 @@ export default function Orders({ runtime, navigation }) {
       {target:'.orders-directory-table',title:'Consulta el detalle',text:writable?'Abre el pedido para revisar el historial y ejecutar las acciones permitidas para su etapa.':'Abre el pedido para consultar su estado, entrega e historial.'}
     ]}/>}<button onClick={()=>{runtime.invalidateReads?.();void load(cursor);}} disabled={loading}>{loading ? 'Sincronizando…' : 'Sincronizar pedidos'}</button></div></div>
     <Toast message={error} tone="error" onClose={()=>setError('')}/><Toast message={!error&&notice} tone="success" onClose={()=>setNotice('')}/>
-    {selected ? <OrderDetail runtime={runtime} order={selected} companyProfile={runtime.companyProfile} writable={writable} transition={transition} addNote={addNote} correctAddress={correctAddress} completePickup={completePickup} canCorrectAddress={canCorrectAddress} requestReturn={requestReturn} decideReturn={decideReturn} receiveReturn={receiveReturn} permissions={runtime.permissions||[]} nodes={nodes} close={closeOrder} nodeName={selected.node_name||nodes[selected.branch_id]} canOpenCustomer={runtime.permissions?.includes('administration.parties.read')} /> : loading && requestedOrder ? <LoadingState label="Cargando pedido…"/> : navigation && requestedOrder ? (
+    {selected ? <OrderDetail runtime={runtime} order={selected} companyProfile={runtime.companyProfile} writable={writable} reviewPayment={reviewPayment} transition={transition} addNote={addNote} correctAddress={correctAddress} completePickup={completePickup} canCorrectAddress={canCorrectAddress} requestReturn={requestReturn} decideReturn={decideReturn} receiveReturn={receiveReturn} permissions={runtime.permissions||[]} nodes={nodes} close={closeOrder} nodeName={selected.node_name||nodes[selected.branch_id]} canOpenCustomer={runtime.permissions?.includes('administration.parties.read')} /> : loading && requestedOrder ? <LoadingState label="Cargando pedido…"/> : navigation && requestedOrder ? (
       <button type="button" onClick={closeOrder}>Volver al listado</button>
     ) : <>
       <div className="panel supplier-directory-panel"><div className="orders-list-title"><div><h2>Todos los pedidos <span>{items.length}</span></h2><small>Información operativa actual</small></div></div><div className="orders-filters"><label className="supplier-search"><FinanceIcon name="search"/><input type="search" aria-label="Buscar pedidos" value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar por pedido, cliente o correo…" /></label><label className="orders-status-filter"><span className="sr-only">Estado</span><select value={status} onChange={event => setStatus(event.target.value)}><option value="">Todos</option>{Object.entries(STATUS).map(([value, item]) => <option key={value} value={value}>{item.label}</option>)}</select></label><button className="secondary" onClick={()=>setMoreFilters(value=>!value)} aria-expanded={moreFilters}>Más filtros</button></div>{moreFilters?<div className="orders-advanced"><label>Desde<input type="date" value={dateFrom} onChange={event=>setDateFrom(event.target.value)}/></label><label>Hasta<input type="date" value={dateTo} onChange={event=>setDateTo(event.target.value)}/></label><label>Método de pago<select value={payment} onChange={event=>setPayment(event.target.value)}><option value="">Todos</option><option value="cash">Efectivo</option><option value="mobile_payment">Pago móvil</option><option value="card">Tarjeta</option><option value="transfer">Transferencia</option></select></label><label>Nodo<select value={nodeId} onChange={event=>setNodeId(event.target.value)}><option value="">Todos los nodos</option>{Object.entries(nodes).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label></div>:null}{writable && <div className="orders-bulk"><span>{checked.length} seleccionados</span><select aria-label="Acción agrupada" value={bulkAction} onChange={event=>setBulkAction(event.target.value)}><option value="">Acciones agrupadas</option><option value="CONFIRMED">Confirmar</option><option value="CANCELLED">Cancelar</option></select><button className="secondary" disabled={!checked.length||!bulkAction} onClick={applyBulk}>Aplicar</button></div>}

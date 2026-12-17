@@ -6,22 +6,22 @@ import { colors } from './theme';
 export function orderPresentation(status: string, pickup: boolean, primary: string) {
   const tracking = orderTracking(status, pickup);
   const labels: Record<string, string> = {
-    PENDING: t('Encomenda recebida', 'Pedido recibido'),
-    CONFIRMED: t('Encomenda confirmada', 'Pedido confirmado'),
-    PREPARING: t('Em preparação', 'En preparación'),
-    READY: pickup ? t('Pronta para recolha', 'Listo para recoger') : t('Pronta para envio', 'Listo para enviar'),
-    OUT_FOR_DELIVERY: t('Em distribuição', 'En reparto'),
-    DELIVERED: pickup ? t('Encomenda recolhida', 'Pedido recogido') : t('Encomenda entregue', 'Pedido entregado'),
-    CANCELLED: t('Encomenda cancelada', 'Pedido cancelado'),
+    PENDING: t("storefront.e63b22114df6efa2cfe4"),
+    CONFIRMED: t("storefront.78aceb46b60364d84bc1"),
+    PREPARING: t("storefront.c7be1e506238ba29571b"),
+    READY: pickup ? t("storefront.46ecdd599e14d7a0a073") : t("storefront.50750229e17886ad2902"),
+    OUT_FOR_DELIVERY: t("storefront.5fd2b90485079a1f2540"),
+    DELIVERED: pickup ? t("storefront.1a927d688f3bc20ffd09") : t("storefront.424289ca8830fd323755"),
+    CANCELLED: t("storefront.5473d1ed4cb0559cf99a"),
   };
   const descriptions: Record<string, string> = {
-    PENDING: t('A sua encomenda foi registada.', 'Tu pedido fue registrado.'),
-    CONFIRMED: t('O estabelecimento confirmou a encomenda.', 'El establecimiento confirmó el pedido.'),
-    PREPARING: t('Os seus produtos estão a ser preparados.', 'Tus productos se están preparando.'),
-    READY: pickup ? t('Pode levantar a compra no estabelecimento indicado.', 'Puedes recoger la compra en el establecimiento indicado.') : t('A compra está pronta para expedição.', 'La compra está lista para salir.'),
-    OUT_FOR_DELIVERY: t('A encomenda está em distribuição.', 'El pedido está en reparto.'),
-    DELIVERED: pickup ? t('A compra foi recolhida na loja.', 'La compra fue recogida en tienda.') : t('A compra foi entregue.', 'La compra fue entregada.'),
-    CANCELLED: t('Esta encomenda foi cancelada.', 'Este pedido fue cancelado.'),
+    PENDING: t("storefront.33b326821382d23bf898"),
+    CONFIRMED: t("storefront.09ebfbac087fecac26f1"),
+    PREPARING: t("storefront.abcdfd3f9c0464013f7b"),
+    READY: pickup ? t("storefront.a2b26a3d093abe27c66c") : t("storefront.721325bafe78b22d02cd"),
+    OUT_FOR_DELIVERY: t("storefront.bf14cf4b7a7277298796"),
+    DELIVERED: pickup ? t("storefront.ca563b252f1a84f5b888") : t("storefront.4e1ad6f87bb6ab7f8817"),
+    CANCELLED: t("storefront.d7eb420646a7ec1f7b99"),
   };
   const semanticColor = tracking.semantic === 'cancelled' ? colors.danger : tracking.semantic === 'preparing' ? '#956000' : tracking.semantic === 'positive' ? '#246B33' : primary;
   const icon: keyof typeof Ionicons.glyphMap = tracking.semantic === 'cancelled' ? 'close-circle-outline' : tracking.semantic === 'positive' ? (pickup ? 'storefront-outline' : 'checkmark-circle-outline') : tracking.semantic === 'preparing' ? 'time-outline' : 'cube-outline';

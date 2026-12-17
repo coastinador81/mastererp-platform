@@ -35,6 +35,7 @@ import { estudioClipThreadId } from '../api/estudioClip';
 import { ConversationEstudioCard } from './ConversationEstudioCard';
 import { ConversationClipVersions } from './ConversationClipVersions';
 import { ConversationMontageCard, montageIdOf } from './ConversationMontageCard';
+import { ConversationProjectMontage } from './ConversationProjectMontage';
 import { ConversationRecovery } from './ConversationRecovery';
 import { ConversationFollowUpCards } from './ConversationFollowUpCards';
 import { ConversationProductProposal } from './ConversationProductProposal';
@@ -263,7 +264,7 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
           {!USE_MOCKS && entry.productChanges?.map(change => <button key={change.product.sku} type="button" className="message-product-link" onClick={() => openWorkspacePage(`/espacio/producto/${encodeURIComponent(change.product.sku)}`)}>Abrir ficha · {change.product.name}</button>)}
           {/* D-PROTECCIÓN: el pie NUNCA muestra el motor real ni el nivel de razonamiento (eran «Gemini 3.5 Flash · Medio»).
               Solo marca «Uony»; los dos roles propios ya eran seguros. El motor elegido sigue visible donde el dueño lo decide (el selector del redactor). */}
-          {!USE_MOCKS && entry.role==='assistant' && entry.model && !entry.requestStatus && <small className="uony-response-model">{entry.model === 'uonify-guide' ? 'Uony · Guía de producto' : entry.model === 'uonify-creative' ? 'Uony · Plan creativo' : 'Uony'}</small>}
+          {!USE_MOCKS && entry.role==='assistant' && entry.model && !entry.requestStatus && <small className="uony-response-model">{entry.model === 'uonify-guide' ? 'Uony · Guía de producto' : entry.model === 'uonify-creative' ? 'Uony · Plan creativo' : entry.skills?.length ? `Uony · Skill: ${entry.skills.join(', ')}` : 'Uony'}</small>}
           {connections}
           {!USE_MOCKS && account && conversationFormOf(entry.conversationForm, entry.role) && <ConversationForm
             key={`${account}:${thread.id}:${index}:${entry.conversationForm!.id}`}
@@ -292,6 +293,8 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
             ? <ConversationClipVersions key={clipQuote} card={estudio} quoteId={clipQuote} active={index === lastClipIndex}
               last={index === thread.messages.length - 1} />
             : <ConversationEstudioCard card={estudio} active={index === thread.messages.length - 1} />)}
+          {!USE_MOCKS && account && entry.role === 'assistant' && entry.estudioMontage
+            ? <ConversationProjectMontage key={entry.estudioMontage.montageId} note={entry.estudioMontage} /> : null}
         </div>
         {entry.role === 'user' && assistantPreviewFor(entry.turnId)}
         </Fragment>

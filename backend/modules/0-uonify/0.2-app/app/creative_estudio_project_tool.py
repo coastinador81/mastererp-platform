@@ -86,7 +86,7 @@ def pop_scene(args):
 
 _UNAVAILABLE = {'error': 'not_available', 'message': 'El Estudio no está disponible en esta conversación.'}
 _STATE_TEXT = {
-    'pendiente': 'sin piezas todavía', 'esperando': 'pieza esperando que el cliente pulse «Crear»',
+    'pendiente': 'sin piezas todavía', 'esperando': 'pieza esperando su aprobación',
     'imagen_lista': 'imagen de partida lista: toca su vídeo', 'creandose': 'creándose',
     'lista': 'vídeo listo', 'fallida': 'no creada (sin coste): hay que volver a prepararla',
     'guardado_pendiente': 'creada, guardado pendiente',
@@ -187,7 +187,7 @@ class EstudioProjectTools:
         return {'prepared': True, 'projectNumber': number, 'scenes': len(parsed),
                 'durationSec': sum(s['duration_sec'] for s in parsed), 'message': (
                     'Proyecto guardado en Estudio al terminar este mensaje, sin coste. Cuéntale al cliente las '
-                    'escenas en una frase y que cada una se crea con su precio cuando pulse «Crear».')}
+                    'escenas en una frase y que cada una se crea con su precio cuando la apruebe.')}
 
     def _edit(self, c, args) -> dict:
         project = self._project(c, args.get('projectNumber'))
@@ -211,8 +211,11 @@ class EstudioProjectTools:
         if not scene:
             return {'error': 'scene_not_found', 'message': 'Ese número de escena no existe.'}
         self.scene_for_piece = scene['id']
-        return {'ok': True, 'message': (f'La pieza de este mensaje quedará en la escena {scene["position"]} '
-                                        f'«{scene["title"]}».')}
+        # 17-12: la pieza de una escena sale con la proporción del proyecto y los segundos de la escena,
+        # aunque los ajustes de la próxima pieza del chat digan otra cosa (prueba de /video-cine en ai-dev).
+        return {'ok': True, 'aspectRatio': project['aspect'], 'durationSec': scene['durationSec'],
+                'message': (f'La pieza de este mensaje quedará en la escena {scene["position"]} '
+                            f'«{scene["title"]}».')}
 
     def commit(self, c, user, *, piece_kind=None, quote_id=None) -> None:
         """En finish(), bajo el lease. Guarda el proyecto o las ediciones y enlaza la pieza del turno."""

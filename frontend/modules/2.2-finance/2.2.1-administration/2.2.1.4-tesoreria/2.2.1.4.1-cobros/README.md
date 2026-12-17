@@ -24,3 +24,5 @@ Aplicar el [estándar UX/UI de MasterERP](../../../../../../docs/UX_UI_STANDARD.
 
 Esta sección orienta el diseño; no acredita implementación ni añade requisitos funcionales. Ver la guía para composición aplicable, pruebas y variantes justificadas.
 <!-- ux-ui-standard:end -->
+
+Los métodos manuales personalizados conservan su nombre y los datos declarados por el comprador en Cobros. La migración 194 amplía la lista existente de métodos revisables; no sustituye la revisión, permisos, cambio de moneda ni contabilización de Finanzas.

@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useBrand } from '../brand';
-import { isPortugueseStore, storeCopy as t } from '../storefront-copy';
+import { isPortugueseStore, storeCopy as t, storeLocale } from '../storefront-copy';
 import { colors, radii } from '../theme';
 import type { PhoneCountry } from '../types';
 import { PHONE_COUNTRIES, phoneCountryFlag } from '../../../../../../shared/phone/phone-countries.mjs';
@@ -16,6 +16,7 @@ const countryName = (item: PhoneCountry) => isPortugueseStore ? item.namePt : it
 
 export function PhoneField({ value, country, onChangeText, onCountryChange, disabled = false }: Props) {
   const countries = PHONE_COUNTRIES;
+  const locale = storeLocale();
   const brand = useBrand();
   const reducedMotion = useReducedMotion();
   const [open, setOpen] = useState(false), [query, setQuery] = useState('');
@@ -23,31 +24,31 @@ export function PhoneField({ value, country, onChangeText, onCountryChange, disa
   const digits = value.replace(/[\s().-]/g, '');
   const national = selected && digits.startsWith('+' + selected.callingCode) ? digits.slice(selected.callingCode.length + 1) : value;
   const matches = useMemo(() => countries.filter(item => searchKey(`${countryName(item)} ${item.country} +${item.callingCode}`).includes(searchKey(query)))
-    .sort((a, b) => countryName(a).localeCompare(countryName(b), isPortugueseStore ? 'pt-PT' : 'es')), [countries, query]);
+    .sort((a, b) => countryName(a).localeCompare(countryName(b), locale)), [countries, query, locale]);
   const wrongPrefix = Boolean(selected && digits.startsWith('+') && !digits.startsWith('+' + selected.callingCode));
-  const hint = wrongPrefix ? t('O indicativo não corresponde ao país selecionado.', 'El prefijo no corresponde al país seleccionado.')
-    : t('Pode colar o número completo. O país e o formato serão verificados ao guardar.', 'Puedes pegar el número completo. Se comprobarán el país y el formato al guardar.');
+  const hint = wrongPrefix ? t("storefront.b299b10b20a7f92669db")
+    : t("storefront.895ff3d120b204f0daf4");
   return <View style={styles.field}>
-    <Text style={styles.label}>{t('Telefone', 'Teléfono')}</Text>
+    <Text style={styles.label}>{t("storefront.b8090ca4090389ab8483")}</Text>
     <View style={styles.row}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${t('País e indicativo', 'País y prefijo')}: ${selected ? countryName(selected) : country}`}
+      <Pressable accessibilityRole="button" accessibilityLabel={`${t("storefront.ed4fe3ec39ebe1d9d5e6")}: ${selected ? countryName(selected) : country}`}
         disabled={disabled} accessibilityState={{ expanded: open, disabled }} style={styles.prefix}
         onPress={() => { setQuery(''); setOpen(true); }}>
         {selected && <Text accessible={false} style={styles.flag}>{phoneCountryFlag(selected.country)}</Text>}
-        <Text style={styles.prefixText}>{selected ? `${selected.country} +${selected.callingCode}` : t('País', 'País')}</Text>
+        <Text style={styles.prefixText}>{selected ? `${selected.country} +${selected.callingCode}` : t("storefront.7cea5a3e9131bbacff26")}</Text>
         <Ionicons name="chevron-down" size={15} color={brand.primaryDark} />
       </Pressable>
-      <TextInput editable={!disabled} accessibilityLabel={t('Número de telefone', 'Número de teléfono')} keyboardType="phone-pad" autoComplete="tel-national"
-        value={national} onChangeText={onChangeText} maxLength={40} placeholder={t('Número nacional', 'Número nacional')} style={styles.input} />
+      <TextInput editable={!disabled} accessibilityLabel={t("storefront.2e70b8393b01037665ed")} keyboardType="phone-pad" autoComplete="tel-national"
+        value={national} onChangeText={onChangeText} maxLength={40} placeholder={t("storefront.6c0105c0fe11c41c75b0")} style={styles.input} />
     </View>
     <Text accessibilityLiveRegion="polite" style={[styles.hint, wrongPrefix && { color: colors.danger }]}>{hint}</Text>
 
     <Modal visible={open} transparent animationType={reducedMotion ? 'none' : 'fade'} onRequestClose={() => setOpen(false)}>
       <View style={styles.backdrop}><View accessibilityViewIsModal style={styles.dialog}>
-        <View style={styles.heading}><Text accessibilityRole="header" style={styles.title}>{t('Escolher país', 'Elegir país')}</Text><Pressable accessibilityRole="button" accessibilityLabel={t('Fechar', 'Cerrar')} style={styles.close} onPress={() => setOpen(false)}><Ionicons name="close" size={22} color={brand.primaryDark} /></Pressable></View>
-        <TextInput autoFocus accessibilityLabel={t('Pesquisar país ou indicativo', 'Buscar país o prefijo')} placeholder={t('País ou indicativo', 'País o prefijo')} value={query} onChangeText={setQuery} style={styles.search} />
+        <View style={styles.heading}><Text accessibilityRole="header" style={styles.title}>{t("storefront.a375a466133d5acb0930")}</Text><Pressable accessibilityRole="button" accessibilityLabel={t("storefront.0df099fe9b9c8c8b0fad")} style={styles.close} onPress={() => setOpen(false)}><Ionicons name="close" size={22} color={brand.primaryDark} /></Pressable></View>
+        <TextInput autoFocus accessibilityLabel={t("storefront.e4fa45b63b7de6780002")} placeholder={t("storefront.f3c081546fe9157b7078")} value={query} onChangeText={setQuery} style={styles.search} />
         <FlatList style={styles.options} data={matches} keyExtractor={item => item.country} keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={<Text style={styles.hint}>{t('Nenhum país encontrado.', 'No se encontraron países.')}</Text>}
+          ListEmptyComponent={<Text style={styles.hint}>{t("storefront.2c2fc6cf8f00b56c4268")}</Text>}
           renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`${countryName(item)}, ${item.country}, +${item.callingCode}`} accessibilityState={{ selected: item.country === country }} style={styles.option}
             onPress={() => { onChangeText(national); onCountryChange(item.country); setOpen(false); }}>
             <Text accessible={false} style={styles.flag}>{phoneCountryFlag(item.country)}</Text><Text style={styles.name}>{countryName(item)} <Text style={styles.countryCode}>{item.country}</Text></Text><Text style={styles.prefixText}>+{item.callingCode}</Text>

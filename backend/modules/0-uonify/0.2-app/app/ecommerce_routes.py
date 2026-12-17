@@ -82,11 +82,12 @@ def require_active_selection(database, user_id, credential):
 
 
 def routes(settings, database):
-    router = APIRouter(prefix='/api/ecommerce')
+    router = APIRouter()
+    ecommerce = APIRouter(prefix='/api/ecommerce')
     config = load_mastererp_config()
 
-    @router.get('/v1/companies/{company}/orders')
-    @router.get('/v1/companies/{company}/orders/{order_id}')
+    @ecommerce.get('/v1/companies/{company}/orders')
+    @ecommerce.get('/v1/companies/{company}/orders/{order_id}')
     def orders(request: Request, company: str, order_id: str | None = None):
         with database.connect() as connection:
             user = entitled(connection, request)
@@ -113,7 +114,7 @@ def routes(settings, database):
             return JSONResponse({'error': error.code, 'message': MESSAGES[error.code]},
                                 status_code=STATUS[error.code], headers=NO_STORE)
 
-    @router.api_route('/v1/companies/{company}/{operation:path}', methods=list(OPERATIONS))
+    @ecommerce.api_route('/v1/companies/{company}/{operation:path}', methods=list(OPERATIONS))
     async def operation(request: Request, company: str, operation: str):
         store_operation = re.fullmatch(STORE_OPERATIONS.get(request.method, r'(?!)'), operation) is not None
         if uuid_text(company) is None or not (store_operation or re.fullmatch(OPERATIONS[request.method], operation)):
@@ -127,7 +128,7 @@ def routes(settings, database):
                                      required_permission=inventory_permission,
                                      catalog_nodes=request.method == 'GET' and operation == 'nodes')
 
-    @router.api_route('/v1/{operation:path}', methods=list(CATALOG_OPERATIONS))
+    @ecommerce.api_route('/v1/{operation:path}', methods=list(CATALOG_OPERATIONS))
     async def catalog_operation(request: Request, operation: str):
         company = request.headers.get('x-ecommerce-company-id', '')
         exchange_rate = request.method == 'GET' and operation == 'exchange-rates/current'
@@ -166,8 +167,8 @@ def routes(settings, database):
             if (catalog_nodes and module not in context['modules'] and 'erp.catalog' in context['modules']
                     and {'catalog.inventory.read', 'operations.nodes.read'}.issubset(context['permissions'])):
                 module = 'erp.catalog'
-            if ('digital_sales.ecommerce' not in context['modules']
-                    or module not in context['modules']
+            if ((module is not None and ('digital_sales.ecommerce' not in context['modules']
+                    or module not in context['modules']))
                     or not any(item['id'] == company for item in context['companies'])):
                 raise ErpError('erp_denied')
             if required_permission and required_permission not in context['permissions']:
@@ -191,7 +192,7 @@ def routes(settings, database):
                 upstream = client.request(
                     request.method, config.admin_api + path,
                     params=request.query_params.multi_items(), content=body, headers=headers,
-                    timeout=TIMEOUT, follow_redirects=False,
+                    timeout=20.0 if module is None else TIMEOUT, follow_redirects=False,
                 )
             if request.method == 'GET':
                 require_active_selection(database, user['id'], credential)
@@ -210,4 +211,19 @@ def routes(settings, database):
             return JSONResponse({'error': error.code, 'message': MESSAGES[error.code]},
                                 status_code=STATUS[error.code], headers=NO_STORE)
 
+    @router.api_route('/api/nexus/v1/companies/{company}/nexus/payment-providers{operation:path}',
+                      methods=['GET', 'POST', 'DELETE'])
+    async def nexus_operation(request: Request, company: str, operation: str):
+        allowed = {
+            'GET': r'(?:/(?:stripe|paypal)/connection)?',
+            'POST': r'/(?:stripe/(?:onboarding(?:/complete)?|connection/resume)|paypal/(?:onboarding|connection/verify))',
+            'DELETE': r'/(?:stripe|paypal)/connection',
+        }
+        if uuid_text(company) is None or re.fullmatch(allowed[request.method], operation) is None:
+            raise HTTPException(404)
+        return await forward_request(request, company,
+            '/v1/companies/' + company + '/nexus/payment-providers' + operation, None,
+            required_permission='uonify.connections.manage')
+
+    router.include_router(ecommerce)
     return router

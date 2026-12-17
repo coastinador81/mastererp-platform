@@ -46,3 +46,23 @@ it('un fallo dice que no tiene coste y ofrece volver a montar', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Volver a montar' }));
   await waitFor(() => expect(client.start).toHaveBeenCalled());
 });
+
+it('el vídeo unido guardado en su Google Cloud se ve al momento, se descarga y abre su carpeta', async () => {
+  const folder = 'https://console.cloud.google.com/storage/browser/b-cliente/montaje?project=p-1';
+  const client = stub([{ state: 'ready', hasMedia: true, folderUrl: folder, seconds: 12.5 }]);
+  const { container } = render(<ConversationMontageCard card={card} montageId={ID} active client={client} />);
+  await screen.findByLabelText('Resultado: Anuncio del reloj');
+  await waitFor(() => expect(container.querySelector('video')?.getAttribute('src')).toContain(`/uony/estudio/montages/${ID}/media`));
+  expect(screen.getByRole('link', { name: /Descargar/ }).getAttribute('href')).toContain(`/montages/${ID}/media?download=1`);
+  expect(screen.getByRole('link', { name: /Abrir carpeta en Cloud/ }).getAttribute('href')).toBe(folder);
+  expect(screen.queryByText(/Drive puede tardar/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Publicar' })).toBeNull();
+  expect(screen.getByText(/Montaje · 12,5 s · 720p/)).toBeTruthy();
+});
+
+it('dentro del proyecto el vídeo unido se descarga sin «Cambiar una escena»', async () => {
+  const client = stub([{ state: 'ready', hasMedia: true, seconds: 8 }]);
+  render(<ConversationMontageCard card={card} montageId={ID} active inProject client={client} />);
+  await screen.findByRole('link', { name: /Descargar/ });
+  expect(screen.queryByRole('button', { name: /Cambiar una escena/ })).toBeNull();
+});

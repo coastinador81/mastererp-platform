@@ -17,12 +17,15 @@ def create_customer(conn, auth, principal_id, payload):
     country = str(payload.get('country_code', '')).strip().upper()
     currency = str(payload.get('base_currency_code', '')).strip().upper()
     timezone = str(payload.get('timezone', '')).strip()
+    locale = payload.get('locale')
     domain = str(payload.get('storefront_domain') or '').strip().lower()
     modules = payload.get('modules')
     key = str(payload.get('idempotency_key', '')).strip()
     if (not re.fullmatch(r'acc_[a-z0-9]{12,40}', reference) or not 2 <= len(name) <= 150
             or not re.fullmatch(r'[A-Z]{2}', country) or not re.fullmatch(r'[A-Z]{3}', currency)
-            or not 1 <= len(timezone) <= 60 or not isinstance(modules, list)
+            or not 1 <= len(timezone) <= 60 or (locale is not None and (
+                not isinstance(locale, str) or not re.fullmatch(r'[a-z]{2}-[A-Z]{2}', locale)))
+            or not isinstance(modules, list)
             or not modules or len(modules) > 20 or set(modules) - MODULES
             or (domain and not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+', domain))
             or ('digital_sales.ecommerce' in modules and not domain)
@@ -32,7 +35,8 @@ def create_customer(conn, auth, principal_id, payload):
         ['erp.operations'] if set(modules) & {'digital_sales.ecommerce', 'erp.inventory', 'erp.transport'} else [])))
     slug = reference.replace('_', '-')
     tenant = tenants.create_tenant(conn, auth, {'code': reference, 'slug': slug, 'name': name,
-        'tenant_type': 'business', 'idempotency_key': key})['tenant']
+        'tenant_type': 'business', 'idempotency_key': key, 'locale': locale,
+        'country_code': country, 'timezone': timezone})['tenant']
     tenant_id = tenant['id']
     conn.execute("SELECT set_config('app.current_tenant_id',%s,true)", (str(tenant_id),))
     company_id = conn.execute(
@@ -56,13 +60,13 @@ def create_customer(conn, auth, principal_id, payload):
     # provisioner cache here: the control-plane database role intentionally has
     # no direct write access to plataforma.idempotency_keys.
     activation = provision_tenant(conn, auth, tenant_id)
-    storefront = _ensure_storefront(conn, company_id, name, country, currency, domain, key) if domain else None
+    storefront = _ensure_storefront(conn, company_id, name, country, currency, domain, key, locale) if domain else None
     return {'customer_ref': reference, 'tenant_id': str(tenant_id), 'company_id': str(company_id),
             'installation_id': str(installation['id']), 'status': 'READY_SHARED',
             'activation': activation, 'storefront': storefront}
 
 
-def _ensure_storefront(conn, company_id, company_name, country, currency, domain, key):
+def _ensure_storefront(conn, company_id, company_name, country, currency, domain, key, locale=None):
     nodes = conn.execute("SELECT operaciones.nodos_leer(%s,NULL,NULL,100) value", (company_id,)).fetchone()['value']
     node = next((item for item in nodes if item['code'] == 'MAIN'), None)
     if not node:
@@ -84,9 +88,12 @@ def _ensure_storefront(conn, company_id, company_name, country, currency, domain
     stores = conn.execute("SELECT ventas_digitales.tiendas_leer(%s,NULL,100) value", (company_id,)).fetchone()['value']
     store = next((item for item in stores if item['domain'] == domain), None)
     if not store:
+        configuration = {'currency': currency}
+        if locale:
+            configuration['localization'] = {'baseLocale': locale, 'enabledLocales': [locale]}
         store = conn.execute("SELECT ventas_digitales.tienda_configurar(%s,NULL,%s,%s,%s,NULL,%s::jsonb) value", (
             company_id, node['id'], domain, company_name,
-            json.dumps({'configuration': {'currency': currency}, 'modules': []}))).fetchone()['value']
+            json.dumps({'configuration': configuration, 'modules': []}))).fetchone()['value']
     if store['status'] != 'ACTIVE':
         store = conn.execute("SELECT ventas_digitales.tienda_configurar(%s,%s,NULL,NULL,NULL,%s,%s::jsonb) value", (
             company_id, store['id'], store['version'], json.dumps({'status': 'ACTIVE'}))).fetchone()['value']

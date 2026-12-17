@@ -1,5 +1,28 @@
 # Aplicación Uonify
 
+### Creación de planes desde el control administrativo
+
+`POST /api/admin/customers/{customerRef}/control-plane/plans` registra un plan
+pendiente de aprobación mediante el firmador existente. Exige sesión administrativa,
+origen permitido, capacidad `customers.provisioningReview` y pertenencia local de
+la instalación al cliente. Recibe `installationId`, `assessmentId`, `planVersion`,
+`resourceSetRef` e `isolation`. El perfil procede de una evaluación aprobada para
+la empresa, los módulos/versiones del contrato local y los metadatos de la
+instalación canónica. La fachada no acepta manifiestos ni huellas del navegador,
+no aprueba planes, no materializa bindings y no ejecuta AWS. El contrato remoto
+conserva la idempotencia por versión del plan y rechaza versiones incompatibles.
+La ruta necesita publicar el backend Uonify antes de usarse en DEV.
+
+## Skills de Uony — 17 de diciembre de 2026
+
+Como en Claude: una skill es un `SKILL.md` (cabecera con `name`, `description` y, opcional, `title`; debajo, las
+instrucciones). Las de Uonify viven en `app/skills_catalog/<name>/SKILL.md` (primera: `video-cine`, el método de
+dirección de Seedance adaptado a Nano Banana, Veo, voz, música y el montaje de Uonify); las del cliente se suben en
+Configuración → Skills (`/api/uony/skills`, tablas runtime `uony_skills`, `uony_skill_prefs`, `uony_skill_uses`,
+creadas por `uony_skills.ensure_schema`). Uony ve nombre y descripción de las activas y carga una con la herramienta
+de solo lectura `use_skill`, o el cliente la pide con «/nombre» al empezar el mensaje; la usada sigue activa en ese
+hilo 6 horas. Una skill solo aporta instrucciones: nunca herramientas ni permisos.
+
 ## Login central activo — 11 de diciembre de 2026
 
 Google y correo entran por el mismo cliente Cognito. La migración 156 está
@@ -411,3 +434,29 @@ Pruebas preparadas en test_erp_recovery, test_erp_routes y
 test_mastererp_connection; repetir además test_ecommerce_routes para validar
 rechazos por permisos, empresa ajena y origen. No se ha aplicado SQL, ejecutado
 estas pruebas ni desplegado esta revisión. No requiere migración.
+
+
+## Proyección del idioma de MasterERP
+
+El cliente `mastererp_api.spaces` valida y conserva `default_locale` y
+`preferred_locale` opcionales. Las rutas de estado y selección proyectan solo
+esos datos a `connection.localization`; no envían tokens o identidades internas.
+Las versiones anteriores de la API sin estos campos conservan compatibilidad.
+
+Para el valor heredado `es` (alta antigua que ignoraba locale), el servidor puede
+recuperar la elección original de `admin_customer_intakes` del tenant ya
+autorizado. Solo una elección única y regional válida se utiliza; no se deduce
+idioma del país/dominio, no se sobrescribe un locale regional explícito y no se
+escriben datos. Esta transición permite respetar el alta original de Salas sin
+un backfill SQL implícito. Un conflicto de registros mantiene el valor de origen.
+
+Las pruebas unitarias `test_mastererp_api.py` y `test_mastererp_localization.py`
+se añaden a la QA local y a la lista explícita del CI backend. Pendientes de
+ejecución por Andrea. También hay cambios en la Lambda de espacios y el servicio
+de altas: la publicación de la imagen de Uonify por sí sola no los despliega.
+
+## Puente NEXUS
+
+`ecommerce_routes.py` comparte el transporte autenticado para `/api/nexus/v1/companies/{company}/nexus/payment-providers`. Solo permite elegibilidad y consultas/alta/verificación/continuación/desconexión Stripe/PayPal. No permite webhooks, cobros ni destinos arbitrarios. Exige sesión, selección vigente, empresa y tenant coincidentes, permiso `uonify.connections.manage` y origen válido en escrituras; conserva idempotencia y los códigos del servicio canónico. No depende de la suscripción Ecommerce. Prueba de integración: `test_nexus_proxy_is_scoped_and_does_not_require_ecommerce`.
+
+El puente NEXUS permite hasta 20 segundos por petición canónica para cubrir el límite de 15 segundos de la Lambda y el transporte. Las demás operaciones conservan su timeout existente; el servidor no reintenta escrituras.

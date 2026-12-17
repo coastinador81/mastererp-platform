@@ -33,7 +33,7 @@ DECLARATION = {
     'description': (
         'Prepara UNA imagen que el cliente pide por escrito (por ejemplo, su producto en un escenario, una foto '
         'para la ficha o para redes): el servidor calcula el precio máximo y le muestra una tarjeta «Para crear». '
-        'No crea la imagen, no autoriza ni gasta: solo el cliente la crea al pulsar «Crear». Sale a 1K, fotorrealista, '
+        'No crea la imagen, no autoriza ni gasta: solo el cliente la crea al aprobarla («Crear» o un sí en el chat). Sale a 1K, fotorrealista, '
         'en la proporción que elijas. Las personas, solo adultas (manos, muñeca o un personaje del cliente valen); nunca niños ni famosos. Sin logotipos ni marcas que el cliente no '
         'haya descrito, sin testimonios ni precios. Los campos de la imagen van en inglés; titleEs y summaryEs, en '
         'español.'),
@@ -91,7 +91,7 @@ def server_reply(card: dict) -> str:
     price = card.get('maxEur')
     if price:
         close = (f"Como máximo cuesta ≈ {price.replace('.', ',')} € y lo paga tu proyecto de Google. "
-                 'Si te encaja, pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.')
+                 'Si te encaja, dime «sí» o pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.')
     else:
         close = 'Todavía no puedo darte su precio y, sin precio, no se puede crear. Pídemela de nuevo en un rato.'
     return f'Te propongo esta imagen: {scene} {shape} {close}'

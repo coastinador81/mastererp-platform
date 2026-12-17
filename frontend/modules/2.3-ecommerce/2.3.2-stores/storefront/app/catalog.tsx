@@ -1,3 +1,4 @@
+import { storeCopy as t } from '@/storefront-copy';
 import { catalogPresentations, presentationLabel } from '@/standalone-presentations';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -20,11 +21,11 @@ import { matchesSmartSearch } from '@/smart-search';
 import { categorySlugs, populatedRootCategories } from '@/catalog-groups';
 
 type Sort = 'relevance' | 'priceAsc' | 'priceDesc' | 'name';
-const sortOptions: [Sort, string][] = [['relevance', 'Relevancia'], ['priceAsc', 'Menor precio'], ['priceDesc', 'Mayor precio'], ['name', 'Nombre A-Z']];
 const PAGE_SIZE = 12;
 const effectivePrice = (product: { price: number; offer_price?: number }) => product.offer_price != null && product.offer_price < product.price ? product.offer_price : product.price;
 
 export default function CatalogPage() {
+  const sortOptions: [Sort, string][] = [['relevance', t("storefront.5fb31fe7dfd4203a1bd5")], ['priceAsc', t("storefront.9f5ecdeccf763cedadeb")], ['priceDesc', t("storefront.6fb4c124e54cca67c85c")], ['name', t("storefront.12f12d31be76179a69c6")]];
   const params = useLocalSearchParams<{ category?: string; q?: string; search?: string; offers?: string; minPrice?: string; maxPrice?: string; brand?: string; availableOnly?: string }>();
   const router = useRouter();
   const width = useLayoutWidth();
@@ -110,7 +111,7 @@ export default function CatalogPage() {
 
   if (previewLayout && catalog) {
     const accent = theme.secondary;
-    const title = categories?.find(item => item.slug === category)?.name || 'Catálogo';
+    const title = categories?.find(item => item.slug === category)?.name || t("storefront.aa70d9bd16f2e7b01695");
     const description = previewLayout.categoryDescriptions?.[category];
     return <ComposedStoreFrame layout={previewLayout}>
       <View style={{backgroundColor: '#fff', padding: 22, alignItems: 'center', gap: 16, borderBottomLeftRadius: 16, borderBottomRightRadius: 16}}>
@@ -121,14 +122,14 @@ export default function CatalogPage() {
         {description && <Text style={{color: '#fff', fontSize: 14, lineHeight: 19}}>{description}</Text>}
         <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', width: '100%', maxWidth: 178, gap: 6, marginTop: -12 }}>
           <SmartSearch presentation="compact-outline" value={query}
-            onChangeText={changeQuery} onSearch={Keyboard.dismiss} placeholder="Procure algo no cardápio" />
+            onChangeText={changeQuery} onSearch={Keyboard.dismiss} placeholder={t("storefront.71e5be0ca1fcfd385756")} />
           <Pressable accessibilityRole="link" accessibilityLabel="Métodos de pagamento" hitSlop={6}
             onPress={() => router.push('/payment-methods')}>
             <Ionicons name="wallet-outline" size={23} color="#fff" />
           </Pressable>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          <FilterChip label="Todos" active={!category} onPress={() => changeCategory('')} />
+          <FilterChip label={t("storefront.0c36c8b7f0e763d4ccdb")} active={!category} onPress={() => changeCategory('')} />
           {rootCategories.map(item => <FilterChip key={item.slug} label={item.name} active={mainCategory === item.slug} onPress={() => changeCategory(item.slug)} />)}
         </ScrollView>
         <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap: 20, paddingTop: 4}}>
@@ -143,10 +144,10 @@ export default function CatalogPage() {
                 </View>
                 <Text numberOfLines={2} style={{color:'#fff',fontSize:14,lineHeight:19,minHeight:38,fontWeight:'800',textAlign:'center'}}>{product.name}</Text>
                 <Text numberOfLines={1} style={{color:'#fff',fontSize:11,textAlign:'center'}}>{presentationLabel(product, variant)}</Text>
-                <Text style={{color:'#fff',fontSize:11,borderWidth:1,borderColor:'#fff',borderRadius:16,paddingHorizontal:12,paddingVertical:5}}>Ver produto</Text>
+                <Text style={{color:'#fff',fontSize:11,borderWidth:1,borderColor:'#fff',borderRadius:16,paddingHorizontal:12,paddingVertical:5}}>{t("storefront.a3e98c5f1354c3345d75")}</Text>
               </Pressable>)}
         </View>
-        {!products.length && <Text style={{color:'#fff'}}>Nenhum produto encontrado.</Text>}
+        {!products.length && <Text style={{color:'#fff'}}>{t("storefront.40ce41731974b48d9eb3")}</Text>}
         {products.length > PAGE_SIZE && <Pagination page={currentPage} pageSize={PAGE_SIZE} totalItems={products.length} onPageChange={setPage} />}
       </View>
     </ComposedStoreFrame>;
@@ -154,19 +155,19 @@ export default function CatalogPage() {
 
   return <Screen>
     {previewLayout ? <View style={[styles.intro, {backgroundColor: theme.primary, padding: 22, borderRadius: 18}]}><Text accessibilityRole="header" style={[styles.title, {color: theme.onPrimary}]}>{rootCategories.find(item => item.slug === mainCategory)?.name || (query ? "Pesquisa" : "Catálogo")}</Text></View> :
-    <View style={styles.intro}><Text style={[styles.eyebrow,{color:theme.primaryDark}]}>CATÁLOGO</Text><Text style={styles.title}>Encuentra lo que necesitas</Text><Text style={styles.subtitle}>Productos disponibles en esta tienda.</Text></View>}
-    <View style={styles.searchRow}><SmartSearch value={query} onChangeText={changeQuery} placeholder="Buscar productos o marcas" /><Pressable style={[styles.filterButton,filtersOpen&&{backgroundColor:theme.primary}]} onPress={() => setFiltersOpen(open => !open)} accessibilityLabel="Abrir filtros"><Ionicons name="options-outline" size={21} color={filtersOpen ? colors.surface : colors.ink} />{activeFilterCount ? <View style={[styles.filterBadge,{backgroundColor:theme.secondary}]}><Text style={styles.filterBadgeText}>{activeFilterCount}</Text></View> : null}</Pressable></View>
+    <View style={styles.intro}><Text style={[styles.eyebrow,{color:theme.primaryDark}]}>{t("storefront.552b198918ec87411a75")}</Text><Text style={styles.title}>{t("storefront.5c945b1fea133a3449c3")}</Text><Text style={styles.subtitle}>{t("storefront.fe3a5830e39c37c50b08")}</Text></View>}
+    <View style={styles.searchRow}><SmartSearch value={query} onChangeText={changeQuery} placeholder={t("storefront.f744daee8794e964a5bd")} /><Pressable style={[styles.filterButton,filtersOpen&&{backgroundColor:theme.primary}]} onPress={() => setFiltersOpen(open => !open)} accessibilityLabel={t("storefront.33433517ce68501e2d8d")}><Ionicons name="options-outline" size={21} color={filtersOpen ? colors.surface : colors.ink} />{activeFilterCount ? <View style={[styles.filterBadge,{backgroundColor:theme.secondary}]}><Text style={styles.filterBadgeText}>{activeFilterCount}</Text></View> : null}</Pressable></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-      <FilterChip label="Todos" active={!category} onPress={() => changeCategory('')} />
+      <FilterChip label={t("storefront.0c36c8b7f0e763d4ccdb")} active={!category} onPress={() => changeCategory('')} />
       {rootCategories.map(item => <FilterChip key={item.slug} label={item.name} active={categoryTokens.length === 1 && mainCategory === item.slug} onPress={() => changeCategory(item.slug)} />)}
     </ScrollView>
     {subcategories.length > 0 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-      <FilterChip label="Todas las subcategorías" active={!parent} onPress={() => changeCategory(mainCategory)} />
+      <FilterChip label={t("storefront.3b30e1d2ddba8f242b6f")} active={!parent} onPress={() => changeCategory(mainCategory)} />
       {subcategories.map(item => <FilterChip key={item.slug} label={item.name} active={category === item.slug} onPress={() => changeCategory(item.slug)} />)}
     </ScrollView> : null}
-    {filtersOpen ? <View style={styles.filterPanel}><Text style={styles.filterTitle}>Ordenar por</Text><View style={styles.sortOptions}>{sortOptions.map(([value, label]) => <FilterChip key={value} label={label} active={sort === value} onPress={() => { setSort(value); setPage(1); }} />)}</View>{brands.length?<><Text style={styles.filterTitle}>Marca</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortOptions}><FilterChip label="Todas" active={!brand} onPress={()=>{setBrand('');setPage(1);}}/>{brands.map(value=><FilterChip key={value} label={value} active={brand===value} onPress={()=>{setBrand(value);setPage(1);}}/>)}</ScrollView></>:null}<Text style={styles.filterTitle}>Rango de precio</Text><View style={styles.priceRange}><View style={styles.priceFilter}><Text style={styles.currency}>{currencySymbol(currency)}</Text><TextInput value={minPrice} onChangeText={value=>{setMinPrice(value.replace(/[^0-9.]/g,''));setPage(1);}} placeholder="Mínimo" keyboardType="decimal-pad" placeholderTextColor={colors.muted} style={styles.priceInput}/></View><Text style={styles.priceTo}>a</Text><View style={styles.priceFilter}><Text style={styles.currency}>{currencySymbol(currency)}</Text><TextInput value={maxPrice} onChangeText={value=>{setMaxPrice(value.replace(/[^0-9.]/g,''));setPage(1);}} placeholder="Máximo" keyboardType="decimal-pad" placeholderTextColor={colors.muted} style={styles.priceInput}/></View></View><Pressable style={styles.available} onPress={() => { setAvailableOnly(value => !value); setPage(1); }}><Ionicons name={availableOnly ? 'checkbox' : 'square-outline'} size={22} color={theme.primaryDark} /><Text style={styles.availableText}>Solo productos disponibles</Text></Pressable></View> : null}
-    <View style={styles.results}><Text style={styles.resultCount}>{products.length} {products.length === 1 ? 'producto' : 'productos'}</Text>{activeFilterCount ? <Pressable onPress={() => { setSort('relevance'); setAvailableOnly(false); setBrand(''); setMinPrice(''); setMaxPrice(''); setPage(1); router.setParams({ offers: undefined, availableOnly: undefined, brand: undefined, minPrice: undefined, maxPrice: undefined }); }}><Text style={[styles.clear,{color:theme.primaryDark}]}>Limpiar filtros</Text></Pressable> : null}</View>
-    {products.length ? <><View style={styles.products}>{pagedProducts.map(({product, variant}) => <ProductCard key={product.id + ':' + (variant?.key || '')} product={product} standaloneVariant={variant} width={cardWidth} />)}</View><Pagination page={currentPage} pageSize={PAGE_SIZE} totalItems={products.length} onPageChange={setPage} /></> : <View style={styles.empty}><Ionicons name="search-outline" size={38} color={theme.primary} /><Text style={styles.emptyTitle}>No encontramos productos</Text><Text style={styles.emptyText}>Prueba otra búsqueda o categoría.</Text></View>}
+    {filtersOpen ? <View style={styles.filterPanel}><Text style={styles.filterTitle}>{t("storefront.e058d6f78f1f9ddc789e")}</Text><View style={styles.sortOptions}>{sortOptions.map(([value, label]) => <FilterChip key={value} label={label} active={sort === value} onPress={() => { setSort(value); setPage(1); }} />)}</View>{brands.length?<><Text style={styles.filterTitle}>{t("storefront.1f4c7b970a4d0baa32f1")}</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortOptions}><FilterChip label={t("storefront.f48f1215c925cb8679ef")} active={!brand} onPress={()=>{setBrand('');setPage(1);}}/>{brands.map(value=><FilterChip key={value} label={value} active={brand===value} onPress={()=>{setBrand(value);setPage(1);}}/>)}</ScrollView></>:null}<Text style={styles.filterTitle}>{t("storefront.cf5b530a6e7270ad58b0")}</Text><View style={styles.priceRange}><View style={styles.priceFilter}><Text style={styles.currency}>{currencySymbol(currency)}</Text><TextInput value={minPrice} onChangeText={value=>{setMinPrice(value.replace(/[^0-9.]/g,''));setPage(1);}} placeholder={t("storefront.b6928ad7b17ee330c4c0")} keyboardType="decimal-pad" placeholderTextColor={colors.muted} style={styles.priceInput}/></View><Text style={styles.priceTo}>a</Text><View style={styles.priceFilter}><Text style={styles.currency}>{currencySymbol(currency)}</Text><TextInput value={maxPrice} onChangeText={value=>{setMaxPrice(value.replace(/[^0-9.]/g,''));setPage(1);}} placeholder={t("storefront.96614f6a15db0459e592")} keyboardType="decimal-pad" placeholderTextColor={colors.muted} style={styles.priceInput}/></View></View><Pressable style={styles.available} onPress={() => { setAvailableOnly(value => !value); setPage(1); }}><Ionicons name={availableOnly ? 'checkbox' : 'square-outline'} size={22} color={theme.primaryDark} /><Text style={styles.availableText}>{t("storefront.de072f22aa9cee5b304d")}</Text></Pressable></View> : null}
+    <View style={styles.results}><Text style={styles.resultCount}>{products.length} {products.length === 1 ? t("storefront.d97e9fb77261e19c06d7") : t("storefront.2e399243793d191c2db4")}</Text>{activeFilterCount ? <Pressable onPress={() => { setSort('relevance'); setAvailableOnly(false); setBrand(''); setMinPrice(''); setMaxPrice(''); setPage(1); router.setParams({ offers: undefined, availableOnly: undefined, brand: undefined, minPrice: undefined, maxPrice: undefined }); }}><Text style={[styles.clear,{color:theme.primaryDark}]}>{t("storefront.26ad09bb9e7de0922d53")}</Text></Pressable> : null}</View>
+    {products.length ? <><View style={styles.products}>{pagedProducts.map(({product, variant}) => <ProductCard key={product.id + ':' + (variant?.key || '')} product={product} standaloneVariant={variant} width={cardWidth} />)}</View><Pagination page={currentPage} pageSize={PAGE_SIZE} totalItems={products.length} onPageChange={setPage} /></> : <View style={styles.empty}><Ionicons name="search-outline" size={38} color={theme.primary} /><Text style={styles.emptyTitle}>{t("storefront.7776832fb62f4cd79bd0")}</Text><Text style={styles.emptyText}>{t("storefront.720986f87ba6aff506de")}</Text></View>}
   </Screen>;
 }
 

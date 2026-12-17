@@ -181,12 +181,12 @@ class PaymentProviderOnboardingTests(unittest.TestCase):
         self.assertEqual([], stripe.states)
 
     def test_new_account_does_not_require_oauth_client_id(self):
-        value = _validated_secret({'secret_key': 'test', 'state_hmac_secret': 'x' * 64}, 'CREATE_NEW')
-        self.assertEqual('test', value['secret_key'])
+        value = _validated_secret({'secret_key': 'sk_test_fixture', 'state_hmac_secret': 'x' * 64}, 'CREATE_NEW')
+        self.assertEqual('sk_test_fixture', value['secret_key'])
 
     def test_existing_account_requires_connect_client_id(self):
         with self.assertRaises(HttpError) as raised:
-            _validated_secret({'secret_key': 'test', 'state_hmac_secret': 'x' * 64}, 'CONNECT_EXISTING')
+            _validated_secret({'secret_key': 'sk_test_fixture', 'state_hmac_secret': 'x' * 64}, 'CONNECT_EXISTING')
         self.assertEqual(503, raised.exception.status)
         self.assertEqual('provider_configuration_required', raised.exception.code)
 

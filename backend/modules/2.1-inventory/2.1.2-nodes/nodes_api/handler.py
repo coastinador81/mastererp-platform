@@ -1,3 +1,4 @@
+from decimal import Decimal
 import logging
 import re
 from typing import Any
@@ -5,6 +6,11 @@ from uuid import UUID,uuid4
 from tenant_security.auth import resolve_auth
 from tenant_security.http import HttpError,api_response,parse_body
 from .repository import NodesRepository
+from .dynamo_repository import DynamoNodesRepository
+from standard_serverless.control_plane import operational_context
+from standard_serverless.collation import configured_sort_key
+from standard_serverless.http import parse_body_exact, standard_response, standard_error
+from standard_serverless.store import StorageConflict, StorageNotActive
 
 LOGGER=logging.getLogger(__name__)
 LOGGER.setLevel(logging.INFO)
@@ -17,8 +23,8 @@ def _validate_location(payload):
     longitude=location.get('longitude') if isinstance(location,dict) else None
     address=location.get('address') if isinstance(location,dict) else None
     if (not isinstance(location,dict) or not isinstance(address,str) or not 5<=len(address.strip())<=500
-            or isinstance(latitude,bool) or not isinstance(latitude,(int,float)) or not -90<=latitude<=90
-            or isinstance(longitude,bool) or not isinstance(longitude,(int,float)) or not -180<=longitude<=180):
+            or isinstance(latitude,bool) or not isinstance(latitude,(int,float,Decimal)) or not -90<=latitude<=90
+            or isinstance(longitude,bool) or not isinstance(longitude,(int,float,Decimal)) or not -180<=longitude<=180):
         raise HttpError(400,'A valid geocoded node location is required',code='invalid_location')
 
 def _validate_working_hours(payload):
@@ -36,7 +42,7 @@ def _claims(event):
     claims=event.get('requestContext',{}).get('authorizer',{}).get('jwt',{}).get('claims')
     if not isinstance(claims,dict) or not claims.get('iss') or not claims.get('sub'): raise HttpError(401,'Verified JWT claims are required',code='unauthorized')
     return claims
-def _request(event,repo):
+def _request(event,repo,body_parser=parse_body):
     http=event.get('requestContext',{}).get('http',{});method=http.get('method',event.get('httpMethod','GET')).upper();params=event.get('pathParameters') or {};company=params.get('company_id');node=params.get('node_id')
     if not company: raise HttpError(400,'company_id is required',code='invalid_request')
     UUID(company)
@@ -46,7 +52,7 @@ def _request(event,repo):
         query=event.get('queryStringParameters') or {};limit=int(query.get('limit',50))
         if not 1<=limit<=100:raise HttpError(400,'Invalid limit',code='invalid_request')
         return 200,{'items':repo.list(company,query.get('status'),limit)}
-    payload=parse_body(event)
+    payload=body_parser(event)
     if method=='POST' and not node:
         required={'code','name','branch_type','country_code'}
         if not required<=payload.keys() or not all(isinstance(payload[key],str) and payload[key].strip() for key in required):
@@ -85,8 +91,12 @@ def lambda_handler(event:dict[str,Any],context:Any):
         claims=_claims(event);tenant=_header(event,'x-tenant-id');UUID(tenant or '')
         http=event.get('requestContext',{}).get('http',{});method=http.get('method','GET').upper();path=http.get('path','');operation='operations.nodes.read' if method=='GET' else 'operations.nodes.archive' if path.endswith('/archive') else 'operations.nodes.restore' if path.endswith('/restore') else 'operations.nodes.delete' if method=='DELETE' else 'operations.nodes.transition' if path.endswith('/transitions') else 'operations.nodes.create' if method=='POST' else 'operations.nodes.configure'
         with db_connection(tenant_id=tenant,correlation_id=correlation,operation=operation) as connection:
-            auth=resolve_auth(event,connection,verified_claims=claims);connection.execute("SELECT set_config('app.current_user_id',%s,true)",(str(auth.user_id),));status,body=_request(event,NodesRepository(connection))
-        return api_response(status,body)
+            auth=resolve_auth(event,connection,verified_claims=claims);connection.execute("SELECT set_config('app.current_user_id',%s,true)",(str(auth.user_id),));company=(event.get('pathParameters') or {}).get('company_id');UUID(company or '')
+            binding=operational_context(connection,auth.user_id,str(UUID(tenant)),company,correlation)
+            repo=NodesRepository(connection) if binding is None else DynamoNodesRepository(binding[0],configured_sort_key())
+            status,body=_request(event,repo,parse_body_exact if binding is not None else parse_body)
+        return api_response(status,body) if binding is None else standard_response(status,body)
+    except (PermissionError,StorageConflict,StorageNotActive) as error:return standard_error(error,correlation)
     except HttpError as error:return api_response(error.status,{'error':{'code':error.code,'message':error.message},'correlation_id':correlation})
     except (ValueError,TypeError):return api_response(400,{'error':{'code':'invalid_request','message':'Invalid request values'},'correlation_id':correlation})
     except Exception as error:

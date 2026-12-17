@@ -1,3 +1,4 @@
+from decimal import Decimal
 from math import isfinite
 from typing import Any
 from uuid import UUID, uuid4
@@ -6,6 +7,9 @@ from tenant_security.auth import resolve_auth
 from tenant_security.http import HttpError, api_response, parse_body
 
 from .repository import ProductsRepository
+from .storage import products_repository
+from standard_serverless.http import parse_body_exact, standard_response, standard_error
+from standard_serverless.store import StorageConflict, StorageNotActive
 from .media import ProductMedia
 from .information import validate_information
 
@@ -24,7 +28,7 @@ def _claims(event: dict[str, Any]) -> dict[str, Any]:
 def _validate_product_attributes(payload: dict[str, Any]) -> None:
     if "price" in payload:
         price = payload["price"]
-        if type(price) not in (int, float) or not isfinite(price) or price <= 0:
+        if type(price) not in (int, float, Decimal) or not isfinite(price) or price <= 0:
             raise HttpError(400, "Price must be a positive finite number", code="invalid_request")
     attributes = payload.get("attributes")
     if attributes is None:
@@ -51,7 +55,7 @@ def _validate_product_attributes(payload: dict[str, Any]) -> None:
             skus.add(sku)
 
 
-def _request(event: dict[str, Any], repository: ProductsRepository, media: ProductMedia | None = None) -> tuple[int, Any]:
+def _request(event: dict[str, Any], repository: ProductsRepository, media: ProductMedia | None = None, body_parser=parse_body) -> tuple[int, Any]:
     http = event.get("requestContext", {}).get("http", {})
     method = http.get("method", event.get("httpMethod", "GET")).upper()
     product_id = (event.get("pathParameters") or {}).get("product_id")
@@ -63,7 +67,7 @@ def _request(event: dict[str, Any], repository: ProductsRepository, media: Produ
         if media is None:
             raise HttpError(503, "Category media is not configured", code="media_unavailable")
         try:
-            return 201, media.upload_request("categories", parse_body(event))
+            return 201, media.upload_request("categories", body_parser(event))
         except ValueError:
             raise HttpError(400, "Use a JPG, PNG or WebP image up to 5 MB", code="invalid_image")
     if method == "POST" and product_id and path.endswith("/images/upload-request"):
@@ -72,7 +76,7 @@ def _request(event: dict[str, Any], repository: ProductsRepository, media: Produ
         if media is None:
             raise HttpError(503, "Product media is not configured", code="media_unavailable")
         try:
-            return 201, media.upload_request(product_id, parse_body(event))
+            return 201, media.upload_request(product_id, body_parser(event))
         except ValueError:
             raise HttpError(400, "Use a JPG, PNG or WebP image up to 5 MB", code="invalid_image")
     if method == "GET" and product_id:
@@ -85,14 +89,14 @@ def _request(event: dict[str, Any], repository: ProductsRepository, media: Produ
             raise HttpError(400, "Invalid pagination", code="invalid_request")
         return 200, repository.list(query.get("status"), query.get("search"), limit, offset)
     if method == "POST" and not product_id:
-        payload = parse_body(event)
+        payload = body_parser(event)
         _validate_product_attributes(payload)
         key = _header(event, "idempotency-key")
         if not {"name", "price"} <= payload.keys() or not key or not 1 <= len(key) <= 128:
             raise HttpError(400, "name, price and Idempotency-Key are required", code="invalid_request")
         return 201, repository.create(payload, key)
     if method == "PATCH" and product_id:
-        payload = parse_body(event)
+        payload = body_parser(event)
         _validate_product_attributes(payload)
         if "version" not in payload or len(payload) < 2:
             raise HttpError(400, "version and at least one change are required", code="invalid_request")
@@ -128,8 +132,12 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         with db_connection(tenant_id=tenant_id, correlation_id=correlation_id, operation=operation) as connection:
             auth = resolve_auth(event, connection, verified_claims=claims)
             connection.execute("SELECT set_config('app.current_user_id',%s,true)", (str(auth.user_id),))
-            status, body = _request(event, ProductsRepository(connection), ProductMedia(tenant_id) if method == "POST" and (product_id or category_upload) else None)
-        return api_response(status, body)
+            repository, standard = products_repository(connection, str(UUID(tenant_id)), auth.user_id, correlation_id)
+            status, body = _request(event, repository, ProductMedia(tenant_id) if method == "POST" and (product_id or category_upload) else None,
+                                    parse_body_exact if standard else parse_body)
+        return standard_response(status, body) if standard else api_response(status, body)
+    except (PermissionError, StorageConflict, StorageNotActive) as error:
+        return standard_error(error, correlation_id)
     except HttpError as error:
         return api_response(error.status, {"error": {"code": error.code, "message": error.message}, "correlation_id": correlation_id})
     except (ValueError, TypeError):

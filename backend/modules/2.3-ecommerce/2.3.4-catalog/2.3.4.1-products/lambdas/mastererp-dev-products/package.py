@@ -13,6 +13,9 @@ def package(destination: pathlib.Path, dependencies: pathlib.Path | None = None)
         sources[f"products_api/{source.name}"] = source
     for name in ("__init__.py", "auth.py", "db.py", "http.py", "rds-us-west-1-bundle.pem"):
         sources[f"tenant_security/{name}"] = shared / name
+    standard = shared.parents[1] / "standard-serverless/standard_serverless"
+    for source in sorted(standard.glob("*.py")):
+        sources[f"standard_serverless/{source.name}"] = source
     if dependencies:
         for source in dependencies.rglob("*"):
             relative = source.relative_to(dependencies)

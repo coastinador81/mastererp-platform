@@ -50,7 +50,7 @@ DECLARATION = {
     'description': (
         'Prepara un vídeo que el cliente describe por escrito, sin foto: el servidor calcula el precio máximo y '
         'le muestra una tarjeta «Para crear» con la escena. No crea el vídeo, no autoriza ni gasta: solo el cliente '
-        'lo crea al pulsar «Crear». Es UN plano de 4, 6 u 8 segundos (el máximo del modelo; 8 si el cliente no dice otra cosa), '
+        'lo crea al aprobarlo («Crear» o un sí en el chat). Es UN plano de 4, 6 u 8 segundos (el máximo del modelo; 8 si el cliente no dice otra cosa), '
         'horizontal o vertical, con sonido sin voces. Un vídeo más largo no tiene límite: se hace con varios planos que se unen '
         'en el montaje de Uonify; nunca digas que los vídeos solo pueden durar 8 segundos. Las personas, solo '
         'adultas (manos, muñeca o un personaje valen); nunca niños ni famosos. Sin texto en pantalla, sin logotipos ni marcas reales y sin testimonios. Los campos de la '
@@ -122,7 +122,7 @@ def server_reply(card: dict) -> str:
     price = card.get('maxEur')
     if price:
         close = (f"Como máximo cuesta ≈ {price.replace('.', ',')} € y lo paga tu proyecto de Google. "
-                 'Si te encaja, pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.')
+                 'Si te encaja, dime «sí» o pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.')
     else:
         close = 'Todavía no puedo darte su precio y, sin precio, no se puede crear. Pídemelo de nuevo en un rato.'
     return f'Te propongo este vídeo: {scene} {shape} {close}'

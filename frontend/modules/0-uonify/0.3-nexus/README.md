@@ -66,3 +66,7 @@ pagos: Stripe tenía un botón sin onStart y PayPal un panel genérico. Ambos ac
 flujo existente de NEXUS mediante enlace explícito, sin tokens ni contexto autorizado por URL.
 Esto es compatibilidad temporal, no una afirmación de integración completa dentro del shell.
 No se ha publicado ni desplegado este cambio; la página desplegada puede conservar el texto anterior.
+
+## Gestión integrada y retornos de compatibilidad
+
+El diálogo canónico `ConnectorDialog` admite presentación embebida en Uonify: alta, estado, continuación y desconexión no tienen una segunda implementación. La entrada histórica conserva los retornos registrados de Stripe/PayPal y deriva únicamente estado/código y contexto de proveedor a `https://ai-dev.uonify.com/espacio/nexus`; no traslada tokens de sesión ni considera los parámetros PayPal como verificación. El backend sigue comprobando el resultado. Publicar también esta web para activar la compatibilidad de retornos. Los transportistas del catálogo no acreditan adaptadores operativos.

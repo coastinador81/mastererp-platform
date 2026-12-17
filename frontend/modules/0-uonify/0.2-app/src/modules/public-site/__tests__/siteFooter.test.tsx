@@ -7,13 +7,23 @@ import { SiteFooterFrame } from '../components/footer/SiteFooterFrame';
 import { PREFERENCES_SAVED } from '../hooks/useAccessibilityPreferences';
 import { HOME_PREFERENCES_KEY } from '../model/storage';
 import { renderPage } from './renderPage';
+import { getLocale, resetLocaleContext, t } from '@/shared/i18n';
 
 const stored = () => JSON.parse(sessionStorage.getItem(HOME_PREFERENCES_KEY) ?? 'null') as unknown;
 
 beforeEach(() => {
   sessionStorage.clear();
+  localStorage.removeItem('uonify.locale');
+  resetLocaleContext();
   delete document.documentElement.dataset.moreContrast;
   delete document.documentElement.dataset.reduceMotion;
+});
+
+afterEach(() => {
+  act(() => {
+    localStorage.removeItem('uonify.locale');
+    resetLocaleContext();
+  });
 });
 
 /** Pinta el pie y abre el menú del globo. */
@@ -66,12 +76,16 @@ describe('pie global', () => {
     expect(closed).toHaveAttribute('aria-controls', menu.id);
   });
 
-  test('el menú tiene dos grupos con nombre: Idioma (solo Español, marcado) y Accesibilidad', async () => {
+  test('el menú muestra los tres idiomas disponibles y conserva el grupo de accesibilidad', async () => {
     const { menu } = await openMenu();
     const language = within(menu).getByRole('group', { name: 'Idioma' });
-    expect(within(language).getAllByRole('radio')).toHaveLength(1);
+    const radios = within(language).getAllByRole('radio');
+    expect(radios).toHaveLength(3);
     const spanish = within(language).getByRole('radio', { name: 'Español' });
     expect(spanish).toBeChecked();
+    expect(within(language).getByRole('radio', { name: 'Español (Venezuela)' })).not.toBeChecked();
+    expect(within(language).getByRole('radio', { name: 'Português (Portugal)' })).not.toBeChecked();
+    expect(radios.filter(radio => (radio as HTMLInputElement).checked)).toHaveLength(1);
     // El foco entra en el menú, en el idioma marcado.
     expect(spanish).toHaveFocus();
     expect(menu).not.toHaveTextContent(/English|Inglés|Próximamente|no disponible/);
@@ -80,6 +94,23 @@ describe('pie global', () => {
     expect(within(accessibility).getByRole('checkbox', { name: 'Más contraste' })).not.toBeChecked();
     expect(within(accessibility).getByRole('checkbox', { name: 'Reducir movimiento' })).not.toBeChecked();
     expect(within(accessibility).getByRole('button', { name: 'Restablecer' })).toBeInTheDocument();
+  });
+
+  test('elegir portugués cambia el idioma y al reabrir recupera selección y foco', async () => {
+    const { user, globe, menu } = await openMenu();
+    const portuguese = within(menu).getByRole('radio', { name: 'Português (Portugal)' });
+    await user.click(portuguese);
+    expect(portuguese).toBeChecked();
+    expect(within(menu).getByRole('radio', { name: 'Español' })).not.toBeChecked();
+    expect(getLocale()).toBe('pt-PT');
+    expect(t('common.save')).toBe('Guardar alterações');
+    expect(localStorage.getItem('uonify.locale')).toBe('pt-PT');
+    await user.keyboard('{Escape}');
+    await user.click(globe);
+    const reopened = screen.getByRole('dialog', { name: 'Idioma y accesibilidad' });
+    const selected = within(reopened).getByRole('radio', { name: 'Português (Portugal)' });
+    expect(selected).toBeChecked();
+    expect(selected).toHaveFocus();
   });
 
   test('los dos interruptores cambian el documento y se guardan en la pestaña; «Restablecer» los quita', async () => {

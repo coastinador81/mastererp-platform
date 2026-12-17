@@ -18,6 +18,7 @@
 .estudio-library-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; }
 .estudio-library-dot.is-ready { background: #13854e; }
 .estudio-library-dot.is-busy { background: #008376; }
+.estudio-library-dot.is-draft { background: #9aa0a6; }
 .estudio-library-note { margin: 12px 0 0; color: var(--muted); font-size: 13px; }
 
 .estudio-stage { flex: 1; min-width: 0; padding: 24px 28px 32px; overflow-y: auto; }
@@ -99,6 +100,12 @@
 .estudio-publish-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 0; border-top: 1px solid #f0f3f7; color: #4b5563; font-size: 13px; }
 .estudio-publish-row small { color: #667085; }
 .estudio-publish-row.is-off { color: #667085; }
+.estudio-publish-pick { margin: 0 0 12px; padding: 0; border: 0; }
+.estudio-publish-pick legend { margin-bottom: 4px; color: #374151; font-size: 13px; font-weight: 600; }
+.estudio-publish-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.estudio-publish-check input { width: 16px; height: 16px; accent-color: var(--blue); }
+.estudio-publish-others { margin-top: 12px; }
+.estudio-publish-open { display: inline-flex; align-items: center; gap: 6px; }
 .estudio-publish-note { margin: 6px 0 0; color: #667085; font-size: 12px; }
 .estudio-text-button { padding: 0; border: 0; background: none; color: var(--blue); font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
 .estudio-text-button:hover { text-decoration: underline; }

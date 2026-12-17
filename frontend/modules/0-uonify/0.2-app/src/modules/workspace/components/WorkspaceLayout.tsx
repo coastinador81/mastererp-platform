@@ -1,4 +1,5 @@
 import { USE_MOCKS } from '@/shared/api/config';
+import { useTranslation } from '@/shared/i18n';
 import { useLiveHistory } from '../hooks/liveConversation';
 import { useDurableRecovery } from '../hooks/useDurableRecovery';
 import { LiveServiceView } from './LiveServiceView';
@@ -47,6 +48,12 @@ import '../styles/index.css';
 /** Servicios con mesa propia también en vivo: su módulo pinta la vista en el <Outlet/>. */
 const MODULE_WORKBENCHES: readonly string[] = ['producto', 'erp', 'agentes', 'estudio', 'ecommerce'];
 function WorkspaceShell() {
+  const { locale, t } = useTranslation();
+  useLayoutEffect(() => {
+    const previous = document.documentElement.lang;
+    document.documentElement.lang = locale;
+    return () => { document.documentElement.lang = previous; };
+  }, [locale]);
   useLiveHistory();
   useDurableRecovery();
   useLayoutEffect(() => () => stopVoice(''), []);
@@ -134,7 +141,7 @@ function WorkspaceShell() {
             ref={workspace}
             className={workspaceClass}
             id="workspace"
-            aria-label="Espacio de trabajo"
+            aria-label={t('workspace.region')}
             tabIndex={-1}
             inert={backgroundInert}
             onClick={onWorkspaceClick}

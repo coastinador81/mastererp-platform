@@ -14,7 +14,7 @@ class Outcome:
 
 
 REPLY = ('Te propongo esta imagen: Reloj. Como máximo cuesta ≈ 0,09 € y lo paga tu proyecto de Google. '
-         'Si te encaja, pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.')
+         'Si te encaja, dime «sí» o pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.')
 
 
 def _context():
@@ -93,6 +93,15 @@ def test_estudio_reads_can_run_together_in_one_model_response():
     from app.creative_estudio_photos import ELEMENTS_TOOL_NAME, TOOL_NAME
     from app.uony_adk_agent import LIVE_TEXT_TOOLS, PARALLEL_READ_TOOLS
     assert {TOOL_NAME, ELEMENTS_TOOL_NAME} <= PARALLEL_READ_TOOLS <= LIVE_TEXT_TOOLS
+
+
+def test_estudio_progress_and_projects_can_be_read_together():
+    """15-12 (ai-dev): get_estudio_progress + get_estudio_projects en un lote dejaba a Uony sin responder."""
+    from app.creative_estudio_progress_tool import TOOL_NAME
+    from app.creative_estudio_project_tool import GET_TOOL, SAVE_TOOL
+    from app.uony_adk_agent import LIVE_TEXT_TOOLS, PARALLEL_READ_TOOLS
+    assert {TOOL_NAME, GET_TOOL} <= PARALLEL_READ_TOOLS <= LIVE_TEXT_TOOLS
+    assert SAVE_TOOL not in PARALLEL_READ_TOOLS
 
 
 def test_a_long_scene_is_shortened_by_words_instead_of_refusing_the_image():

@@ -4,6 +4,7 @@ import { clipMediaUrl, estudioClipErrorCode, httpEstudioClipClient, type ClipQuo
 import type { EstudioCard } from '../model/estudioCard';
 import { chatClipCreatingCard, chatClipPhase, chatClipPolls, chatClipResultCard, mediaKindOf, type ChatClipCloudMedia, type ChatClipPhase } from '../model/chatClip';
 import { MAX_POLLS, POLL_MS, sceneStateFromStatus } from './estudioClip';
+import { ESTUDIO_APPROVED, takeEstudioApproval } from '../model/estudioApproval';
 
 /**
  * «Crear» de la tarjeta «Para crear» del chat (vídeo desde texto, dueño 28-11-2026; motor 090). Reutiliza del clip de
@@ -240,6 +241,25 @@ export function useChatClip({ plan, quoteId, client = httpEstudioClipClient, ret
         announcePieceStarted(quoteId); // por si el trabajo sí arrancó: las demás tarjetas solo vuelven a leer
       });
   }, [phase, client, threadId, quoteId, cleanup, follow]);
+
+  // Aprobar por chat (17-12-2026): si el cliente aceptó el precio de esta pieza por escrito, la tarjeta hace lo mismo
+  // que su clic en «Crear» en cuanto está «Para crear» (una sola vez por cotización).
+  const [approvalTick, setApprovalTick] = useState(0);
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onApproved = (event: Event) => {
+      const ids = (event as CustomEvent<string[]>).detail;
+      if (Array.isArray(ids) && ids.includes(quoteId)) setApprovalTick(tick => tick + 1);
+    };
+    window.addEventListener(ESTUDIO_APPROVED, onApproved);
+    return () => window.removeEventListener(ESTUDIO_APPROVED, onApproved);
+  }, [quoteId]);
+  useEffect(() => {
+    if (phase !== 'plan') return undefined;
+    // Fuera del render del efecto (como un clic): la aprobación solo se gasta si el «Crear» de verdad arranca.
+    const start = setTimeout(() => { if (takeEstudioApproval(quoteId)) create(); }, 0);
+    return () => clearTimeout(start);
+  }, [phase, approvalTick, quoteId, create]);
 
   const recheck = useCallback(() => {
     cleanup();

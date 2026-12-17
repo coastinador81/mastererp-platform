@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '@/shared/api/client';
 import { Icon } from '@/shared/ui';
 import { focusComposer } from '../hooks/actions';
-import { httpEstudioMontageClient, type EstudioMontageClient, type MontageStatus } from '../api/estudioMontage';
+import { httpEstudioMontageClient, montageMediaUrl, type EstudioMontageClient, type MontageStatus } from '../api/estudioMontage';
 import type { EstudioCard } from '../model/estudioCard';
 import { ConversationEstudioCard } from './ConversationEstudioCard';
 import { EstudioClipNotice } from './EstudioClipNotice';
@@ -27,11 +27,13 @@ type Phase = 'checking' | 'plan' | 'starting' | MontageStatus['state'] | 'error'
 
 /**
  * Tarjeta «Para montar» (11-12-2026): une las piezas listas del hilo con la voz y la música, sin coste. «Montar» es el
- * clic del cliente; después se sigue el estado («Montando», «Guardándose en tu Drive») hasta el vídeo en su Drive,
+ * clic del cliente; después se sigue el estado («Montando», «Guardando en tu Google Cloud») hasta el vídeo en su Cloud,
  * que se reproduce en la propia tarjeta. Al recargar recupera su estado por el id del montaje.
  */
-export function ConversationMontageCard({ card, montageId, active, client = httpEstudioMontageClient }: {
+export function ConversationMontageCard({ card, montageId, active, inProject = false, client = httpEstudioMontageClient }: {
   card: EstudioCard; montageId: string; active: boolean; client?: EstudioMontageClient;
+  /** Dentro de la pantalla del proyecto: sin «Cambiar» (se cambia desde sus escenas). */
+  inProject?: boolean;
 }) {
   const [phase, setPhase] = useState<Phase>('checking');
   const [status, setStatus] = useState<MontageStatus | null>(null);
@@ -92,10 +94,20 @@ export function ConversationMontageCard({ card, montageId, active, client = http
   }, [phase, client, montageId, follow, stop]);
 
   const pieces = card.scenes ?? [];
+  const meta = { format: MONTAGE_FORMAT, durationSec: status?.seconds ? Math.round(status.seconds * 10) / 10 : undefined, resolution: '720p', engineLabel: 'Montaje de Uonify' };
+  if (phase === 'ready' && status?.hasMedia) {
+    const result: EstudioCard = {
+      kind: 'result', threadId: card.threadId, title: card.title, meta,
+      mediaUrl: montageMediaUrl(montageId), mediaKind: 'video', downloadUrl: montageMediaUrl(montageId, true),
+      cloudFolderUrl: status.folderUrl ?? undefined,
+      items: [{ index: 1, title: card.title, state: 'lista' }],
+    };
+    return <ConversationEstudioCard card={result} active={active} resultState={{ publish: false, change: inProject ? false : undefined }} />;
+  }
   if (phase === 'ready' && status?.fileId) {
     const result: EstudioCard = {
       kind: 'result', threadId: card.threadId, title: card.title, previewFileId: status.fileId,
-      meta: { format: MONTAGE_FORMAT, durationSec: status.seconds ? Math.round(status.seconds) : undefined, resolution: '720p', engineLabel: 'Montaje de Uonify' },
+      meta,
       items: [{ index: 1, title: card.title, state: 'lista' }],
     };
     return <ConversationEstudioCard card={result} active={active} resultState={{ publish: false, note: DRIVE_NOTE }} />;
@@ -105,7 +117,7 @@ export function ConversationMontageCard({ card, montageId, active, client = http
     return (
       <section className="estudio-card" aria-label={`Montando: ${card.title}`} aria-live="polite">
         <p className="estudio-creating-head"><Icon name="loader" size={16} className="estudio-spin" />
-          {saving ? 'Guardando el montaje en tu Drive' : 'Montando tu vídeo'}</p>
+          {saving ? 'Guardando el vídeo en tu Google Cloud' : 'Montando tu vídeo'}</p>
         <h3 className="estudio-title">{card.title}</h3>
         <p className="estudio-foot">Unos minutos. Puedes seguir trabajando; la tarjeta se actualiza sola.</p>
       </section>
@@ -118,7 +130,7 @@ export function ConversationMontageCard({ card, montageId, active, client = http
         text={message ?? (retry ? FAILED : UNKNOWN)} alert={!retry}>
         {active ? <>
           <button type="button" className="estudio-primary" onClick={retry ? montar : () => follow()}>{retry ? 'Volver a montar' : 'Comprobar de nuevo'}</button>
-          <button type="button" className="estudio-secondary" onClick={focusComposer}>Cambiar</button>
+          {inProject ? null : <button type="button" className="estudio-secondary" onClick={focusComposer}>Cambiar</button>}
         </> : null}
       </EstudioClipNotice>
     );

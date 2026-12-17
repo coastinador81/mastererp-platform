@@ -418,3 +418,32 @@ def test_edicion_no_valida_422(monkeypatch, base, cuerpo):
     app, gcs = montar(monkeypatch, base)
     r = cliente(app).patch(f'{RUTA}/{ID_A}', json=cuerpo, headers={'Origin': ORIGIN})
     assert r.status_code == 422 and base.elements[0]['name'] == 'Zapato'
+
+
+# Paso 5 del boceto v3 (15-12-2026): voz de los Personajes.
+def test_voz_del_personaje_se_guarda_y_se_lista(monkeypatch, base):
+    base.elemento(id=ID_A, name='Ana', type='character')
+    app, gcs = montar(monkeypatch, base)
+    r = cliente(app).patch(f'{RUTA}/{ID_A}', json={'voice': 'Charon'}, headers={'Origin': ORIGIN})
+    assert r.status_code == 200 and r.json()['element']['voice'] == 'Charon'
+    assert base.elements[0]['voice_prebuilt_id'] == 'Charon'
+    listado = cliente(app).get(RUTA).json()['elements']
+    assert listado[0]['voice'] == 'Charon'
+    r = cliente(app).patch(f'{RUTA}/{ID_A}', json={'voice': None}, headers={'Origin': ORIGIN})
+    assert 'voice' not in r.json()['element'] and base.elements[0]['voice_prebuilt_id'] is None
+
+
+def test_voz_no_admitida_422(monkeypatch, base):
+    base.elemento(id=ID_A, name='Ana', type='character')
+    app, gcs = montar(monkeypatch, base)
+    r = cliente(app).patch(f'{RUTA}/{ID_A}', json={'voice': 'Rachel'}, headers={'Origin': ORIGIN})
+    assert r.status_code == 422 and base.elements[0]['voice_prebuilt_id'] is None
+
+
+def test_al_dejar_de_ser_personaje_pierde_la_voz(monkeypatch, base):
+    base.elemento(id=ID_A, name='Ana', type='character')
+    base.elements[0]['voice_prebuilt_id'] = 'Kore'
+    app, gcs = montar(monkeypatch, base)
+    r = cliente(app).patch(f'{RUTA}/{ID_A}', json={'type': 'product'}, headers={'Origin': ORIGIN})
+    assert r.status_code == 200 and 'voice' not in r.json()['element']
+    assert base.elements[0]['voice_prebuilt_id'] is None

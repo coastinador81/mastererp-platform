@@ -560,6 +560,26 @@ class EcommerceApiTest(unittest.TestCase):
         repository.customer_read.assert_called_once_with(
             claims, "shop.example.invalid", "orders", limit=25)
 
+    @patch("ecommerce_api.handler._verified_profile")
+    def test_customer_payment_report_uses_verified_identity_and_global_text(self, verify):
+        verify.return_value = {"iss": "issuer", "sub": "subject"}
+        repository = Mock()
+        repository.report_customer_payment.return_value = {"status": "PENDING"}
+        event = {"requestContext": {"http": {"method": "PATCH"}},
+                 "headers": {"Idempotency-Key": "report-1"},
+                 "queryStringParameters": {"domain": "shop.example.invalid"},
+                 "body": '{"version":2,"reference":" PT-ABC-01 ","bank":" Banco Portugal "}'}
+        path = "/v1/storefront/orders/00000000-0000-0000-0000-000000000001"
+        self.assertEqual(_customer_portal(event, repository, {}, path), (200, {"status": "PENDING"}))
+        args = repository.report_customer_payment.call_args.args
+        self.assertEqual(args[0], verify.return_value)
+        self.assertEqual(args[3:], (2, "PT-ABC-01", "Banco Portugal", "report-1"))
+        for body in ['{"version":true,"reference":"ABC"}', '{"version":2,"reference":"ABC","status":"PAID"}',
+                     '{"version":2,"reference":""}', '{"version":2,"reference":"ABC","bank":23}']:
+            event["body"] = body
+            with self.assertRaises(HttpError):
+                _customer_portal(event, repository, {}, path)
+
     def test_address_coordinates_are_cast_to_numeric(self):
         from ecommerce_api.repository import EcommerceRepository
         connection = Mock()
@@ -601,3 +621,28 @@ class EcommerceApiTest(unittest.TestCase):
             rejected = {**valid, field: value}
             with self.assertRaises(HttpError):
                 _verified_profile(rejected)
+
+    @patch("ecommerce_api.handler._verified_profile")
+    def test_international_transfer_creates_pending_order_without_payer_or_bcv(self, verify):
+        import json
+        verify.return_value={'iss':'issuer','sub':'subject'}
+        repository=Mock();repository.payment_configuration.return_value={'paymentDetails':{'bankTransfer':{'schemaVersion':2}}}
+        repository.checkout.return_value={'id':'order','status':'PENDING'}
+        payload={'domain':'shop.example.invalid','node_id':self.NODE_ID,'items':[{'product_id':'product','quantity':1}],
+                 'delivery':{},'delivery_method':'pickup','delivery_method_id':'00000000-0000-0000-0000-000000000020','payment_method':'transfer'}
+        event={'headers':{'Idempotency-Key':'international-transfer'},'body':json.dumps(payload)}
+        self.assertEqual(_checkout(event,repository,verify.return_value)[0],201)
+        sent=repository.checkout.call_args.args[1]
+        self.assertTrue(sent['_generic_transfer']);self.assertIsNone(sent['_payer']);self.assertIsNone(sent['_exchange_rate'])
+        repository.published_exchange_rate.assert_not_called();repository.save_payment_method.assert_not_called()
+
+    @patch("ecommerce_api.handler._verified_profile")
+    def test_client_cannot_enable_international_transfer_for_a_legacy_store(self, verify):
+        import json
+        verify.return_value={'iss':'issuer','sub':'subject'}
+        repository=Mock();repository.payment_configuration.return_value={'paymentDetails':{'bankTransfer':None}}
+        payload={'domain':'shop.example.invalid','node_id':self.NODE_ID,'items':[{'product_id':'product','quantity':1}],
+                 'delivery':{},'delivery_method':'pickup','delivery_method_id':'00000000-0000-0000-0000-000000000020','payment_method':'transfer','_generic_transfer':True}
+        with self.assertRaises(HttpError):
+            _checkout({'headers':{'Idempotency-Key':'forged-format'},'body':json.dumps(payload)},repository,verify.return_value)
+        repository.checkout.assert_not_called()

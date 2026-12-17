@@ -4,7 +4,11 @@ import FinanceIcon from '../../../2.2-finance/src/FinanceIcon.jsx';
 import StatusBadge from '../../../../shared/status-badge/StatusBadge.jsx';
 import LoadingState from '../../../../shared/loading-state/LoadingState.jsx';
 import Toast from '../../../../shared/toast/Toast.jsx';
+import { StoreLanguageFields, storeLanguagesFromForm } from './StoreLanguageFields.jsx';
 import './payment-configuration.css';
+import ManualPaymentEditor from './ManualPaymentEditor.jsx';
+import BankTransferFields from './BankTransferFields.jsx';
+import {bankTransferFromForm,bankTransferError} from '../../src/bank-transfer.mjs';
 
 const call=(runtime,path,options={})=>runtime.request(runtime.api+path,{...options,headers:{'X-Tenant-Id':runtime.tenant,'Content-Type':'application/json',...(options.headers||{})}});
 const value=(form,name)=>String(form.get(name)||'').trim();
@@ -57,7 +61,7 @@ function PaymentSession({runtime}) {
     if(!nodes.some(node=>node.id===nodeId))return setError('Selecciona un nodo activo de esta empresa.');
     lock.current=true;setSaving(true);setError('');setMessage('');
     try{
-      const created=await call(runtime,`/v1/companies/${runtime.company}/stores`,{method:'POST',body:JSON.stringify({node_id:nodeId,domain,name,changes:{status:'DRAFT'}})});
+      const created=await call(runtime,`/v1/companies/${runtime.company}/stores`,{method:'POST',body:JSON.stringify({node_id:nodeId,domain,name,changes:{status:'DRAFT',configuration:{localization:storeLanguagesFromForm(form)}}})});
       if(!created?.id||created.status!=='DRAFT')throw new Error('Invalid store response');
       if(alive.current){setStores(rows=>[...rows,created].sort((a,b)=>a.name.localeCompare(b.name)));runtime.setStores?.(rows=>[...rows,created].sort((a,b)=>a.name.localeCompare(b.name)));await runtime.selectStore?.(created.id);setSelected(created);setCreating(false);setDirty(false);setMessage('Tienda creada en borrador. Configura pagos y entrega antes de activarla.');}
     }catch(reason){if(alive.current)setError(reason?.status===409?'Ya existe una tienda con ese dominio.':'No se pudo crear la tienda. Revisa el dominio, el nodo y tus permisos.');}
@@ -80,9 +84,10 @@ function PaymentSession({runtime}) {
     if(companyProfile.logo_url&&!/^https:\/\//.test(companyProfile.logo_url))return setError('El logo debe usar una dirección HTTPS.');
     const supportWhatsApp=value(form,'supportWhatsApp').replace(/[\s().-]/g,'');
     if(supportWhatsApp&&!/^\+[1-9][0-9]{6,14}$/.test(supportWhatsApp))return setError('Indica el WhatsApp de atención con prefijo internacional, por ejemplo +351912345678.');
-    const customMethods=JSON.parse(value(form,'customMethods')||'[]').map(item=>({id:item.id,name:item.name.trim(),instructions:item.instructions.trim(),enabled:item.enabled}));
+    const customMethods=JSON.parse(value(form,'customMethods')||'[]').map(item=>({id:item.id,name:item.name.trim(),instructions:item.instructions.trim(),enabled:item.enabled,...(item.referenceFormat?{referenceFormat:item.referenceFormat}:{}),...(item.fields?{fields:item.fields}: {})}));
     if(mobile&&(!value(form,'mobileDocument')||!value(form,'mobilePhone')||!value(form,'mobileBankCode')))return setError('Completa documento, teléfono y código bancario del pago móvil.');
-    if(transfer&&(!value(form,'transferDocument')||!value(form,'transferAccount')||!value(form,'transferBankCode')))return setError('Completa documento, cuenta y código bancario de la transferencia.');
+    const bankTransfer=transfer?bankTransferFromForm(form):null;
+    if(bankTransfer&&bankTransferError(bankTransfer))return setError(bankTransferError(bankTransfer));
     if(customMethods.some(item=>item.name.length<2||item.name.length>60||!item.instructions||item.instructions.length>500))return setError('Cada método agregado necesita un nombre (2 a 60 caracteres) e instrucciones para el comprador (hasta 500).');
     const paymentProviders={...(selected.configuration?.paymentProviders||{})};
     if(stripeConnection)paymentProviders.stripe={enabled:stripe,methods:stripeMethods};
@@ -91,7 +96,7 @@ function PaymentSession({runtime}) {
     else delete paymentProviders.paypal;
     const discoveryProfile=value(form,'discoveryProfile')||'GENERAL';
     const discovery={...(selected.configuration?.discovery||{}),version:1,profile:discoveryProfile,homeTemplate:discoveryProfile==='GROCERY'?value(form,'discoveryHomeTemplate')||'STANDARD':'STANDARD'};
-    const configuration={...(selected.configuration||{}),customerSupport:{...(selected.configuration?.customerSupport||{}),whatsapp:supportWhatsApp||null},discovery,storefrontLayout:value(form,'storefrontLayout')||'standard',payments:{...(selected.configuration?.payments||{}),efectivo:cash,'al-recibir':cash,'pago-movil':mobile,transferencia:transfer,'punto-venta-entrega':posDelivery,'punto-venta-retiro':posPickup},paymentProviders,paymentDetails:{...(selected.configuration?.paymentDetails||{}),customMethods,mobilePayment:mobile?{document:value(form,'mobileDocument'),phone:value(form,'mobilePhone'),bankCode:value(form,'mobileBankCode'),bankName:value(form,'mobileBankName'),accountHolder:value(form,'mobileHolder')}:null,bankTransfer:transfer?{document:value(form,'transferDocument'),bankCode:value(form,'transferBankCode'),bankName:value(form,'transferBankName'),accountNumber:value(form,'transferAccount'),accountHolder:value(form,'transferHolder')}:null}};
+    const configuration={...(selected.configuration||{}),customerSupport:{...(selected.configuration?.customerSupport||{}),whatsapp:supportWhatsApp||null},discovery,storefrontLayout:value(form,'storefrontLayout')||'standard',payments:{...(selected.configuration?.payments||{}),efectivo:cash,'al-recibir':cash,'pago-movil':mobile,transferencia:transfer,'punto-venta-entrega':posDelivery,'punto-venta-retiro':posPickup},paymentProviders,paymentDetails:{...(selected.configuration?.paymentDetails||{}),customMethods,mobilePayment:mobile?{name:value(form,'mobileName')||'Pago Móvil',document:value(form,'mobileDocument'),phone:value(form,'mobilePhone'),bankCode:value(form,'mobileBankCode'),bankName:value(form,'mobileBankName'),accountHolder:value(form,'mobileHolder')}:null,bankTransfer}};
     lock.current=true;setSaving(true);setError('');setMessage('');
     try{
       const logoFile=form.get('companyLogoFile');
@@ -107,6 +112,7 @@ function PaymentSession({runtime}) {
         const code=reason?.data?.error?.code;
         setError(code==='invalid_store_contact'
           ? 'Revisa el WhatsApp de atención: indica un teléfono válido con + y prefijo de país (por ejemplo, +351 para Portugal o +58 para Venezuela). Déjalo vacío si no quieres mostrar ayuda por WhatsApp.'
+          : code==='invalid_store_localization'?'Revisa los idiomas y las traducciones de la tienda. Los idiomas habilitados deben incluir el idioma base y los textos personalizados no pueden superar 256 KB.'
           : reason?.message==='INVALID_LOGO'?'El logo debe ser JPG, PNG o WEBP y pesar como máximo 2 MB.':'No se pudo guardar. Revisa los datos y tus permisos. Si la tienda cambió, actualiza antes de reintentar.');
       }
     }
@@ -158,6 +164,7 @@ function PaymentSession({runtime}) {
 function CreateStoreForm({nodes,saving,onSubmit,onCancel}){
   return <form onSubmit={onSubmit}><header className="node-form-heading"><div><small>NUEVA TIENDA</small><h2>Crear tienda en borrador</h2><p>El nodo inicial aporta inventario y retiro. Podrás publicar otros nodos desde Entrega por tienda.</p></div><StatusBadge status="DRAFT">Borrador</StatusBadge></header>
     <fieldset disabled={saving}><legend>Identidad y operación inicial</legend><div className="payment-fields"><Field name="name" label="Nombre de la tienda *" placeholder="Salas Correia QA" minLength={2} maxLength={160} required/><Field name="domain" label="Dominio de prueba *" placeholder="qa.salascorreia.pt" pattern="[a-z0-9.-]+" required/><label className="payment-field-wide">Nodo inicial *<select name="nodeId" required defaultValue=""><option value="" disabled>Selecciona un nodo</option>{nodes.map(node=><option key={node.id} value={node.id}>{node.name} · {node.code}</option>)}</select><small>La tienda puede publicar combinaciones adicionales de método y nodo después de crearla.</small></label></div></fieldset>
+    <fieldset disabled={saving}><legend>Idiomas</legend><StoreLanguageFields /></fieldset>
     {!nodes.length?<p className="notice error">No hay nodos disponibles. Crea o restaura un nodo antes de registrar la tienda.</p>:null}
     <div className="payment-form-actions"><button type="button" className="ops-button secondary" disabled={saving} onClick={onCancel}>Cancelar</button><button className="ops-button primary" disabled={saving||!nodes.length}>{saving?'Creando…':'Crear en borrador'}</button></div>
   </form>;
@@ -168,13 +175,14 @@ const initialCustom=config=>Array.isArray(config.paymentDetails?.customMethods)?
 function PaymentForm({store,domains,providers,writable,saving,deleting,onDelete,onDomain,onSubmit,onChange,onReset}){
   const config=store.configuration||{},mobile=config.paymentDetails?.mobilePayment||{},transfer=config.paymentDetails?.bankTransfer||{};
   const company=store.company_profile||{};
+
   const [storefrontLayout,setStorefrontLayout]=useState(config.storefrontLayout||'standard');
   const [discoveryProfile,setDiscoveryProfile]=useState(config.discovery?.profile||'GENERAL');
   const showHomeTemplate=storefrontLayout==='standard'&&discoveryProfile==='GROCERY';
   const [active,setActive]=useState(()=>initialFlags(config)),[custom,setCustom]=useState(()=>initialCustom(config)),[added,setAdded]=useState('');
   const toggle=key=>event=>setActive(current=>({...current,[key]:event.target.checked}));
   const changeCustom=(id,patch)=>{setCustom(rows=>rows.map(row=>row.id===id?{...row,...patch}:row));onChange();};
-  const add=()=>{const id=`m-${Date.now().toString(36)}`;setCustom(rows=>[...rows,{id,name:'',instructions:'',enabled:true}]);setAdded(id);onChange();};
+  const add=()=>{const id=`m-${Date.now().toString(36)}`;setCustom(rows=>[...rows,{id,name:'',instructions:'',enabled:true,referenceFormat:'text',fields:[]}]);setAdded(id);onChange();};
   const reset=event=>{onReset(event);if(!event.defaultPrevented){setActive(initialFlags(config));setCustom(initialCustom(config));setStorefrontLayout(config.storefrontLayout||'standard');setDiscoveryProfile(config.discovery?.profile||'GENERAL');}};
   const stripeConnection=providers.find(item=>item.provider_code==='stripe');
   const paypalConnection=providers.find(item=>item.provider_code==='paypal');
@@ -199,11 +207,11 @@ function PaymentForm({store,domains,providers,writable,saving,deleting,onDelete,
       {paypalConnection?<ProviderPaymentToggle code="paypal" name="PayPal sandbox" connection={paypalConnection} checked={active.paypal} methods={active.paypalMethods} onProviderChange={event=>{toggle('paypal')(event);onChange();}} onMethodChange={(code,enabled)=>{setActive(current=>({...current,paypalMethods:{...current.paypalMethods,[code]:enabled}}));onChange();}}/>:null}
       <Accordion title="Pago al recibir" detail="Efectivo durante la entrega." active={active.cash}><PaymentToggle name="cash" title="Activar pago al recibir" detail="El comprador paga en efectivo cuando recibe su pedido." checked={active.cash} onChange={toggle('cash')}/></Accordion>
       <Accordion title="Punto de venta" detail="Pago con tarjeta en el punto de venta." active={active.posDelivery||active.posPickup}><PaymentToggle name="posDelivery" title="Pago al entregar" detail="Se cobra con el punto de venta al entregar el pedido." checked={active.posDelivery} onChange={toggle('posDelivery')}/><PaymentToggle name="posPickup" title="Pago al retirar" detail="Se cobra cuando el cliente retira en tienda. El comprador lo verá cuando la tienda ofrezca retiro." checked={active.posPickup} onChange={toggle('posPickup')}/></Accordion>
-      <Accordion title="Pago móvil" detail="Publica los datos del receptor configurado." active={active.mobile}><PaymentToggle name="mobile" title="Activar pago móvil" detail="El comprador indica la referencia del pago." checked={active.mobile} onChange={toggle('mobile')}/><div className="payment-fields"><Field name="mobileDocument" label="Documento" defaultValue={mobile.document}/><Field name="mobilePhone" label="Teléfono" defaultValue={mobile.phone}/><Field name="mobileBankCode" label="Código bancario" defaultValue={mobile.bankCode}/><Field name="mobileBankName" label="Banco" defaultValue={mobile.bankName}/><Field name="mobileHolder" label="Titular" defaultValue={mobile.accountHolder}/></div></Accordion>
-      <Accordion title="Transferencia bancaria" detail="Publica la cuenta bancaria de la tienda." active={active.transfer}><PaymentToggle name="transfer" title="Activar transferencia" detail="El comprador indica la referencia de la transferencia." checked={active.transfer} onChange={toggle('transfer')}/><div className="payment-fields"><Field name="transferDocument" label="Documento" defaultValue={transfer.document}/><Field name="transferBankCode" label="Código bancario" defaultValue={transfer.bankCode}/><Field name="transferBankName" label="Banco" defaultValue={transfer.bankName}/><Field name="transferAccount" label="Número de cuenta" defaultValue={transfer.accountNumber}/><Field name="transferHolder" label="Titular" defaultValue={transfer.accountHolder}/></div></Accordion>
-      {custom.map(item=><Accordion key={item.id} title={item.name.trim()||'Nuevo método de pago'} detail="Pide referencia y se verifica manualmente." active={item.enabled} defaultOpen={item.id===added}><label className="ops-switch-row"><span><strong>Activar este método</strong><small>Se muestra en el checkout con tus instrucciones.</small></span><span className="ops-switch"><input type="checkbox" role="switch" checked={item.enabled} onChange={event=>changeCustom(item.id,{enabled:event.target.checked})}/><i aria-hidden="true"/></span></label><div className="payment-fields payment-custom-fields"><label>Nombre<input value={item.name} maxLength={60} placeholder="Ej. Zelle" onChange={event=>changeCustom(item.id,{name:event.target.value})}/></label><label className="payment-field-wide">Instrucciones para el comprador<textarea value={item.instructions} maxLength={500} rows={3} placeholder="Datos de la cuenta o pasos para pagar" onChange={event=>changeCustom(item.id,{instructions:event.target.value})}/></label></div><button type="button" className="ops-button secondary payment-remove" onClick={()=>{setCustom(rows=>rows.filter(row=>row.id!==item.id));onChange();}}>Quitar método</button></Accordion>)}
+      {(mobile.document||active.mobile)&&<Accordion title={mobile.name||"Pago Móvil existente"} detail="Configuración venezolana existente; se conserva para compatibilidad." active={active.mobile}><PaymentToggle name="mobile" title="Activar pago móvil" detail="El comprador indica la referencia del pago." checked={active.mobile} onChange={toggle('mobile')}/><div className="payment-fields"><Field name="mobileName" label="Nombre visible" defaultValue={mobile.name||"Pago Móvil"}/><Field name="mobileDocument" label="Documento" defaultValue={mobile.document}/><Field name="mobilePhone" label="Teléfono" defaultValue={mobile.phone}/><Field name="mobileBankCode" label="Código bancario" defaultValue={mobile.bankCode}/><Field name="mobileBankName" label="Banco" defaultValue={mobile.bankName}/><Field name="mobileHolder" label="Titular" defaultValue={mobile.accountHolder}/></div></Accordion>}
+      <Accordion title="Transferencia bancaria" detail="Publica la cuenta bancaria de la tienda." active={active.transfer}><PaymentToggle name="transfer" title="Activar transferencia" detail="El comprador indica la referencia de la transferencia." checked={active.transfer} onChange={toggle('transfer')}/><BankTransferFields recipient={transfer} onChange={onChange}/></Accordion>
+      {custom.map(item=><Accordion key={item.id} title={item.name.trim()||'Nuevo método de pago'} detail="Método manual personalizado. El comercio verifica el ingreso." active={item.enabled} defaultOpen={item.id===added}><label className="ops-switch-row"><span><strong>Activar este método</strong><small>Se muestra en el checkout con tus instrucciones.</small></span><span className="ops-switch"><input type="checkbox" role="switch" checked={item.enabled} onChange={event=>changeCustom(item.id,{enabled:event.target.checked})}/><i aria-hidden="true"/></span></label><ManualPaymentEditor item={item} onChange={patch=>changeCustom(item.id,patch)}/><button type="button" className="ops-button secondary payment-remove" onClick={()=>{setCustom(rows=>rows.filter(row=>row.id!==item.id));onChange();}}>Quitar método</button></Accordion>)}
       <input type="hidden" name="customMethods" value={JSON.stringify(custom)}/>
-      {custom.length<10?<button type="button" className="ops-button secondary payment-add" onClick={add}>+ Agregar método de pago</button>:<p className="payment-limit">Puedes tener hasta 10 métodos agregados.</p>}
+      {custom.length<10?<button type="button" className="ops-button secondary payment-add" onClick={add}>+ Agregar método manual</button>:<p className="payment-limit">Puedes tener hasta 10 métodos agregados.</p>}
     </fieldset>{writable?<div className="payment-form-actions">{store.status==='DRAFT'?<button type="button" className="ops-button secondary payment-delete-store" disabled={saving} onClick={onDelete}>{deleting?'Eliminando…':'Eliminar definitivamente'}</button>:null}<span className="payment-form-spacer"/><button type="reset" className="ops-button secondary" disabled={saving}>Descartar</button><button className="ops-button primary" disabled={saving}>{saving&&!deleting?'Guardando…':'Guardar cambios'}</button></div>:<p>Acceso de solo lectura.</p>}</form>;
 }
 const domainStatus=status=>({DRAFT:'Sin publicar',DNS_PENDING:'DNS pendiente',CERTIFICATE_PENDING:'Certificado pendiente',PUBLISHING:'Publicando',READY:'Lista para activar',ACTIVE:'Activa',REMOVING:'Retirando',REMOVED:'Retirada',FAILED:'Requiere atención'}[status]||status);

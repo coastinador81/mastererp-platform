@@ -15,6 +15,7 @@ from .onboarding import require_user, StrictBody
 from .onboarding import require_user as entitled
 from .mastererp_config import load_mastererp_config
 from .mastererp_types import ErpError
+from .mastererp_localization import public_localization
 from . import mastererp_api as api
 from . import mastererp_cognito as cognito
 from . import mastererp_store as store
@@ -72,8 +73,10 @@ def selectable_companies(context):
             'catalog.brands.read', 'catalog.suppliers.read', 'catalog.inventory.read',
         ))
     )
+    has_nexus_access = ('uonify.core' in context['modules']
+                        and 'uonify.connections.manage' in context['permissions'])
     if (FINANCE_MODULE in context['modules'] or can_read_orders(context)
-            or has_ecommerce_operations or has_store_access or has_catalog_access):
+            or has_ecommerce_operations or has_store_access or has_catalog_access or has_nexus_access):
         return context['companies']
     return []
 
@@ -154,6 +157,7 @@ def routes(settings, database):
         return {'spaces': data['spaces'], 'companies': selectable_companies(context),
                 'modules': list(context['modules']) if context else [],
                 'permissions': list(context['permissions']) if context else [],
+                **public_localization(database, context),
                 **({'module_catalog': list(context['module_catalog'])}
                    if context and 'module_catalog' in context else {})}
 
@@ -251,6 +255,7 @@ def routes(settings, database):
             return {'connection': store.public_status(connection, user, {
                 'spaces': data['spaces'], 'companies': companies,
                 'modules': list(context['modules']), 'permissions': list(context['permissions']),
+                **public_localization(database, context),
                 **({'module_catalog': list(context['module_catalog'])}
                    if 'module_catalog' in context else {})})}
 

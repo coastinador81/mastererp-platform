@@ -11,7 +11,7 @@
     "dev": "expo start --web",
     "dev:configured": "node scripts/start-dev.mjs",
     "lint": "expo lint",
-    "test": "node --test src/*.test.mjs",
+    "test": "node --test src/*.test.mjs ../../src/manual-payments.test.mjs ../../src/bank-transfer.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

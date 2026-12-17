@@ -41,6 +41,87 @@ la misma transacción idempotente. El Storefront consulta únicamente la proyecc
 propio pedido. El conector valida el país legal de la cuenta y consulta Country Specs para la moneda del pedido.
 Los webhooks aceptan la moneda firmada y SQL exige coincidencia exacta con el intento persistido; no se convierten importes.
 
+## Entornos Stripe y claves restringidas
+
+El conector valida el entorno antes de iniciar onboarding, completar conexión,
+crear Checkout o procesar webhooks. `NEXUS_STRIPE_MODE` admite `test` o `live`;
+si falta, conserva `test` por compatibilidad con DEV. Reconoce claves servidor
+`sk_test_`, `rk_test_`, `sk_live_` y `rk_live_`; no admite claves publicables ni
+claves de organización en este contrato de cuenta individual.
+
+Live requiere las tres condiciones simultáneas: despliegue configurado con
+`NEXUS_STRIPE_MODE=live`, clave servidor live y campo `environment: "live"` en
+el secreto referenciado por `NEXUS_STRIPE_SECRET_ARN`. Un secreto test puede
+omitir `environment` por compatibilidad, o declarar `"test"`. Si se declara,
+debe coincidir con el despliegue y la clave. Cambiar solo la clave de DEV por
+una live produce `503 provider_configuration_required` antes de invocar a
+Stripe o escribir un intento mediante la autoridad.
+
+Cada webhook conserva la verificación HMAC y caducidad de firma, exige un
+`livemode` booleano explícito y lo compara con el entorno autorizado. La
+discordancia produce `400` sin llamar a la autoridad. Las claves restringidas
+necesitan los permisos efectivos correspondientes a las APIs utilizadas;
+reconocer el prefijo no certifica permisos ni comprueba una clave contra Stripe.
+
+Operación: mantener secretos, firma de destinos, HMAC de onboarding y autoridad
+de pagos separados por entorno. No sustituir el secreto compartido de DEV para
+habilitar live. Esta corrección no crea recursos, destinos de eventos, claves ni
+conexiones reales. La clave publicable no se utiliza como credencial de backend.
+
+`authority_handler.py` selecciona los adaptadores Standard mediante bindings
+canónicos. Las empresas relacionales conservan `NexusRepository`. La selección
+Standard incompleta se rechaza. Cambiar el modo del conector no activa un binding
+ni mueve datos. La implementación local requiere publicación y aceptación antes
+de habilitar cobros reales de Salas.
+
+Validación local inicial: 110 pruebas de NEXUS, incluyendo aislamiento de modos,
+ambos tipos de clave, firmas, validación HTTP y ausencia de escrituras ante
+configuración incompatible. Ejecutar desde Platform:
+`PYTHONPATH=backend/shared/standard-serverless:backend/shared/tenant-security:backend/modules/0-uonify/0.3-nexus python3 -m unittest discover -s backend/modules/0-uonify/0.3-nexus/tests -q`.
+No acredita llamadas reales a Stripe ni despliegue AWS.
+
+El candidato `dynamo_stripe_checkout.py` conserva intentos, sesiones y eventos en
+el almacenamiento operativo de la empresa; exige identidad canónica, vinculación
+del comprador, entorno explícito y runtime activo. Importe y métodos proceden del
+servidor. Solo el webhook verificado confirma el pedido; eventos duplicados,
+concurrentes o tardíos no duplican la confirmación ni revierten un pago recibido.
+Los registros importados sin entorno se interpretan exclusivamente como test.
+
+El paquete Lambda incluye `standard_serverless` y su dependencia boto3.
+`standard_authority.py` conecta onboarding, reanudación, desconexión, Checkout y
+callbacks Stripe a DynamoDB. `dynamo_stripe_connections.py` exige permisos
+canónicos, recibos idempotentes, versiones y runtime activo. Las conexiones y
+sus eventos conservan su entorno; los registros importados sin entorno solo
+pertenecen a test. Un webhook no reactiva una conexión desconectada.
+
+La migración Database 199 conserva en Uonify únicamente propiedad opaca de cuenta,
+entorno y destino operativo. Su reserva, confirmada antes de publicar la cuenta
+en DynamoDB, impide reutilizarla por otra empresa y se conserva si falla la
+transacción operativa. Los webhooks resuelven esa propiedad en el servidor y
+comprueban el binding y runtime, sin tomar tenant/empresa del evento del proveedor.
+La lectura de propiedad heredada protege las cuentas importadas durante la
+adopción del registro. No conserva pedidos, importes, secretos ni eventos de pago.
+La autoridad debe recibir `STANDARD_OPERATIONAL_TARGETS`, identidad de AWS y el
+mismo `NEXUS_STRIPE_MODE` que el conector, junto con permisos DynamoDB para la
+partición correspondiente. La migración 199 debe aplicarse antes de publicar
+esta versión de NEXUS, incluso si el registro de destinos está vacío: los webhooks
+siempre consultan la propiedad canónica antes de autorizar la ruta relacional.
+Así, retirar accidentalmente el registro no reabre escrituras SQL para una cuenta
+Standard. Los callbacks de cuentas importadas live requieren reconexión
+explícita; nunca se reinterpreta una conexión test como live.
+
+El estado Checkout acepta `domain` para resolver la tienda con identidad
+canónica, incluido el caso de un comprador sin membresía administrativa. Salas
+envía ese dominio. La compatibilidad sin dominio solo cubre tenants de una
+empresa; un tenant mixto/multiempresa requiere el dominio explícito. PayPal
+Standard sigue pendiente. Ecommerce valida la publicación Stripe contra la
+conexión de su mismo entorno y guarda condiciones sobre la conexión y su índice
+en la transacción de tienda. Esa activación requiere publicar también Ecommerce
+y mantener sus modos coincidentes; las pruebas locales no certifican cobros reales.
+El recorrido checkout → sesión simulada → evento firmado → preparación → recogida
+se verifica en DynamoDB Local con `scripts/validate_standard_preparation_local.py`;
+la variante de evento firmado live también es enteramente local, sin cobros reales.
+
 `GET /v1/companies/{company_id}/nexus/payment-providers/stripe/connection`
 devuelve una proyección sin secretos del último estado persistido. La autoridad
 usa `integrations.provider_onboarding.complete` tanto para resolver como para
@@ -82,7 +163,7 @@ Plan, fuentes, requisitos y límites en Documentation:
 Pruebas locales del módulo (sin AWS ni SQL):
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=backend/modules/0-uonify/0.3-nexus:backend/shared/tenant-security python3 -m unittest discover -s backend/modules/0-uonify/0.3-nexus/tests -p 'test_*.py'
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=backend/modules/0-uonify/0.3-nexus:backend/shared/tenant-security:backend/shared/standard-serverless python3 -m unittest discover -s backend/modules/0-uonify/0.3-nexus/tests -p 'test_*.py'
 ```
 
 El workflow vigente `deploy-nexus-backend-dev.yml` observa esta carpeta y puede
@@ -131,3 +212,5 @@ Límites: todavía no certificado con una transacción real de sandbox. Reembols
 reversos, conciliación programada y la correspondencia de dirección para Seller Protection
 no forman parte de este corte. El webhook de onboarding no activa automáticamente cuentas:
 el administrador usa Verificar cuenta. No habilitar producción a partir de pruebas simuladas.
+
+Los pedidos Standard fijan el entorno Stripe (`test` o `live`) al crearse, desde configuración del servidor. NEXUS rechaza iniciar o confirmar un cobro en otro entorno; los pedidos importados sin entorno se consideran de prueba. Cambiar a producción requiere un pedido nuevo de producción.

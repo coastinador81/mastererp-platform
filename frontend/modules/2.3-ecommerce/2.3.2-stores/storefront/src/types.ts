@@ -29,8 +29,10 @@ export type StorefrontCatalog = {
 };
 
 export type PaymentMethod = 'cash' | 'pos' | 'mobile' | 'transfer' | 'stripe' | 'paypal' | `custom:${string}`;
-export type CustomPaymentMethod = { id: string; name: string; instructions: string; enabled: boolean };
+export type ManualPaymentField = {id: string; label: string; type: 'text' | 'tel'; required: boolean};
+export type CustomPaymentMethod = { id: string; name: string; instructions: string; enabled: boolean; referenceFormat?: 'numeric' | 'text'; fields?: ManualPaymentField[] };
 export type PaymentRecipient = {
+  name?: string;
   document: string;
   phone?: string;
   bankCode: string;
@@ -38,6 +40,7 @@ export type PaymentRecipient = {
   accountNumber?: string;
   accountHolder?: string;
 };
+export type InternationalBankTransfer = {schemaVersion:2;accountHolder:string;accountDetails:string;bankAddress:string;customerInformation:string;showOnConfirmation:boolean};
 export type DiscoveryProfile = 'GENERAL' | 'GROCERY' | 'AUTOMOTIVE' | 'PHARMACY' | 'HARDWARE' | 'FASHION' | 'CUSTOM';
 export type DiscoveryConfiguration = {
   version: 1;
@@ -46,6 +49,7 @@ export type DiscoveryConfiguration = {
   searchAliases?: Record<string, string[]>;
 };
 export type StoreConfiguration = {
+  localization?: { baseLocale: string; enabledLocales: string[]; messages?: Record<string, Record<string, string>> };
   customerSupport?: { whatsapp?: string | null };
   storefrontLayout?: string;
   currency?: string;
@@ -56,7 +60,7 @@ export type StoreConfiguration = {
   paymentProviders?: Record<string, { enabled?: boolean; methods?: Record<string, boolean> }>;
   paymentDetails?: {
     mobilePayment?: PaymentRecipient | null;
-    bankTransfer?: PaymentRecipient | null;
+    bankTransfer?: PaymentRecipient | InternationalBankTransfer | null;
     customMethods?: CustomPaymentMethod[];
   };
   discovery?: DiscoveryConfiguration;

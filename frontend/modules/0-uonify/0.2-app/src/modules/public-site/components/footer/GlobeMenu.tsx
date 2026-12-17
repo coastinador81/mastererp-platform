@@ -22,7 +22,7 @@ const documentTarget = typeof document === 'undefined' ? null : document;
 /**
  * Globo «Idioma» del pie. Abre hacia arriba el menú «Idioma y accesibilidad», un diálogo no
  * modal con dos grupos rotulados:
- * - Idioma: los de AVAILABLE_LOCALES (hoy solo Español), con el activo marcado, como el
+ * - Idioma: los de AVAILABLE_LOCALES (catálogos disponibles), con el activo marcado, como el
  *   globo de Configuración;
  * - Accesibilidad: «Más contraste», «Reducir movimiento» y «Restablecer»
  *   (useAccessibilityPreferences: al instante en <html> y guardadas en la pestaña).
@@ -38,7 +38,7 @@ export function GlobeMenu() {
   const menuRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    if (open) menuRef.current?.querySelector<HTMLInputElement>('input')?.focus();
+    if (open) menuRef.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus();
   }, [open]);
 
   useEventListener('pointerdown', event => {

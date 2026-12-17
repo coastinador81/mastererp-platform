@@ -32,7 +32,7 @@ DECLARATION = {
 _KINDS = {'text_to_video': 'vídeo', 'reference_to_video': 'vídeo', 'video_generation': 'vídeo',
           'image_generation': 'imagen', 'voice_generation': 'voz en off', 'music_generation': 'música'}
 _STATES = {
-    'quoted': 'esperando que pulse «Crear»', 'creating': 'creándose',
+    'quoted': 'esperando su aprobación (un sí en el chat o «Crear»)', 'creating': 'creándose',
     'generated_delivery_pending': 'creada, guardándose en su Drive', 'expired': 'precio caducado: hay que volver a prepararla',
     'unconfirmed': 'esperando su confirmación', 'queued': 'creándose', 'running': 'creándose',
     'generating': 'creándose', 'adopting': 'guardándose', 'delivering': 'guardándose en su Drive',

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import clsx from 'clsx';
-import { Upload, X } from 'lucide-react';
+import { HardDrive, Package, Upload, X } from 'lucide-react';
 import { Button, Dialog } from '@/shared/ui';
 import {
   ESTUDIO_ELEMENT_LABELS, estudioElementHandle, ESTUDIO_ELEMENT_MAX_PHOTOS, ESTUDIO_ELEMENT_NAME_MAX, ESTUDIO_ELEMENT_TYPES,
@@ -8,6 +8,7 @@ import {
   type EstudioElement, type EstudioElementDraftErrors, type EstudioElementType, type EstudioElementsClient,
 } from '../../api/estudioElements';
 import { ESTUDIO_UPLOAD_ACCEPT, ESTUDIO_UPLOAD_MAX_MB } from '../../api/estudioUploads';
+import { EstudioDrivePhotos, EstudioProductPhotos } from './EstudioPhotoSources';
 
 interface Photo { key: number; file: File; url: string }
 
@@ -15,8 +16,8 @@ interface Photo { key: number; file: File; url: string }
 export const ESTUDIO_CHARACTER_NOTE = 'Para usar a una persona real necesitas su permiso. Solo personas adultas.';
 
 /**
- * Diálogo «Nuevo elemento» (boceto v3, paso 4.1): tipo, nombre y de 1 a 3 fotos subidas desde el equipo. «Desde
- * Drive», «Fotos de la ficha» y «genéralo con Uony» llegan en pasos posteriores y no se pintan. Valida en el cliente
+ * Diálogo «Nuevo elemento» (boceto v3, paso 4.1): tipo, nombre y de 1 a 3 fotos subidas desde el equipo. Paso 5
+ * (15-12-2026): también «Desde Drive» y «Fotos de la ficha» (EstudioPhotoSources). «Genéralo con Uony» no se pinta. Valida en el cliente
  * (el servidor vuelve a validarlo todo) y envía un único POST multipart; no llama a ningún modelo ni cobra nada.
  * Se monta al abrirse y se desmonta al cerrarse: cada apertura empieza en blanco.
  */
@@ -43,7 +44,8 @@ export function EstudioElementDialog({ client = httpEstudioElementsClient, onClo
     controller.current?.abort();
   }, []);
 
-  const choose = (list: FileList | null) => {
+  const [source, setSource] = useState<'drive' | 'product' | null>(null);
+  const choose = (list: FileList | File[] | null) => {
     const chosen = Array.from(list ?? []);
     if (input.current) input.current.value = '';
     if (!chosen.length) return;
@@ -147,6 +149,16 @@ export function EstudioElementDialog({ client = httpEstudioElementsClient, onClo
           <button type="button" className="estudio-element-upload" disabled={saving || room <= 0} onClick={() => input.current?.click()}>
             <Upload size={16} strokeWidth={1.8} aria-hidden="true" /> Subir
           </button>
+          <button type="button" className={clsx('estudio-element-upload', source === 'drive' && 'is-selected')} aria-pressed={source === 'drive'}
+            disabled={saving} onClick={() => setSource(current => (current === 'drive' ? null : 'drive'))}>
+            <HardDrive size={16} strokeWidth={1.8} aria-hidden="true" /> Desde Drive
+          </button>
+          <button type="button" className={clsx('estudio-element-upload', source === 'product' && 'is-selected')} aria-pressed={source === 'product'}
+            disabled={saving} onClick={() => setSource(current => (current === 'product' ? null : 'product'))}>
+            <Package size={16} strokeWidth={1.8} aria-hidden="true" /> Fotos de la ficha
+          </button>
+          {source === 'drive' ? <EstudioDrivePhotos room={room} onPick={choose} /> : null}
+          {source === 'product' ? <EstudioProductPhotos room={room} onPick={choose} /> : null}
           <p id={`${ids}-files-hint`} className="estudio-element-hint">JPG o PNG, hasta {ESTUDIO_UPLOAD_MAX_MB} MB cada una.</p>
           {errors.files ? <p id={errorId('files')} className="estudio-element-error">{errors.files}</p> : null}
         </fieldset>

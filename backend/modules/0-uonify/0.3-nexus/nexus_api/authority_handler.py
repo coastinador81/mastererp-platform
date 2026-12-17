@@ -1,14 +1,29 @@
 import logging
+from decimal import Decimal
 from datetime import datetime
 from uuid import UUID
 
 from tenant_security.auth import resolve_auth
+from tenant_security.http import HttpError
+from standard_serverless.store import StorageConflict, StorageNotActive
 
 from .repository import NexusRepository
 from . import paypal_repository
 
 LOGGER = logging.getLogger(__name__)
 LOGGER.setLevel(logging.INFO)
+
+
+def _rpc_value(value):
+    if isinstance(value, Decimal):
+        if not value.is_finite() or value != value.to_integral_value():
+            raise StorageNotActive('NEXUS authority requires integer minor units and counters')
+        return int(value)
+    if isinstance(value, dict):
+        return {key: _rpc_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_rpc_value(item) for item in value]
+    return value
 
 
 def _operation(command):
@@ -100,12 +115,19 @@ def lambda_handler(payload, context):
         correlation = None if webhook else _header(event, 'x-correlation-id')
         operation = _operation(command)
         with db_connection(tenant_id=tenant, correlation_id=correlation, operation=operation) as connection:
+            auth = None
             if not webhook:
                 auth = resolve_auth(event, connection, verified_claims=claims)
                 connection.execute("SELECT set_config('app.current_user_id',%s,true)", (str(auth.user_id),))
                 if command in ('checkout_start', 'checkout_status') or command.startswith('paypal_payment_'):
                     values['_claims'] = claims
-            return {'ok': True, 'value': _execute(NexusRepository(connection), command, values)}
+            from .standard_authority import dispatch
+            selected, result = dispatch(connection, auth, tenant, command, values, event, claims, correlation)
+            return {'ok': True, 'value': _rpc_value(result) if selected else _execute(NexusRepository(connection), command, values)}
+    except (HttpError, StorageConflict, StorageNotActive, PermissionError) as error:
+        code = (error.code if isinstance(error, HttpError) else 'conflict' if isinstance(error, StorageConflict)
+                else 'forbidden' if isinstance(error, PermissionError) else 'provider_configuration_required')
+        return {'ok': False, 'error': {'code': code, 'message': 'NEXUS operational request rejected'}}
     except Exception as error:
         LOGGER.exception('nexus_authority_failed command=%s sqlstate=%s', payload.get('command'), getattr(error, 'sqlstate', None))
         code = {'22023': 'invalid_request', '23505': 'conflict', '23514': 'invalid_state', '40001': 'stale_version',

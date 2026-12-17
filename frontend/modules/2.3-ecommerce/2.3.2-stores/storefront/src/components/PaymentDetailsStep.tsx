@@ -9,18 +9,22 @@ import type { PayerDetails, PaymentMethod, PaymentRecipient, StoreConfiguration 
 import { bankNameForCode, formatPagoMovilClipboard, formatTransferClipboard, parseVenezuelanDocument, VENEZUELAN_BANKS } from '../venezuelan-banks.mjs';
 import { useBrand } from '../brand';
 
-type Props={configuration?:StoreConfiguration;method:PaymentMethod;phase:'instructions'|'report';reference:string;payer:PayerDetails;total:number;onReference:(value:string)=>void;onPayer:(value:PayerDetails)=>void};
-const recipientFor=(method:PaymentMethod,configuration?:StoreConfiguration):PaymentRecipient|null|undefined=>method==='mobile'?configuration?.paymentDetails?.mobilePayment:configuration?.paymentDetails?.bankTransfer;
+type Props={configuration?:StoreConfiguration;method:PaymentMethod;phase:'instructions'|'report';reference:string;payer:PayerDetails;total:number;onReference:(value:string)=>void;onPayer:(value:PayerDetails)=>void;showValidation?:boolean;referenceOnly?:boolean;referenceText?:boolean};
+const recipientFor=(method:PaymentMethod,configuration?:StoreConfiguration):PaymentRecipient|null|undefined=>{const recipient=method==='mobile'?configuration?.paymentDetails?.mobilePayment:configuration?.paymentDetails?.bankTransfer;return recipient&&'schemaVersion' in recipient?null:recipient;};
 const amount=(total:number,configuration?:StoreConfiguration)=>{const rate=Number(configuration?.exchangeRate?.rate);return Number.isFinite(rate)&&rate>0?total*rate:null;};
 
 
-export function PaymentDetailsStep({configuration,method,phase,reference,payer,total,onReference,onPayer}:Props){
+export function PaymentDetailsStep({configuration,method,phase,reference,payer,total,onReference,onPayer,showValidation=true,referenceOnly=false,referenceText=false}:Props){
   const brand=useBrand();
   const recipient=recipientFor(method,configuration),amountVes=amount(total,configuration),[copied,setCopied]=useState(''),clean=cleanPayer(method,payer),invalid=payerError(method,clean);
   const all=useMemo(()=>recipient&&amountVes!=null?(method==='mobile'?formatPagoMovilClipboard({bankCode:recipient.bankCode,phone:recipient.phone||'',document:recipient.document,amount:amountVes}):formatTransferClipboard({accountNumber:recipient.accountNumber||'',document:recipient.document,amount:amountVes})):null,[amountVes,method,recipient]);
   useEffect(()=>{if(!copied)return;const timer=setTimeout(()=>setCopied(''),1800);return()=>clearTimeout(timer);},[copied]);
   const copy=async(label:string,value:string)=>{try{await copyText(value);setCopied(`${label} copiado`);}catch{setCopied('No se pudo copiar. Mantén pulsado el dato.');}};
   if(!recipient)return <Text style={styles.error}>La tienda no tiene configurados los datos de este método de pago.</Text>;
+  if(phase==='report' && referenceOnly)return <View style={styles.wrap}>
+    <Text style={styles.reportHint}>{referenceText ? 'Si tu banco te proporcionó una referencia, puedes escribirla aquí.' : 'Busca el número de referencia en el comprobante de tu banco e introdúcelo aquí para registrar el pago que realizaste.'}</Text>
+    <Field label={referenceText?'Referencia (opcional)':'Número de referencia'} value={reference} onChangeText={value=>onReference(referenceText?value:value.replace(/\D/g,''))} inputMode={referenceText?'text':'numeric'} maxLength={referenceText?80:40} placeholder="Ej. 12345678" autoFocus />
+  </View>;
   const parsed=parseVenezuelanDocument(recipient.document),bank=bankNameForCode(recipient.bankCode,recipient.bankName);
   if(phase==='report')return <View style={styles.wrap}>
     <View><Text style={styles.title}>Confirma el pago realizado</Text><Text style={styles.reportHint}>Estos datos permitirán que Finanzas valide tu pago.</Text></View>
@@ -34,7 +38,7 @@ export function PaymentDetailsStep({configuration,method,phase,reference,payer,t
       {method==='mobile'?<Field label="Teléfono desde el que pagaste" value={payer.phone||''} onChangeText={phone=>onPayer({...payer,phone})} inputMode="tel" maxLength={14} placeholder="Ej. 04121234567"/>:null}
       {method==='transfer'?<Field label="Titular de la cuenta (opcional)" value={payer.holder||''} onChangeText={holder=>onPayer({...payer,holder})} maxLength={120} placeholder="Nombre y apellido"/>:null}
       <Field label="Número de referencia" value={reference} onChangeText={value=>onReference(value.replace(/\D/g,''))} inputMode="numeric" maxLength={40} placeholder="Ej. 12345678"/>
-      {invalid?<Text style={styles.error}>{invalid}</Text>:null}
+      {showValidation&&invalid?<Text style={styles.error}>{invalid}</Text>:null}
     </View>
   </View>;
   return <View style={styles.wrap}>

@@ -1,8 +1,10 @@
 import type { Account, AccountPatch, LanguageCode } from './types';
 
-/** Idiomas de la interfaz. De momento solo hay español de España. */
+/** Idiomas de la interfaz. Español regional y portugués de Portugal; inglés pendiente de catálogo. */
 export const LANGUAGE_OPTIONS: ReadonlyArray<{ value: LanguageCode; label: string; disabled?: boolean }> = [
   { value: 'es-ES', label: 'Español (España)' },
+  { value: 'es-VE', label: 'Español (Venezuela)' },
+  { value: 'pt-PT', label: 'Português (Portugal)' },
   { value: 'en', label: 'English', disabled: true },
 ];
 

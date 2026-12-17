@@ -3,18 +3,22 @@ import {paypalDestination, paypalRequest, paypalReturn} from './api/paypalOnboar
 
 const labels = {CONNECTED: 'Cuenta verificada', ACTION_REQUIRED: 'Autorización pendiente',
   DISCONNECTED: 'Sin conexión', EXPIRED: 'Autorización vencida', ERROR: 'Requiere atención'};
-export default function PayPalConnectionPanel({workspace, canManage, eligibility}) {
-  const [connection, setConnection] = useState(null), [busy, setBusy] = useState(true);
+export default function PayPalConnectionPanel({workspace, canManage, eligibility, connection: suppliedConnection, onChanged, ActionButton = 'button'}) {
+  const managed = suppliedConnection !== undefined;
+  const [localConnection, setLocalConnection] = useState(null), [busy, setBusy] = useState(!managed);
+  const connection = managed ? suppliedConnection : localConnection;
+  const setConnection = value => { if (managed) onChanged?.(value); else setLocalConnection(value); };
   const [consent, setConsent] = useState(false), [error, setError] = useState('');
   const [confirm, setConfirm] = useState(false);
   const alive = useRef(false), lock = useRef(false);
   useEffect(() => {
     alive.current = true;
+    if (managed) return () => {alive.current = false;};
     paypalRequest(workspace, '/connection').then(value => {if (alive.current) setConnection(value);})
       .catch(() => {if (alive.current) setError('No pudimos consultar PayPal. Vuelve a abrir la conexión para reintentar.');})
       .finally(() => {if (alive.current) setBusy(false);});
     return () => {alive.current = false;};
-  }, []);
+  }, [managed]);
   const run = async action => {
     if (lock.current || !canManage) return;
     lock.current = true; setBusy(true); setError('');
@@ -33,7 +37,7 @@ export default function PayPalConnectionPanel({workspace, canManage, eligibility
     if (returned) {
       const url = new URL(location.href);
       for (const key of ['paypal_state', 'paypal_company', 'merchantId', 'merchantIdInPayPal', 'permissionsGranted', 'consentStatus', 'accountStatus', 'isEmailConfirmed']) url.searchParams.delete(key);
-      history.replaceState(null, '', url.pathname + url.search + '#/payments');
+      history.replaceState(null, '', (workspace.returnPath || url.pathname) + url.search + (workspace.returnPath ? '' : '#/payments'));
     }
   });
   const start = () => run(async () => {
@@ -60,10 +64,10 @@ export default function PayPalConnectionPanel({workspace, canManage, eligibility
     {connection?.account_last4 ? <p>Cuenta terminada en {connection.account_last4}</p> : null}
     {error ? <p className="nexus-dialog-note is-error" role="alert">{error}</p> : null}
     {canManage && connection ? <>
-      {connection.status !== 'CONNECTED' ? <><label><input type="checkbox" checked={consent} disabled={busy} onChange={event => setConsent(event.target.checked)}/> Autorizo compartir con PayPal los datos necesarios para iniciar la vinculación de esta empresa.</label><button type="button" className="nexus-primary" disabled={busy || !consent} onClick={start}>Continuar en PayPal</button></> : null}
-      {connection.status !== 'DISCONNECTED' ? <button type="button" disabled={busy} onClick={verify}>Verificar cuenta en PayPal</button> : null}
-      {connection.version && connection.status !== 'DISCONNECTED' ? <button type="button" disabled={busy} onClick={() => setConfirm(true)}>Desconectar de Uonify</button> : null}
-      {confirm ? <div><p>Se deshabilitará PayPal en las tiendas de esta empresa. Puedes revocar también el permiso desde tu cuenta PayPal.</p><button type="button" disabled={busy} onClick={disconnect}>Confirmar desconexión</button><button type="button" disabled={busy} onClick={() => setConfirm(false)}>Cancelar</button></div> : null}
+      {connection.status !== 'CONNECTED' ? <><label><input type="checkbox" checked={consent} disabled={busy} onChange={event => setConsent(event.target.checked)}/> Autorizo compartir con PayPal los datos necesarios para iniciar la vinculación de esta empresa.</label><ActionButton type="button" className="nexus-primary" disabled={busy || !consent} onClick={start}>Continuar en PayPal</ActionButton></> : null}
+      {connection.status !== 'DISCONNECTED' ? <ActionButton type="button" disabled={busy} onClick={verify}>Verificar cuenta en PayPal</ActionButton> : null}
+      {connection.version && connection.status !== 'DISCONNECTED' ? <ActionButton type="button" disabled={busy} onClick={() => setConfirm(true)}>Desconectar de Uonify</ActionButton> : null}
+      {confirm ? <div><p>Se deshabilitará PayPal en las tiendas de esta empresa. Puedes revocar también el permiso desde tu cuenta PayPal.</p><ActionButton type="button" disabled={busy} onClick={disconnect}>Confirmar desconexión</ActionButton><ActionButton type="button" disabled={busy} onClick={() => setConfirm(false)}>Cancelar</ActionButton></div> : null}
     </> : null}
   </section>;
 }

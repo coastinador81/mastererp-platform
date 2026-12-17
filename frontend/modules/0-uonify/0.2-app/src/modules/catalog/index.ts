@@ -33,3 +33,4 @@ export type { ProductPreparation, PreparationUpdate, PreparationSection, Prepara
 export { getAmazonRequirements, amazonRequirementsKey } from './api/amazonRequirements';
 export type { AmazonReasoning, AmazonRequirements } from './api/amazonRequirements';
 export { AmazonReasoningStatus } from './components/AmazonReasoningStatus';
+export { listProducts } from './api/products';

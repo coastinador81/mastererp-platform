@@ -234,3 +234,29 @@ def test_catalog_passes_only_supported_routes_for_active_company(environment, er
         assert client.get(base + '?limit=15', headers=headers).status_code == 200
         assert client.patch(base + '/bebidas', headers=headers, json={'version': 1}).status_code == 403
         assert upstream.request.call_args.args[1].endswith('/v1/catalog/categories/bebidas')
+
+
+def test_nexus_proxy_is_scoped_and_does_not_require_ecommerce(environment, erp, monkeypatch):
+    config, google, db = environment
+    erp.contexts[TENANT] = (['uonify.core'], [{'id': COMPANY, 'name': 'Nexus'}])
+    erp.permissions = ['uonify.connections.manage']
+    upstream = Mock()
+    upstream.request.return_value = httpx.Response(200, json={'status': 'DISCONNECTED'})
+    monkeypatch.setattr(ecommerce_routes, 'http_client', lambda: nullcontext(upstream))
+    base = f'/api/nexus/v1/companies/{COMPANY}/nexus/payment-providers'
+    headers = {'X-Tenant-Id': TENANT, 'Idempotency-Key': 'nexus-test-review'}
+    with client_for(config, google) as client:
+        ready(client, google, db)
+        connect(client, erp)
+        response = client.get(base + '/stripe/connection', headers=headers)
+        assert response.status_code == 200, response.text
+        assert upstream.request.call_args.kwargs['timeout'] == 20.0
+        assert client.post(base + '/stripe/onboarding', headers=headers, json={'setup_mode': 'CREATE_NEW'}).status_code == 200
+        assert upstream.request.call_args.kwargs['headers']['Idempotency-Key'] == headers['Idempotency-Key']
+        upstream.request.reset_mock()
+        assert client.get(base.replace(COMPANY, OTHER_COMPANY), headers=headers).status_code == 409
+        assert client.post(base + '/webhooks', headers=headers, json={}).status_code == 404
+        assert client.post(base + '/stripe/onboarding', headers={**headers, 'Origin': 'https://other.example'}, json={}).status_code == 403
+        erp.permissions = []
+        assert client.get(base, headers=headers).status_code == 403
+        upstream.request.assert_not_called()

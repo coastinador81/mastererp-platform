@@ -1,5 +1,6 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
+import { useTranslation } from '@/shared/i18n';
 import { closeAccountMenu, closeNavDrawer, closeServices, setChatPanel, startNewThread, returnToChat } from '../hooks/actions';
 import { setUi, useRegisterRef, useUiStore } from '../hooks/uiStore';
 import { useWorkspaceRoute } from '../hooks/useWorkspaceRoute';
@@ -25,6 +26,7 @@ import '../styles/07-header-limit.css';
  * móvil, el logotipo pasa a su isotipo para que todo quepa (ver 07-header-tools.css).
  */
 export function Topbar({ layout = chatLayout({ service: null, centred: true, narrow: false, sheetOpen: false, collapsed: false }), inert, preparing = false, accountMenu }: { layout?: ChatLayout; inert: boolean; preparing?: boolean; accountMenu?: ReactNode }) {
+  const { t } = useTranslation();
   const { service, pathname } = useWorkspaceRoute();
   const page = service ? null : workspacePageOf(pathname);
   const servicesOpen = useUiStore(state => state.servicesOpen);
@@ -66,12 +68,12 @@ export function Topbar({ layout = chatLayout({ service: null, centred: true, nar
         {!preparing && service ? (
           <span className="topbar-module" id="topbar-module">
             <img src={serviceIcon(service)} width={22} height={22} alt="" />
-            <strong>{SERVICES[service].name}</strong>
+            <strong>{t('services.' + service) === 'services.' + service ? SERVICES[service].name : t('services.' + service)}</strong>
           </span>
         ) : !preparing && page ? (
           <span className="topbar-module topbar-page" id="topbar-module">
             <SettingsIcon />
-            <strong>{page.name}</strong>
+            <strong>{t('pages.' + page.id) === 'pages.' + page.id ? page.name : t('pages.' + page.id)}</strong>
           </span>
         ) : null}
       </div>
@@ -84,7 +86,7 @@ export function Topbar({ layout = chatLayout({ service: null, centred: true, nar
         }}
       />
       <div className="topbar-right">
-        {!preparing && (service || page) && <button type="button" className="workspace-return-chat" onClick={returnToChat} aria-label="Volver al chat" title="Volver al chat sin perder la conversación"><ChatPanelIcon /><span>Volver al chat</span></button>}
+        {!preparing && (service || page) && <button type="button" className="workspace-return-chat" onClick={returnToChat} aria-label={t('workspace.returnChat')} title={t('workspace.returnChatHint')}><ChatPanelIcon /><span>{t('workspace.returnChat')}</span></button>}
         <span className="active-service-label" id="active-service-label" />
         <button
           ref={chatToggle}
@@ -109,8 +111,8 @@ export function Topbar({ layout = chatLayout({ service: null, centred: true, nar
           className="services-trigger"
           id="services-trigger"
           type="button"
-          aria-label="Abrir servicios de Uonify"
-          data-tooltip="Servicios de Uonify"
+          aria-label={t('workspace.openServices')}
+          data-tooltip={t('workspace.services')}
           data-tooltip-pos="below"
           aria-expanded={servicesOpen}
           aria-controls="services-menu"

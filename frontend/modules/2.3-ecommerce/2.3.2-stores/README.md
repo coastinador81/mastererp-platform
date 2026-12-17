@@ -51,3 +51,55 @@ Aplicar el [estándar UX/UI de MasterERP](../../../../docs/UX_UI_STANDARD.md) an
 
 Esta sección orienta el diseño; no acredita implementación ni añade requisitos funcionales. Ver la guía para composición aplicable, pruebas y variantes justificadas.
 <!-- ux-ui-standard:end -->
+
+
+## Configuración de idiomas de tienda (14-12-2026)
+
+La configuración JSON existente incorpora `localization` con `baseLocale`,
+`enabledLocales` y `messages` opcional (personalizaciones por idioma/ID).
+Actualmente admite es-ES, es-VE y pt-PT; el idioma base debe estar habilitado.
+La API valida POST y PATCH antes de persistir y conserva autorización/versionado.
+No requiere migración SQL, otra tabla ni endpoint. La configuración no selecciona
+país ni moneda. Los textos compartidos pertenecen a Platform/Ecommerce, no se
+duplican en cada tienda. Límite de personalizaciones: 500 entradas por idioma,
+4000 caracteres por entrada y 256 KiB total.
+
+El editor se integra en Configuración de tienda y permite comparar original con
+destino, personalizar, buscar pendientes y manejar lotes JSON. La traducción
+completa de administración y la propagación del idioma del alta siguen pendientes;
+esta primera integración no habilita una administración enteramente portuguesa.
+Ver `storefront/README.md` en frontend para comandos y pruebas pendientes.
+
+## Traducciones por tienda
+
+La página Tiendas → Traducciones (`/espacio/ecommerce/traducciones`) aparece
+debajo de Entrega por tienda. Reutiliza el catálogo canónico, la selección de
+tienda y el PATCH versionado con permisos Ecommerce; solo modifica localization,
+conservando pagos, marca y entrega. La configuración general ya no incluye el
+editor ni sobrescribe los idiomas al guardar. El alta conserva la elección inicial.
+Los controles usan las clases y tokens administrativos compartidos.
+
+La transferencia bancaria actual conserva el contrato venezolano (documento
+V/E/J/G, código de cuatro dígitos y cuenta numérica); no admite IBAN portugués.
+El formulario valida ese contrato antes del PATCH. No introducir datos ficticios
+para sortearlo; los cobros al recoger pueden habilitarse sin transferencia.
+
+Los métodos manuales se crean con nombre e instrucciones propios y hasta cinco
+campos del comprador (texto/teléfono internacional, opcionales u obligatorios).
+La referencia continúa siendo obligatoria; los nuevos métodos admiten letras y
+números y los antiguos conservan formato numérico. Pago Móvil solo aparece como
+configuración heredada cuando la tienda ya la tiene, con nombre visible editable.
+No se migra ni elimina su identidad interna. La tarjeta del método personalizado
+explica la revisión manual y permanece separada de los proveedores automáticos.
+Requiere Database 192 y la API antes de publicar el frontend.
+
+## Origen de traducciones y datos bancarios
+
+La página Traducciones mantiene español como origen y portugués como destino
+inicial para Salas; el idioma base publicado de la tienda sigue siendo pt-PT.
+La barra de importación/exportación usa controles compactos, sin el input de
+archivo nativo extendido. Transferencia bancaria admite el formulario
+internacional dentro del método existente. Una configuración bancaria heredada
+se conserva hasta pulsar Actualizar datos bancarios al formato internacional.
+El plazo automático de reserva no se publica como opción: aún no existe un
+proceso automático que cancele pedidos por vencimiento.

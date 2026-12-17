@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from '@/shared/api/client';
+import { setLocale } from '@/shared/i18n';
 import { Button, Field, Input, Select, toast } from '@/shared/ui';
 import { settingsKeys } from '../../api/endpoints';
 import { patchAccount } from '../../api/settingsApi';
@@ -44,6 +45,7 @@ function AccountDetails({ account }: { account: Account }) {
     mutationFn: patchAccount,
     onSuccess: next => {
       client.setQueryData<Account>(settingsKeys.account, next);
+      setLocale(next.language);
       toast.success('Cambios guardados');
     },
     onError: reason => toast.error('No se han podido guardar los cambios', { description: errorMessage(reason) }),

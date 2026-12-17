@@ -1,0 +1,10 @@
+/* Keep long-press available to the cart gesture, not the browser image menu. */
+[data-product-drag-surface="true"],
+[data-product-drag-surface="true"] * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+[data-product-drag-surface="true"] img {
+  -webkit-user-drag: none;
+}

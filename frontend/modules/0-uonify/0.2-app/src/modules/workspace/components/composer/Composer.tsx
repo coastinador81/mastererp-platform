@@ -21,6 +21,7 @@ import { Attachments, MoreButton, MoreMenu } from './MoreMenu';
 import { UsagePanel, UsageTrigger } from './Usage';
 import { ContextUsage } from './ContextUsage';
 import { useElementMentions } from './ElementMentions';
+import { useSkillCommands } from './SkillCommands';
 import { EstudioNextPiece } from './EstudioNextPiece';
 import { submitPendingFirstIntent } from '../../hooks/initialIntent';
 import { acknowledgePendingPrompt } from '@/modules/auth';
@@ -81,6 +82,7 @@ function ReadyComposer() {
   const form = useRef<HTMLFormElement>(null);
   const draft = useRef<HTMLTextAreaElement>(null);
   const mentions = useElementMentions(draft, shownText, value => useComposerStore.getState().setDraft(value));
+  const commands = useSkillCommands(draft, shownText, value => useComposerStore.getState().setDraft(value), !spokenText);
   const usageTrigger = useRef<HTMLButtonElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const id = useId().replace(/:/g, '');
@@ -189,6 +191,7 @@ function ReadyComposer() {
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (mentions.onKeyDown(event)) return;
+    if (commands.onKeyDown(event)) return;
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     form.current?.requestSubmit();
@@ -221,6 +224,7 @@ function ReadyComposer() {
         onClick={mentions.track}
       />
       {mentions.menu}
+      {commands.menu}
       <Attachments />
       <div className="composer-bottom">
         <MoreButton buttonRef={moreButton} menuId={moreMenuId} />

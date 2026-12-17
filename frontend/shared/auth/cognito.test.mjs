@@ -265,3 +265,14 @@ test('concurrent callback initialization exchanges a PKCE code only once', async
   assert.equal(calls,1);
   clearSession();
 });
+
+test('Google requests account selection without changing PKCE or callback', async () => {
+  const request=await authorizationRequest(config,{identityProvider:'Google',prompt:'select_account'});
+  const url=new URL(request.url);
+  assert.equal(url.searchParams.get('identity_provider'),'Google');
+  assert.equal(url.searchParams.get('prompt'),'select_account');
+  assert.equal(url.searchParams.get('redirect_uri'),config.callbackUrl);
+  assert.equal(url.searchParams.get('code_challenge_method'),'S256');
+  assert.equal(url.searchParams.get('code_challenge'),await pkceChallenge(request.verifier));
+  assert.equal(url.searchParams.has('login_hint'),false);
+});

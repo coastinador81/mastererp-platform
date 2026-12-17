@@ -56,7 +56,7 @@ function metaLine(card: EstudioCard): string {
   const parts: string[] = [];
   if (m.format) parts.push(m.format);
   if (m.scenes) parts.push(`${m.scenes} ${m.scenes === 1 ? 'escena' : 'escenas'}`);
-  if (m.durationSec) parts.push(`${m.durationSec} s`);
+  if (m.durationSec) parts.push(`${m.durationSec.toLocaleString('es-ES')} s`);
   if (m.aspect) parts.push(m.aspect);
   if (m.resolution) parts.push(m.resolution);
   parts.push(engineLabel(card));
@@ -128,6 +128,8 @@ export interface EstudioPlanState { busy?: boolean; note?: string }
  *  bajo los metadatos. Sin ellas, la tarjeta de resultado es la de siempre. */
 export interface EstudioResultState {
   publish?: boolean;
+  /** false: sin «Cambiar una escena» (el vídeo unido de un proyecto se cambia desde sus escenas). */
+  change?: boolean;
   note?: string;
   /** «Guardar en Drive» (11-12-2026): opcional, la pieza ya está en su Google Cloud. */
   onSaveDrive?: () => void;
@@ -307,7 +309,8 @@ export function ConversationEstudioCard({ card, active, handlers, planState, res
           {card.cloudFolderUrl ? (
             <a className="estudio-secondary" href={card.cloudFolderUrl} target="_blank" rel="noopener noreferrer"><Icon name="external-link" size={14} /> Abrir carpeta en Cloud</a>
           ) : null}
-          <button type="button" className="estudio-secondary" onClick={onChange}><Icon name="refresh-cw" size={14} /> Cambiar una escena</button>
+          {resultState?.change === false ? null
+            : <button type="button" className="estudio-secondary" onClick={onChange}><Icon name="refresh-cw" size={14} /> Cambiar una escena</button>}
           {/* «Abrir en Estudio» RETIRADO (29-10, decisión del dueño): el Estudio vive en el chat (no hay vista de módulo
               ni deep-link de la pieza), así que no tiene destino; y el modal ampliado debe abrirse SOLO con el botón ⤢.
               Reactivar como navegación al módulo Estudio cuando exista una vista de la pieza. */}

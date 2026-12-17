@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import struct
+from dataclasses import replace
 import zlib
 from hashlib import sha256
 from pathlib import Path
@@ -127,6 +128,10 @@ def test_the_card_is_card_safe_free_and_carries_only_an_opaque_token():
     assert card['maxEur'] == '0' and card['quoteId'] == montage_id and card['meta']['format'] == 'Montaje'
     assert all(piece['jobId'] not in json.dumps(card) for piece in pieces)
     assert 'no tiene coste' in montage_reply('Un plano con música', pieces)
+    # 17-12: la pieza de una escena se nombra por su escena; la que no tiene escena sigue «Pieza N».
+    named = [{**pieces[0], 'label': 'Escena 2 · Detalle de la esfera'}, pieces[1]]
+    scenes = montage_card('estudio-clip:hilo-1', montage_id, 'Anuncio', 'Un plano con música.', named)['scenes']
+    assert [s['subtitle'] for s in scenes] == ['Escena 2 · Detalle de la esfera', 'Pieza 2']
 
 
 # --- Estado y ejecución ---------------------------------------------------------------------------------------
@@ -181,19 +186,20 @@ class _Lambda:
         return {'Payload': SimpleNamespace(read=lambda: body)}
 
 
-class _Drive:
-    def __init__(self):
-        self.uploads = []
+class _Session:
+    """Google Cloud Storage falso: create-only (ifGenerationMatch=0) como el de verdad."""
 
-    def folder(self, token):
-        return 'carpeta'
+    def __init__(self, taken=(), status=None):
+        self.taken, self.status, self.uploads = set(taken), status, []
 
-    def reserve_id(self, token):
-        return 'reservado123456'
-
-    def upload(self, token, folder, identifier, name, mime, content):
-        self.uploads.append((folder, identifier, name, mime, len(content)))
-        return {'id': identifier}
+    def post(self, url, params, headers, data, timeout):
+        self.uploads.append((url, params['name'], headers['Content-Type'], len(data)))
+        assert params['ifGenerationMatch'] == '0' and headers['Authorization'] == 'Bearer c'
+        if self.status:
+            return SimpleNamespace(status_code=self.status)
+        if params['name'] in self.taken:
+            return SimpleNamespace(status_code=412)
+        return SimpleNamespace(status_code=200, json=lambda: {'name': params['name'], 'generation': '77'})
 
 
 def _adopted(monkeypatch, files):
@@ -207,26 +213,55 @@ def _adopted(monkeypatch, files):
     return adopted
 
 
-def test_run_montage_uploads_measured_pieces_invokes_the_engine_and_delivers_to_drive(monkeypatch):
+def test_run_montage_uploads_measured_pieces_invokes_the_engine_and_saves_to_the_client_cloud(monkeypatch):
     frame = bytes.fromhex('fffb9064') + b'\x00' * 413
     adopted = _adopted(monkeypatch, [('video', 'video/mp4', _mp4(8, 1280, 720)), ('image', 'image/png', _png(1280, 720)),
                                      ('music', 'audio/mpeg', frame * 1200)])
-    store, s3, lam, drive = _Store({'id': str(uuid4()), 'title': 'Anuncio del reloj'}), _S3(b'mp4' * 10), _Lambda(), _Drive()
-    result = runner.run_montage(record=store.record, adopted=adopted, cloud_token='c', drive_token='d', drive=drive,
-                                store=store, session=object(), clients=(s3, lam))
-    assert result == {'fileId': 'reservado123456', 'seconds': 11.0}
+    monkeypatch.setattr(runner, 'today', lambda: '2026-12-16')
+    pieces = [piece for piece, _found in adopted]
+    store, s3, lam = _Store({'id': str(uuid4()), 'title': 'Anuncio del reloj', 'pieces': pieces}), _S3(b'mp4' * 10), _Lambda()
+    session = _Session(taken={'montaje/anuncio-del-reloj_2026-12-16.mp4'})
+    result = runner.run_montage(record=store.record, adopted=adopted, cloud_token='c',
+                                store=store, session=session, clients=(s3, lam))
     assert len(s3.objects) == 3 and len(lam.events) == 1
-    assert drive.uploads == [('carpeta', 'reservado123456', 'uony-montaje-Anuncio-del-reloj.mp4', 'video/mp4', 30)]
-    assert store.record['state'] == 'delivering' and store.record['reservedFileId'] == 'reservado123456'
+    assert result['seconds'] == 11.0
+    assert result['cloud'] == {'bucket': 'bucket-cliente', 'name': 'montaje/anuncio-del-reloj_2026-12-16-2.mp4',
+                               'generation': '77', 'size': 30}
+    assert [u[1] for u in session.uploads] == ['montaje/anuncio-del-reloj_2026-12-16.mp4',
+                                              'montaje/anuncio-del-reloj_2026-12-16-2.mp4']
+    assert '/b/bucket-cliente/o' in session.uploads[0][0] and store.record['state'] == 'delivering'
+    assert store.record['progress'] == {'piece': 3, 'of': 3, 'kind': 'music'}
+    assert store.record['pieces'] == pieces  # el avance no pisa la lista de piezas del montaje
+    assert {'piece': 3, 'pieces': 3, 'pieceKind': 'music'}.items() <= view(store.record).items()
+
+
+def test_a_cloud_that_refuses_the_upload_asks_to_reconnect(monkeypatch):
+    adopted = _adopted(monkeypatch, [('video', 'video/mp4', _mp4(8, 1280, 720))])
+    store = _Store({'id': str(uuid4()), 'title': 'X'})
+    with pytest.raises(runner.MontageRunError) as raised:
+        runner.run_montage(record=store.record, adopted=adopted, cloud_token='c', store=store,
+                           session=_Session(status=403), clients=(_S3(b'mp4'), _Lambda()))
+    assert raised.value.code == 'reconnect'
 
 
 def test_an_engine_failure_is_reported_without_delivering(monkeypatch):
     adopted = _adopted(monkeypatch, [('video', 'video/mp4', _mp4(8, 1280, 720))])
-    store, drive = _Store({'id': str(uuid4()), 'title': 'X'}), _Drive()
+    store, session = _Store({'id': str(uuid4()), 'title': 'X'}), _Session()
     with pytest.raises(runner.MontageRunError):
-        runner.run_montage(record=store.record, adopted=adopted, cloud_token='c', drive_token='d', drive=drive,
-                           store=store, session=object(), clients=(_S3(b''), _Lambda(ok=False)))
-    assert drive.uploads == []
+        runner.run_montage(record=store.record, adopted=adopted, cloud_token='c',
+                           store=store, session=session, clients=(_S3(b''), _Lambda(ok=False)))
+    assert session.uploads == []
+
+
+def test_a_ready_montage_in_the_cloud_offers_its_media_and_folder():
+    saved = {'bucket': 'b-cliente', 'name': 'montaje/x_2026-12-16.mp4', 'generation': '1', 'project': 'p-1'}
+    shown = view({'state': 'ready', 'cloud': saved, 'seconds': 12})
+    assert shown['hasMedia'] is True and shown['fileId'] is None
+    assert shown['folderUrl'] == 'https://console.cloud.google.com/storage/browser/b-cliente/montaje?project=p-1'
+    assert view({'state': 'ready', 'fileId': 'drive1'})['hasMedia'] is False
+    running = view({'state': 'running', 'updatedAt': 9e12, 'pieces': [{'kind': 'video'}],
+                    'progress': {'piece': 1, 'of': 2, 'kind': 'video'}})
+    assert (running['piece'], running['pieces'], running['pieceKind']) == (1, 2, 'video')
 
 
 def test_a_piece_whose_drive_copy_is_pending_can_still_be_montaged():
@@ -240,3 +275,25 @@ def test_montage_reply_wording():
     two = montage_reply('Reloj', [{'kind': 'image'}, {'kind': 'video'}, {'kind': 'music'}])
     assert 'Un solo plano.' in one and 'Uno' not in one
     assert 'Une 2 planos seguidos con la música debajo.' in two
+
+
+def test_recortar_places_only_the_chosen_span_and_passes_the_lambda_contract():
+    # Paso 7 (15-12-2026): una escena recortada de 2 s a 6,5 s entra con sourceIn/sourceOut y dura 4,5 s.
+    first = _piece('video', 8.0)
+    cut = replace(_piece('video', 8.0), trim_in=2.0, trim_out=6.5)
+    event, total = _event([first, cut])
+    assert contrato.validar(event) is event
+    assert total == 12.5
+    places = [c['params'] for c in event['controlDocument']['commands'] if c['id'] == 'timeline.place']
+    assert 'sourceIn' not in places[0]
+    assert (places[1]['seconds'], places[1]['sourceIn'], places[1]['sourceOut']) == (8.0, 2 * plan.TICKS,
+                                                                                     round(6.5 * plan.TICKS))
+    assert places[1]['duration'] == places[1]['sourceOut'] - places[1]['sourceIn']
+
+
+def test_a_trim_beyond_the_clip_is_clamped_and_a_too_short_one_fails_closed():
+    long_cut = replace(_piece('video', 6.0), trim_in=1.0, trim_out=9.0)
+    _event_, total = _event([long_cut])
+    assert total == 5.0
+    with pytest.raises(plan.MontagePlanError):
+        _event([replace(_piece('video', 6.0), trim_in=5.8, trim_out=6.0)])

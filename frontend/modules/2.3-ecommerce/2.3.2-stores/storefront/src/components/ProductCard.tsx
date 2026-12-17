@@ -55,7 +55,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     try {
       add(product, 1, variant);
       feedback.showCartForLine(lineKey);
-      feedback.showToast(t('Adicionado ao carrinho', 'Agregado al carrito'));
+      feedback.showToast(t("storefront.90fd61546d5130e338bb"));
       setTimeout(() => {
         feedback.releaseAdd(lineKey);
         addLock.current = false;
@@ -65,7 +65,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       feedback.releaseAdd(lineKey);
       addLock.current = false;
       setAdding(false);
-      feedback.showToast(t('Não foi possível adicionar o produto. Tente novamente.', 'No se pudo agregar el producto. Inténtalo de nuevo.'), 'error');
+      feedback.showToast(t("storefront.c5617953180938d15295"), 'error');
     }
   }, [add, available, cartQuantity, stock, feedback, image, lineKey, product, variant]);
   const addOne = (event: GestureResponderEvent) => { event.stopPropagation(); performAdd(true); };
@@ -92,7 +92,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       setDragArmed(true);
       suppressProductTap();
       feedback.startDrag(holdPoint.current, image || undefined);
-      feedback.showToast(t('Deslize para cima para adicionar ao carrinho.', 'Desliza hacia arriba para agregar al carrito.'));
+      feedback.showToast(t("storefront.0844bd813b3da8b8064b"));
     }, 480);
   }, [available, feedback, image, suppressProductTap]);
   const endHold = useCallback(() => {
@@ -197,7 +197,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
           label={searchResult.favorite ? `Remover ${name} dos favoritos` : `Guardar ${name} nos favoritos`}
           onPress={() => {
             searchResult.toggleFavorite();
-            feedback.showToast(searchResult.favorite ? t('Removido dos favoritos','Quitado de favoritos') : t('Guardado nos favoritos','Agregado a favoritos'));
+            feedback.showToast(searchResult.favorite ? t("storefront.490a30cb9582c676a7b2") : t("storefront.eb38a68cad00baf5ad64"));
           }} />
       </View>
       {presentation && <Text style={styles.searchDescription}>{presentation}</Text>}
@@ -254,10 +254,10 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     </View>
   </View>
     {cartQuantity > 0 && feedback.lastCartLine === lineKey && <Pressable style={styles.inlineCart}
-      accessibilityRole="link" accessibilityLabel={t('Ver carrinho', 'Ver carrito')} onPress={() => router.push('/cart')}>
+      accessibilityRole="link" accessibilityLabel={t("storefront.6a6abb4c1d45ac8ac24a")} onPress={() => router.push('/cart')}>
       <Ionicons name="bag-handle-outline" size={18} color={brand.primaryDark} />
-      <View style={styles.inlineCartCopy}><Text style={[styles.inlineCartTitle, { color: brand.primaryDark }]}>{t('Ver carrinho', 'Ver carrito')}</Text>
-        <Text style={styles.inlineCartCount}>{cart.reduce((sum, line) => sum + line.quantity, 0)} {t('produtos', 'productos')}</Text></View>
+      <View style={styles.inlineCartCopy}><Text style={[styles.inlineCartTitle, { color: brand.primaryDark }]}>{t("storefront.6a6abb4c1d45ac8ac24a")}</Text>
+        <Text style={styles.inlineCartCount}>{cart.reduce((sum, line) => sum + line.quantity, 0)} {t("storefront.b177fb4a3b85f78dca7c")}</Text></View>
       <Text accessibilityLiveRegion="polite" style={[styles.inlineCartTitle, { color: brand.primaryDark }]}>{money(cart.reduce((sum, line) => sum + cartLinePrice(line) * line.quantity, 0))}</Text>
     </Pressable>}
   </View>;
@@ -269,14 +269,14 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
           <ProductImage uri={image} style={styles.image} iconSize={48} />
           {onOffer ? <View style={[styles.offer, { backgroundColor: '#F7F8FA' }]}><Text style={[styles.offerText, { color: colors.offer }]}>{discount > 0 ? `-${discount}%` : 'Oferta'}</Text></View> : null}
         </Pressable>
-        <Pressable ref={addButtonRef} style={[styles.addButton, adding && styles.adding]} onPress={addOne} disabled={!available || adding} accessibilityRole="button" accessibilityLabel={available ? `${t('Adicionar', 'Agregar')} ${name} ${t('ao carrinho', 'al carrito')}` : `${name}: ${t('indisponível', 'no disponible')}`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
+        <Pressable ref={addButtonRef} style={[styles.addButton, adding && styles.adding]} onPress={addOne} disabled={!available || adding} accessibilityRole="button" accessibilityLabel={available ? `${t("storefront.f3d6316361992a713686")} ${name} ${t("storefront.7027b5958082b0059911")}` : `${name}: ${t("storefront.0ee0af1fd2af1a75b03b")}`} accessibilityState={{ disabled: !available || adding, busy: adding }}>
           <View style={[styles.addButtonFace, { backgroundColor: available ? '#FFC928' : '#e6e9e5' }]}>
             {adding ? <ActivityIndicator size="small" color="#003B71" /> : <Ionicons name="add" size={16} color={available ? '#003B71' : colors.muted} />}
           </View>
         </Pressable>
       </View>
       <Pressable style={[styles.copy, featured && styles.featuredCopy, compact && styles.compactCopy]} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver ${name}, ${available ? 'disponible' : 'agotado'}, ${money(price)}`}>
-        <View style={styles.meta}><View style={styles.availability}><View style={[styles.dot, { backgroundColor: available ? brand.primaryDark : colors.muted }]} /><Text style={[styles.availabilityText, { color: available ? brand.primaryDark : colors.muted }]}>{available ? t('Disponível', 'Disponible') : t('Esgotado', 'Agotado')}</Text></View>{product.brand_ref ? <Text style={[styles.brand, { color: brand.primaryDark }]} numberOfLines={1}>{product.brand_ref}</Text> : null}</View>
+        <View style={styles.meta}><View style={styles.availability}><View style={[styles.dot, { backgroundColor: available ? brand.primaryDark : colors.muted }]} /><Text style={[styles.availabilityText, { color: available ? brand.primaryDark : colors.muted }]}>{available ? t("storefront.2f1b0de5865e2f2146f3") : t("storefront.6ac95519011bdab1bb69")}</Text></View>{product.brand_ref ? <Text style={[styles.brand, { color: brand.primaryDark }]} numberOfLines={1}>{product.brand_ref}</Text> : null}</View>
         <Text style={[styles.name, featured && styles.featuredName, compact && styles.compactName]} numberOfLines={2}>{name}</Text>
         {presentation ? <Text style={styles.presentation}>{presentation}</Text> : null}
         <View style={styles.bottom}>

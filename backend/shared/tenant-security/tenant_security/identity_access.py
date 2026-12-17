@@ -121,10 +121,18 @@ def frontend_context(issuer, subject, tenant_id):
     except (ValueError, TypeError, AttributeError):
         raise AccessError(400, "invalid_tenant_context") from None
     with application_connection() as connection:
-        _set_actor(connection, issuer, subject)
+        actor = _set_actor(connection, issuer, subject)
         connection.run("SELECT set_config('app.current_tenant_id',:tenant,true)", tenant=tenant)
         try:
-            return connection.run("SELECT plataforma.current_frontend_context()")[0][0]
+            context = connection.run("SELECT plataforma.current_frontend_context()")[0][0]
+            # Only after the canonical membership check, read the selected tenant
+            # and the resolved actor. Locale never grants membership or permissions.
+            locales = connection.run('''SELECT t.default_locale,u.preferred_locale
+                FROM plataforma.tenants t JOIN plataforma.users u ON u.id=:actor
+                WHERE t.id=:tenant''', actor=str(actor), tenant=tenant)
+            if locales:
+                context = {**context, 'default_locale': locales[0][0], 'preferred_locale': locales[0][1]}
+            return context
         except Exception as error:
             detail = error.args[0] if error.args and isinstance(error.args[0], dict) else {}
             if detail.get('C') == '42501':

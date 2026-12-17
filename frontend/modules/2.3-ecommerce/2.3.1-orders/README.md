@@ -85,3 +85,13 @@ Aplicar el [estándar UX/UI de MasterERP](../../../../docs/UX_UI_STANDARD.md) an
 
 Esta sección orienta el diseño; no acredita implementación ni añade requisitos funcionales. Ver la guía para composición aplicable, pruebas y variantes justificadas.
 <!-- ux-ui-standard:end -->
+
+El detalle muestra los campos declarados para métodos manuales usando las
+etiquetas guardadas en el snapshot del pedido. No confunde esos datos con una
+confirmación del proveedor ni cambia las acciones autorizadas de Finanzas.
+
+La revisión manual se presenta en Ecommerce únicamente cuando el backend indica
+can_review_in_ecommerce. Exige comprobar el ingreso y escribir evidencia, muestra
+espera durante la operación y conserva la clave de reintento. Para Finanzas
+contratado se mantiene su enlace de revisión. La tarjeta lateral dispone el texto
+y la acción verticalmente para que el botón no comprima la explicación.

@@ -13,6 +13,7 @@ import {
   getSessions,
   getSignInMethods,
   getTeam,
+  getSkills,
 } from '../api/settingsApi';
 import { parseBalance, parseChatGptUsage, parseMovements } from '../model/usage';
 
@@ -23,6 +24,8 @@ export const useMfa = () => useQuery({ queryKey: settingsKeys.mfa, queryFn: ({ s
 export const useSessions = () => useQuery({ queryKey: settingsKeys.sessions, queryFn: ({ signal }) => getSessions(signal) });
 export const useSignInMethods = () => useQuery({ queryKey: settingsKeys.signInMethods, queryFn: ({ signal }) => getSignInMethods(signal) });
 export const useTeam = () => useQuery({ queryKey: settingsKeys.team, queryFn: ({ signal }) => getTeam(signal) });
+/** Skills de Uony: Configuración → Skills y el «/» del chat. */
+export const useSkills = (enabled = true) => useQuery({ queryKey: settingsKeys.skills, queryFn: ({ signal }) => getSkills(signal), enabled, staleTime: 60_000 });
 export const useBrands = () => useQuery({ queryKey: settingsKeys.brands, queryFn: ({ signal }) => getBrands(signal) });
 
 /** Conexiones (ChatGPT, Amazon, Shopify). También la pueden leer otros módulos por el index. */

@@ -12,3 +12,9 @@ test('el router y el acceso a servicios cubren todas las capacidades de la naveg
   expect(isEcommerceScreen(ECOMMERCE_ROOT+'/nodos/node-1')).toBe(true);
   expect(isEcommerceScreen(ECOMMERCE_ROOT+'/inventario/product-1/extra')).toBe(false);
 });
+
+test('Traducciones queda inmediatamente después de Entrega por tienda', () => {
+  const routes = operations.map(([route]) => route);
+  expect(routes[routes.indexOf('delivery') + 1]).toBe('translations');
+  expect(workspaceHref('translations')).toBe('/espacio/ecommerce/traducciones');
+});

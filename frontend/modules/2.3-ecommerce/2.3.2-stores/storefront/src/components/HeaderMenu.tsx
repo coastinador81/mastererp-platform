@@ -111,35 +111,35 @@ export function HeaderMenu({ compact = false }: { compact?: boolean }) {
   };
 
   return <>
-    <Pressable style={[styles.trigger, compact && styles.compactTrigger]} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={t('Abrir menu', 'Abrir menú')}>
+    <Pressable style={[styles.trigger, compact && styles.compactTrigger]} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={t("storefront.a6ee7a8dda85af85f3a3")}>
       <>{compact ? <Feather name="menu" size={16} color={brand.primaryDark} /> : <Ionicons name="menu" size={24} color={colors.ink} />}</>
     </Pressable>
     <Modal visible={open} transparent animationType="none" onRequestClose={close}>
       <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={t('Fechar menu', 'Cerrar menú')} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={t("storefront.35c05555b4334949248b")} />
         <Animated.View style={[styles.drawer, { paddingTop: Math.max(12, insets.top), paddingBottom: insets.bottom, transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-390, 0] }) }] }]}>
           <View style={styles.heading}>
             <View style={styles.logo}><StoreWordmark name={catalog?.store.name || ''} /></View>
-            <Pressable style={styles.close} onPress={close} accessibilityRole="button" accessibilityLabel={t('Fechar menu', 'Cerrar menú')}>
+            <Pressable style={styles.close} onPress={close} accessibilityRole="button" accessibilityLabel={t("storefront.35c05555b4334949248b")}>
               <Ionicons name="close" size={22} color={brand.primaryDark} />
             </Pressable>
           </View>
           <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-            <Text style={[styles.sectionTitle, { color: brand.primary }]}>{t('Acessos rápidos', 'Accesos directos')}</Text>
+            <Text style={[styles.sectionTitle, { color: brand.primary }]}>{t("storefront.4c31ea4285ff6f8842fe")}</Text>
             <View style={styles.shortcuts}>
-              <Shortcut label={t('Início', 'Inicio')} icon="home-outline" onPress={() => navigate('/')} />
-              {compact ? <Shortcut label={t('Catálogo', 'Catálogo')} icon="grid-outline" onPress={() => navigate('/catalog')} /> : <Shortcut label="Ofertas" icon="pricetag-outline" onPress={() => navigate('/offers')} />}
-              <Shortcut label={t('Conta', 'Mi cuenta')} icon="person-outline" onPress={() => navigate('/account')} />
+              <Shortcut label={t("storefront.2afd777d0be50a70e0ad")} icon="home-outline" onPress={() => navigate('/')} />
+              {compact ? <Shortcut label={t("storefront.fb7c1fdd8e3036e7a36d")} icon="grid-outline" onPress={() => navigate('/catalog')} /> : <Shortcut label="Ofertas" icon="pricetag-outline" onPress={() => navigate('/offers')} />}
+              <Shortcut label={t("storefront.f72d78bc7d7d76b059ad")} icon="person-outline" onPress={() => navigate('/account')} />
             </View>
 
             {compact && (catalog?.store.nodes?.length || 0) > 1 && <View style={styles.categoryHeading}>
-              <Text style={[styles.sectionTitle, { color: brand.primary }]}>{t('Local de compra', 'Dónde comprar')}</Text>
+              <Text style={[styles.sectionTitle, { color: brand.primary }]}>{t("storefront.b3b86f56bb16956b8036")}</Text>
               {catalog?.store.nodes.map(node => <Pressable key={node.id} disabled={loading} accessibilityRole="button" accessibilityState={{ selected: node.id === selectedNode, disabled: loading }} style={styles.categoryRow} onPress={() => { close(); void selectNode(node.id); }}>
                 <Text style={styles.categoryText}>{node.name}</Text>{node.id === selectedNode && <Ionicons name="checkmark" size={18} color={brand.primary} />}
               </Pressable>)}
             </View>}
 
-            <Text style={[styles.sectionTitle, styles.categoryHeading, { color: brand.primary }]}>{t('Categorias', 'Categorías')}</Text>
+            <Text style={[styles.sectionTitle, styles.categoryHeading, { color: brand.primary }]}>{t("storefront.dec515faf8f80661a6be")}</Text>
             {menuCategories.length ? menuCategories.map(category => {
               const expanded = expandedCategory === category.key;
               const canExpand = category.subcategories.length > 0;
@@ -151,7 +151,7 @@ export function HeaderMenu({ compact = false }: { compact?: boolean }) {
                 </Pressable>
                 {expanded && canExpand ? <View style={styles.subcategoryList}>
                   <Pressable style={[styles.subcategory, !selectedSubcategory && styles.subcategorySelected]} onPress={() => setSelectedSubcategory('')} accessibilityRole="button" accessibilityState={{ selected: !selectedSubcategory }}>
-                    <Text style={[styles.subcategoryText, !selectedSubcategory && { color: brand.primaryDark }]}>{t('Todos os produtos', 'Todos los productos')}</Text>
+                    <Text style={[styles.subcategoryText, !selectedSubcategory && { color: brand.primaryDark }]}>{t("storefront.5ce8cca613d4327397f7")}</Text>
                   </Pressable>
                   {category.subcategories.map(subcategory => <Pressable key={subcategory.slug} style={[styles.subcategory, selectedSubcategory === subcategory.slug && styles.subcategorySelected]} onPress={() => setSelectedSubcategory(subcategory.slug)} accessibilityRole="button" accessibilityState={{ selected: selectedSubcategory === subcategory.slug }}>
                     <Text style={[styles.subcategoryText, selectedSubcategory === subcategory.slug && { color: brand.primaryDark }]}>{subcategory.name}</Text>
@@ -161,33 +161,33 @@ export function HeaderMenu({ compact = false }: { compact?: boolean }) {
             }) : <Text style={styles.empty}>Las categorías estarán disponibles cuando cargue el catálogo.</Text>}
 
             <View style={styles.filterHeadingRow}>
-              <Text style={[styles.sectionTitle, { color: brand.primary }]}>{t('Filtrar produtos', 'Filtrar productos')}</Text>
+              <Text style={[styles.sectionTitle, { color: brand.primary }]}>{t("storefront.844127ae54e40501847a")}</Text>
               <Pressable onPress={() => { if (!reducedMotion) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); setFiltersOpen(value => !value); }} accessibilityRole="button" accessibilityState={{ expanded: filtersOpen }} accessibilityLabel={filtersOpen ? 'Ocultar filtros' : 'Mostrar filtros'}>
                 <Ionicons name={filtersOpen ? 'chevron-up' : 'chevron-down'} size={19} color={brand.primaryDark} />
               </Pressable>
             </View>
             {filtersOpen ? <View style={styles.filters}>
               {!selectedCategory ? <Text style={styles.helper}>Filtros generales. Elige una categoría para limitar marcas.</Text> : null}
-              <Text style={styles.filterLabel}>{t('Intervalo de preço', 'Rango de precio')}</Text>
+              <Text style={styles.filterLabel}>{t("storefront.70a17eb76c844491a302")}</Text>
               <View style={styles.priceRow}>
-                <TextInput value={minPrice} onChangeText={value => setMinPrice(value.replace(/[^0-9.,]/g, '').replace(',', '.'))} keyboardType="decimal-pad" placeholder={t('Mínimo', 'Mínimo')} placeholderTextColor={colors.muted} style={styles.priceInput} accessibilityLabel={t('Preço mínimo', 'Precio mínimo')} />
+                <TextInput value={minPrice} onChangeText={value => setMinPrice(value.replace(/[^0-9.,]/g, '').replace(',', '.'))} keyboardType="decimal-pad" placeholder={t("storefront.625d2c409d2fe30b768f")} placeholderTextColor={colors.muted} style={styles.priceInput} accessibilityLabel={t("storefront.558eaa1841df88176bfb")} />
                 <Text style={styles.priceSeparator}>a</Text>
-                <TextInput value={maxPrice} onChangeText={value => setMaxPrice(value.replace(/[^0-9.,]/g, '').replace(',', '.'))} keyboardType="decimal-pad" placeholder={t('Máximo', 'Máximo')} placeholderTextColor={colors.muted} style={styles.priceInput} accessibilityLabel={t('Preço máximo', 'Precio máximo')} />
+                <TextInput value={maxPrice} onChangeText={value => setMaxPrice(value.replace(/[^0-9.,]/g, '').replace(',', '.'))} keyboardType="decimal-pad" placeholder={t("storefront.a43ff52429d8e097080c")} placeholderTextColor={colors.muted} style={styles.priceInput} accessibilityLabel={t("storefront.36ae7e7135434ffaf60d")} />
               </View>
-              <Toggle label={t('Só ofertas', 'Solo ofertas')} value={offersOnly} onPress={() => setOffersOnly(value => !value)} />
-              <Toggle label={t('Só disponíveis', 'Solo disponibles')} value={availableOnly} onPress={() => setAvailableOnly(value => !value)} />
+              <Toggle label={t("storefront.fe9ef27614974f8329b7")} value={offersOnly} onPress={() => setOffersOnly(value => !value)} />
+              <Toggle label={t("storefront.5acc873335e1bb45cfaa")} value={availableOnly} onPress={() => setAvailableOnly(value => !value)} />
               {brands.length ? <>
-                <Text style={styles.filterLabel}>{t('Marca', 'Marca')}</Text>
+                <Text style={styles.filterLabel}>{t("storefront.a465549ed18b5286329e")}</Text>
                 <View style={styles.brandList}>
-                  <Pressable style={[styles.brandChip, !selectedBrand && styles.brandChipActive]} onPress={() => setSelectedBrand('')} accessibilityRole="button" accessibilityState={{ selected: !selectedBrand }}><Text style={[styles.brandText, !selectedBrand && {color:brand.primary}]}>{t('Todas', 'Todas')}</Text></Pressable>
+                  <Pressable style={[styles.brandChip, !selectedBrand && styles.brandChipActive]} onPress={() => setSelectedBrand('')} accessibilityRole="button" accessibilityState={{ selected: !selectedBrand }}><Text style={[styles.brandText, !selectedBrand && {color:brand.primary}]}>{t("storefront.2c906059786a37c3aba4")}</Text></Pressable>
                   {brands.map(value => <Pressable key={value} style={[styles.brandChip, selectedBrand === value && styles.brandChipActive]} onPress={() => setSelectedBrand(value)} accessibilityRole="button" accessibilityState={{ selected: selectedBrand === value }}><Text style={[styles.brandText, selectedBrand === value && {color:brand.primary}]}>{value}</Text></Pressable>)}
                 </View>
               </> : <Text style={styles.helper}>No hay marcas para los productos de esta selección.</Text>}
             </View> : null}
           </ScrollView>
           <View style={styles.footer}>
-            <Pressable style={[styles.apply, { backgroundColor: brand.primary }]} onPress={apply} accessibilityRole="button" accessibilityLabel={t('Ver produtos', 'Ver productos')}>
-              <Text style={[styles.applyText, { color: brand.onPrimary }]}>{t('Ver produtos', 'Ver productos')}</Text>
+            <Pressable style={[styles.apply, { backgroundColor: brand.primary }]} onPress={apply} accessibilityRole="button" accessibilityLabel={t("storefront.694b722074e1cf6466ca")}>
+              <Text style={[styles.applyText, { color: brand.onPrimary }]}>{t("storefront.694b722074e1cf6466ca")}</Text>
               <Ionicons name="arrow-forward" size={18} color={brand.onPrimary} />
             </Pressable>
           </View>

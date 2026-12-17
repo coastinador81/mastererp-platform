@@ -82,3 +82,126 @@ Se conservan ventas selladas de prueba en un tenant DEV suspendido con pertenenc
 Pendientes: frontend propio de Ventas, otros orígenes, documentos fiscales,
 comprobantes de entrega y contrato separado de devoluciones/reembolsos. La
 validación del pago pertenece a Finanzas y Pedidos solo consume su estado.
+
+## Comprobación manual sin Finanzas
+
+Con Database 194, el detalle incluye payment_review derivado de permisos y del
+contrato real de módulos, no de si el actor ve el menú de Finanzas. Un POST a
+transitions con payment_review=true, CONFIRMED, PAYMENT_VALIDATED, evidencia e
+Idempotency-Key ejecuta la revisión canónica y confirma en una transacción.
+Requiere orders.write y digital_sales.ecommerce.payments.review, con alcance de
+empresa/sede. Reutiliza revisiones_pago, auditoría e idempotencia; no emite venta
+ni asiento financiero para un tenant sin Finanzas. Rechaza pagos de proveedor,
+usuarios sin permiso, versiones antiguas y el uso de este flujo con Finanzas
+contratado. Si está contratado, se conserva la revisión de Finanzas existente.
+
+## Confirmación candidata Standard Serverless
+
+`orders_api/dynamo_confirmation.py` implementa el comando de dominio para confirmar
+sin Finanzas y revisar pagos manuales. Exige `AdminContext`, permiso de escritura
+de Pedidos y, para revisión, lectura de Pedidos más el permiso específico
+`digital_sales.ecommerce.payments.review` en la sede. Un resolver obligatorio
+consulta la contratación real de Finanzas en el control plane; un resultado no
+verificable o Finanzas contratado bloquea este comando.
+
+Pedido, revisión, evento, auditoría e idempotencia se escriben atómicamente.
+Transferencia, Pago Móvil y métodos personalizados conservan el contrato de
+Database 194. Efectivo sigue pendiente de cobro; Stripe y PayPal requieren el
+comando de su proveedor y no pueden validarse manualmente aquí. El servicio
+devuelve el registro de dominio: no sustituye la proyección HTTP de Pedidos.
+
+Validación: 52 pruebas de Pedidos, incluida revisión, permisos, idempotencia,
+conflictos y contratación de Finanzas. El script
+`scripts/validate_standard_preparation_local.py` comprueba en DynamoDB Local el
+recorrido revisión → confirmación → preparación → READY y dos revisores
+simultáneos; no genera dos revisiones ni confirmaciones para el mismo pedido.
+Con `--snapshot-staging <archivo>` comprueba una copia temporal de las claves
+importadas y preparaciones del snapshot, sin modificar el archivo ni AWS.
+
+Estado: candidato sin selección en handler, binding o despliegue. Cancelación,
+entrega, devoluciones, notas, directorio y proyecciones completas conservan el
+backend PostgreSQL hasta su adaptación y aceptación conjunta.
+
+### Cancelación, retiro y devoluciones Standard candidatos
+
+`dynamo_fulfillment.py` incorpora cancelación coordinada sin Finanzas: libera
+reservas ACTIVE o repone consumos COMMITTED de un pedido READY, cancela su
+preparación y conserva el pago revisado para trazabilidad de reembolso. Una
+condición de ausencia impide que un checklist creado concurrentemente escape a
+la cancelación. Proveedores, ventas financieras vinculadas y retorno físico de
+entrega fallida exigen sus comandos propietarios; no se simulan efectos.
+
+El retiro exige READY, método PICKUP, ausencia de ruta y evidencia de receptor.
+Deja DELIVERED sin consumir stock otra vez. `dynamo_returns.py` incorpora lectura
+del expediente, solicitud idempotente, autorización/rechazo y recepción. Un
+registro interno versionado `runtime.return_books` por pedido serializa las
+autorizaciones entre expedientes para impedir devolver más de lo entregado.
+Recepción admite cantidades cero, excluye mercancía DAMAGED del stock vendible
+y agrega presentaciones del mismo producto antes de restituir inventario.
+
+`dynamo_return_settlement.py` exige permiso de Finanzas y referencias reales a
+reembolso, salida de tesorería y nota de crédito sellada de ese expediente y
+pedido. Todas las referencias se protegen en la transacción de cierre; no crea
+asientos ni acepta texto libre como prueba de reembolso.
+
+Validación local: 70 pruebas de Pedidos y 20 de Preparación/recorridos (12 con
+DynamoDB Local), incluyendo devolución completa, carreras, rollback y snapshot.
+Shared 21, Productos 19, Inventario 19 y Ecommerce 86 también pasan: 235 en total.
+No hay despliegue ni selección de estos servicios desde los handlers actuales.
+
+Bloqueos adicionales: el contrato transaccional del adaptador admite hasta 99
+registros más su guarda de binding. Operaciones válidas en SQL con muchas líneas
+pueden excederlo; antes del corte se requiere un diseño de agregados que conserve
+atomicidad, sin partir el pedido en commits independientes ni reducir a ciegas
+los límites públicos existentes. Continúan pendientes rutas/entrega fallida,
+proveedores/webhooks, notas y proyecciones completas, y la integración runtime.
+
+### Lectura administrativa y notas candidatas
+
+`dynamo_read.py` implementa ficha con líneas/historial, notas idempotentes y
+directorio con filtros de estado, texto, pago, nodo, fechas y cursor. Fechas se
+interpretan en la zona horaria de la empresa; el cursor compara instante e ID
+en ambos sentidos. Nodos sin permiso quedan fuera antes de paginar. Identidad
+visible y contratación de Finanzas requieren resolvers del control plane; no
+se guardan copias de usuarios ni se inventa una suscripción desde la interfaz.
+
+El dispatcher HTTP existente `_request` se probó con este repositorio para GET.
+`standard_serverless.http.standard_response` mantiene números JSON exactos desde
+Decimal, sin float ni conversión a texto. Su renderer de errores conserva
+403/409/503 y oculta detalles internos. El handler Lambda continúa PostgreSQL;
+estos helpers aún no están seleccionados por el binding de runtime.
+
+La copia local del snapshot verifica todas las fichas y páginas de cinco pedidos.
+Se corrigieron microsegundos PostgreSQL de longitud variable para Python 3.10,
+sin redondear. Pruebas: Pedidos 82, shared 24, Productos 19, Inventario 19,
+Ecommerce 86 y Preparación/recorridos 21 (13 con DynamoDB Local): 251 aprobadas.
+Siguen pendientes corrección de dirección y acciones agrupadas de Pedidos,
+rutas/entrega fallida, proveedores, modelo de transacciones grandes e integración.
+
+
+### Selección operativa desde el handler
+
+El handler ahora resuelve el binding canónico después de autenticar al actor.
+STANDARD_OPERATIONAL_TARGETS es un registro de despliegue por empresa con
+ tenant_id, resource_set_id, resource_ref, binding_version y table_arn; no procede
+del navegador. STANDARD_AWS_ACCOUNT_ID, STANDARD_ENVIRONMENT y AWS_REGION fijan
+la identidad del despliegue. Un recurso Standard sin configuración coincidente
+falla con 503, sin fallback a SQL. Empresas legacy sin binding Standard conservan
+el repositorio anterior. Lecturas y escrituras comprueban runtime activo; las
+escrituras comprueban también resource_set_id y versión dentro de la transacción.
+Identidad, capacidades y suscripción se consultan en el control plane Uonify.
+
+DynamoOrdersRepository conecta ficha, directorio, notas, confirmación/revisión,
+cancelación, recogida y devoluciones con el dispatcher existente. Las respuestas
+mantienen proyecciones HTTP y decimales exactos. La corrección de dirección añade
+permisos, versión, prohibición de rutas asignadas, historial y auditoría atómicos.
+Las transiciones agrupadas componen todos los comandos antes de un único commit;
+un pedido obsoleto impide cualquier cambio parcial. El límite de transacción
+sigue bloqueando grupos grandes: todavía no cubre todo el contrato de 50 pedidos.
+Crear pedidos administrativos y retorno de entrega fallida siguen pendientes.
+
+El paquete incluye standard_serverless y CI proporciona el PYTHONPATH. No se ha
+activado configuración runtime ni desplegado esta selección. Identidades ocultas
+por RLS no muestran un nombre; falta certificar equivalencia con los labels de la
+función SQL original antes del corte completo. La existencia del selector no
+certifica el conjunto de escritores ni habilita una migración parcial.

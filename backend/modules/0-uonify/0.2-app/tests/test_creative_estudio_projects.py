@@ -152,11 +152,24 @@ def test_herramientas_de_uony_guardan_en_commit_y_enlazan_la_pieza(db, estados):
     read = tools.call('get_estudio_projects', {})
     assert read['projects'][0]['scenes'][0]['elements'] == ['@KheledAutomatic']
     assert tools.call('use_estudio_scene', {'projectNumber': 1, 'scene': 9})['error'] == 'scene_not_found'
-    assert tools.call('use_estudio_scene', {'projectNumber': 1, 'scene': 2})['ok']
+    used = tools.call('use_estudio_scene', {'projectNumber': 1, 'scene': 2})
+    assert used['ok'] and used['aspectRatio'] == '16:9' and used['durationSec'] == 6
     assert tools.call('edit_estudio_scene', {'projectNumber': 1, 'scene': 1, 'durationSec': 4})['prepared']
     with db.connect() as c:
         quote = _quote(c, user)
         tools.commit(c, user, piece_kind='imagen', quote_id=str(quote))
+        from app.creative_estudio_montage_tool import _scene_label
+        assert _scene_label(c, user, quote) == 'Escena 2 · Esfera'  # la tarjeta de montaje la nombra así
+        # El montaje que prepara Uony con escenas de un proyecto queda en ese proyecto (como «Unir»).
+        from uuid import uuid4
+        from app.creative_estudio_montage_tool import link_to_project
+        montage = str(uuid4())
+        link_to_project(c, user, montage, [{'kind': 'video', 'quoteId': str(quote)}, {'kind': 'music'}])
+        assert str(c.execute('SELECT montage_id FROM creative_estudio_projects WHERE user_id=%s',
+                             (str(user['id']),)).fetchone()['montage_id']) == montage
+        link_to_project(c, user, str(uuid4()), [{'kind': 'video', 'quoteId': str(uuid4())}])  # ajena: no toca nada
+        assert str(c.execute('SELECT montage_id FROM creative_estudio_projects WHERE user_id=%s',
+                             (str(user['id']),)).fetchone()['montage_id']) == montage
     tools = EstudioProjectTools(db, user, THREAD)
     tools.enable(settings, user)
     scenes = tools.call('get_estudio_projects', {})['projects'][0]['scenes']

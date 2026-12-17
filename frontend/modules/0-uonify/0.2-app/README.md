@@ -226,3 +226,31 @@ Compatibilidad de acceso por correo: si `/api/auth/config` anuncia `emailMode: r
 Entrada independiente de IA: las cuentas autenticadas con perfil Uony pendiente y sin petición de conversación aterrizan en `/espacio/aplicaciones`. Conserva los destinos explícitos de módulos y el onboarding cuando existe una petición a Uony. El lanzador reutiliza el catálogo efectivo, el selector de espacio/empresa y las APIs de autorización existentes; no marca el perfil como completo ni acepta condiciones en nombre del usuario. La ruta se clasifica como página manual, sin compositor. Pruebas de rutas y entrada añadidas; validación pendiente de Andrea.
 
 Corrección de puerta DEV (run 49324171981): la regeneración local debe usar la misma receta que CI, `VITE_SITE_URL=https://dev.uonify.com npm run build`, seguida de `node edge/build_gate.mjs --dist dist --root-gated --write`. Un build sin esa variable usa el canónico de producción y cambia las variantes legales y la huella, aunque los assets públicos sean iguales. Aplicado el parche generado por CI sobre a652e1f1; no se cambian `ROOT_PUBLIC=false`, `LEGAL_NOJS=true` ni la lista pública de recursos. Esta revisión comprueba el parche y `git diff --check`; no ejecuta otro build ni publicación.
+
+
+## Idioma de cliente y administración — integración inicial
+
+La conexión ERP recibe `localization.baseLocale` y `preferredLocale` desde el
+contexto autorizado. `shared/i18n` aplica preferencia explícita del navegador
+(por cuenta ERP y tenant), preferencia individual del servidor y finalmente
+idioma del tenant. La selección no modifica país, moneda, empresas ni permisos.
+El cambio de identidad limpia el contexto activo sin borrar preferencias de
+otras cuentas. No se copia el idioma del tenant al ajuste global del dispositivo.
+
+Se incorporan catálogos comunes es-ES, es-VE y pt-PT. Se migran navegación de
+Ecommerce, selector de espacio/empresa y mensajes de acceso; el marco privado
+actualiza `document.lang`. Configuración aplica el idioma devuelto al guardar.
+La preferencia del selector del pie sigue siendo local; no se inventa un nuevo
+endpoint de perfil ni se afirma que toda la administración esté traducida.
+Quedan pantallas internas, mensajes backend y la web pública fuera de esta
+migración parcial. Inglés continúa deshabilitado.
+
+Validaciones pendientes: typecheck, lint, pruebas i18n/contexto, LanguageGlobe,
+ConnectionRecovery, RealData y OrdersWorkspace. Al preparar publicación, compilar
+con `VITE_SITE_URL=https://dev.uonify.com` y regenerar la puerta existente.
+
+## Gestión NEXUS dentro del espacio Uonify
+
+Stripe y PayPal reutilizan el panel canónico de `0.3-nexus` dentro de `/espacio/nexus`. Las consultas y acciones pasan por `/api/nexus/v1/companies/{company}/nexus/payment-providers`; el servidor conserva las credenciales ERP, comprueba selección activa y permiso `uonify.connections.manage`, y deja la autorización final a NEXUS. No exige contratar Ecommerce para administrar la conexión. Las URLs registradas en el proveedor conservan la entrada de compatibilidad NEXUS, que deriva exclusivamente los campos del retorno a Uonify; ambas webs deben publicarse. Los transportistas sin adaptador siguen identificados como no disponibles y remiten a Entrega por tienda para modalidades existentes.
+
+Las consultas NEXUS de elegibilidad y conexión se conservan en memoria por cuenta, tenant y empresa: 5 minutos de vigencia y 30 de retención sin observadores. Reabrir el panel reutiliza la consulta; Actualizar fuerza la lectura. PayPal comparte esta caché y sus operaciones actualizan la proyección; no hay persistencia de credenciales en el navegador. Solo las lecturas reintentan dos veces errores transitorios de red/408/502/503/504; el retorno de Stripe no reintenta su operación de autorización. El panel integrado usa botones del kit Uonify y permisos expandibles, manteniendo una implementación compartida.

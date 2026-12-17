@@ -9,6 +9,7 @@ import { instructionMaterialAnalysisOf, materialAnalysisOf } from '../model/mate
 import { productIntakeOf } from '../model/productIntake';
 import { productProposalForThread } from '../model/productProposal';
 import { estudioCardOf } from '../model/estudioCard';
+import { approveEstudioPieces, approvedQuoteIdsOf } from '../model/estudioApproval';
 import { emitAssistantReply } from '../model/events';
 import type { DurableRequest, LiveReply } from '../api/durableRequests';
 import { useWorkspaceStore } from './workspaceStore';
@@ -113,6 +114,8 @@ export function applyDurableReply(account: string, epoch: number, requestId: str
   const replaced = !!thread && replaceNoticeWithReply(threadId, requestId, reply);
   if (thread && (replaced || !thread.messages.some(message => message.role === 'assistant' && message.requestId === requestId))) {
     if (!replaced) store.pushMessage(threadId, reply);
+    // Aprobar por chat (17-12-2026): el «sí» del cliente al precio vale como su clic en «Crear».
+    approveEstudioPieces(approvedQuoteIdsOf(result.estudioApproval));
     if (result.productChanges?.length) notifyProductChanges(result.productChanges);
     if (store.activeThreadId === threadId) {
       announce(`Uony: ${result.reply}`);

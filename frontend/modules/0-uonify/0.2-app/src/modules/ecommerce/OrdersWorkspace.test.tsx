@@ -185,3 +185,12 @@ test('los enlaces del pedido a Rutas sirven también al abrir otra pestaña', as
   expect(routes).toHaveLength(2);
   routes.forEach(link => expect(link).toHaveAttribute('href', '/espacio/ecommerce/rutas/' + route));
 });
+
+test('Traducciones abre como página independiente y un lector no puede guardar', async () => {
+  vi.spyOn(api, 'get').mockImplementation(async path => (path.endsWith('/selection')
+    ? {store_id: 'salas'} : {items: [{id: 'salas', name: 'Salas Correia', version: 12, domain: 'salascorreia.pt', configuration: {currency: 'EUR'}}]}) as never);
+  show('/espacio/ecommerce/traducciones', ['digital_sales.ecommerce.read']);
+  expect(await screen.findByRole('heading', {name: 'Traducciones'})).toBeVisible();
+  expect(await screen.findByRole('button', {name: 'Guardar traducciones'})).toBeDisabled();
+  expect(screen.getByRole('combobox', {name: /Idioma base/})).toBeDisabled();
+});

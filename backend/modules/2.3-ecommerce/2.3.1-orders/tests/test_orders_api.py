@@ -164,6 +164,20 @@ class OrdersApiTests(unittest.TestCase):
         event = {"requestContext": {"authorizer": {"jwt": {"claims": {"iss": "issuer", "sub": "subject"}}}}}
         self.assertEqual(_verified_claims(event)["sub"], "subject")
 
+    def test_manual_review_requires_explicit_evidence_and_idempotency(self):
+        order_id='20000000-0000-0000-0000-000000000001'
+        body={'version':1,'status':'CONFIRMED','reason':'PAYMENT_VALIDATED','payment_review':True,'detail':'Bank receipt checked'}
+        repo=Mock();repo.transition.return_value={'status':'CONFIRMED'}
+        event=self.event('POST',order_id,body,f'/v1/companies/c/orders/{order_id}/transitions')
+        self.assertEqual(_request(event,repo)[0],200)
+        self.assertTrue(repo.transition.call_args.args[2]['payment_review'])
+        for patch in [{'detail':''},{'status':'READY'},{'payment_review':'true'},{'reason':'MANUAL_OPERATION'}]:
+            with self.subTest(patch=patch),self.assertRaises(HttpError):
+                _request(self.event('POST',order_id,{**body,**patch},event['requestContext']['http']['path']),Mock())
+        event['headers']={}
+        with self.assertRaises(HttpError):
+            _request(event,Mock())
+
 
 if __name__ == "__main__":
     unittest.main()

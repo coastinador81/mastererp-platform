@@ -54,6 +54,11 @@ PARALLEL_READ_TOOLS = frozenset({
     # Estudio (12-12): las fotos y los Elementos del cliente son lecturas sin efectos. Gemini las pide juntas al
     # preparar una imagen con referencias; sin ellas aquí, el turno acababa en «No he podido terminar esto».
     'list_estudio_photos', 'list_estudio_elements',
+    # 15-12 (fallo real en ai-dev): Gemini pidió juntas get_estudio_progress y get_estudio_projects para ver en qué
+    # punto iba el vídeo; las dos solo leen, pero el lote se rechazaba y Uony no respondía («La petición no terminó»).
+    'get_estudio_progress', 'get_estudio_projects',
+    # 17-12: use_skill solo devuelve las instrucciones de una skill; Gemini la pide junto a lecturas del Estudio.
+    'use_skill',
 })
 # The four audited read kinds can be combined in one model response. The
 # per-turn budget below still bounds repeated database work across responses.
@@ -160,7 +165,9 @@ class AdkAgentProvider(UonyProvider):
                 token, project, model, types, model_type=_BoundedGemini)
             used = set()  # The tools this turn called: logged with the last call (lote 7).
             # 10-11-2026: if every ERP list of the turn came back empty, its fixed «No hay …» closes it.
-            last_call = LastCall(declared, used, notice=turn_empty_notice)
+            skills = getattr(status, 'skills', None)
+            last_call = LastCall(declared, used, notice=turn_empty_notice,
+                                 skill_turn=lambda: bool(getattr(skills, 'active', None)))
             # F1-S: never in a form repair, nor after a tool whose effect replaces the reply.
             live = on_text and on_clear and LiveText(on_text, on_clear, lambda: (
                 not repair_form and used <= LIVE_TEXT_TOOLS))

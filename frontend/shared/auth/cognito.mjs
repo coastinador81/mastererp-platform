@@ -126,7 +126,7 @@ export async function authorizationRequest(config, options = {}) {
     params.lang = 'es';
     params.screen_hint = 'signup';
   }
-  if (options.prompt === 'none' || options.prompt === 'login') params.prompt = options.prompt;
+  if (options.prompt === 'none' || options.prompt === 'login' || options.prompt === 'select_account') params.prompt = options.prompt;
   url.search = new URLSearchParams(params).toString();
   return {url: url.href, verifier, state, createdAt: Date.now(), prompt: options.prompt || null};
 }

@@ -31,6 +31,12 @@ class EcommerceRepository:
             "SELECT organizacion.company_fiscal_profile_read(%s) value", (company_id,)
         ).fetchone()["value"]
 
+    def update_company_profile(self, company_id, profile):
+        return self.connection.execute(
+            "SELECT organizacion.company_fiscal_profile_update(%s,%s) value",
+            (company_id, profile),
+        ).fetchone()["value"]
+
     def configure(self, company_id, store_id, payload):
         if payload.get("company_profile") is not None:
             self.connection.execute(
@@ -129,10 +135,20 @@ class EcommerceRepository:
             (claims["iss"], claims["sub"], claims["email"], claims.get("name") or claims["email"], domain),
         ).fetchone()["value"]
 
+    def payment_configuration(self, domain, node_id):
+        return self.connection.execute(
+            "SELECT ventas_digitales.catalogo_publico(%s,1,%s::uuid)->'store'->'configuration' value",
+            (domain,node_id),
+        ).fetchone()["value"] or {}
+
     def checkout(self, claims, payload, idempotency_key):
         payment = {"method": payload["payment_method"], "reference": payload.get("payment_reference")}
+        if payload.get("_generic_transfer"):
+            payment["format"] = "bank-transfer-v2"
         if payload["payment_method"] == "custom":
             payment["methodId"] = payload.get("payment_method_id")
+            if payload.get("payment_fields"):
+                payment["fields"] = payload["payment_fields"]
         result = self.connection.execute(
             "SELECT ventas_digitales.checkout_metodo_entrega_crear(%s,%s,%s,%s,%s,%s::uuid,%s,%s,%s::uuid) value",
             (claims["iss"], claims["sub"], payload["domain"], payload["items"], payload["delivery"],
@@ -155,6 +171,12 @@ class EcommerceRepository:
         return self.connection.execute(
             "SELECT ventas_digitales.cliente_portal_leer(%s,%s,%s,%s,%s,%s) value",
             (claims["iss"], claims["sub"], domain, section, item_id, limit),
+        ).fetchone()["value"]
+
+    def report_customer_payment(self, claims, domain, order_id, version, reference, bank, key):
+        return self.connection.execute(
+            "SELECT ventas_digitales.cliente_pago_reportar(%s,%s,%s,%s::uuid,%s,%s,%s,%s) value",
+            (claims["iss"], claims["sub"], domain, order_id, version, reference, bank, key),
         ).fetchone()["value"]
 
     def phone_countries(self):

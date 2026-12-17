@@ -365,10 +365,11 @@ retorno de Stripe/PayPal. No se han ejecutado estas pruebas ni cobros.
 
 Corrección de alcance: carrito compacto, selector de cantidad en tarjetas
 horizontales y Fast Checkout son compartidos por todos los storefronts.
-Traducciones pendientes de conexión al módulo canónico de Ecommerce: la búsqueda
-local no lo ha localizado. `storefront-copy.ts` sigue siendo un adaptador temporal
-por dominio y NO acredita la integración de idiomas. No publicar esta dependencia
-como resuelta ni crear un diccionario alternativo al módulo solicitado.
+La primera integración de idiomas reutiliza ahora los catálogos de Ecommerce en
+`../../src/messages` y `configuration.localization`. El adaptador `storefront-copy.ts`
+resuelve el idioma configurado y las personalizaciones; la regla de dominio se conserva
+solo para tiendas antiguas sin configuración. Esto todavía NO acredita traducción
+completa del Storefront ni de la administración; ver el estado detallado al final.
 
 
 La búsqueda dentro de Comprar filtra localmente el catálogo en su propia vista,
@@ -548,7 +549,7 @@ Decisión comercial de Andrea (11-12-2026): Salas Correia no ofrece asistente IA
 ## Pasillos — prototipo corregido, habilitación DEV
 
 La bandera `EXPO_PUBLIC_STOREFRONT_AISLES_PREVIEW=true` activa en web la
-navegación Principal → Despensa → Desayuno → Limpieza. Principal monta la
+navegación Principal → diez pasillos (ver organización acordada al final). Principal monta la
 portada existente íntegra, incluidos banners, promociones y accesos actuales.
 Cada pasillo agrupa varias categorías: banner principal, destacados y una
 secuencia vertical de banner de categoría y sus productos. No hay un pasillo
@@ -599,3 +600,190 @@ normal sigue recorriendo el contenido. Validación táctil real pendiente.
 El cambio de nivel desplaza un carril vertical de 420 ms, mediante las zonas de arrastre. La planta principal se mantiene montada, conservando su estado.
 Solo el nivel activo admite interacción; `prefers-reduced-motion` elimina la
 transición. Pendiente confirmar el acabado en dispositivo táctil.
+
+Ajuste de comodidad de los niveles: zonas horizontales del 0 % al 100 % del
+ancho; cabecera con 96 px adicionales y borde inferior con 96 px sobre la
+navegación. El cambio requiere 28 px verticales y predominio vertical de 1,1.
+Los gestos horizontales y las rutas ajenas a Principal conservan su manejo.
+
+En la ficha TuMandaito, el gesto a la derecha agrega la cantidad seleccionada;
+solo tras completar el agregado local sale la ficha y se abre el siguiente
+producto disponible de la misma categoría que no se haya mostrado en el recorrido.
+Sin relacionado disponible se cierra. Un error conserva la ficha y sus datos.
+El botón Agregar conserva su comportamiento; no genera pedidos ni checkout.
+
+Checkout y login (14-12-2026): antes de abrir Cognito se guardan, en sessionStorage de la pestaña y con caducidad de treinta minutos, solo nodo, identificador del método de entrega y método de pago elegido. El retorno explícito es `/checkout`. El borrador se limita al tenant/dominio/nodo; no guarda dirección, pagador, referencias, precios ni tokens. Al volver, la entrega se resuelve contra los métodos publicados y la cotización se recalcula; el pago debe seguir habilitado antes de enviar. Backend mantiene autoridad de stock, precios y permisos. Se borra al vaciar carrito o completar un pedido sin redirección. Pruebas de persistencia/aislamiento añadidas; pendiente typecheck/lint/tests y prueba interactiva de login por Andrea.
+
+Evidencia facilitada por Andrea: compra Stripe en Salas, pedido ORD-D1C4EBB5B30D por 2,94 EUR, pago confirmado en Storefront y estado Pagado/Confirmado visible en Ecommerce (14-12-2026). Esto acredita esa compra, no PayPal ni el método específico subyacente de Stripe.
+
+
+## Idiomas y traducciones — primera integración (14-12-2026)
+
+Ecommerce es propietario de `frontend/modules/2.3-ecommerce/src/messages`: 431
+textos estáticos existentes de cuenta, carrito, checkout, pedidos y componentes
+se han extraído sin cambiar su texto. `es-ES`, `es-VE` y `pt-PT` distinguen idioma
+y región; `es-VE` comparte el texto español, no su formato regional.
+
+La configuración versionada de tienda guarda `localization.baseLocale`,
+`enabledLocales` y `messages` (solo personalizaciones). El backend valida también
+el alta, no solo PATCH. Las traducciones no necesitan tabla, API ni permisos
+paralelos: siguen la escritura existente de la tienda y su versión. Los paquetes
+compartidos no se copian a cada tienda si no se personalizan.
+
+En Configuración de tienda están los selectores de base/idiomas y el editor de
+original/destino, búsqueda, pendientes, paginación e importación/exportación JSON.
+Importar conserva las personalizaciones existentes y valida original y variables.
+El catálogo personalizado admite hasta 500 textos por idioma, 4000 caracteres por
+texto y 256 KiB en total. No admite código ejecutable ni renderiza HTML.
+
+El selector del Storefront aparece al habilitar más de un idioma. Su preferencia
+se guarda en este navegador, aislada por tenant/dominio; no cambia idioma base,
+moneda, nodo, carrito, sesión ni ruta. El documento web actualiza `lang`. Fechas
+de pedidos y formato de importes utilizan el idioma activo. Las tiendas aún no
+configuradas conservan el comportamiento anterior (Salas en pt-PT). Una elección
+explícita siempre prevalece; no se detecta el idioma desde la moneda o el país.
+
+Lotes locales, desde esta carpeta (no publican datos ni usan servicios externos):
+
+```bash
+node scripts/translations.mjs export --source pt-PT --target es-ES --out /tmp/salas-es-lote.json
+# Después de traducir/revisar el JSON, importarlo desde el editor de la tienda.
+# Opcional: validar y generar solo las personalizaciones localmente:
+node scripts/translations.mjs import --source pt-PT --target es-ES --file /tmp/salas-es-lote.json --out /tmp/salas-es-personalizaciones.json
+```
+
+Los archivos de salida deben ser nuevos: el script no sobrescribe archivos. El
+lote exportado es el que admite la pantalla de importación. El resultado del
+comando import es un mapa de personalizaciones para herramientas, no otro lote.
+No se ofrece traducción automática ni se llama a proveedores de pago.
+
+Pendiente para cerrar la capacidad completa: migrar los textos aún escritos
+directamente (incluidos Home, catálogo, formularios y errores); parametrizar las
+frases interpoladas; traducir la administración/Uonify; completar las pantallas administrativas pendientes; añadir traducción
+de contenido comercial si se prioriza. El selector de alta de Clientes ya recoge
+un locale, pero la integración siguiente conserva ese dato en nuevas altas y lo proyecta
+en el contexto ERP, pero aún no acredita traducción completa de las aplicaciones. La preferencia del comprador todavía es local, no de servidor.
+
+Validaciones preparadas, a ejecutar por Andrea desde Platform:
+
+```bash
+node --test frontend/shared/i18n/*.test.mjs
+PYTHONPATH=backend/shared/tenant-security:backend/modules/2.3-ecommerce/2.3.2-stores python3 -m unittest discover -s backend/modules/2.3-ecommerce/2.3.2-stores/tests -p test_localization.py -v
+```
+
+Además: typecheck/lint/tests/build del Storefront y typecheck/lint de Uonify,
+porque la administración consume el editor de Ecommerce. Smoke en navegador:
+guardar pt-PT, recargar, elegir español sin perder carrito/ruta; editar un texto
+solo en Salas y comprobar que TuMandaito no cambia; exportar/importar conservando
+una personalización; comprobar permiso de solo lectura y conflicto de versión.
+No se ejecutaron suites, despliegues ni SQL para esta entrega.
+
+El gesto de niveles ahora puede empezar en cualquier zona de la pantalla
+principal, además de cabecera y pie. Se excluyen tarjetas de producto, campos y
+el deslizador para conservar sus interacciones. En contenido desplazable, el
+scroll tiene prioridad: bajar el dedo desde el inicio sube de nivel y subirlo
+desde el final baja al siguiente. En zonas sin scroll admite ambas direcciones.
+No se captura el gesto horizontal ni se habilita en fichas o asistente abiertos.
+
+## Declaraciones de pago manual
+
+`CustomPaymentStep` consume la definición publicada de cada método y valida
+referencia y campos requeridos antes de confirmar; el servidor vuelve a validar.
+No infiere pago, moneda o integración a partir del nombre comercial. Solo los
+proveedores integrados usan su flujo de confirmación. La declaración no se guarda
+en el borrador de sesión, y se borra al cambiar de método. Depende de Database 192
+y la API Ecommerce actualizada; ejecutar las pruebas SQL en PostgreSQL desechable
+antes de publicar. Validar en navegador el alta, envío y revisión de un método.
+
+La transferencia internacional muestra titular, datos bancarios e instrucciones
+en el checkout y, si la tienda lo configura, en la confirmación. Esta última usa
+el snapshot devuelto por el servidor, no datos del catálogo que puedan quedar
+antiguos. No pide declarar un pago ya realizado para crear el pedido. Los estados
+de pago visibles al comprador no presuponen que el comercio contrató Finanzas.
+
+
+## Checkout por pasos
+
+Carrito → acceso (si falta sesión) → Entrega → Pago. Google utiliza Cognito y solicita selección de cuenta. Crear cuenta despliega campos locales de perfil; ese formulario todavía no registra una cuenta. Delivery permite ubicación actual o agregar dirección con mapa y buscador autenticado. Los pagos y la confirmación conservan sus validaciones de servidor y métodos existentes.
+
+
+## Checkout DEV: dirección y pago por pantallas
+
+Recorrido: acceso → Entrega → dirección guardada → Resumen de tu compra → método de pago → datos para pagar → Ya pagué → referencia. Usar mi ubicación actual abre el mapa y solicita geolocalización. La dirección encontrada se completa, puede corregirse y no sobrescribe lo escrito por el cliente. Los campos se revelan progresivamente, con subrayado azul y validación roja; la ayuda de Dirección más específica abre un popup. No se muestra otro buscador en este recorrido.
+
+El resumen aparece antes del pago. Elegir Pago Móvil o Transferencia abre sus instrucciones, y Ya pagué abre la referencia en otra pantalla. Se ocultan efectivo al recibir y punto de venta en este checkout, sin borrar configuración ni historial. Los métodos personalizados y las transferencias internacionales conservan sus contratos existentes; la referencia internacional sigue siendo opcional y admite texto.
+
+La tarifa procede de la cotización real; no se sustituye por cero mientras está pendiente. La declaración de pago por referencia conserva estado pendiente de revisión: no acredita recepción del dinero. La migración Database 195 habilita pagador desconocido sin datos inventados. En la tienda DEV Tumandaito se retiró por decisión del propietario el máximo de 15 km; el cálculo por distancia sigue activo. Corregir el pin si la ubicación del dispositivo es incorrecta y revisar el importe antes de pagar.
+
+Validar tipos, lint, pruebas y build. Las pruebas de SQL/compilación no acreditan por sí solas un pedido HTTP del usuario. Conservar revisión manual del recorrido y persistencia, sin transacciones bancarias reales para probar la interfaz.
+
+## Pasillos — organización acordada
+
+Principal se conserva separada con su contenido informativo, banners y promociones. A su derecha se presentan diez pasillos, definidos en src/shopping-aisles.mjs, en este orden:
+
+| # | Pasillo | Subcategorías |
+|---|---|---|
+| 1 | Víveres y Despensa | Arroz y Pastas, Harinas y Granos, Aceites y Salsas, Enlatados y Condimentos |
+| 2 | Desayunos y Panadería | Panadería Artesanal, Café y Azúcar, Leche y Cereales, Galletas y Untables |
+| 3 | Carnes, Aves y Congelados | Pollo y Aves, Carne de Res, Cerdo y Pescados, Congelados Listos |
+| 4 | Charcutería y Lácteos | Quesos, Jamón y Embutidos, Mantequilla y Margarina, Huevos y Yogurt |
+| 5 | Frutas y Verduras | Verduras y Aliños, Plátanos y Tubérculos, Frutas Frescas, Hortalizas |
+| 6 | Bebidas y Licores | Agua y Hielo, Refrescos y Maltas, Jugos y Energéticas, Cervezas y Licores |
+| 7 | Chucherías y Snacks | Papitas y Salados, Chocolates y Dulces, Frutos Secos, Caramelos y Chicles |
+| 8 | Limpieza y Mascotas | Detergentes y Suavizantes, Lavaplatos y Cloro, Papel y Bolsas, Mascotas |
+| 9 | Cuidado Personal y Bebé | Jabones y Champú, Cuidado Bucal, Desodorantes y Cremas, Pañales y Bebé |
+| 10 | Combos y Ofertas | Combos Familiares, Combos Emprendedor, Ofertas del Día, Bultos al Mayor |
+
+Cada pasillo conserva banner, destacados y bloques verticales de banner de subcategoría y productos. Solo se navega entre Principal y los diez pasillos a la derecha, con regreso al anterior; no se activan comercios laterales ni pisos/sótanos. Se conservan los IDs despensa, desayuno y limpieza.
+
+Es una agrupación editorial frontend por nombres de categorías, normalizando tildes; no crea ni modifica datos del catálogo. Los bloques vacíos se muestran sin productos ficticios. Las categorías no clasificadas siguen en la portada/catálogo original. No se repiten productos entre bloques. Una clasificación administrativa explícita queda para otra tarea. El título Ofertas no acredita descuentos reales.
+
+
+### Acabado visual de los banners de pasillo
+
+Los banners principales usan composición editorial clara, degradado suave derivado de la marca, etiqueta de pasillo, título con peso moderado y producto del catálogo sobre un fondo circular decorativo. Las subcategorías usan una versión compacta del mismo componente. Sin fotografía disponible se muestra un icono decorativo, nunca una imagen de producto inventada. Los ajustes viven en ShoppingAisles.tsx y shopping-aisles.css; incluyen tamaños para pantallas estrechas y no alteran catálogo, precios ni gestos. Este acabado no reemplaza los banners de Principal.
+
+
+### Banners principales fotográficos
+
+Los diez pasillos ahora usan imágenes editoriales distintas en assets/aisles/*-v1.jpg, vinculadas desde src/aisle-banners.ts. Son escenas generadas sin marcas ni precios, no fotografías de SKU ni evidencia de existencias. El título HTML y el número de pasillo se superponen con fondo suave para legibilidad; las imágenes tienen carga diferida, tamaño reservado y no capturan el arrastre. Principal, subcategorías, carrito y datos de catálogo no cambian. Los banners compactos de subcategoría conservan imágenes del catálogo cuando existen. Ver assets/aisles/README.md para procedencia y límites de uso.
+
+
+Los banners usan las exportaciones web de Metro (`uri` o cadena) mediante web-image-uri.mjs; no invocar Image.resolveAssetSource, que no existe en React Native Web. La prueba aisle-banners.test.mjs verifica que las diez imágenes se inicializan sin esa API nativa. Es una comprobación local de carga, no una prueba visual en navegador.
+
+
+### Sub-banners fotográficos
+
+Cada una de las cuarenta subcategorías usa su propia escena editorial en assets/aisles/subcategories/, referenciada por src/subcategory-banners.ts. Versión compacta del banner principal (140 px; 130 px en pantallas estrechas), con título HTML, fondo de contraste y carga diferida. Principal y banners de pasillo no cambian. Son ilustraciones generadas, no fotos de SKU ni evidencia de ofertas o disponibilidad. Las imágenes y el catálogo no se editan mutuamente. Se usa webImageUri, sin Image.resolveAssetSource, y la prueba de arranque comprueba las cuarenta referencias.
+
+
+### Navegación vigente: Principal y pasillos a la derecha
+
+Por decisión del propietario se retiran de la experiencia los comercios de muestra a la izquierda y los cambios de nivel verticales (pisos/sótanos). ShoppingAisles empieza en Principal y continúa con los diez pasillos. Se conserva el regreso a Principal o al pasillo anterior, teclado, desplazamiento vertical normal de productos, carrito y asistente. StorefrontAppShell ya no registra useFloorEdgeSwipe ni sustituye la cabecera por comercios de muestra. Los parámetros históricos ropa/joyas/nivel no activan esas vistas; una referencia de pasillo desconocida muestra Principal. Los archivos anteriores quedan sin conectar para no borrar trabajo histórico; sus descripciones previas no representan la navegación vigente. El deslizador amarillo solo desplaza el contenido, no cambia de planta.
+
+
+Los banners principales de los pasillos igualan el primer banner de Principal: 174 px de alto, radio 22 px y ancho disponible con los mismos márgenes. El texto se ajusta a ese tamaño; los sub-banners mantienen 140 px (130 px en pantallas estrechas).
+
+
+La alineación de los principales comparte también el inicio de Principal: 2 px desde el borde superior del contenido y 16 px de margen lateral, incluso en móvil estrecho. Los paneles ocultan la barra nativa sin desactivar el scroll; así no se resta ancho al banner. Alto fijo de 174 px, ancho completo de la misma zona útil y radio 22 px.
+
+
+### Accesos y marca vigentes
+
+Cada banner principal tiene cuatro enlaces reales a sus subcategorías: teclado, nueva pestaña y URL recargable `?pasillo=<id>&subcategoria=<slug>`. Al cambiar de pasillo se limpia la subcategoría anterior. Se mantiene el azul actual de Tumandaito (#0064A4), alto de 174 px, radio de 22 px y márgenes de 16 px. Los identificadores se conservan aunque cambien los títulos.
+
+La clasificación prioriza las categorías específicas sobre sus padres y tolera ciclos sin modificar el catálogo. Quedan pendientes las reglas de stock mínimo, promociones reales, medición de clics y renovación de las escenas fotográficas conforme a todos los motivos propuestos. Las imágenes actuales son ilustrativas.
+
+
+Los banners principales alternan por orden: azul de marca en los pasillos impares y amarillo de marca en los pares. Se usan primary/secondary y sus colores de texto calculados; no se cambia Principal ni el tamaño de los banners.
+
+Las cuatro subcategorías de cada pasillo alternan también azul/amarillo (azul, amarillo, azul, amarillo), conservando imágenes, títulos y altura compacta de 140 px/130 px en móvil estrecho. El catálogo y los productos no se modifican.
+
+
+### Gestos de cantidad en carrito
+
+En la primera pantalla, arrastrar una fila hacia arriba aumenta una unidad y hacia abajo disminuye una unidad (mínimo uno; para quitar, usar el bote rojo o arrastrar a la izquierda). Se respeta el límite de disponibilidad vigente. Cada gesto cambia una sola unidad al soltar; movimientos menores de 40 px o diagonales ambiguas no cambian cantidades. Los botones conservan su operación y no inician el gesto. Sobre la fila se reserva el movimiento táctil para estas acciones; se puede desplazar la página desde fuera de las filas. No cambia checkout ni persistencia de pedidos.
+
+Al pulsar una subcategoría del banner se desplaza únicamente el panel vertical del pasillo hasta su bloque, incluso al repetir la selección; no desplaza horizontalmente el carrusel ni la página exterior. Se mantiene el enlace y el parámetro para recarga/nueva pestaña.
+
+Al aumentar o disminuir una unidad mediante el gesto vertical, la fila muestra un temblor breve de 225 ms y hasta 2 px. No se reproduce al alcanzar el stock máximo, al intentar bajar del mínimo de una unidad ni con movimiento reducido activado. El efecto no cambia cantidades adicionales ni el gesto para eliminar.

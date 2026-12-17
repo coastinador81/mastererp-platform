@@ -28,3 +28,13 @@ El formulario escribe por POST/PATCH existentes, con permisos, contexto tenant, 
 La ficha técnica se referencia mediante URL ya publicada; subida de PDF no incluida. La vista Smart Product Sheet sigue limitada a Salas; la edición de datos es compartida. Se añadieron pruebas de contrato y rechazo de datos inválidos; ejecución pendiente del propietario, junto con typecheck/lint/build.
 
 Alta con precios decimales: el repositorio convierte el precio validado mediante `Decimal(str(price))` antes de llamar a `catalogo.producto_crear`, cuya firma espera PostgreSQL `numeric`. Evita enviar `float8` sin una sobrecarga compatible y no redondea ni cambia el precio. PATCH conserva el contrato JSONB existente. El handler rechaza precios no numéricos, booleanos, no finitos o no positivos antes de escribir. Se añadieron pruebas para 1.99, 0.01, enteros y precisión adicional; ejecución y despliegue pendientes de Andrea. No requiere migración ni altera las muestras existentes.
+
+## Repositorio Standard candidato
+
+products_api/dynamo_repository.py implementa listado, ficha, alta/actualización y
+relaciones con marcas/proveedores bajo AdminContext (permiso canónico por petición).
+Escrituras optimistas y auditoría atómicas, idempotencia de alta, importes Decimal.
+No está seleccionado por el handler ni incluido el paquete shared en artefactos.
+Pendiente conformidad de restricciones únicas externas, inicialización de stock,
+colación runtime y errores HTTP antes de activar routing. Suite local: 19 tests
+pasan, de ellos 5 del candidato. No acredita despliegue ni equivalencia completa.

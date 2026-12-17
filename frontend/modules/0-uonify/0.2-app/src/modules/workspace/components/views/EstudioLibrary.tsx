@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { USE_MOCKS } from '@/shared/api/config';
-import { MessageSquare, PanelLeftClose, Plus, Search, Upload } from 'lucide-react';
+import { Layers, MessageSquare, PanelLeftClose, Plus, Search, Upload } from 'lucide-react';
 import { useSession } from '@/modules/auth';
 import { deleteEstudioPiece, hiddenEstudioPieces, type EstudioClipClient } from '../../api/estudioClip';
+import { estudioProjectDetail, listEstudioProjects, type EstudioProjectHeader } from '../../api/estudioProjects';
 import { newConversation, setChatPanel } from '../../hooks/actions';
 import type { EstudioElementsState } from '../../hooks/estudioElements';
 import { useWorkspaceStore } from '../../hooks/workspaceStore';
@@ -33,6 +34,9 @@ export interface EstudioLibraryState {
   setFilter: (filter: EstudioLibraryFilter) => void;
   /** Borra la pieza (boceto v3): sale de la Biblioteca al momento y el servidor borra sus archivos. */
   remove: (entry: EstudioLibraryEntry) => Promise<void>;
+  /** Proyectos con escenas (pasos 6 y 7), los más recientes primero. */
+  projects: EstudioProjectHeader[];
+  reloadProjects: () => void;
 }
 
 /** Los vídeos de la Biblioteca: los ya pedidos a Uony, su estado (solo lectura) y la búsqueda por nombre. */
@@ -53,6 +57,15 @@ export function useEstudioLibrary(): EstudioLibraryState {
     await deleteEstudioPiece(entry.quoteId);
     setHidden(current => new Set([...current, entry.quoteId]));
   }, []);
+  const [projects, setProjects] = useState<EstudioProjectHeader[]>([]);
+  const [projectsRead, setProjectsRead] = useState(0);
+  const reloadProjects = useCallback(() => setProjectsRead(n => n + 1), []);
+  useEffect(() => {
+    if (USE_MOCKS || !account) return;
+    const ctrl = new AbortController();
+    listEstudioProjects(ctrl.signal).then(setProjects).catch(() => undefined);
+    return () => ctrl.abort();
+  }, [account, projectsRead]);
   const [views, setViews] = useState<Record<string, EstudioClipView>>({});
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<EstudioLibraryFilter>('all');
@@ -70,7 +83,7 @@ export function useEstudioLibrary(): EstudioLibraryState {
   const shown = created.filter(entry => estudioMatches(entry.plan, query)
     && estudioFilterMatches(estudioPieceKind(entry.plan, views[entry.key]?.card), filter));
   const checking = historyLoading || entries.some(entry => !views[entry.key] || views[entry.key].phase === 'checking');
-  return { entries, views, onState, created, shown, checking, query, setQuery, filter, setFilter, remove };
+  return { entries, views, onState, created, shown, checking, query, setQuery, filter, setFilter, remove, projects, reloadProjects };
 }
 
 /**
@@ -88,10 +101,14 @@ export function EstudioLibrary({ library, elements, client, selectedKey, element
   /** Icono de panel junto al título (boceto v3): oculta la Biblioteca para dar todo el ancho a la pieza. */
   onCollapse?: () => void;
 }) {
-  const { entries, created, shown, checking, query, setQuery, filter, setFilter, onState } = library;
+  const { entries, created, shown, checking, query, setQuery, filter, setFilter, onState, projects } = library;
   const pieces = created.length === 1 ? '1 pieza' : `${created.length} piezas`;
-  const count = elements.elements.length
-    ? `${pieces} · ${elements.elements.length === 1 ? '1 elemento' : `${elements.elements.length} elementos`}` : pieces;
+  // Rótulo del boceto v3: «N proyectos · N elementos»; sin proyectos todavía, cuenta las piezas (16-12-2026).
+  const count = [
+    projects.length ? (projects.length === 1 ? '1 proyecto' : `${projects.length} proyectos`) : pieces,
+    elements.elements.length ? (elements.elements.length === 1 ? '1 elemento' : `${elements.elements.length} elementos`) : null,
+  ].filter(Boolean).join(' · ');
+  const shownProjects = query.trim() ? projects.filter(p => estudioMatches({ kind: 'plan', threadId: '', title: p.title }, query)) : projects;
   const visible = new Set(shown.map(entry => entry.key));
   return (
     <aside className="estudio-library" aria-labelledby="estudio-library-title">
@@ -156,6 +173,27 @@ export function EstudioLibrary({ library, elements, client, selectedKey, element
           </button>
         );
       })}
+      {shownProjects.length && (filter === 'all' || filter === 'video') ? (
+        <ul className="estudio-library-list" aria-label="Proyectos">
+          {shownProjects.map(project => {
+            const key = estudioProjectKey(project.id);
+            const selected = key === selectedKey;
+            return (
+              <li key={key}>
+                <button type="button" className={clsx('estudio-library-item', selected && 'is-selected')}
+                  aria-current={selected ? 'true' : undefined} onClick={() => onSelect(key)}>
+                  <span className="estudio-library-icon" aria-hidden="true"><Layers size={18} strokeWidth={1.7} /></span>
+                  <span className="estudio-library-text">
+                    <strong>{project.title}</strong>
+                    <small>{estudioProjectDetail(project).replace(/ · (16:9|9:16) · .*$/, '')}</small>
+                  </span>
+                  <span className={clsx('estudio-library-dot', project.state === 'lista' ? 'is-ready' : project.state === 'creandose' ? 'is-busy' : 'is-draft')} aria-hidden="true" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
       <ul className="estudio-library-list">
         {entries.map(entry => (
           <EstudioLibraryItem key={entry.key} entry={entry} client={client} selected={entry.key === selectedKey}
@@ -167,6 +205,11 @@ export function EstudioLibrary({ library, elements, client, selectedKey, element
         {estudioEmptyTitle(filter, query)}</p> : null}
     </aside>
   );
+}
+
+/** Clave de un proyecto en la selección de la pantalla (las piezas usan su cotización). */
+export function estudioProjectKey(projectId: string): string {
+  return `proyecto:${projectId}`;
 }
 
 /** Texto de la Biblioteca vacía con un filtro o una búsqueda (boceto v3): dice qué falta, nunca «vídeos» a secas. */

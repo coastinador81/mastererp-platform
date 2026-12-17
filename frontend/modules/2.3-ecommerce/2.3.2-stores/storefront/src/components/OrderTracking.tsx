@@ -4,7 +4,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CopyOrderNumber } from './CopyOrderNumber';
 import { useBrand } from '../brand';
 import { orderPresentation } from '../order-presentation';
-import { isPortugueseStore, storeCopy as t } from '../storefront-copy';
+import { storeCopy as t, storeLocale } from '../storefront-copy';
 import { colors } from '../theme';
 import type { CustomerOrder } from '../types';
 
@@ -16,25 +16,25 @@ export function OrderTracking({ order, pickup }: Props) {
   const { tracking, labels, descriptions, color: semanticColor, icon } = orderPresentation(order.status, pickup, brand.primary);
   const date = (value?: string) => {
     if (!value || Number.isNaN(new Date(value).getTime())) return '';
-    return new Intl.DateTimeFormat(isPortugueseStore ? 'pt-PT' : 'es-VE', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+    return new Intl.DateTimeFormat(storeLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
   };
   return <View style={styles.root}>
     <View style={[styles.hero, { backgroundColor: brand.primary }]}>
       <View style={styles.referenceRow}><Text style={[styles.reference, { color: brand.onPrimary }]}>{order.number}</Text><CopyOrderNumber value={order.number} color={brand.onPrimary} /></View>
       <Text accessibilityRole="header" style={[styles.status, { color: brand.onPrimary }]}>{labels[tracking.status] || order.status}</Text>
-      <Text style={[styles.description, { color: brand.onPrimary }]}>{descriptions[tracking.status] || t('Consulta o estado disponível desta encomenda.', 'Consulta el estado disponible de este pedido.')}</Text>
+      <Text style={[styles.description, { color: brand.onPrimary }]}>{descriptions[tracking.status] || t("storefront.536601f17d09789d7951")}</Text>
       {tracking.progress !== null && <>
-        <View nativeID="storefront-order-progress" accessibilityRole="progressbar" accessibilityLabel={t('Progresso da encomenda', 'Progreso del pedido')} accessibilityValue={{ min: 0, max: tracking.stages.length, now: tracking.index + 1 }} style={styles.bar}>
+        <View nativeID="storefront-order-progress" accessibilityRole="progressbar" accessibilityLabel={t("storefront.8305426b7eb40fdd1777")} accessibilityValue={{ min: 0, max: tracking.stages.length, now: tracking.index + 1 }} style={styles.bar}>
           {tracking.stages.map((stage, index) => <View key={stage} style={[styles.segment, { backgroundColor: index <= tracking.index ? '#B9E896' : '#ffffff40' }]} />)}
         </View>
-        <Text style={[styles.reference, { color: brand.onPrimary }]}>{t('Etapa', 'Etapa')} {tracking.index + 1}/{tracking.stages.length}</Text>
+        <Text style={[styles.reference, { color: brand.onPrimary }]}>{t("storefront.208fb5cd7f1e36fb279d")} {tracking.index + 1}/{tracking.stages.length}</Text>
       </>}
-      {date(order.created_at) ? <Text style={[styles.reference, { color: brand.onPrimary }]}>{t('Criada', 'Creado')}: {date(order.created_at)}</Text> : null}
-      {order.updated_at && order.updated_at !== order.created_at && date(order.updated_at) ? <Text style={[styles.reference, { color: brand.onPrimary }]}>{t('Última atualização', 'Última actualización')}: {date(order.updated_at)}</Text> : null}
+      {date(order.created_at) ? <Text style={[styles.reference, { color: brand.onPrimary }]}>{t("storefront.a91427c34156cabec1c9")}: {date(order.created_at)}</Text> : null}
+      {order.updated_at && order.updated_at !== order.created_at && date(order.updated_at) ? <Text style={[styles.reference, { color: brand.onPrimary }]}>{t("storefront.788df35980f4bdadf7e7")}: {date(order.updated_at)}</Text> : null}
     </View>
     {tracking.index >= 0 && <View style={styles.timelineCard}>
       <Pressable style={styles.toggle} accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(value => !value)}>
-        <Text style={[styles.timelineTitle, { color: brand.primary }]}>{t('Acompanhar encomenda', 'Seguir pedido')}</Text><Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={brand.primary} />
+        <Text style={[styles.timelineTitle, { color: brand.primary }]}>{t("storefront.e406e6e03ade0483f686")}</Text><Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={brand.primary} />
       </Pressable>
       <View nativeID={open ? "storefront-order-timeline-collapse" : "storefront-order-timeline-collapsed"} accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'} style={Platform.OS !== 'web' && !open ? { display: 'none' } : undefined}><View style={styles.timelineClip}><View style={styles.timeline}>{tracking.stages.map((stage, index) => {
         const current = index === tracking.index;

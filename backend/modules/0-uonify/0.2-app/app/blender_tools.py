@@ -20,6 +20,8 @@ from .creative_estudio_photos import (DECLARATION as ESTUDIO_PHOTOS_DECLARATION,
                                       ELEMENTS_TOOL_NAME as ESTUDIO_ELEMENTS_TOOL, EstudioPhotosTools)
 from .creative_estudio_progress_tool import (DECLARATION as ESTUDIO_PROGRESS_DECLARATION, TOOL_NAME as ESTUDIO_PROGRESS_TOOL,
                                              EstudioProgressTools)
+from .creative_estudio_chat_approval import (DECLARATION as CHAT_APPROVAL_DECLARATION, TOOL_NAME as CHAT_APPROVAL_TOOL,
+                                             EstudioChatApproval)
 from .creative_estudio_shot_video import (DECLARATION as SHOT_VIDEO_DECLARATION, PENDING_REPLY as SHOT_VIDEO_PENDING,
                                           TOOL_NAME as SHOT_VIDEO_TOOL, ShotVideoTools)
 from .creative_audio_tools import (MUSIC_DECLARATION, MUSIC_PENDING, MUSIC_TOOL, VOICE_DECLARATION, VOICE_PENDING,
@@ -36,6 +38,7 @@ from .product_materials_guide import MaterialTools, DECLARATIONS as MATERIAL_DEC
 from .product_intake import IntakeTools, DECLARATION as INTAKE_DECLARATION
 from .product_memory import ProductLinkTools, LINK_DECLARATION
 from .uony_assignment_tool import AssignmentTools, DECLARATION as ASSIGNMENT_DECLARATION
+from .uony_skill_tool import SkillTools, DECLARATION as SKILL_DECLARATION, TOOL_NAME as SKILL_TOOL
 from .uony_model_choice_tool import ModelChoiceTools, DECLARATION as MODEL_CHOICE_DECLARATION, TOOL_NAME as MODEL_CHOICE_TOOL
 from .drive_read_tools import DriveReadTools, DRIVE_READ_DECLARATIONS, DRIVE_READ_NAMES
 from .finance_read_tools import FinanceReadTools, FINANCE_READ_DECLARATIONS, FINANCE_READ_NAMES
@@ -85,7 +88,7 @@ def form_requested(user_text):
 
 
 class BusinessTools(ProductTools):
-    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,with_scene_params(TEXT_IMAGE_DECLARATION),VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,ESTUDIO_PHOTOS_DECLARATION,ESTUDIO_ELEMENTS_DECLARATION,with_scene_params(SHOT_VIDEO_DECLARATION),MONTAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION,MODEL_CHOICE_DECLARATION]+ESTUDIO_PROJECT_DECLARATIONS+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
+    declarations=PRODUCT_DECLARATIONS+DECLARATIONS+CONNECTION_DECLARATIONS+FORM_DECLARATIONS+CREATIVE_DECLARATIONS+PREPARATION_DECLARATIONS+[TEXT_VIDEO_DECLARATION,with_scene_params(TEXT_IMAGE_DECLARATION),VOICE_DECLARATION,MUSIC_DECLARATION,ESTUDIO_PROGRESS_DECLARATION,CHAT_APPROVAL_DECLARATION,ESTUDIO_PHOTOS_DECLARATION,ESTUDIO_ELEMENTS_DECLARATION,with_scene_params(SHOT_VIDEO_DECLARATION),MONTAGE_DECLARATION,GUIDE_DECLARATION,INTAKE_DECLARATION,LINK_DECLARATION,ASSIGNMENT_DECLARATION,MODEL_CHOICE_DECLARATION,SKILL_DECLARATION]+ESTUDIO_PROJECT_DECLARATIONS+INCIDENT_DECLARATIONS+MATERIAL_DECLARATIONS+DRIVE_READ_DECLARATIONS+FINANCE_READ_DECLARATIONS
 
     def __init__(self,status,database,user,active,request_id,incidents=None,materials=None,thread_id=None,user_text=''):
         super().__init__(status,database,user,active)
@@ -118,9 +121,12 @@ class BusinessTools(ProductTools):
         self.montage=MontageTools(thread_id)  # Montaje de las piezas listas, sin coste (11-12).
         # Piloto automático (10-12): Uony lee en qué punto están las piezas del hilo. Solo lectura.
         self.estudio_progress=EstudioProgressTools(database,user,thread_id)
+        # Aprobar por chat (17-12): un «sí» al precio pone en marcha las tarjetas, como su «Crear».
+        self.estudio_approval=EstudioChatApproval(database,user,thread_id)
         self.estudio_projects=EstudioProjectTools(database,user,thread_id)  # Proyectos con escenas (11-12).
         self.estudio_photos=EstudioPhotosTools(database,user)  # Fotos del cliente como referencia (11-12).
         self.model_choice=ModelChoiceTools(database,user)  # Cambiar la IA desde el chat (11-12).
+        self.skills=SkillTools(user)  # Skills (17-12): el worker las carga en un turno escrito.
         # Texto fijo que cierra el turno sin otra llamada al modelo (ADK y clásico); finish() pone el definitivo.
         self.final_reply=None
         self.incidents=IncidentTools(incidents,user['id'],request_id)
@@ -159,8 +165,12 @@ class BusinessTools(ProductTools):
             return self.drive_read.call(name,args)
         if name==ESTUDIO_PROGRESS_TOOL:  # Solo lectura, como Drive: no prepara ninguna acción.
             return self.estudio_progress.call(args)
+        if name==CHAT_APPROVAL_TOOL:  # Solo lee y anota; finish() lo guarda y el navegador del cliente hace «Crear».
+            return self.estudio_approval.call(args)
         if name in ESTUDIO_PROJECT_TOOLS:  # Proyectos con escenas: validan o leen; escriben en finish() sin coste.
             return self.estudio_projects.call(name,args)
+        if name==SKILL_TOOL:  # Solo lee las instrucciones de una skill del cliente (17-12).
+            return self.skills.call(args)
         if name==MODEL_CHOICE_TOOL:  # Guarda la preferencia del selector; rige desde el siguiente mensaje.
             return self.model_choice.call(args)
         if name==ESTUDIO_ELEMENTS_TOOL:  # Solo lectura: los Elementos (@nombre) del cliente (11-12).
@@ -190,6 +200,10 @@ class BusinessTools(ProductTools):
                     return mismatch
                 args=apply_next_piece(name,args,self.next_piece(),image_tool=TEXT_IMAGE_TOOL,video_tool=TEXT_VIDEO_TOOL,
                                       shot_tool=SHOT_VIDEO_TOOL)
+                if scene:  # 17-12: la pieza de una escena, con el formato del proyecto y los segundos de la escena.
+                    args={**args,'aspectRatio':linked.get('aspectRatio',args.get('aspectRatio'))}
+                    if name==SHOT_VIDEO_TOOL and linked.get('durationSec'):
+                        args['durationSeconds']=linked['durationSec']
             result=tool.call(args,written=not self.get('liveHandoffIntent'))
             if result.get('error'):  # 12-12: sin esto, un rechazo de la pieza no dejaba rastro en el registro.
                 logging.getLogger(__name__).info('Estudio piece refused tool=%s error=%s fields=%s',name,

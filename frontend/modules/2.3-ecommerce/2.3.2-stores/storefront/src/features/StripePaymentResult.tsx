@@ -47,10 +47,10 @@ export function StripePaymentResult() {
   }, [clearCart, paid]);
   if (paid && status && params.order_id) return <Screen background={colors.canvas}><OrderSuccess id={params.order_id} number={status.order_number} paid payment="Stripe" /></Screen>;
   const unavailable = failed || sessionUnavailable;
-  const title = cancelled ? 'Pago cancelado' : paid ? '¡Pago confirmado!' : unavailable ? 'No pudimos consultar el pago' : exhausted ? t('Pagamento pendente de confirmação', 'Pago pendiente de confirmación') : 'Confirmando tu pago…';
+  const title = cancelled ? 'Pago cancelado' : paid ? '¡Pago confirmado!' : unavailable ? 'No pudimos consultar el pago' : exhausted ? t("storefront.e0cfd31ca2873bdd7bd0") : 'Confirmando tu pago…';
   const copy = cancelled ? 'El pago no está confirmado. Consulta el pedido antes de volver a pagar.' : paid
     ? `El pedido ${status?.order_number || ''} quedó pagado y confirmado.`
-    : unavailable ? 'Consulta Mis compras antes de intentar nuevamente.' : exhausted ? t('Ainda não recebemos a confirmação do pagamento. Consulte a encomenda antes de voltar a pagar.', 'Aún no recibimos la confirmación del pago. Consulta el pedido antes de volver a pagar.') : 'Stripe procesó el regreso. Esperamos la confirmación firmada para actualizar el pedido.';
+    : unavailable ? 'Consulta Mis compras antes de intentar nuevamente.' : exhausted ? t("storefront.893fe777f1885f8b5a60") : 'Stripe procesó el regreso. Esperamos la confirmación firmada para actualizar el pedido.';
   return <Screen><View style={styles.card}>
     <Ionicons name={cancelled ? 'close-circle-outline' : paid ? 'checkmark-circle' : 'time-outline'} size={70}
       color={paid ? colors.success : cancelled || failed ? colors.danger : brand.primary}/>

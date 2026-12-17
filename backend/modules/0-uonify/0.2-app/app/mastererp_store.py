@@ -233,6 +233,7 @@ def public_status(connection, user, listing=None):
         return {'status': 'disconnected'}
     listing = listing or {}
     return {'status': row['status'], 'email': row['email'],
+            **({'localization': listing['localization']} if 'localization' in listing else {}),
             'spaces': list(listing.get('spaces', ())),
             'tenantId': str(row['tenant_id']) if row['tenant_id'] else None,
             'companies': list(listing.get('companies', ())),

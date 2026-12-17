@@ -25,6 +25,7 @@ from .uony_read_intent import counted
 from .uony_semantic_worker import validate_drive_result
 from .uony_voice_truth import accurate_voice_reply
 from .uony_listing_text import clean_listing
+from .uony_skills import record_uses
 
 
 def finish(worker, job, body, context, reply, usage, agent_model=None, agent_effort=None, *, voice_model,
@@ -48,7 +49,7 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
             agent_model=relay if isinstance(relay,str) and relay else live_id(agent_model)
             reason=('El agente de Uony respondió por voz con el modelo rápido.' if voice
                     else f'El agente de Uony respondió con {display_name(agent_model)} porque '
-                         f'{chosen} no empezó a responder a tiempo.' if relay
+                         f'{chosen} falló o no empezó a responder a tiempo.' if relay
                     else f'El agente de Uony respondió con {display_name(agent_model)}.')
             c.execute('''UPDATE uony_requests SET model=%s,effort=%s,selection_reason=%s
                 WHERE user_id=%s AND request_id=%s''',(agent_model,agent_effort,reason,user['id'],job['request_id']))
@@ -189,6 +190,13 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
              Jsonb(product_intake) if product_intake else None,
              Jsonb(proposal) if proposal else None,
              Jsonb(estudio_card) if estudio_card else None,job['user_id'],job['request_id']))
+        approval=getattr(context,'estudio_approval',None)  # Aprobar por chat (17-12): las tarjetas que se ponen en marcha.
+        if approval is not None and approval.approved:
+            from .creative_estudio_chat_approval import save as save_approval
+            save_approval(c,user['id'],job['request_id'],body.threadId,approval.approved)
+        skills=getattr(context,'skills',None)  # Skills (17-12): las usadas en el turno, para «Skill: …» y el hilo.
+        if skills is not None and skills.used:
+            record_uses(c,user['id'],job['request_id'],body.threadId,skills.used)
         settle_turn(c,user['id'],job['request_id'],drive,reply)  # Lote 5: the offer, if the reply names it.
         # Lote 8, 1b: closed with its card after a failed last call; that call stays uncertain.
         card_failure=getattr(context,'closed_with_card',None)

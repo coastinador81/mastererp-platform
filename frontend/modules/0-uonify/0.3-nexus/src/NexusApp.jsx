@@ -5,6 +5,7 @@ import NexusCatalog from './NexusCatalog.jsx';
 import NexusNavigation from './NexusNavigation.jsx';
 import {NEXUS_PLATFORMS} from './model/nexusCatalog.ts';
 import {completeStripeOnboarding, readStripeConnection, readStripeReturn} from './api/stripeOnboarding.js';
+import {providerReturnUrl} from './api/providerReturn.mjs';
 import {readProviderEligibility} from './api/providerEligibility.js';
 
 const sections = new Set(['all', ...NEXUS_PLATFORMS.map(item => item.id)]);
@@ -13,7 +14,7 @@ const currentSection = () => {
   return sections.has(value) ? value : 'all';
 };
 
-export default function NexusApp() {
+function StandaloneNexusApp() {
   const workspace = useWorkspace();
   const [section, setSection] = useState(currentSection);
   const [stripeReturn] = useState(readStripeReturn);
@@ -81,4 +82,13 @@ function StripeReturnNotice({result}) {
   return <div className="notice" role="status">Stripe necesita información adicional.
     {continueUrl ? <a className="nexus-return-action" href={continueUrl}>Continuar verificación en Stripe</a> : null}
   </div>;
+}
+
+/** Keep registered provider callbacks working while management moves into Uonify. */
+export default function NexusApp() {
+  const destination = providerReturnUrl(location);
+  useEffect(() => {
+    if (destination) window.location.replace(destination);
+  }, [destination]);
+  return destination ? <p role="status">Volviendo a las conexiones de Uonify…</p> : <StandaloneNexusApp />;
 }

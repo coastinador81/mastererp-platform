@@ -49,3 +49,27 @@ despliegue. Al completar una recepción coincidente, la migración 172 de Databa
 Validaciones: estructura local mediante `scripts/validate_structure.py`, E2E
 Storefront y consistencia Pedido–Reserva. Los escritores legacy del corte están
 retirados reversiblemente; el retiro físico requiere autorización separada.
+
+## Repositorio Standard candidato
+
+inventory_api/dynamo_repository.py implementa lectura/paginación, ajuste, reserva
+standalone y finalización bajo autorización por empresa/nodo. Ajuste respeta
+reservas; comandos usan idempotencia y transacciones optimistas. Finalización de
+reservas ligadas a pedidos se bloquea hasta integrar su comando propietario para
+no dejar pedido/stock desincronizados. Catálogo paginado incluye productos sin
+stock inicializado y proveedores/categorías como SQL 173. Suite local de Inventario:
+19 tests pasan; la prueba antigua del listado se alineó al contrato paginado ya
+vigente. No seleccionado por handler, no desplegado ni certificado para cutover.
+
+
+### Integración HTTP Standard
+
+El handler selecciona DynamoInventoryRepository mediante binding canónico después
+de autenticar al actor. El registro del servidor fija tabla/cuenta/región/versión;
+Standard sin destino válido falla explícitamente, sin fallback. El paquete incluye
+la biblioteca compartida. STANDARD_SOURCE_COLLATION debe contener la colación
+verificada del origen y estar disponible en la imagen Lambda; no se improvisa un
+orden alternativo. La entrada JSON conserva Decimal antes de ajustar stock o
+reservar y la respuesta emite números exactos. Una prueba HTTP en DynamoDB Local
+conserva 123456789012.123456 desde la petición hasta el registro. No se ha activado
+esta configuración ni concedido IAM/desplegado por este cambio de código.

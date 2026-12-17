@@ -1,3 +1,4 @@
+import { storeCopy as t } from '@/storefront-copy';
 import { ShoppingAisles } from '@/components/ShoppingAisles';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
@@ -62,31 +63,31 @@ function PrincipalHomePage() {
   const recipePhoto = available.find(product => product.image_url && /frut|verd|veget|fresc|carne|pollo|huevo|l[aá]ct|queso|leche|arroz|pasta/i.test(product.name))?.image_url || available.find(product => product.image_url)?.image_url;
   const categoryPhoto = primaryCategory?.image_url || (primaryCategory ? categoryImage(primaryCategory.slug) : undefined) || available.find(product => product.image_url)?.image_url;
   const storyItems: StoryItem[] = [
-    { key: 'offers', label: 'Ofertas', icon: 'pricetag-outline' as const, image: offers.find(product => product.available > 0 && product.image_url)?.image_url, fallback: marketFallback, onPress: () => router.push('/offers') },
-    { key: 'fresh', label: 'Frescos', icon: 'leaf-outline' as const, image: freshCategory ? freshCategory.image_url || categoryImage(freshCategory.slug) : undefined, fallback: localCategoryImages.fresh, onPress: () => freshCategory ? categorySearch(freshCategory.slug) : router.push({ pathname: '/catalog', params: { q: 'frescos' } }) },
-    { key: 'recipes', label: 'Recetas', icon: 'restaurant-outline', image: recipePhoto, prompt: 'Quiero ideas para una receta con productos de la tienda' },
-    { key: 'categories', label: 'Categorías', icon: 'grid-outline' as const, image: categoryPhoto, onPress: () => router.push('/catalog') },
+    { key: 'offers', label: t("storefront.4ae10325092c546f378a"), icon: 'pricetag-outline' as const, image: offers.find(product => product.available > 0 && product.image_url)?.image_url, fallback: marketFallback, onPress: () => router.push('/offers') },
+    { key: 'fresh', label: t("storefront.e990783f6b5e837a7153"), icon: 'leaf-outline' as const, image: freshCategory ? freshCategory.image_url || categoryImage(freshCategory.slug) : undefined, fallback: localCategoryImages.fresh, onPress: () => freshCategory ? categorySearch(freshCategory.slug) : router.push({ pathname: '/catalog', params: { q: 'frescos' } }) },
+    { key: 'recipes', label: t("storefront.8478ef35e19c4451a083"), icon: 'restaurant-outline', image: recipePhoto, prompt: 'Quiero ideas para una receta con productos de la tienda' },
+    { key: 'categories', label: t("storefront.0841fe22fcc903713956"), icon: 'grid-outline' as const, image: categoryPhoto, onPress: () => router.push('/catalog') },
   ];
   const aislePreview = Platform.OS === 'web' && process.env.EXPO_PUBLIC_STOREFRONT_AISLES_PREVIEW === 'true' && storefrontConfig.domain === 'tienda-dev.uonify.com';
   const bannerWidth = aislePreview ? Math.min(width, 440) - 32 : Math.max(264, Math.min(520, (Math.min(width, 440) - 32) * 0.84));
   const banners = [
     {
-      key: 'store', title: catalog?.store.configuration?.headline || 'Compra lo que necesitas',
-      detail: `Productos y precios disponibles en ${selectedNode}.`, image: available.find(product => product.image_url)?.image_url,
-      action: 'Ver productos', onPress: () => router.push('/catalog'),
+      key: 'store', title: catalog?.store.configuration?.headline || t("storefront.9738098039feac93e26a"),
+      detail: t("storefront.49a45460613fb0072505", {node:selectedNode}), image: available.find(product => product.image_url)?.image_url,
+      action: t("storefront.ae56c11430acd87d9095"), onPress: () => router.push('/catalog'),
     },
     ...(primaryCategory ? [{
-      key: `category-${primaryCategory.slug}`, title: `Explora ${primaryCategory.name}`,
-      detail: `Productos de ${primaryCategory.name} disponibles en ${selectedNode}.`, image: primaryCategory.image_url || categoryImage(primaryCategory.slug),
-      action: 'Ver categoría', onPress: () => categorySearch(primaryCategory.slug),
+      key: `category-${primaryCategory.slug}`, title: t("storefront.6fbdade380cc4ed5bb43", {category:primaryCategory.name}),
+      detail: t("storefront.37d8d3702cb311002b52", {category:primaryCategory.name,node:selectedNode}), image: primaryCategory.image_url || categoryImage(primaryCategory.slug),
+      action: t("storefront.33115685ccc883a19c71"), onPress: () => categorySearch(primaryCategory.slug),
     }] : [{
-      key: 'catalog', title: 'Explora el catálogo',
-      detail: `Consulta los productos disponibles en ${selectedNode}.`, image: available.find(product => product.image_url)?.image_url,
-      action: 'Ver catálogo', onPress: () => router.push('/catalog'),
+      key: 'catalog', title: t("storefront.8f0f5a740dec1baff08b"),
+      detail: t("storefront.8b69259387bc20b7be98", {node:selectedNode}), image: available.find(product => product.image_url)?.image_url,
+      action: t("storefront.78f5c17c312b6f43adbb"), onPress: () => router.push('/catalog'),
     }]),
     ...(offers.length ? [{
-      key: 'offers', title: 'Ofertas disponibles', detail: `Precios publicados por ${storeName}.`,
-      image: offers.find(product => product.image_url)?.image_url, action: 'Ver ofertas', onPress: () => router.push('/offers'),
+      key: 'offers', title: t("storefront.f4f80c86800aa0c501b8"), detail: t("storefront.5985ae9c329bd15e2334", {store:storeName}),
+      image: offers.find(product => product.image_url)?.image_url, action: t("storefront.a127a24b3cf1c3647c9d"), onPress: () => router.push('/offers'),
     }] : []),
   ];
 
@@ -106,7 +107,7 @@ function PrincipalHomePage() {
   };
   const categorySearch = (slug: string) => router.push({ pathname: '/catalog', params: { category: slug } });
   if (loading && !catalog) return <Screen><AppLoading title="Cargando productos…" detail="Consultando precios y disponibilidad." /></Screen>;
-  if (!catalog) return <Screen><View style={styles.loadError}><Ionicons name="cloud-offline-outline" size={34} color="#D62828" /><Text style={styles.error}>{error || 'No se pudo abrir la tienda.'}</Text><Pressable style={[styles.retry, { backgroundColor: brand.primary }]} onPress={() => void refreshCatalog()}><Text style={[styles.retryText, { color: brand.primaryInk }]}>Reintentar</Text></Pressable></View></Screen>;
+  if (!catalog) return <Screen><View style={styles.loadError}><Ionicons name="cloud-offline-outline" size={34} color="#D62828" /><Text style={styles.error}>{error || t("storefront.88034f4ccad2e1c8cce4")}</Text><Pressable style={[styles.retry, { backgroundColor: brand.primary }]} onPress={() => void refreshCatalog()}><Text style={[styles.retryText, { color: brand.primaryInk }]}>{t("storefront.a2e27e984550dc0a059d")}</Text></Pressable></View></Screen>;
 
   if (previewLayout) return <ComposedStoreFrame layout={previewLayout}><ComposedHome catalog={catalog} layout={previewLayout}/></ComposedStoreFrame>;
   return <Screen>
@@ -119,21 +120,21 @@ function PrincipalHomePage() {
       {banners.map((banner, index) => <View key={banner.key} style={[styles.bannerDot, index === activeBanner && { backgroundColor: brand.primary }]} />)}
     </View> : null}
 
-    <View style={styles.searchBox}><SmartSearch value={query} onChangeText={setQuery} onSearch={search} placeholder={`Buscar en ${storeName}…`} /></View>
+    <View style={styles.searchBox}><SmartSearch value={query} onChangeText={setQuery} onSearch={search} placeholder={t("storefront.065cb16c8f7d7e1bd8a4", {store:storeName})} /></View>
 
-    <View style={styles.storyRow} accessibilityLabel="Accesos rápidos">
+    <View style={styles.storyRow} accessibilityLabel={t("storefront.f2c2b6cbbc549c661de2")}>
       {storyItems.filter(item => !item.prompt || storefrontFeatures(storefrontConfig.domain).assistantEnabled).map(item => <StoryShortcut key={item.key} item={item} />)}
     </View>
 
     {secondaryProducts.length ? <>
-      <SectionHeading title="Más productos" action="Ver catálogo" onAction={() => router.push('/catalog')} />
+      <SectionHeading title={t("storefront.8247664894a6350df186")} action="Ver catálogo" onAction={() => router.push('/catalog')} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.productRow}>
         {secondaryProducts.map(product => <ProductCard key={product.id} product={product} width={140} compact />)}
       </ScrollView>
     </> : null}
 
-    <SectionHeading title="Destacados para ti" action={offers.length ? 'Ver ofertas' : 'Ver todos'} onAction={() => router.push(offers.length ? '/offers' : '/catalog')} />
-    {highlighted[0] ? <ProductCard product={highlighted[0]} width="100%" featured /> : <Text style={styles.emptyProducts}>No hay productos disponibles por ahora.</Text>}
+    <SectionHeading title={t("storefront.6952be40b9e5fc88e80a")} action={offers.length ? t("storefront.a127a24b3cf1c3647c9d") : t("storefront.eb6e7102416344ad9353")} onAction={() => router.push(offers.length ? '/offers' : '/catalog')} />
+    {highlighted[0] ? <ProductCard product={highlighted[0]} width="100%" featured /> : <Text style={styles.emptyProducts}>{t("storefront.32788fe592b0a6ddf9b3")}</Text>}
   </Screen>;
 }
 
