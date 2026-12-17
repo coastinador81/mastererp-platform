@@ -96,6 +96,16 @@ class StripeDynamoTests(TestCase):
             self.start()
         self.assertFalse(self.store.commits)
 
+    def test_live_connection_cannot_reinterpret_legacy_test_order(self):
+        self.authority.environment = 'live'
+        self.store.rows['integraciones.proveedor_onboardings'][0]['environment'] = 'live'
+        with self.assertRaises(StorageConflict):
+            self.start()
+        self.assertFalse(self.store.commits)
+        self.store.rows['operaciones.pedidos'][0]['pago_snapshot']['environment'] = 'live'
+        self.start()
+        self.assertEqual(len(self.store.commits), 1)
+
     def test_attach_cannot_replace_session_or_mix_environments(self):
         payment = self.attached()
         with self.assertRaises(StorageConflict):

@@ -58,7 +58,7 @@ def settle(storage, currency, lines, delivery_fee, reference=None):
     return {'currency': currency, 'subtotal': subtotal, 'delivery_fee': fee, 'total': subtotal + fee}
 
 
-def payment_snapshot(configuration, payment, pickup=False):
+def payment_snapshot(configuration, payment, pickup=False, *, stripe_environment="test"):
     if not isinstance(payment, dict): invalid('Payment required')
     method, reference = payment.get('method'), payment.get('reference')
     flags, details = configuration.get('payments', {}), configuration.get('paymentDetails', {})
@@ -72,9 +72,11 @@ def payment_snapshot(configuration, payment, pickup=False):
     if method == 'stripe':
         provider = configuration.get('paymentProviders', {}).get('stripe', {})
         if provider.get('enabled') is not True: invalid('Payment unavailable')
+        if stripe_environment not in ('test', 'live'):
+            raise HttpError(503, 'Stripe environment unavailable', code='provider_configuration_required')
         # Creating the order never declares a provider payment successful. NEXUS
         # subsequently validates the connected account and creates its attempt.
-        return {'method': 'stripe', 'status': 'PENDING_PAYMENT', 'provider': 'stripe'}
+        return {'method': 'stripe', 'status': 'PENDING_PAYMENT', 'provider': 'stripe', 'environment': stripe_environment}
     if method == 'paypal':
         raise HttpError(503, 'Provider checkout conformance pending', code='serverless_contract_pending')
     if method in ('mobile', 'transfer'):

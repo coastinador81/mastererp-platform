@@ -5,6 +5,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from uuid import UUID, uuid4
 from standard_serverless import Mutation
 from standard_serverless.inventory import ReservationPlanner
@@ -50,7 +51,8 @@ class CheckoutService:
             invalid('Delivery read guards required')
         payment = {'method': payload.get('payment_method'), 'reference': payload.get('payment_reference'),
                    'methodId': payload.get('payment_method_id'), 'fields': payload.get('payment_fields', {})}
-        payment = payment_snapshot(store['configuracion'], payment, delivery['snapshot'].get('kind') == 'PICKUP')
+        payment = payment_snapshot(store['configuracion'], payment, delivery['snapshot'].get('kind') == 'PICKUP',
+                                   stripe_environment=os.environ.get('NEXUS_STRIPE_MODE', 'test'))
         if payload.get('_exchange_rate'):
             invalid('Legacy exchange declaration conformance pending')
         amounts = settle(self.storage, currency, lines, delivery['fee'], money)

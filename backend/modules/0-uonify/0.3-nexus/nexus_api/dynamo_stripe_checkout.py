@@ -88,10 +88,16 @@ class DynamoStripeCheckoutAuthority:
         if order['cliente_id'] != customer:
             raise HttpError(404, 'Order not found', code='not_found')
         payment = order['pago_snapshot']
+        self.mode(payment)
         if order['estado'] != 'PENDING' or payment.get('method') != 'stripe' or payment.get('status') != 'PENDING_PAYMENT':
             raise StorageConflict('Order is not payable')
-        connections = [row for row in self.storage.query('integraciones.proveedor_onboardings') if row['provider_code'] == 'STRIPE']
+        connections = [row for row in self.storage.query('integraciones.proveedor_onboardings')
+                       if row['provider_code'] == 'STRIPE' and row.get('environment', 'test') == self.environment]
         connections.sort(key=lambda row: parse_instant(row['created_at']), reverse=True)
+        latest_key = {'provider_code': 'STRIPE', 'environment': self.environment}
+        latest_index = self.storage.get('runtime.provider_latest', latest_key)
+        if latest_index is not None:
+            connections = [row for row in connections if row['id'] == latest_index['onboarding_id']]
         if not connections:
             raise StorageConflict('Stripe connection unavailable')
         connection = connections[0]
@@ -125,7 +131,10 @@ class DynamoStripeCheckoutAuthority:
             order_key = {'order_id': order['id'], 'provider_code': 'STRIPE'}
             customer_key = {'customer_id': customer, 'provider_code': 'STRIPE', 'idempotency_key': key}
             identity_key = {name: identity[name] for name in ('tenant_id', 'empresa_id', 'cliente_id')}
+            if latest_index is not None and latest_index['onboarding_id'] != connection['id']:
+                raise StorageConflict('Stripe connection changed')
             self.commit([Mutation('integraciones.proveedor_pago_intentos', {'id': identifier}, None, attempt),
+                Mutation('runtime.provider_latest', latest_key, latest_index, latest_index),
                 Mutation('runtime.provider_order_attempts', order_key, None, {**self.scope(), **order_key, 'attempt_id': identifier}),
                 Mutation('runtime.provider_checkout_keys', customer_key, None, {**self.scope(), **customer_key, 'attempt_id': identifier}),
                 Mutation('operaciones.pedidos', {'id': order['id']}, order, order),
@@ -231,6 +240,7 @@ class DynamoStripeCheckoutAuthority:
             self.commit([ledger, Mutation('integraciones.proveedor_pago_intentos', {'id': attempt['id']}, attempt, attempt)])
             return {'received': True, 'duplicate': attempt['status'] == 'PAID', 'ignored': True}
         order = self.required('operaciones.pedidos', attempt['pedido_id'])
+        self.mode(order['pago_snapshot'])
         if (order['estado'] != 'PENDING' or order['pago_snapshot'].get('method') != 'stripe'
                 or order['pago_snapshot'].get('status') not in ('PENDING_PAYMENT', 'PROCESSING', 'FAILED')):
             raise StorageConflict('Order is not payable')

@@ -1,5 +1,17 @@
 # eCommerce
 
+### Consulta Standard de proveedores publicables
+
+La ruta administrativa GET `payment-providers` selecciona el directorio DynamoDB
+cuando la empresa tiene un binding Standard activo. Lee la última conexión por
+proveedor dentro de la partición autorizada y conserva la proyección
+`commerce-provider-publication-v1`, sin referencias privadas de cuenta. La lectura
+no habilita métodos ni certifica una conexión live. La escritura de configuración
+valida los métodos detectados y la conexión del entorno `NEXUS_STRIPE_MODE`, igual
+que NEXUS. Guarda condiciones optimistas sobre la conexión y su índice más reciente
+en la misma transacción del cambio de tienda. PayPal Standard y cambios de moneda
+con proveedores activos requieren otro contrato y permanecen bloqueados.
+
 Perfil Storefront internacional: `phonenumbers==9.0.45` comprueba el país y el
 número (nacional o internacional) y guarda E.164. `phoneCountry` es opcional para
 clientes anteriores con número internacional; el nuevo selector envía ambos

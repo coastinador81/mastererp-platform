@@ -260,7 +260,7 @@ export async function createStripeCheckoutSession(orderId: string) {
 }
 
 export const loadStripeCheckoutStatus = (orderId: string) => authorizedIdentityFetch(
-  `${storefrontConfig.api}/v1/storefront/payments/stripe/orders/${encodeURIComponent(orderId)}`,
+  `${storefrontConfig.api}/v1/storefront/payments/stripe/orders/${encodeURIComponent(orderId)}?domain=${encodeURIComponent(storefrontConfig.domain)}`,
   { headers: { 'X-Tenant-Id': storefrontConfig.tenant } },
 ) as Promise<{ order_id: string; order_number: string; order_status: string; payment_status: string }>;
 

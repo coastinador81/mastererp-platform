@@ -6,6 +6,7 @@ from standard_serverless.store import wire
 from standard_serverless.store import Mutation, StorageConflict, StorageNotActive
 from tenant_security.http import HttpError
 from . import dynamo_fiscal_profile
+from .dynamo_provider_publication import validate as validate_provider_publication
 
 
 def invalid(message):
@@ -55,9 +56,9 @@ def update(directory, company, identifier, payload):
     if after['estado'] not in ('ACTIVE','PAUSED','DRAFT'):
         invalid('Invalid store status')
     old_config, config = before['configuracion'], after['configuracion']
-    if config.get('paymentProviders') != old_config.get('paymentProviders') or (
-            config.get('paymentProviders') and old_config.get('currency') != config.get('currency')):
-        raise StorageNotActive('Changed provider publication requires a verified provider connection')
+    if config.get('paymentProviders') and old_config.get('currency') != config.get('currency'):
+        raise StorageNotActive('Currency changes require provider currency verification')
+    provider_guards = validate_provider_publication(directory.storage, config) if 'configuration' in changes else []
     profile, fiscal_changes = dynamo_fiscal_profile.change(
         directory, company, payload.get('company_profile'), after['actualizado_en'])
     current_node = directory.storage.get('operaciones.nodos', {'id': after['nodo_id']})
@@ -66,7 +67,7 @@ def update(directory, company, identifier, payload):
     directory.context.transact([
         Mutation('operaciones.nodos', {'id': after['nodo_id']}, current_node, current_node),
         Mutation('ventas_digitales.tiendas', {'id': identifier}, before, after),
-        *fiscal_changes,
+        *fiscal_changes, *provider_guards,
         Mutation('runtime.store_configuration_commands', receipt_key, None,
                  {**receipt_key,'fingerprint':fingerprint}),
         directory.context.audit('tienda', identifier, 'digital_sales.ecommerce.configure')])
@@ -96,8 +97,7 @@ def create(directory, company, payload):
     modules=changes.get('modules',[])
     if not isinstance(branding,dict) or not isinstance(configuration,dict) or not isinstance(modules,list):
         invalid('Invalid store configuration')
-    if configuration.get('paymentProviders'):
-        raise StorageNotActive('Provider publication requires verified connection')
+    provider_guards = validate_provider_publication(directory.storage, configuration)
     branch=directory.storage.get('operaciones.nodos',{'id':node})
     if branch is None:
         invalid('Unknown store node')
@@ -111,7 +111,7 @@ def create(directory, company, payload):
          'dominio':domain,'nombre':name.strip(),'estado':'DRAFT','marca':branding,'configuracion':configuration,
          'modulos':modules,'version':1,'creado_por':directory.context.actor_id,'creado_en':stamp,'actualizado_en':stamp}
     directory.context.transact([Mutation('operaciones.nodos',{'id':node},branch,branch),
-        Mutation('ventas_digitales.tiendas',{'id':identifier},None,row),*fiscal_changes,
+        Mutation('ventas_digitales.tiendas',{'id':identifier},None,row),*fiscal_changes,*provider_guards,
         directory.context.audit('tienda',identifier,'digital_sales.ecommerce.configure')])
     return directory.view(row,profile)
 

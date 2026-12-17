@@ -228,6 +228,7 @@ def _webhook(event, authority):
     status = {'account_ref': stripe_event['account_ref'], 'charges_enabled': False,
               'payouts_enabled': False, 'details_submitted': False,
               'requirements_due_count': 1} if closed else stripe.account_status(stripe_event['account_ref'])
+    status['livemode'] = stripe_event['livemode']
     return authority.webhook(stripe_event['account_ref'], stripe_event['event_id'],
                              stripe_event['event_type'], stripe_event['created_at'], status)
 
@@ -278,7 +279,7 @@ def lambda_handler(event, context):
             'invalid_webhook_body', 'invalid_webhook_signature', 'expired_webhook_signature',
             'unsupported_webhook_event', 'invalid_webhook_event', 'invalid_authorization_code'}
         provider_rejection = code in ('provider_country_unsupported', 'provider_request_rejected')
-        status = 400 if stripe_rejection or code == 'invalid_request' else 422 if provider_rejection else 403 if code == 'forbidden' \
+        status = 503 if code == 'provider_configuration_required' else 400 if stripe_rejection or code == 'invalid_request' else 422 if provider_rejection else 403 if code == 'forbidden' \
             else 409 if code in ('conflict', 'stale_version', 'invalid_state') \
             else 404 if code == 'not_found' else 502
         return api_response(status, {'error': {'code': code, 'message': str(error)},

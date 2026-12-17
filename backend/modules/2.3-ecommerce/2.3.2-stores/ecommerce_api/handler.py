@@ -504,6 +504,7 @@ def lambda_handler(event: dict[str, Any], context: Any):
             company = (event.get('pathParameters') or {}).get('company_id')
             directory_route = (method == 'POST' and path.endswith('/stores') or method in ('PATCH','DELETE') and re.search(r'/stores/[0-9a-fA-F-]{36}$', path) or
                                path.endswith('/stores/selection') or path.endswith('/invitations') or path.endswith('/domains') or
+                               method == 'GET' and path.endswith('/payment-providers') or
                                method == 'GET' and (path.endswith('/stores') or
                                re.search(r'/stores/[0-9a-fA-F-]{36}$', path)))
             if not (public or portal or checkout or registration or claim) and company and directory_route:

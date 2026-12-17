@@ -1,10 +1,12 @@
 """Company store directory and per-operator selection in Standard storage."""
 from datetime import datetime, timezone
+from copy import deepcopy
 from tenant_security.http import HttpError
 from standard_serverless.store import Mutation
 
 
 from . import dynamo_invitations, dynamo_store_configuration, dynamo_fiscal_profile, dynamo_domains
+from .dynamo_provider_publication import current_connections
 
 
 class StoreDirectory:
@@ -24,6 +26,15 @@ class StoreDirectory:
         if company != self.storage.scope.company_id:
             raise PermissionError('Company outside operational scope')
         self.context.require('digital_sales.ecommerce', 'digital_sales.ecommerce.read')
+
+    def payment_providers(self, company):
+        self.authorize(company)
+        _, latest = current_connections(self.storage)
+        return [{'provider_code': code.lower(),
+                 **{key: deepcopy(row[key]) for key in ('status', 'charges_enabled',
+                    'payouts_enabled', 'requirements_due_count', 'updated_at')},
+                 'methods': deepcopy(row['payment_methods'])}
+                for code, row in sorted(latest.items())]
 
     def view(self, row, profile):
         fields = {'id':'id', 'company_id':'empresa_id', 'node_id':'nodo_id', 'domain':'dominio',

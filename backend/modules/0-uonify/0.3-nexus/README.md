@@ -68,14 +68,13 @@ de pagos separados por entorno. No sustituir el secreto compartido de DEV para
 habilitar live. Esta corrección no crea recursos, destinos de eventos, claves ni
 conexiones reales. La clave publicable no se utiliza como credencial de backend.
 
-Estado para Salas: la migración operativa a DynamoDB sigue siendo el destino
-acordado. `authority_handler.py`/`NexusRepository` continúan sobre SQL; aún deben
-integrarse los adaptadores y la selección canónica del recurso operativo de
-Salas. Cambiar el modo del conector no mueve pedidos ni pagos a DynamoDB y no
-autoriza el corte de almacenamiento. No habilitar cobros reales de Salas hasta
-validar conjuntamente autoridad, entorno, conexión live y confirmación del pago.
+`authority_handler.py` selecciona los adaptadores Standard mediante bindings
+canónicos. Las empresas relacionales conservan `NexusRepository`. La selección
+Standard incompleta se rechaza. Cambiar el modo del conector no activa un binding
+ni mueve datos. La implementación local requiere publicación y aceptación antes
+de habilitar cobros reales de Salas.
 
-Validación local: 110 pruebas de NEXUS pasan, incluyendo aislamiento de modos,
+Validación local inicial: 110 pruebas de NEXUS, incluyendo aislamiento de modos,
 ambos tipos de clave, firmas, validación HTTP y ausencia de escrituras ante
 configuración incompatible. Ejecutar desde Platform:
 `PYTHONPATH=backend/shared/standard-serverless:backend/shared/tenant-security:backend/modules/0-uonify/0.3-nexus python3 -m unittest discover -s backend/modules/0-uonify/0.3-nexus/tests -q`.
@@ -88,10 +87,37 @@ servidor. Solo el webhook verificado confirma el pedido; eventos duplicados,
 concurrentes o tardíos no duplican la confirmación ni revierten un pago recibido.
 Los registros importados sin entorno se interpretan exclusivamente como test.
 
-El paquete Lambda incluye `standard_serverless` y su dependencia boto3. El
-adaptador aún no está seleccionado por `authority_handler.py`: faltan resolución
-canónica del binding, ciclo de conexión/onboarding y enrutamiento seguro de
-callbacks por cuenta/entorno. No activar un handler parcial con fallback a SQL.
+El paquete Lambda incluye `standard_serverless` y su dependencia boto3.
+`standard_authority.py` conecta onboarding, reanudación, desconexión, Checkout y
+callbacks Stripe a DynamoDB. `dynamo_stripe_connections.py` exige permisos
+canónicos, recibos idempotentes, versiones y runtime activo. Las conexiones y
+sus eventos conservan su entorno; los registros importados sin entorno solo
+pertenecen a test. Un webhook no reactiva una conexión desconectada.
+
+La migración Database 199 conserva en Uonify únicamente propiedad opaca de cuenta,
+entorno y destino operativo. Su reserva, confirmada antes de publicar la cuenta
+en DynamoDB, impide reutilizarla por otra empresa y se conserva si falla la
+transacción operativa. Los webhooks resuelven esa propiedad en el servidor y
+comprueban el binding y runtime, sin tomar tenant/empresa del evento del proveedor.
+La lectura de propiedad heredada protege las cuentas importadas durante la
+adopción del registro. No conserva pedidos, importes, secretos ni eventos de pago.
+La autoridad debe recibir `STANDARD_OPERATIONAL_TARGETS`, identidad de AWS y el
+mismo `NEXUS_STRIPE_MODE` que el conector, junto con permisos DynamoDB para la
+partición correspondiente. La migración 199 debe aplicarse antes de publicar
+esta versión de NEXUS, incluso si el registro de destinos está vacío: los webhooks
+siempre consultan la propiedad canónica antes de autorizar la ruta relacional.
+Así, retirar accidentalmente el registro no reabre escrituras SQL para una cuenta
+Standard. Los callbacks de cuentas importadas live requieren reconexión
+explícita; nunca se reinterpreta una conexión test como live.
+
+El estado Checkout acepta `domain` para resolver la tienda con identidad
+canónica, incluido el caso de un comprador sin membresía administrativa. Salas
+envía ese dominio. La compatibilidad sin dominio solo cubre tenants de una
+empresa; un tenant mixto/multiempresa requiere el dominio explícito. PayPal
+Standard sigue pendiente. Ecommerce valida la publicación Stripe contra la
+conexión de su mismo entorno y guarda condiciones sobre la conexión y su índice
+en la transacción de tienda. Esa activación requiere publicar también Ecommerce
+y mantener sus modos coincidentes; las pruebas locales no certifican cobros reales.
 El recorrido checkout → sesión simulada → evento firmado → preparación → recogida
 se verifica en DynamoDB Local con `scripts/validate_standard_preparation_local.py`;
 la variante de evento firmado live también es enteramente local, sin cobros reales.
@@ -186,3 +212,5 @@ Límites: todavía no certificado con una transacción real de sandbox. Reembols
 reversos, conciliación programada y la correspondencia de dirección para Seller Protection
 no forman parte de este corte. El webhook de onboarding no activa automáticamente cuentas:
 el administrador usa Verificar cuenta. No habilitar producción a partir de pruebas simuladas.
+
+Los pedidos Standard fijan el entorno Stripe (`test` o `live`) al crearse, desde configuración del servidor. NEXUS rechaza iniciar o confirmar un cobro en otro entorno; los pedidos importados sin entorno se consideran de prueba. Cambiar a producción requiere un pedido nuevo de producción.

@@ -72,6 +72,6 @@ class AtomicCheckoutTests(TestCase):
         result=self.service.checkout({},{**self.payload,'payment_method':'stripe'},'stripe-order')
         order=self.store.get('operaciones.pedidos',{'id':result['id']})
         self.assertEqual(order['estado'],'PENDING')
-        self.assertEqual(order['pago_snapshot'],{'method':'stripe','status':'PENDING_PAYMENT','provider':'stripe'})
+        self.assertEqual(order['pago_snapshot'],{'method':'stripe','status':'PENDING_PAYMENT','provider':'stripe','environment':'test'})
         self.assertEqual(self.store.rows['catalogo.inventarios'][0]['reservado'],1)
         self.assertFalse(self.store.rows.get('integraciones.proveedor_pago_intentos'))
