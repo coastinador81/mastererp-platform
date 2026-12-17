@@ -778,3 +778,8 @@ La clasificación prioriza las categorías específicas sobre sus padres y toler
 Los banners principales alternan por orden: azul de marca en los pasillos impares y amarillo de marca en los pares. Se usan primary/secondary y sus colores de texto calculados; no se cambia Principal ni el tamaño de los banners.
 
 Las cuatro subcategorías de cada pasillo alternan también azul/amarillo (azul, amarillo, azul, amarillo), conservando imágenes, títulos y altura compacta de 140 px/130 px en móvil estrecho. El catálogo y los productos no se modifican.
+
+
+### Gestos de cantidad en carrito
+
+En la primera pantalla, arrastrar una fila hacia arriba aumenta una unidad y hacia abajo disminuye una unidad (mínimo uno; para quitar, usar el bote rojo o arrastrar a la izquierda). Se respeta el límite de disponibilidad vigente. Cada gesto cambia una sola unidad al soltar; movimientos menores de 40 px o diagonales ambiguas no cambian cantidades. Los botones conservan su operación y no inician el gesto. Sobre la fila se reserva el movimiento táctil para estas acciones; se puede desplazar la página desde fuera de las filas. No cambia checkout ni persistencia de pedidos.

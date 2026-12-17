@@ -30,7 +30,10 @@ export default function CartPage() {
         <View style={styles.lines}>{cart.map(line => {
           const {product, quantity, variant} = line;
           const unitPrice = priceOf(line), lineKey = cartLineKey(line), imageUrl = variantImageUrl(line);
-          return <SwipeToRemoveCartLine key={lineKey} onRemove={()=>setQuantity(lineKey,0)}><View style={[styles.line, styles.compactLine]}>
+          return <SwipeToRemoveCartLine key={lineKey} onRemove={()=>setQuantity(lineKey,0)} onQuantitySwipe={delta=>{
+            if(delta>0 && catalog && quantity>=stockOf(line))return;
+            setQuantity(lineKey,Math.max(1,quantity+delta));
+          }}><View style={[styles.line, styles.compactLine]}>
             <View style={styles.lineTop}>
               <View style={[styles.thumb,{backgroundColor:brand.primarySoft}]}><ProductImage uri={imageUrl} style={styles.image} iconSize={30} /></View>
               <View style={styles.lineCopy}>
