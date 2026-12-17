@@ -184,6 +184,9 @@ def request_payload(history, status, effort="medium"):
                 'no generes medios ni atribuyas gasto o aprobación al traspaso de voz. '
                 'En una petición hablada aún no puedes preparar vídeos: díselo con naturalidad; '
                 'por escrito, en este chat, sí se preparan.')
+    skills = getattr(status, 'skills', None)  # Skills (17-12): catálogo breve y la skill que rige este turno.
+    if skills is not None and hasattr(skills, 'system_text'):
+        system += skills.system_text()
     voice_fact = VOICE_FACT.get(status.get('liveVoice'))
     if voice_fact:
         system+='\nEstado verificado de voz para esta cuenta: '+voice_fact

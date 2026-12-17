@@ -37,6 +37,7 @@ from .uony_live_bridge import pilot_budget_available
 from .creative_planning import latest as latest_creative_plan
 from .creative_model_selection import submit_if_answer as submit_creative_model_choice
 from . import creative_estudio_chat_notes, uony_followup_store
+from .uony_skills import uses_by_request
 from .uony_followups import routes as followup_routes
 from .uony_admission_budget import admission_budget
 
@@ -204,6 +205,7 @@ def routes(settings,database,cloud,provider,incidents=None,requirements=None,mat
             saved=connection.execute("SELECT id,title,project_id FROM uony_threads t WHERE user_id=%s AND deleted_at IS NULL AND id NOT LIKE %s ORDER BY GREATEST(COALESCE((SELECT max(created_at) FROM uony_requests r WHERE r.user_id=t.user_id AND r.thread_id=t.id AND r.status='success'),t.created_at),COALESCE((SELECT max(created_at) FROM uony_live_turns v WHERE v.user_id=t.user_id AND v.thread_id=t.id),t.created_at)),id",(user['id'],'estudio-clip:%')).fetchall()
             grouped={row['id']:{'id':row['id'],'title':row['title'],'projectId':str(row['project_id']) if row['project_id'] else None,'service':None,'view':'default','messages':[]} for row in saved}
             timeline={thread_id:[] for thread_id in grouped}
+            skill_uses=uses_by_request(connection,user['id'],[row['request_id'] for row in rows])  # «Skill: …» (17-12).
             for row in reversed(rows):
                 thread=grouped.setdefault(row['thread_id'],{'id':row['thread_id'],'title':row['prompt'][:70],'service':None,'view':'default','messages':[]})
                 messages=[]
@@ -236,7 +238,8 @@ def routes(settings,database,cloud,provider,incidents=None,requirements=None,mat
                          **({'productProposal':row['product_proposal']} if row['product_proposal'] else {}),
                          **({'productIntake':row['product_intake']} if row['product_intake'] else {}),
                          # Paso 5 (migración 148): la tarjeta «Para crear» sigue en el chat al recargar.
-                         **({'estudioCard':row['estudio_card']} if row['estudio_card'] else {})})
+                         **({'estudioCard':row['estudio_card']} if row['estudio_card'] else {}),
+                         **({'skills':skill_uses[request_id]} if request_id in skill_uses else {})})
                 for order,message in enumerate(messages):
                     at = (row['job_finished_at'] or row['created_at']) if (
                         row['source_live_turn_id'] and message['role']=='assistant') else row['created_at']

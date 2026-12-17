@@ -3,6 +3,7 @@ import logging
 from cryptography.fernet import Fernet
 from fastapi import HTTPException
 from .uony_photo_parts import attach_photos
+from .uony_skills import ensure_schema as ensure_skills_schema
 from .access import workspace_access
 from .google_cloud_provider import CloudError
 from .products import find
@@ -70,6 +71,7 @@ ADK_ALLOWED_TOOLS = frozenset({
     # Proyectos con escenas (11-12): validan o leen; guardan en finish() bajo el lease, sin coste.
     'save_estudio_project', 'edit_estudio_scene', 'get_estudio_projects',
     'set_ai_model',  # Cambiar la IA desde el chat (11-12): solo guarda la preferencia del selector.
+    'use_skill',  # Skills (17-12): solo lee las instrucciones de una skill del cliente.
     'request_drive_scope', 'list_drive_folders', 'list_drive_files', 'get_drive_item',
     'count_drive_folders', 'read_drive_document',
     'get_finance_context', 'list_finance_documents', 'get_finance_document',  # ERP: GET, nunca en voz (C5).
@@ -258,6 +260,8 @@ class ConversationWorker:
                         context.estudio_photos.enable(self.settings,user)  # Fotos del cliente: lectura.
                         attach_photos(c,user,history,context.estudio_photos,body.photoIds)  # Uony ve las fotos del «+».
                         context.estudio_projects.enable(self.settings,user)  # Proyectos con escenas.
+                        ensure_skills_schema(self.database)  # Skills (17-12): las activas y la que rige el turno.
+                        context.skills.load(c,body.text,body.threadId)
                     # A written Drive order reaches the agent, which asks the server
                     # for its scope (request_drive_scope); no regex answers it and
                     # no second click is required («Consultor google», F0).

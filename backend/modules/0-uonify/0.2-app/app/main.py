@@ -74,6 +74,7 @@ from .creative_clips_only_confirmation_route import routes as clips_only_confirm
 from .creative_clips_only_quote_route import routes as clips_only_quote_routes
 from .creative_estudio_elements_routes import routes as estudio_elements_routes
 from .creative_estudio_projects_routes import routes as estudio_projects_routes
+from .uony_skills_routes import routes as uony_skills_routes
 from .creative_estudio_element_photos_routes import routes as estudio_element_photos_routes
 from .uony_monitoring_routes import routes as uony_monitoring_routes
 from .admin_auth import routes as admin_auth_routes
@@ -159,6 +160,7 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     app.include_router(clips_only_quote_routes(settings, database))
     app.include_router(estudio_elements_routes(settings, database, cloud))
     app.include_router(estudio_projects_routes(settings, database))
+    app.include_router(uony_skills_routes(settings, database))  # Configuración → Skills (17-12).
     app.include_router(estudio_element_photos_routes(settings, database, cloud))
     app.include_router(google_billing_sync_routes(settings, database, cloud, billing_reports))
     app.include_router(product_intake_routes(settings, database, drive))

@@ -1,5 +1,15 @@
 # Aplicación Uonify
 
+## Skills de Uony — 17 de diciembre de 2026
+
+Como en Claude: una skill es un `SKILL.md` (cabecera con `name`, `description` y, opcional, `title`; debajo, las
+instrucciones). Las de Uonify viven en `app/skills_catalog/<name>/SKILL.md` (primera: `video-cine`, el método de
+dirección de Seedance adaptado a Nano Banana, Veo, voz, música y el montaje de Uonify); las del cliente se suben en
+Configuración → Skills (`/api/uony/skills`, tablas runtime `uony_skills`, `uony_skill_prefs`, `uony_skill_uses`,
+creadas por `uony_skills.ensure_schema`). Uony ve nombre y descripción de las activas y carga una con la herramienta
+de solo lectura `use_skill`, o el cliente la pide con «/nombre» al empezar el mensaje; la usada sigue activa en ese
+hilo 6 horas. Una skill solo aporta instrucciones: nunca herramientas ni permisos.
+
 ## Login central activo — 11 de diciembre de 2026
 
 Google y correo entran por el mismo cliente Cognito. La migración 156 está

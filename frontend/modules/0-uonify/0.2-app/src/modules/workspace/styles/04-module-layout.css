@@ -114,3 +114,7 @@
 .composer-mentions button.is-selected, .composer-mentions button:hover { background: #eef4fb; }
 .composer-mentions strong { font-weight: 600; }
 .composer-mentions small { margin-left: auto; color: #667085; font-size: 12px; }
+/* «/» skills (17-12): nombre y título arriba, la descripción debajo en dos líneas. */
+.composer-skills { max-width: min(420px, calc(100% - 24px)); }
+.composer-skills button { flex-wrap: wrap; row-gap: 2px; }
+.composer-skill-description { flex-basis: 100%; color: #667085; font-size: 12px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

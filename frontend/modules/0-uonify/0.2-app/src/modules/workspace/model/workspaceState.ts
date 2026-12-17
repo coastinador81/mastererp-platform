@@ -40,6 +40,8 @@ export interface ChatMessage {
   estudioCard?: EstudioCard;
   /** Aviso de Uony al unir un proyecto: sus pasos y, al terminar, el vídeo unido. */
   estudioMontage?: import('./estudioMontageNote').EstudioMontageNote;
+  /** Skills de Uony que siguió esta respuesta (títulos), para «Uony · Skill: …» (17-12-2026). */
+  skills?: string[];
   /** Solo una entrega nueva abre las preguntas; el historial espera la acción del cliente. */
   conversationFormFresh?: boolean;
   role: ChatRole;
@@ -82,6 +84,13 @@ export function initialWorkspace(): WorkspaceData {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
+/** Los títulos de skills de una respuesta (texto corto), o undefined. */
+export function skillTitlesOf(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const titles = value.filter((item): item is string => typeof item === 'string' && item.length > 0 && item.length <= 60).slice(0, 3);
+  return titles.length ? titles : undefined;
+}
+
 function toThread(item: Record<string, unknown>): Thread {
   const messages = (item.messages as unknown[])
     .filter(isRecord)
@@ -92,6 +101,7 @@ function toThread(item: Record<string, unknown>): Thread {
       productIntake: productIntakeOf(message.productIntake, message.role),
       productProposal: productProposalForThread(message.productProposal, message.role, item.id as string),
       estudioCard: estudioCardOf(message.estudioCard, message.role),
+      skills: skillTitlesOf(message.skills),
       conversationFormFresh: undefined,
     }));
   return {

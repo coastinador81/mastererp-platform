@@ -43,6 +43,10 @@ export const ENDPOINTS = {
   privacyCookies: '/privacy/cookies',
   privacyDeletion: '/privacy/deletion',
 
+  skills: '/uony/skills',
+  skill: (name: string) => `/uony/skills/${encodeURIComponent(name)}`,
+  skillDownload: (name: string) => `/uony/skills/${encodeURIComponent(name)}/download`,
+
   aiUsage: '/ai/usage',
   billingBalance: '/billing/balance',
   billingMovements: '/billing/movements',
@@ -59,6 +63,7 @@ export const settingsKeys = {
   team: ['settings', 'team'] as const,
   brands: ['settings', 'brands'] as const,
   privacy: ['settings', 'privacy'] as const,
+  skills: ['settings', 'skills'] as const,
   aiUsage: ['settings', 'ai-usage'] as const,
   balance: ['settings', 'billing', 'balance'] as const,
   movements: ['settings', 'billing', 'movements'] as const,

@@ -61,3 +61,9 @@
 .uset-lang-option.is-disabled { color: var(--muted); cursor: default; }
 .uset-lang-check { color: var(--blue); flex: 0 0 auto; }
 .uset-lang-trigger:focus-visible, .uset-lang-option:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* Configuración → Skills (17-12-2026) */
+.uset-skill-command { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; font-weight: 400; color: var(--muted); background: var(--surface-2, #F4F7FB); border-radius: 6px; padding: 1px 6px; }
+.uset-skill-description { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.uset-skill .uset-row-actions { flex-wrap: nowrap; }
+.uset-skill-help { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }

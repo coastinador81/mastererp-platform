@@ -264,7 +264,7 @@ export function ConversationMessages({ centredInService, questionTarget = null, 
           {!USE_MOCKS && entry.productChanges?.map(change => <button key={change.product.sku} type="button" className="message-product-link" onClick={() => openWorkspacePage(`/espacio/producto/${encodeURIComponent(change.product.sku)}`)}>Abrir ficha · {change.product.name}</button>)}
           {/* D-PROTECCIÓN: el pie NUNCA muestra el motor real ni el nivel de razonamiento (eran «Gemini 3.5 Flash · Medio»).
               Solo marca «Uony»; los dos roles propios ya eran seguros. El motor elegido sigue visible donde el dueño lo decide (el selector del redactor). */}
-          {!USE_MOCKS && entry.role==='assistant' && entry.model && !entry.requestStatus && <small className="uony-response-model">{entry.model === 'uonify-guide' ? 'Uony · Guía de producto' : entry.model === 'uonify-creative' ? 'Uony · Plan creativo' : 'Uony'}</small>}
+          {!USE_MOCKS && entry.role==='assistant' && entry.model && !entry.requestStatus && <small className="uony-response-model">{entry.model === 'uonify-guide' ? 'Uony · Guía de producto' : entry.model === 'uonify-creative' ? 'Uony · Plan creativo' : entry.skills?.length ? `Uony · Skill: ${entry.skills.join(', ')}` : 'Uony'}</small>}
           {connections}
           {!USE_MOCKS && account && conversationFormOf(entry.conversationForm, entry.role) && <ConversationForm
             key={`${account}:${thread.id}:${index}:${entry.conversationForm!.id}`}

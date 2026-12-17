@@ -25,6 +25,7 @@ from .uony_read_intent import counted
 from .uony_semantic_worker import validate_drive_result
 from .uony_voice_truth import accurate_voice_reply
 from .uony_listing_text import clean_listing
+from .uony_skills import record_uses
 
 
 def finish(worker, job, body, context, reply, usage, agent_model=None, agent_effort=None, *, voice_model,
@@ -189,6 +190,9 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
              Jsonb(product_intake) if product_intake else None,
              Jsonb(proposal) if proposal else None,
              Jsonb(estudio_card) if estudio_card else None,job['user_id'],job['request_id']))
+        skills=getattr(context,'skills',None)  # Skills (17-12): las usadas en el turno, para «Skill: …» y el hilo.
+        if skills is not None and skills.used:
+            record_uses(c,user['id'],job['request_id'],body.threadId,skills.used)
         settle_turn(c,user['id'],job['request_id'],drive,reply)  # Lote 5: the offer, if the reply names it.
         # Lote 8, 1b: closed with its card after a failed last call; that call stays uncertain.
         card_failure=getattr(context,'closed_with_card',None)

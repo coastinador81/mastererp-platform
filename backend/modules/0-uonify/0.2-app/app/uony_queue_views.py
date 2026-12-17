@@ -76,6 +76,9 @@ class QueueViews:
         result['progress']=self.progress(row)
         if row['status']=='success':
             result['response']=self.response(row)
+            from .uony_skills import uses_by_request  # «Skill: …» bajo la respuesta (17-12).
+            skills=uses_by_request(c,user['id'],[row['request_id']]).get(str(row['request_id']))
+            if skills: result['response']['skills']=skills
             focus=created_focus(c,user,row['request_id'],row['thread_id'])
             if focus: result['response']['createdAssignmentFocus']=focus
         elif row['status'] in ('error','unknown','cancelled'):

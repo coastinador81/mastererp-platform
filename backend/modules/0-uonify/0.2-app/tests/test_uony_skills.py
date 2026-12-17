@@ -1,0 +1,167 @@
+"""Skills de Uony (17-12-2026): formato SKILL.md, Configuración → Skills, «/nombre» y la skill activa del hilo.
+
+La prueba de verdad es la de la interfaz real de ai-dev; aquí, el formato, la API sobre PostgreSQL y lo que Uony
+recibe en su instrucción.
+"""
+import io
+import zipfile
+from uuid import uuid4
+
+import pytest
+
+from conftest import client_for
+from test_google_cloud import Cloud
+from test_uony import Agent, ready
+from app import uony_skills as skills
+from app.uony_skill_tool import SkillTools
+from app.uony_provider import request_payload
+
+SKILL = '''---
+name: ficha-corta
+title: Ficha corta
+description: Escribe una ficha breve de Amazon cuando el cliente la pida.
+---
+
+# Ficha corta
+
+Escribe un título de 80 caracteres y tres viñetas.
+'''
+
+
+def test_formato_skill_md_y_errores_claros():
+    parsed = skills.parse(SKILL)
+    assert parsed == {'name': 'ficha-corta', 'title': 'Ficha corta',
+                      'description': 'Escribe una ficha breve de Amazon cuando el cliente la pida.',
+                      'body': '# Ficha corta\n\nEscribe un título de 80 caracteres y tres viñetas.'}
+    sin_titulo = skills.parse(SKILL.replace('title: Ficha corta\n', ''))
+    assert sin_titulo['title'] == 'Ficha corta'
+    for texto, code in (('sin cabecera', 'skill_header'),
+                        (SKILL.replace('ficha-corta', 'Ficha Corta'), 'skill_name'),
+                        (SKILL.replace('description: Escribe', 'nota: Escribe'), 'skill_description'),
+                        ('---\nname: x\ndescription: y\n---\n', 'skill_body')):
+        with pytest.raises(skills.SkillError) as error:
+            skills.parse(texto)
+        assert error.value.code == code
+
+
+def test_zip_como_en_claude_con_anexos():
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, 'w') as archive:
+        archive.writestr('ficha-corta/SKILL.md', SKILL)
+        archive.writestr('ficha-corta/references/tono.md', 'Tono cercano.')
+        archive.writestr('ficha-corta/logo.png', b'\x89PNG')
+    parsed = skills.parse_upload('ficha-corta.zip', data.getvalue())
+    assert parsed['name'] == 'ficha-corta'
+    assert parsed['body'].endswith('## Anexo: references/tono.md\n\nTono cercano.')
+    with pytest.raises(skills.SkillError) as error:
+        skills.parse_upload('x.zip', b'no es un zip')
+    assert error.value.code == 'skill_zip'
+
+
+def test_catalogo_de_uonify_trae_video_cine():
+    video = next(s for s in skills.catalog() if s['name'] == 'video-cine')
+    assert video['title'] == 'Vídeo de cine' and video['origin'] == 'uonify'
+    for tool in ('prepare_image', 'prepare_shot_video', 'save_estudio_project', 'prepare_music', 'prepare_montage'):
+        assert tool in video['body']
+
+
+def test_slash_solo_al_principio():
+    assert skills.slash_name('/video-cine haz un vídeo de 30 s') == 'video-cine'
+    assert skills.slash_name('  /Video-Cine') == 'video-cine'
+    assert skills.slash_name('usa /video-cine') is None
+    assert skills.slash_name('/ ') is None
+
+
+@pytest.fixture
+def db(environment):
+    _config, _provider, database = environment
+    database.migrate()
+    skills.ensure_schema(database)
+    return database
+
+
+def _user(c):
+    uid = uuid4()
+    c.execute('INSERT INTO users(id,google_subject,email,display_name) VALUES(%s,%s,%s,%s)',
+              (uid, f'sub-{uid}', f'{uid}@example.test', 'Persona'))
+    return {'id': uid}
+
+
+def test_uony_recibe_catalogo_slash_y_skill_del_hilo(db):
+    with db.connect() as c:
+        user = _user(c)
+        skills.save_own(c, user['id'], skills.parse(SKILL))
+        tools = SkillTools(user)
+        tools.load(c, 'hola', 'hilo-1')
+        text = tools.system_text()
+        assert '- video-cine (Vídeo de cine):' in text and '- ficha-corta (Ficha corta):' in text
+        assert 'Skill activa' not in text and tools.used == []
+        # El modelo la carga sola con use_skill.
+        result = tools.call({'name': 'ficha-corta'})
+        assert result['instructions'].startswith('# Ficha corta') and tools.used == [
+            {'name': 'ficha-corta', 'title': 'Ficha corta'}]
+        assert tools.call({'name': 'otra'})['error'] == 'skill_not_found'
+        skills.record_uses(c, user['id'], uuid4(), 'hilo-1', tools.used)
+        # El turno siguiente del mismo hilo la conserva («sigue»); otro hilo no.
+        siguiente = SkillTools(user)
+        siguiente.load(c, 'sigue', 'hilo-1')
+        assert siguiente.active['name'] == 'ficha-corta' and siguiente.active['how'] == 'thread'
+        assert 'Escribe un título de 80 caracteres' in siguiente.system_text()
+        otro = SkillTools(user)
+        otro.load(c, 'sigue', 'hilo-2')
+        assert otro.active is None
+        # «/nombre» manda sobre la del hilo y la mete entera en la instrucción.
+        slash = SkillTools(user)
+        slash.load(c, '/video-cine vídeo de 30 s del Kheled', 'hilo-1')
+        assert slash.active['name'] == 'video-cine' and 'pedido con /video-cine' in slash.system_text()
+        assert 'prepare_shot_video' in slash.system_text()
+        desconocida = SkillTools(user)
+        desconocida.load(c, '/nada', 'hilo-1')
+        assert 'no tiene ninguna skill activa con ese nombre' in desconocida.system_text()
+        # Desactivada: ni en la lista ni activa.
+        skills.set_enabled(c, user['id'], 'video-cine', False)
+        apagada = SkillTools(user)
+        apagada.load(c, '/video-cine', 'hilo-3')
+        assert 'video-cine' not in apagada.system_text().split('El cliente escribió')[0]
+        assert apagada.active is None
+
+
+def test_la_instruccion_de_uony_lleva_las_skills(db):
+    with db.connect() as c:
+        user = _user(c)
+        tools = SkillTools(user)
+        tools.load(c, '/video-cine', 'hilo-1')
+
+    class Status(dict):
+        pass
+    status = Status()
+    status.skills = tools
+    payload = request_payload([{'role': 'user', 'parts': [{'text': '/video-cine'}]}], status)
+    system = payload['systemInstruction']['parts'][0]['text']
+    assert 'Skill activa en este turno: «Vídeo de cine» (video-cine)' in system
+
+
+def _upload(client, name, data):
+    return client.post('/api/uony/skills', files={'file': (name, data, 'text/markdown')})
+
+
+def test_configuracion_skills_subir_activar_borrar(environment):
+    config, google, db = environment
+    with client_for(config, google, cloud=Cloud(), uony=Agent(), legacy_sync=False) as client:
+        ready(client, google, db)
+        listed = client.get('/api/uony/skills').json()['skills']
+        assert [(s['name'], s['origin'], s['enabled']) for s in listed] == [('video-cine', 'uonify', True)]
+        created = _upload(client, 'SKILL.md', SKILL.encode())
+        assert created.status_code == 201 and created.json()['skill']['origin'] == 'own'
+        bad = _upload(client, 'SKILL.md', b'sin cabecera')
+        assert bad.status_code == 422 and bad.json()['error'] == 'skill_header'
+        reserved = _upload(client, 'SKILL.md', SKILL.replace('ficha-corta', 'video-cine').encode())
+        assert reserved.status_code == 409
+        off = client.patch('/api/uony/skills/video-cine', json={'enabled': False})
+        assert off.status_code == 200 and off.json()['skill']['enabled'] is False
+        assert client.delete('/api/uony/skills/video-cine').status_code == 409
+        download = client.get('/api/uony/skills/ficha-corta/download')
+        assert download.status_code == 200 and skills.parse(download.text)['body'].startswith('# Ficha corta')
+        assert client.delete('/api/uony/skills/ficha-corta').status_code == 204
+        listed = client.get('/api/uony/skills').json()['skills']
+        assert [(s['name'], s['enabled']) for s in listed] == [('video-cine', False)]
