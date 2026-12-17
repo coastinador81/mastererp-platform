@@ -723,18 +723,18 @@ Principal se conserva separada con su contenido informativo, banners y promocion
 
 | # | Pasillo | Subcategorías |
 |---|---|---|
-| 1 | Víveres y Despensa | Arroz, Harinas, Aceites, Enlatados |
-| 2 | Desayunos y Panadería | Panes, Café, Leche, Galletas |
-| 3 | Carnes, Aves y Congelados | Pollo, Res, Cerdo, Congelados |
-| 4 | Charcutería y Lácteos | Quesos, Embutidos, Mantequilla, Huevos |
-| 5 | Frutas y Verduras | Verduras, Tubérculos, Frutas, Hortalizas |
-| 6 | Bebidas y Licores | Agua, Refrescos, Jugos, Cervezas |
-| 7 | Chucherías y Snacks | Salados, Chocolates, Frutos secos, Caramelos |
-| 8 | Limpieza y Mascotas | Detergentes, Limpieza, Papel, Mascotas |
-| 9 | Cuidado Personal y Bebé | Aseo, Cuidado bucal, Cremas, Pañales |
-| 10 | Combos y Ofertas | Combos familiares, Emprendedores, Ofertas, Bultos |
+| 1 | Víveres y Despensa | Arroz y Pastas, Harinas y Granos, Aceites y Salsas, Enlatados y Condimentos |
+| 2 | Desayunos y Panadería | Panadería Artesanal, Café y Azúcar, Leche y Cereales, Galletas y Untables |
+| 3 | Carnes, Aves y Congelados | Pollo y Aves, Carne de Res, Cerdo y Pescados, Congelados Listos |
+| 4 | Charcutería y Lácteos | Quesos, Jamón y Embutidos, Mantequilla y Margarina, Huevos y Yogurt |
+| 5 | Frutas y Verduras | Verduras y Aliños, Plátanos y Tubérculos, Frutas Frescas, Hortalizas |
+| 6 | Bebidas y Licores | Agua y Hielo, Refrescos y Maltas, Jugos y Energéticas, Cervezas y Licores |
+| 7 | Chucherías y Snacks | Papitas y Salados, Chocolates y Dulces, Frutos Secos, Caramelos y Chicles |
+| 8 | Limpieza y Mascotas | Detergentes y Suavizantes, Lavaplatos y Cloro, Papel y Bolsas, Mascotas |
+| 9 | Cuidado Personal y Bebé | Jabones y Champú, Cuidado Bucal, Desodorantes y Cremas, Pañales y Bebé |
+| 10 | Combos y Ofertas | Combos Familiares, Combos Emprendedor, Ofertas del Día, Bultos al Mayor |
 
-Cada pasillo conserva banner, destacados y bloques verticales de banner de subcategoría y productos. Los gestos existentes, comercios a la izquierda y pisos/sótanos no cambian. Se conservan los IDs despensa, desayuno y limpieza.
+Cada pasillo conserva banner, destacados y bloques verticales de banner de subcategoría y productos. Solo se navega entre Principal y los diez pasillos a la derecha, con regreso al anterior; no se activan comercios laterales ni pisos/sótanos. Se conservan los IDs despensa, desayuno y limpieza.
 
 Es una agrupación editorial frontend por nombres de categorías, normalizando tildes; no crea ni modifica datos del catálogo. Los bloques vacíos se muestran sin productos ficticios. Las categorías no clasificadas siguen en la portada/catálogo original. No se repiten productos entre bloques. Una clasificación administrativa explícita queda para otra tarea. El título Ofertas no acredita descuentos reales.
 
@@ -766,3 +766,10 @@ Los banners principales de los pasillos igualan el primer banner de Principal: 1
 
 
 La alineación de los principales comparte también el inicio de Principal: 2 px desde el borde superior del contenido y 16 px de margen lateral, incluso en móvil estrecho. Los paneles ocultan la barra nativa sin desactivar el scroll; así no se resta ancho al banner. Alto fijo de 174 px, ancho completo de la misma zona útil y radio 22 px.
+
+
+### Accesos y marca vigentes
+
+Cada banner principal tiene cuatro enlaces reales a sus subcategorías: teclado, nueva pestaña y URL recargable `?pasillo=<id>&subcategoria=<slug>`. Al cambiar de pasillo se limpia la subcategoría anterior. Se mantiene el azul actual de Tumandaito (#0064A4), alto de 174 px, radio de 22 px y márgenes de 16 px. Los identificadores se conservan aunque cambien los títulos.
+
+La clasificación prioriza las categorías específicas sobre sus padres y tolera ciclos sin modificar el catálogo. Quedan pendientes las reglas de stock mínimo, promociones reales, medición de clics y renovación de las escenas fotográficas conforme a todos los motivos propuestos. Las imágenes actuales son ilustrativas.

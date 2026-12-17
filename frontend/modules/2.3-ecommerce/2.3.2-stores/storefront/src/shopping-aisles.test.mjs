@@ -2,16 +2,96 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { shoppingAisles } from './shopping-aisles.mjs';
 const expected = [
- ['Víveres y Despensa', ['Arroz', 'Harinas', 'Aceites', 'Enlatados']],
- ['Desayunos y Panadería', ['Panes', 'Café', 'Leche', 'Galletas']],
- ['Carnes, Aves y Congelados', ['Pollo', 'Res', 'Cerdo', 'Congelados']],
- ['Charcutería y Lácteos', ['Quesos', 'Embutidos', 'Mantequilla', 'Huevos']],
- ['Frutas y Verduras', ['Verduras', 'Tubérculos', 'Frutas', 'Hortalizas']],
- ['Bebidas y Licores', ['Agua', 'Refrescos', 'Jugos', 'Cervezas']],
- ['Chucherías y Snacks', ['Salados', 'Chocolates', 'Frutos secos', 'Caramelos']],
- ['Limpieza y Mascotas', ['Detergentes', 'Limpieza', 'Papel', 'Mascotas']],
- ['Cuidado Personal y Bebé', ['Aseo', 'Cuidado bucal', 'Cremas', 'Pañales']],
- ['Combos y Ofertas', ['Combos familiares', 'Emprendedores', 'Ofertas', 'Bultos']],
+  [
+    "Víveres y Despensa",
+    [
+      "Arroz y Pastas",
+      "Harinas y Granos",
+      "Aceites y Salsas",
+      "Enlatados y Condimentos"
+    ]
+  ],
+  [
+    "Desayunos y Panadería",
+    [
+      "Panadería Artesanal",
+      "Café y Azúcar",
+      "Leche y Cereales",
+      "Galletas y Untables"
+    ]
+  ],
+  [
+    "Carnes, Aves y Congelados",
+    [
+      "Pollo y Aves",
+      "Carne de Res",
+      "Cerdo y Pescados",
+      "Congelados Listos"
+    ]
+  ],
+  [
+    "Charcutería y Lácteos",
+    [
+      "Quesos",
+      "Jamón y Embutidos",
+      "Mantequilla y Margarina",
+      "Huevos y Yogurt"
+    ]
+  ],
+  [
+    "Frutas y Verduras",
+    [
+      "Verduras y Aliños",
+      "Plátanos y Tubérculos",
+      "Frutas Frescas",
+      "Hortalizas"
+    ]
+  ],
+  [
+    "Bebidas y Licores",
+    [
+      "Agua y Hielo",
+      "Refrescos y Maltas",
+      "Jugos y Energéticas",
+      "Cervezas y Licores"
+    ]
+  ],
+  [
+    "Chucherías y Snacks",
+    [
+      "Papitas y Salados",
+      "Chocolates y Dulces",
+      "Frutos Secos",
+      "Caramelos y Chicles"
+    ]
+  ],
+  [
+    "Limpieza y Mascotas",
+    [
+      "Detergentes y Suavizantes",
+      "Lavaplatos y Cloro",
+      "Papel y Bolsas",
+      "Mascotas"
+    ]
+  ],
+  [
+    "Cuidado Personal y Bebé",
+    [
+      "Jabones y Champú",
+      "Cuidado Bucal",
+      "Desodorantes y Cremas",
+      "Pañales y Bebé"
+    ]
+  ],
+  [
+    "Combos y Ofertas",
+    [
+      "Combos Familiares",
+      "Combos Emprendedor",
+      "Ofertas del Día",
+      "Bultos al Mayor"
+    ]
+  ]
 ];
 const categories = expected.flatMap(([, sections]) => sections).map((name, index) => ({slug: `c-${index}`, name}));
 const products = categories.map(category => ({id: category.slug, name: category.name, category_ref: category.slug, price: 1, available: 2}));
@@ -56,4 +136,12 @@ test('categorías sin coincidencia se conservan en el catálogo original', () =>
  const data = {...catalog, categories:[{slug:'other', name:'Sin clasificar'}], products:[{...products[0], category_ref:'other'}]};
  assert.equal(shoppingAisles(data).flatMap(item => item.products).length, 0);
  assert.equal(data.products.length, 1);
+});
+
+test('clasifica hijos específicos y tolera ciclos',()=>{
+ const data={...catalog,categories:[{slug:'milk',name:'Leche y quesos'},{slug:'cheese',name:'Quesos',parent_slug:'milk'},{slug:'mix',name:'Mezclas'},{slug:'water',name:'Agua',parent_slug:'mix'},{slug:'a',name:'Sin clasificar',parent_slug:'b'},{slug:'b',name:'Sin clasificar',parent_slug:'a'}],products:[{...products[0],id:'cheese',category_ref:'cheese'},{...products[0],id:'water',category_ref:'water'},{...products[0],id:'cycle',category_ref:'a'}]};
+ const before=JSON.stringify(data), aisles=shoppingAisles(data);
+ assert.deepEqual(aisles.find(a=>a.id==='lacteos').products.map(p=>p.id),['cheese']);
+ assert.deepEqual(aisles.find(a=>a.id==='bebidas').products.map(p=>p.id),['water']);
+ assert.equal(aisles.flatMap(a=>a.products).length,2);assert.equal(JSON.stringify(data),before);
 });

@@ -20,7 +20,7 @@ function Aisles({ principal }: { principal: ReactNode }) {
   const { catalog } = useStore();
   const brand = useBrand();
   const router = useRouter();
-  const { pasillo } = useLocalSearchParams<{pasillo?: string}>();
+  const { pasillo, subcategoria } = useLocalSearchParams<{pasillo?: string; subcategoria?: string}>();
   const reduced = useReducedMotion();
   const groups = useMemo(() => catalog ? shoppingAisles(catalog) : [], [catalog]);
   const tabs = [{id: 'principal', name: 'Principal'}, ...groups];
@@ -43,9 +43,24 @@ function Aisles({ principal }: { principal: ReactNode }) {
     const element = pager.current;
     element?.scrollTo({left: index * element.clientWidth, behavior: reduced ? 'instant' : 'smooth'});
   }, [index, reduced]);
+  const openSection = (slug: string) => {
+    const target = document.getElementById(`shopping-category-${slug}`);
+    target?.scrollIntoView({behavior: reduced ? 'instant' : 'smooth', block:'start', inline:'nearest'});
+    target?.focus({preventScroll:true});
+  };
+  useEffect(() => {
+    const active = groups[index - 1];
+    if (!subcategoria || !active?.sections.some(section => section.slug === subcategoria)) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(`shopping-category-${subcategoria}`);
+      target?.scrollIntoView({behavior:reduced ? 'instant' : 'smooth', block:'start', inline:'nearest'});
+      target?.focus({preventScroll:true});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [subcategoria, index, groups, reduced]);
   function select(next: number, focus = false) {
     const safe = Math.max(0, Math.min(tabs.length - 1, next));
-    router.setParams({pasillo: tabs[safe].id});
+    router.setParams({pasillo: tabs[safe].id, subcategoria: undefined});
     if (focus) document.getElementById(`shopping-tab-${safe}`)?.focus();
   }
   return <div className="shopping-aisles" style={{'--aisle-primary':brand.primary, '--aisle-on-primary':brand.onPrimary,
@@ -74,9 +89,19 @@ function Aisles({ principal }: { principal: ReactNode }) {
       {groups.map((group, offset) => <section key={group.id} id={`shopping-panel-${offset + principalIndex + 1}`} className="shopping-aisle-panel"
         role="tabpanel" aria-labelledby={`shopping-tab-${offset + principalIndex + 1}`} inert={index !== offset + principalIndex + 1}>
         <Banner variant="hero" eyebrow={`Pasillo ${String(offset + 1).padStart(2, '0')}`} title={group.name} photo={aisleBanners[group.id]}
-          description="Encuentra tus favoritos y descubre algo nuevo." />
+          navigation={<nav className="shopping-banner-links" aria-label={`Subcategorías de ${group.name}`}>
+            {group.sections.map(section => <a key={section.slug}
+              href={`/?pasillo=${encodeURIComponent(group.id)}&subcategoria=${encodeURIComponent(section.slug)}`}
+              aria-current={subcategoria === section.slug ? 'location' : undefined}
+              onClick={event => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                if (subcategoria === section.slug) openSection(section.slug);
+                else router.setParams({subcategoria:section.slug});
+              }}><span>{section.name}</span><span aria-hidden="true">›</span></a>)}
+          </nav>} />
         <Products title="Destacados del pasillo" products={group.products.filter(product => product.available > 0).slice(0, 4)} />
-        {group.sections.map(category => <div className="shopping-category" key={category.slug}>
+        {group.sections.map(category => <div className="shopping-category" key={category.slug} id={`shopping-category-${category.slug}`} role="region" aria-label={category.name} tabIndex={-1}>
           <Banner eyebrow="Explora esta categoría" title={category.name} photo={subcategoryBanners[category.slug]} image={category.image_url || category.products.find(product => product.image_url)?.image_url} />
           <Products title={`Productos de ${category.name}`} products={category.products} />
           {!category.products.length && <p className="shopping-aisle-empty">Todavía no hay productos disponibles en {category.name.toLocaleLowerCase()}.</p>}
@@ -87,10 +112,10 @@ function Aisles({ principal }: { principal: ReactNode }) {
     <span className="shopping-aisle-announcement" aria-live="polite">{tabs[index].name}</span>
   </div>;
 }
-function Banner({title, eyebrow, image, photo, description, variant = 'category'}: {
-  title:string; eyebrow:string; image?:string; photo?:string; description?:string; variant?:'hero'|'category';
+function Banner({title, eyebrow, image, photo, description, navigation, variant = 'category'}: {
+  title:string; eyebrow:string; image?:string; photo?:string; description?:string; navigation?:ReactNode; variant?:'hero'|'category';
 }) {
-  if (photo) return <div className={`shopping-aisle-banner shopping-aisle-banner--photographic${variant === 'category' ? ' shopping-aisle-banner--subcategory' : ''}`}>
+  if (photo) return <div className={`shopping-aisle-banner shopping-aisle-banner--photographic${variant === 'category' ? ' shopping-aisle-banner--subcategory' : ' shopping-aisle-banner--with-links'}`}>
     <img className="shopping-banner-photo" src={photo} alt="" loading="lazy" decoding="async" draggable={false}
       onDragStart={event => event.preventDefault()} onError={event => { event.currentTarget.style.visibility = 'hidden'; }} />
     <div className="shopping-banner-photo-shade" aria-hidden="true" />
@@ -98,7 +123,8 @@ function Banner({title, eyebrow, image, photo, description, variant = 'category'
       <span className="shopping-banner-eyebrow"><i aria-hidden="true" />{eyebrow}</span>
       <h2>{title}</h2>
       {description && <p>{description}</p>}
-      {variant === 'hero' && <span className="shopping-banner-rule" aria-hidden="true" />}
+      {navigation}
+      {variant === 'hero' && !navigation && <span className="shopping-banner-rule" aria-hidden="true" />}
     </div>
   </div>;
   return <div className={`shopping-aisle-banner shopping-aisle-banner--${variant}`}>
@@ -106,7 +132,8 @@ function Banner({title, eyebrow, image, photo, description, variant = 'category'
       <span className="shopping-banner-eyebrow"><i aria-hidden="true" />{eyebrow}</span>
       <h2>{title}</h2>
       {description && <p>{description}</p>}
-      {variant === 'hero' && <span className="shopping-banner-rule" aria-hidden="true" />}
+      {navigation}
+      {variant === 'hero' && !navigation && <span className="shopping-banner-rule" aria-hidden="true" />}
     </div>
     <div className={`shopping-banner-art${image ? ' shopping-banner-art--product' : ''}`} aria-hidden="true">
       <span className="shopping-banner-orbit" />
