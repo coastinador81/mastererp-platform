@@ -14,7 +14,7 @@ class Outcome:
 
 
 REPLY = ('Te propongo esta imagen: Reloj. Como máximo cuesta ≈ 0,09 € y lo paga tu proyecto de Google. '
-         'Si te encaja, pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.')
+         'Si te encaja, dime «sí» o pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.')
 
 
 def _context():

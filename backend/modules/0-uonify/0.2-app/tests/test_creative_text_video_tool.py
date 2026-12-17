@@ -45,7 +45,13 @@ def test_the_tool_is_declared_for_written_turns_and_adk_never_for_voice_and_noth
     assert ADK_ALLOWED_TOOLS == declared - UNFENCED_TOOLS
     assert TOOL_NAME not in LIVE_HANDOFF_ALLOWED_TOOLS | CREATIVE_LIVE_HANDOFF_TOOLS | UNFENCED_TOOLS
     # La puerta del dinero: ninguna herramienta del modelo autoriza, aprueba ni confirma.
-    assert not [name for name in declared if any(word in name for word in ('authoriz', 'approv', 'confirm'))]
+    # 17-12-2026 (dueño): un «sí» escrito al precio vale como «Crear». approve_estudio_pieces solo LEE y anota las
+    # tarjetas; quien autoriza y confirma sigue siendo el navegador del cliente con su sesión (la misma ruta del clic).
+    assert not [name for name in declared if any(word in name for word in ('authoriz', 'approv', 'confirm'))
+                and name != 'approve_estudio_pieces']
+    from app import creative_estudio_chat_approval as chat_approval
+    source = open(chat_approval.__file__, encoding='utf-8').read()
+    assert 'authorize_clips_only_quote' not in source and 'confirm_generation' not in source
     properties = DECLARATION['parameters']['properties']
     # 12-12: «model» lo pone el servidor (Ajustes de la próxima pieza), nunca el modelo de lenguaje.
     assert set(properties) == set(TextVideoBrief.model_fields) - {'model'} and 'model' not in properties
@@ -117,7 +123,7 @@ def test_finish_quotes_once_with_a_stable_request_and_writes_the_server_reply():
     assert 'veo-' not in rendered and row['quote_sha256'] not in rendered
     assert outcome.reply == (f"Te propongo este vídeo: {BRIEF['summaryEs']} Es un vídeo rápido de 8 s, en "
                              'horizontal (16:9) y con sonido. Como máximo cuesta ≈ 0,82 € y lo paga tu proyecto '
-                             'de Google. Si te encaja, pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.')
+                             'de Google. Si te encaja, dime «sí» o pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.')
     assert 'cread' not in outcome.reply.lower()
 
 

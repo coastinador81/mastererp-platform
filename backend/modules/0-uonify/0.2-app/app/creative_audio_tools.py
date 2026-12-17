@@ -38,7 +38,7 @@ VOICE_DECLARATION = {
     'description': (
         'Prepara UNA voz en off en español de España que el cliente pide por escrito (por ejemplo, la narración de '
         'un vídeo o un anuncio). El servidor calcula el precio máximo y le muestra una tarjeta «Para crear». No la '
-        'crea, no autoriza ni gasta: solo el cliente la crea al pulsar «Crear». El guion se lee TAL CUAL: escríbelo '
+        'crea, no autoriza ni gasta: solo el cliente la crea al aprobarla («Crear» o un sí en el chat). El guion se lee TAL CUAL: escríbelo '
         'completo, en español, sin acotaciones ni indicaciones entre paréntesis, y acuérdalo antes con el cliente. '
         'Voces: Kore (mujer, cálida), Aoede (mujer, enérgica), Charon (hombre, grave), Puck (hombre, cercana).'),
     'parameters': {'type': 'OBJECT', 'properties': {
@@ -53,7 +53,7 @@ MUSIC_DECLARATION = {
     'description': (
         f'Prepara UNA música instrumental original de unos {MUSIC_CLIP_SECONDS} segundos que el cliente pide por '
         'escrito (por ejemplo, el fondo de un vídeo de producto). El servidor calcula el precio máximo y le muestra '
-        'una tarjeta «Para crear». No la crea, no autoriza ni gasta: solo el cliente la crea al pulsar «Crear». Sin '
+        'una tarjeta «Para crear». No la crea, no autoriza ni gasta: solo el cliente la crea al aprobarla («Crear» o un sí en el chat). Sin '
         'voces ni letra, sin imitar artistas ni canciones reales. Los campos musicales van en inglés; titleEs y '
         'summaryEs, en español.'),
     'parameters': {'type': 'OBJECT', 'properties': {
@@ -75,7 +75,7 @@ def _close(card: dict, what: str) -> str:
     price = card.get('maxEur')
     if price:
         return (f"Como máximo cuesta ≈ {price.replace('.', ',')} € y lo paga tu proyecto de Google. "
-                'Si te encaja, pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.')
+                'Si te encaja, dime «sí» o pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.')
     return f'Todavía no puedo darte su precio y, sin precio, no se puede crear. Pídeme {what} de nuevo en un rato.'
 
 

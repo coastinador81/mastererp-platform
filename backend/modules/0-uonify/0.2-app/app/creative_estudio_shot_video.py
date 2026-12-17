@@ -243,7 +243,7 @@ DECLARATION = {
     'description': (
         'Prepara el vídeo de UN plano del storyboard (4, 6 u 8 segundos; 8 por defecto) a partir de su imagen de partida, que ya tiene '
         'que estar creada y lista (consulta su número con get_estudio_progress). El servidor calcula el precio '
-        'máximo y muestra una tarjeta «Para crear»; no crea ni gasta: solo el cliente lo crea al pulsar «Crear». '
+        'máximo y muestra una tarjeta «Para crear»; no crea ni gasta: solo el cliente lo crea al aprobarlo («Crear» o un sí en el chat). '
         'El producto se mantiene idéntico a la imagen; sin voces ni música añadida. action, camera y sound '
         'describen el plano; titleEs y summaryEs van en español.'),
     'parameters': {'type': 'OBJECT', 'properties': {
@@ -267,7 +267,7 @@ def shot_reply(card: dict) -> str:
     scene = scene if scene.endswith(('.', '!', '?', '…')) else scene + '.'
     price = card.get('maxEur')
     close = (f"Como máximo cuesta ≈ {price.replace('.', ',')} € y lo paga tu proyecto de Google. Si te encaja, "
-             'pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.') if price else (
+             'dime «sí» o pulsa «Crear» en la tarjeta; si quieres cambiar algo, dímelo.') if price else (
              'Todavía no puedo darte su precio y, sin precio, no se puede crear. Pídemelo de nuevo en un rato.')
     return (f"Te propongo el vídeo de este plano a partir de su imagen: {scene} Dura {card['meta']['durationSec']} segundos, "
             f"{card['meta']['aspect']}. {close}")

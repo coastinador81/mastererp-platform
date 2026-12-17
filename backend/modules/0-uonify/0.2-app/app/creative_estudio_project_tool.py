@@ -86,7 +86,7 @@ def pop_scene(args):
 
 _UNAVAILABLE = {'error': 'not_available', 'message': 'El Estudio no está disponible en esta conversación.'}
 _STATE_TEXT = {
-    'pendiente': 'sin piezas todavía', 'esperando': 'pieza esperando que el cliente pulse «Crear»',
+    'pendiente': 'sin piezas todavía', 'esperando': 'pieza esperando su aprobación',
     'imagen_lista': 'imagen de partida lista: toca su vídeo', 'creandose': 'creándose',
     'lista': 'vídeo listo', 'fallida': 'no creada (sin coste): hay que volver a prepararla',
     'guardado_pendiente': 'creada, guardado pendiente',
@@ -187,7 +187,7 @@ class EstudioProjectTools:
         return {'prepared': True, 'projectNumber': number, 'scenes': len(parsed),
                 'durationSec': sum(s['duration_sec'] for s in parsed), 'message': (
                     'Proyecto guardado en Estudio al terminar este mensaje, sin coste. Cuéntale al cliente las '
-                    'escenas en una frase y que cada una se crea con su precio cuando pulse «Crear».')}
+                    'escenas en una frase y que cada una se crea con su precio cuando la apruebe.')}
 
     def _edit(self, c, args) -> dict:
         project = self._project(c, args.get('projectNumber'))

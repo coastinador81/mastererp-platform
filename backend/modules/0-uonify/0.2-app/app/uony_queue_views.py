@@ -79,6 +79,9 @@ class QueueViews:
             from .uony_skills import uses_by_request  # «Skill: …» bajo la respuesta (17-12).
             skills=uses_by_request(c,user['id'],[row['request_id']]).get(str(row['request_id']))
             if skills: result['response']['skills']=skills
+            from .creative_estudio_chat_approval import approval_of  # Aprobar por chat (17-12).
+            approval=approval_of(c,user['id'],row['request_id'])
+            if approval: result['response']['estudioApproval']=approval
             focus=created_focus(c,user,row['request_id'],row['thread_id'])
             if focus: result['response']['createdAssignmentFocus']=focus
         elif row['status'] in ('error','unknown','cancelled'):

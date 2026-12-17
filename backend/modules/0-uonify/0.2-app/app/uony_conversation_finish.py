@@ -190,6 +190,10 @@ def finish(worker, job, body, context, reply, usage, agent_model=None, agent_eff
              Jsonb(product_intake) if product_intake else None,
              Jsonb(proposal) if proposal else None,
              Jsonb(estudio_card) if estudio_card else None,job['user_id'],job['request_id']))
+        approval=getattr(context,'estudio_approval',None)  # Aprobar por chat (17-12): las tarjetas que se ponen en marcha.
+        if approval is not None and approval.approved:
+            from .creative_estudio_chat_approval import save as save_approval
+            save_approval(c,user['id'],job['request_id'],body.threadId,approval.approved)
         skills=getattr(context,'skills',None)  # Skills (17-12): las usadas en el turno, para «Skill: …» y el hilo.
         if skills is not None and skills.used:
             record_uses(c,user['id'],job['request_id'],body.threadId,skills.used)
