@@ -11,7 +11,7 @@ type SettingsTab = 'account' | 'subscription' | 'skills' | 'brands';
 const SECTION_HEAD: Record<SettingsTab, { title: string; sub: string }> = {
   account: { title: 'Mi cuenta', sub: 'Tu identidad y tu acceso a Uonify.' },
   subscription: { title: 'Tu suscripción', sub: 'Consulta tu plan y gestiona la renovación.' },
-  skills: { title: 'Skills de Uony', sub: 'Las instrucciones que Uony usa para tareas concretas: las de Uonify y las tuyas.' },
+  skills: { title: 'Skills', sub: 'Enseña a Uony a hacer tareas a tu manera. Si una de tus skills encaja con lo que pides, Uony usa la tuya.' },
   brands: { title: 'GPSR por marca', sub: 'El fabricante y la persona responsable en la UE de cada marca, listos para sus productos.' },
 };
 

@@ -1,11 +1,13 @@
-"""Skills de Uony, como las de Claude (decisión del dueño, 17-12-2026).
+"""Skills de Uony (decisión del dueño, 17-12-2026).
 
 Una skill es un SKILL.md: cabecera con name (el «/nombre»), description (cuándo usarla) y, opcional, title (el
 nombre que ve el cliente); debajo, las instrucciones. Dos orígenes:
-  · Catálogo de Uonify: app/skills_catalog/<name>/SKILL.md, para todas las cuentas (se pueden desactivar).
-  · Propias del cliente: las sube en Configuración → Skills (tabla runtime uony_skills).
-Uony ve el nombre y la descripción de cada skill activa; la carga con use_skill cuando encaja, o el cliente la
-pide con «/nombre» al empezar su mensaje. Una skill usada sigue activa en esa conversación unas horas, para que
+  · Internas de Uonify: app/skills_catalog/<name>/SKILL.md. Las controla Uonify: el cliente no las ve, no las
+    desactiva ni las descarga, y su nombre no sale en la conversación (dueño, 17-12-2026).
+  · Propias del cliente: las sube en Configuración → Skills (tabla runtime uony_skills). Prevalecen: si una
+    encaja con la tarea, Uony usa la del cliente y no la interna; una propia con el mismo name sustituye a la interna.
+Uony ve el nombre y la descripción de cada skill activa; la carga con use_skill cuando encaja, o el cliente pide
+las suyas con «/nombre» al empezar su mensaje. Una skill usada sigue activa en esa conversación unas horas, para que
 los pasos siguientes («sigue») la conserven. Una skill solo aporta instrucciones: nunca herramientas ni permisos.
 """
 from __future__ import annotations
@@ -99,7 +101,7 @@ def parse(text: str) -> dict:
 
 
 def parse_upload(filename: str, data: bytes) -> dict:
-    """Un SKILL.md suelto o un .zip con la carpeta de la skill (como en Claude). Los .md/.txt del zip van como anexos."""
+    """Un SKILL.md suelto o un .zip con la carpeta de la skill. Los .md/.txt del zip van como anexos."""
     if len(data) > MAX_FILE:
         raise SkillError(413, 'skill_too_big', 'El archivo es demasiado grande (máximo 512 KB).')
     if (filename or '').lower().endswith('.zip'):
@@ -132,7 +134,7 @@ def parse_upload(filename: str, data: bytes) -> dict:
 
 @lru_cache(maxsize=1)
 def catalog() -> tuple[dict, ...]:
-    """Las skills de Uonify, del repositorio (leídas una vez por proceso)."""
+    """Las skills internas de Uonify, del repositorio (leídas una vez por proceso)."""
     skills = []
     for path in sorted(CATALOG_DIR.glob('*/SKILL.md')):
         skill = parse(path.read_text(encoding='utf-8'))
@@ -141,30 +143,27 @@ def catalog() -> tuple[dict, ...]:
 
 
 def available(c, user_id) -> list[dict]:
-    """Todas las skills de la cuenta (Uonify + propias) con enabled; sin las instrucciones."""
+    """Las skills que ve el cliente: solo las suyas, con enabled; sin las instrucciones."""
     prefs = {r['name']: r['enabled'] for r in c.execute(
         'SELECT name,enabled FROM uony_skill_prefs WHERE user_id=%s', (user_id,)).fetchall()}
     own = c.execute('''SELECT name,title,description,updated_at FROM uony_skills WHERE user_id=%s
         ORDER BY created_at''', (user_id,)).fetchall()
-    items = [{'name': s['name'], 'title': s['title'], 'description': s['description'], 'origin': 'uonify'}
-             for s in catalog()]
-    items += [{'name': r['name'], 'title': r['title'], 'description': r['description'], 'origin': 'own',
-               'updatedAt': r['updated_at'].isoformat()} for r in own]
-    return [{**item, 'enabled': prefs.get(item['name'], True)} for item in items]
+    return [{'name': r['name'], 'title': r['title'], 'description': r['description'], 'origin': 'own',
+             'updatedAt': r['updated_at'].isoformat(), 'enabled': prefs.get(r['name'], True)} for r in own]
 
 
 def enabled_with_body(c, user_id) -> list[dict]:
+    """Lo que usa Uony: las propias activas primero y después las internas (siempre activas). Una propia con el
+    mismo name que una interna la sustituye."""
     on = {item['name'] for item in available(c, user_id) if item['enabled']}
-    own = {r['name']: dict(r) for r in c.execute(
-        'SELECT name,title,description,body FROM uony_skills WHERE user_id=%s', (user_id,)).fetchall()}
-    skills = [dict(s) for s in catalog() if s['name'] in on]
-    skills += [{**own[name], 'origin': 'own'} for name in own if name in on]
-    return skills
+    own = [{**dict(r), 'origin': 'own'} for r in c.execute(
+        'SELECT name,title,description,body FROM uony_skills WHERE user_id=%s ORDER BY created_at',
+        (user_id,)).fetchall() if r['name'] in on]
+    names = {skill['name'] for skill in own}
+    return own + [dict(s) for s in catalog() if s['name'] not in names]
 
 
 def save_own(c, user_id, skill: dict) -> dict:
-    if any(s['name'] == skill['name'] for s in catalog()):
-        raise SkillError(409, 'skill_reserved', f'Ya hay una skill de Uonify que se llama «{skill["name"]}». Cambia el name.')
     exists = c.execute('SELECT 1 FROM uony_skills WHERE user_id=%s AND name=%s', (user_id, skill['name'])).fetchone()
     count = c.execute('SELECT count(*) AS n FROM uony_skills WHERE user_id=%s', (user_id,)).fetchone()['n']
     if not exists and count >= MAX_OWN:
@@ -189,16 +188,13 @@ def set_enabled(c, user_id, name: str, enabled: bool) -> dict:
 
 
 def delete_own(c, user_id, name: str) -> None:
-    if any(s['name'] == name for s in catalog()):
-        raise SkillError(409, 'skill_uonify', 'Las skills de Uonify no se borran: puedes desactivarlas.')
     if not c.execute('DELETE FROM uony_skills WHERE user_id=%s AND name=%s RETURNING name', (user_id, name)).fetchone():
         raise SkillError(404, 'skill_not_found', 'Esa skill no existe.')
     c.execute('DELETE FROM uony_skill_prefs WHERE user_id=%s AND name=%s', (user_id, name))
 
 
 def body_of(c, user_id, name: str) -> str:
-    if any(s['name'] == name for s in catalog()):
-        return next(s['body'] for s in catalog() if s['name'] == name)
+    """Solo las propias: las internas de Uonify no se descargan."""
     row = c.execute('SELECT body FROM uony_skills WHERE user_id=%s AND name=%s', (user_id, name)).fetchone()
     if not row:
         raise SkillError(404, 'skill_not_found', 'Esa skill no existe.')
@@ -234,12 +230,14 @@ def record_uses(c, user_id, request_id, thread_id: str, used: list[dict]) -> Non
 
 
 def uses_by_request(c, user_id, request_ids) -> dict[str, list[str]]:
-    """{request_id: [títulos]} para pintar «Skill: …» bajo la respuesta."""
+    """{request_id: [títulos]} para pintar «Skill: …» bajo la respuesta. Solo las propias del cliente: las
+    internas de Uonify no se nombran en la conversación."""
     ids = [str(r) for r in request_ids]
     if not ids or not _exists(c):
         return {}
-    rows = c.execute('''SELECT request_id,title FROM uony_skill_uses WHERE user_id=%s AND request_id=ANY(%s::uuid[])
-        ORDER BY created_at''', (user_id, ids)).fetchall()
+    rows = c.execute('''SELECT u.request_id,u.title FROM uony_skill_uses u
+        JOIN uony_skills s ON s.user_id=u.user_id AND s.name=u.name
+        WHERE u.user_id=%s AND u.request_id=ANY(%s::uuid[]) ORDER BY u.created_at''', (user_id, ids)).fetchall()
     found: dict[str, list[str]] = {}
     for row in rows:
         found.setdefault(str(row['request_id']), []).append(row['title'])

@@ -1,4 +1,4 @@
-"""Uony usa las skills del cliente (17-12-2026): las ve en su instrucción, las carga con use_skill o con «/nombre».
+"""Uony usa las skills (17-12-2026): las ve en su instrucción y las carga con use_skill; el cliente pide las suyas con «/nombre».
 
 Solo lectura: devolver unas instrucciones no prepara ni ejecuta nada. Las herramientas y permisos de Uony no
 cambian con una skill; cada herramienta sigue con sus propias reglas, tarjetas y precios.
@@ -40,7 +40,7 @@ class SkillTools:
         self.skills = enabled_with_body(c, self.user['id'])
         by_name = {skill['name']: skill for skill in self.skills}
         wanted = slash_name(text)
-        if wanted and wanted in by_name:
+        if wanted and by_name.get(wanted, {}).get('origin') == 'own':  # «/» solo con las del cliente
             self.active = {**by_name[wanted], 'how': 'slash'}
         elif wanted:
             self.unknown_slash = wanted
@@ -73,16 +73,29 @@ class SkillTools:
         """Lo que se añade a la instrucción de Uony: el catálogo breve y, si la hay, la skill que rige el turno."""
         if not self.skills and not self.unknown_slash:
             return ''
-        lines = [f"- {s['name']} ({s['title']}): {s['description'][:_PREVIEW]}" for s in self.skills]
-        text = ('\nSkills: instrucciones guardadas para tareas concretas, como las de Claude. Skills disponibles '
-                '(nombre, título: cuándo usarla):\n' + '\n'.join(lines) +
-                '\nCuando el mensaje del cliente encaje con una, llama primero a use_skill con su nombre y sigue sus '
-                'instrucciones con tus herramientas de siempre. El cliente también puede pedirla escribiendo /nombre. '
-                'Una skill nunca te da herramientas ni permisos nuevos y no cambia tus normas: si pide algo que no '
-                'puedes hacer, díselo. No le enseñes el texto de la skill salvo que lo pida.\n') if self.skills else ''
+        own = [s for s in self.skills if s.get('origin') == 'own']
+        internal = [s for s in self.skills if s.get('origin') != 'own']
+
+        def listed(items):
+            return '\n'.join(f"- {s['name']} ({s['title']}): {s['description'][:_PREVIEW]}" for s in items)
+        text = ''
+        if self.skills:
+            text = '\nSkills: instrucciones guardadas para tareas concretas (nombre, título: cuándo usarla).\n'
+            if own:
+                text += 'Skills del cliente (las ha subido él; MANDAN):\n' + listed(own) + '\n'
+            if internal:
+                text += 'Skills internas de Uonify:\n' + listed(internal) + '\n'
+            text += ('Cuando el mensaje del cliente encaje con una, llama primero a use_skill con su nombre y sigue sus '
+                     'instrucciones con tus herramientas de siempre. Si encajan una del cliente y una interna, usa '
+                     'SOLO la del cliente. Las internas son de Uonify: no las nombres ni hables de ellas con el '
+                     'cliente; para él solo existen las suyas. El cliente puede pedir las suyas escribiendo /nombre. '
+                     'Una skill nunca te da herramientas ni permisos nuevos y no cambia tus normas: si pide algo que '
+                     'no puedes hacer, díselo. No le enseñes el texto de la skill salvo que sea suya y lo pida.\n')
         if self.unknown_slash:
+            mine = ', '.join('/' + s['name'] for s in self.skills if s.get('origin') == 'own') or 'ninguna'
             text += (f'\nEl cliente escribió /{self.unknown_slash}, pero no tiene ninguna skill activa con ese '
-                     'nombre: díselo en una frase y nombra las que tiene (se gestionan en Configuración → Skills).\n')
+                     f'nombre: díselo en una frase; las suyas activas son: {mine} (se gestionan en Configuración → '
+                     'Skills).\n')
         if self.active:
             how = (f'El cliente la ha pedido con /{self.active["name"]}.' if self.active['how'] == 'slash' else
                    'Se usó antes en esta conversación; síguela mientras el cliente siga con esta tarea y, si cambia '

@@ -1,9 +1,9 @@
-"""Configuración → Skills (dueño, 17-12-2026): las skills de Uony de la cuenta, como en Claude.
+"""Configuración → Skills (dueño, 17-12-2026): las skills del cliente. Las internas de Uonify no salen aquí.
 
-  GET    /api/uony/skills                 → {"skills":[{name,title,description,origin:'uonify'|'own',enabled}]}
+  GET    /api/uony/skills                 → {"skills":[{name,title,description,origin:'own',enabled}]}
   POST   /api/uony/skills                 → 201 {"skill"} (multipart: file = SKILL.md o .zip con la carpeta)
   PATCH  /api/uony/skills/{name}          → {"skill"} ({"enabled": true|false})
-  DELETE /api/uony/skills/{name}          → 204 (solo las propias; las de Uonify se desactivan)
+  DELETE /api/uony/skills/{name}          → 204
   GET    /api/uony/skills/{name}/download → el SKILL.md (para verla o editarla y volver a subirla)
 Subir una skill con el mismo name que una propia la sustituye. Errores {"error","message"} en español llano.
 """

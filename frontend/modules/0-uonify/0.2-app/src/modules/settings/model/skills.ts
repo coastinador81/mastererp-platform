@@ -1,5 +1,5 @@
 /**
- * Skills de Uony (17-12-2026, como en Claude): instrucciones guardadas que Uony usa para tareas concretas.
+ * Skills del cliente (17-12-2026): instrucciones que el cliente sube para que Uony haga tareas a su manera.
  *
  *   GET    /api/uony/skills                  → {skills: [{name, title, description, origin, enabled, updatedAt?}]}
  *   POST   /api/uony/skills  multipart file  → 201 {skill} (un SKILL.md o el .zip de una skill)
@@ -7,13 +7,13 @@
  *   DELETE /api/uony/skills/{name}           → 204 (solo las propias)
  *   GET    /api/uony/skills/{name}/download  → el SKILL.md
  *
- * origin «uonify» = catálogo de Uonify (se desactiva, no se borra); «own» = subida por el cliente.
+ * Solo las del cliente (origin «own»). Las internas de Uonify no se enseñan nunca: si llegara alguna, se descarta.
  */
 export interface UonySkill {
   name: string;
   title: string;
   description: string;
-  origin: 'uonify' | 'own';
+  origin: 'own';
   enabled: boolean;
 }
 
@@ -25,7 +25,7 @@ export function skillOf(value: unknown): UonySkill | null {
   if (!isRecord(value)) return null;
   const { name, title, description, origin, enabled } = value;
   if (typeof name !== 'string' || !NAME.test(name) || typeof title !== 'string' || typeof description !== 'string'
-    || (origin !== 'uonify' && origin !== 'own') || typeof enabled !== 'boolean') return null;
+    || origin !== 'own' || typeof enabled !== 'boolean') return null;
   return { name, title, description, origin, enabled };
 }
 
