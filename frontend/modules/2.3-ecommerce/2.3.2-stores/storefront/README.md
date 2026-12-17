@@ -742,3 +742,8 @@ Es una agrupación editorial frontend por nombres de categorías, normalizando t
 ### Acabado visual de los banners de pasillo
 
 Los banners principales usan composición editorial clara, degradado suave derivado de la marca, etiqueta de pasillo, título con peso moderado y producto del catálogo sobre un fondo circular decorativo. Las subcategorías usan una versión compacta del mismo componente. Sin fotografía disponible se muestra un icono decorativo, nunca una imagen de producto inventada. Los ajustes viven en ShoppingAisles.tsx y shopping-aisles.css; incluyen tamaños para pantallas estrechas y no alteran catálogo, precios ni gestos. Este acabado no reemplaza los banners de Principal.
+
+
+### Banners principales fotográficos
+
+Los diez pasillos ahora usan imágenes editoriales distintas en assets/aisles/*-v1.jpg, vinculadas desde src/aisle-banners.ts. Son escenas generadas sin marcas ni precios, no fotografías de SKU ni evidencia de existencias. El título HTML y el número de pasillo se superponen con fondo suave para legibilidad; las imágenes tienen carga diferida, tamaño reservado y no capturan el arrastre. Principal, subcategorías, carrito y datos de catálogo no cambian. Los banners compactos de subcategoría conservan imágenes del catálogo cuando existen. Ver assets/aisles/README.md para procedencia y límites de uso.

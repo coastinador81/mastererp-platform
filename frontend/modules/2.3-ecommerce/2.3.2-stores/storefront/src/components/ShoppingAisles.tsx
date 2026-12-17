@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useStore } from '../store/StoreProvider';
 import { useBrand } from '../brand';
 import { shoppingAisles } from '../shopping-aisles.mjs';
+import { aisleBanners } from '../aisle-banners';
 import { ShoppingFloors } from './ShoppingFloors';
 import { demoCommerces, DemoCommerce } from './DemoCommerce';
 import { ProductCard } from './ProductCard';
@@ -75,7 +76,7 @@ function Aisles({ principal }: { principal: ReactNode }) {
       </section>
       {groups.map((group, offset) => <section key={group.id} id={`shopping-panel-${offset + principalIndex + 1}`} className="shopping-aisle-panel"
         role="tabpanel" aria-labelledby={`shopping-tab-${offset + principalIndex + 1}`} inert={index !== offset + principalIndex + 1}>
-        <Banner variant="hero" eyebrow={`Pasillo ${String(offset + 1).padStart(2, '0')}`} title={group.name} image={group.products.find(product => product.image_url)?.image_url}
+        <Banner variant="hero" eyebrow={`Pasillo ${String(offset + 1).padStart(2, '0')}`} title={group.name} photo={aisleBanners[group.id]}
           description="Encuentra tus favoritos y descubre algo nuevo." />
         <Products title="Destacados del pasillo" products={group.products.filter(product => product.available > 0).slice(0, 4)} />
         {group.sections.map(category => <div className="shopping-category" key={category.slug}>
@@ -89,9 +90,20 @@ function Aisles({ principal }: { principal: ReactNode }) {
     <span className="shopping-aisle-announcement" aria-live="polite">{tabs[index].name}</span>
   </div>;
 }
-function Banner({title, eyebrow, image, description, variant = 'category'}: {
-  title:string; eyebrow:string; image?:string; description?:string; variant?:'hero'|'category';
+function Banner({title, eyebrow, image, photo, description, variant = 'category'}: {
+  title:string; eyebrow:string; image?:string; photo?:string; description?:string; variant?:'hero'|'category';
 }) {
+  if (variant === 'hero' && photo) return <div className="shopping-aisle-banner shopping-aisle-banner--photographic">
+    <img className="shopping-banner-photo" src={photo} alt="" loading="lazy" decoding="async" draggable={false}
+      onDragStart={event => event.preventDefault()} onError={event => { event.currentTarget.style.visibility = 'hidden'; }} />
+    <div className="shopping-banner-photo-shade" aria-hidden="true" />
+    <div className="shopping-banner-copy">
+      <span className="shopping-banner-eyebrow"><i aria-hidden="true" />{eyebrow}</span>
+      <h2>{title}</h2>
+      {description && <p>{description}</p>}
+      <span className="shopping-banner-rule" aria-hidden="true" />
+    </div>
+  </div>;
   return <div className={`shopping-aisle-banner shopping-aisle-banner--${variant}`}>
     <div className="shopping-banner-copy">
       <span className="shopping-banner-eyebrow"><i aria-hidden="true" />{eyebrow}</span>
