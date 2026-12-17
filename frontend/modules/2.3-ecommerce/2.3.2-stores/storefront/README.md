@@ -755,3 +755,8 @@ Los banners usan las exportaciones web de Metro (`uri` o cadena) mediante web-im
 ### Sub-banners fotográficos
 
 Cada una de las cuarenta subcategorías usa su propia escena editorial en assets/aisles/subcategories/, referenciada por src/subcategory-banners.ts. Versión compacta del banner principal (140 px; 130 px en pantallas estrechas), con título HTML, fondo de contraste y carga diferida. Principal y banners de pasillo no cambian. Son ilustraciones generadas, no fotos de SKU ni evidencia de ofertas o disponibilidad. Las imágenes y el catálogo no se editan mutuamente. Se usa webImageUri, sin Image.resolveAssetSource, y la prueba de arranque comprueba las cuarenta referencias.
+
+
+### Navegación vigente: Principal y pasillos a la derecha
+
+Por decisión del propietario se retiran de la experiencia los comercios de muestra a la izquierda y los cambios de nivel verticales (pisos/sótanos). ShoppingAisles empieza en Principal y continúa con los diez pasillos. Se conserva el regreso a Principal o al pasillo anterior, teclado, desplazamiento vertical normal de productos, carrito y asistente. StorefrontAppShell ya no registra useFloorEdgeSwipe ni sustituye la cabecera por comercios de muestra. Los parámetros históricos ropa/joyas/nivel no activan esas vistas; una referencia de pasillo desconocida muestra Principal. Los archivos anteriores quedan sin conectar para no borrar trabajo histórico; sus descripciones previas no representan la navegación vigente. El deslizador amarillo solo desplaza el contenido, no cambia de planta.

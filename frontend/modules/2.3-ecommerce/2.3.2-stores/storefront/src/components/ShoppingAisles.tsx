@@ -5,8 +5,6 @@ import { useBrand } from '../brand';
 import { shoppingAisles } from '../shopping-aisles.mjs';
 import { aisleBanners } from '../aisle-banners';
 import { subcategoryBanners } from '../subcategory-banners';
-import { ShoppingFloors } from './ShoppingFloors';
-import { demoCommerces, DemoCommerce } from './DemoCommerce';
 import { ProductCard } from './ProductCard';
 import { ProductImage } from './ProductImage';
 import { useReducedMotion } from './useReducedMotion';
@@ -25,8 +23,8 @@ function Aisles({ principal }: { principal: ReactNode }) {
   const { pasillo } = useLocalSearchParams<{pasillo?: string}>();
   const reduced = useReducedMotion();
   const groups = useMemo(() => catalog ? shoppingAisles(catalog) : [], [catalog]);
-  const tabs = [...demoCommerces, {id: 'principal', name: 'Principal'}, ...groups];
-  const principalIndex = demoCommerces.length;
+  const tabs = [{id: 'principal', name: 'Principal'}, ...groups];
+  const principalIndex = 0;
   const found = tabs.findIndex(tab => tab.id === pasillo);
   const index = found < 0 ? principalIndex : found;
   const pager = useRef<HTMLDivElement>(null);
@@ -70,10 +68,8 @@ function Aisles({ principal }: { principal: ReactNode }) {
         if (next !== current.current) select(next);
       }, 180);
     }}>
-      {demoCommerces.map((commerce, number) => <section key={commerce.id} id={`shopping-panel-${number}`} className="shopping-aisle-panel"
-        role="tabpanel" aria-labelledby={`shopping-tab-${number}`} inert={index !== number}><DemoCommerce id={commerce.id} /></section>)}
       <section id={`shopping-panel-${principalIndex}`} className="shopping-principal" role="tabpanel" aria-labelledby={`shopping-tab-${principalIndex}`} inert={index !== principalIndex}>
-        <ShoppingFloors>{principal}</ShoppingFloors>
+        {principal}
       </section>
       {groups.map((group, offset) => <section key={group.id} id={`shopping-panel-${offset + principalIndex + 1}`} className="shopping-aisle-panel"
         role="tabpanel" aria-labelledby={`shopping-tab-${offset + principalIndex + 1}`} inert={index !== offset + principalIndex + 1}>
