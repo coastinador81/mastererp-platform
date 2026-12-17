@@ -150,6 +150,21 @@ def _scene_label(c, user: dict, quote_id) -> str | None:
     return f"Escena {row['position']} · {row['title']}" if row else None
 
 
+def link_to_project(c, user: dict, montage_id: str, pieces: list[dict]) -> None:
+    """17-12 (la persona veía en Estudio las 4 escenas sueltas): si los planos del montaje que pidió Uony son
+    escenas de UN proyecto, el vídeo unido queda en ese proyecto, como al pulsar «Unir» en su pantalla."""
+    quotes = [piece['quoteId'] for piece in pieces if piece['kind'] in ('video', 'image') and piece.get('quoteId')]
+    if not quotes or not c.execute("SELECT to_regclass('creative_estudio_scene_pieces') AS t").fetchone()['t']:
+        return
+    rows = c.execute(
+        '''SELECT DISTINCT s.project_id FROM creative_estudio_scene_pieces p
+           JOIN creative_estudio_scenes s ON s.user_id=p.user_id AND s.id=p.scene_id
+           WHERE p.user_id=%s AND p.quote_id::text = ANY(%s)''', (str(user['id']), quotes)).fetchall()
+    if len(rows) == 1:
+        c.execute('UPDATE creative_estudio_projects SET montage_id=%s WHERE user_id=%s AND id=%s',
+                  (montage_id, str(user['id']), rows[0]['project_id']))
+
+
 def resolve_pieces(c, user: dict, thread_id: str, orders: tuple[int, ...], now: datetime) -> list[dict]:
     """Cada número → su trabajo LISTO y su tipo. Mismo orden que get_estudio_progress. Fail-closed."""
     rows = c.execute(
@@ -173,7 +188,7 @@ def resolve_pieces(c, user: dict, thread_id: str, orders: tuple[int, ...], now: 
             raise LookupError(f'La pieza {order} no está disponible.') from None
         if adopted.receipt.mime_type not in _MIMES[kind]:
             raise LookupError(f'La pieza {order} no se puede montar.')
-        pieces.append({'order': order, 'kind': kind, 'jobId': str(status['jobId']),
+        pieces.append({'order': order, 'kind': kind, 'jobId': str(status['jobId']), 'quoteId': str(row['id']),
                        'label': _scene_label(c, user, row['id'])})
     visual = [piece for piece in pieces if piece['kind'] in ('video', 'image')]
     if not visual:
@@ -274,4 +289,5 @@ class MontageTools:
         except Exception as error:  # Redis caído: sin tarjeta, con un texto honesto.
             logger.warning('montage sin tarjeta: error_class=%s', type(error).__name__)
             return MontageOutcome('No he podido preparar el montaje ahora. Pídemelo de nuevo en un momento.', None)
+        link_to_project(c, user, montage_id, pieces)
         return MontageOutcome(montage_reply(brief.summaryEs, pieces), card)
