@@ -17,6 +17,7 @@ export interface LiveReply {
   productProposal?: unknown;
   /** Tarjeta «Para crear» del vídeo desde texto (solo si el turno lo cotizó); se valida con estudioCardOf. */
   estudioCard?: unknown;
+  skills?: unknown;
 }
 
 export interface DurablePending {

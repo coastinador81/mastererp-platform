@@ -15,6 +15,7 @@ import { instructionMaterialAnalysisOf, materialAnalysisOf } from '../model/mate
 import { productIntakeOf } from '../model/productIntake';
 import { productProposalForThread } from '../model/productProposal';
 import { estudioCardOf } from '../model/estudioCard';
+import { skillTitlesOf } from '../model/workspaceState';
 import { productLinkVersion } from '../api/productMemory';
 import { isDurablePending, isDurableRequest, type DurableRequest, type LiveReply } from '../api/durableRequests';
 import type { ProductLinkDraft } from './composerStore';
@@ -231,7 +232,7 @@ export function sendLivePrompt(text: string, options: LivePromptOptions = {}): b
       if (typeof result.reply !== 'string') throw new UncertainDeliveryError('Uony no ha devuelto una respuesta verificable.');
       forgetManualDurableRetry(account, epoch, thread.id, requestId);
       const current = useWorkspaceStore.getState();
-      current.pushMessage(thread.id,{ role:'assistant',requestId,text:result.reply,model:result.model,effort:result.effort,productChanges:result.productChanges,connectionActions:connectionActionsOf(result.connectionActions,'assistant'),conversationForm:conversationFormOf(result.conversationForm,'assistant'),materialAnalysis:materialAnalysisOf(result.materialAnalysis,'assistant'),productIntake:productIntakeOf(result.productIntake,'assistant'),productProposal:productProposalForThread(result.productProposal,'assistant',thread.id),estudioCard:estudioCardOf(result.estudioCard,'assistant'),conversationFormFresh:current.activeThreadId === thread.id });
+      current.pushMessage(thread.id,{ role:'assistant',requestId,text:result.reply,model:result.model,effort:result.effort,productChanges:result.productChanges,connectionActions:connectionActionsOf(result.connectionActions,'assistant'),conversationForm:conversationFormOf(result.conversationForm,'assistant'),materialAnalysis:materialAnalysisOf(result.materialAnalysis,'assistant'),productIntake:productIntakeOf(result.productIntake,'assistant'),productProposal:productProposalForThread(result.productProposal,'assistant',thread.id),estudioCard:estudioCardOf(result.estudioCard,'assistant'),skills:skillTitlesOf(result.skills),conversationFormFresh:current.activeThreadId === thread.id });
       if (result.productChanges?.length) notifyProductChanges(result.productChanges);
       if (options.incidentAction || guide?.kind === 'product_incident') window.dispatchEvent(new Event('uonify:product-incidents-changed'));
       if (options.materialAction || guide?.kind === 'drive_analysis') window.dispatchEvent(new Event('uonify:product-materials-changed'));

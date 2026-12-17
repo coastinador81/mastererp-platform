@@ -57,6 +57,8 @@ PARALLEL_READ_TOOLS = frozenset({
     # 15-12 (fallo real en ai-dev): Gemini pidió juntas get_estudio_progress y get_estudio_projects para ver en qué
     # punto iba el vídeo; las dos solo leen, pero el lote se rechazaba y Uony no respondía («La petición no terminó»).
     'get_estudio_progress', 'get_estudio_projects',
+    # 17-12: use_skill solo devuelve las instrucciones de una skill; Gemini la pide junto a lecturas del Estudio.
+    'use_skill',
 })
 # The four audited read kinds can be combined in one model response. The
 # per-turn budget below still bounds repeated database work across responses.

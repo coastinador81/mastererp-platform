@@ -21,6 +21,7 @@ import type {
 } from '../model/types';
 import type { BrandGpsrProfile, StoredBrandProfile } from '../model/brandGpsrProfile';
 import { ENDPOINTS } from './endpoints';
+import { skillsOf } from '../model/skills';
 
 /** Llamadas tipadas de Configuración (contrato en model/types.ts y mocks/handlers.ts). */
 
@@ -83,3 +84,14 @@ export const cancelDeletion = () => api.delete<PrivacyOverview['deletion']>(ENDP
 export const getAiUsage = (signal?: AbortSignal) => api.get<unknown>(ENDPOINTS.aiUsage, { signal });
 export const getBalance = (signal?: AbortSignal) => api.get<unknown>(ENDPOINTS.billingBalance, { signal });
 export const getMovements = (signal?: AbortSignal) => api.get<unknown>(ENDPOINTS.billingMovements, { signal, params: { limit: 10 } });
+
+// Skills de Uony (17-12-2026)
+export const getSkills = (signal?: AbortSignal) => api.get<unknown>(ENDPOINTS.skills, { signal }).then(skillsOf);
+export function uploadSkill(file: File) {
+  const body = new FormData();
+  body.append('file', file);
+  return api.post<{ skill: unknown }>(ENDPOINTS.skills, body);
+}
+export const setSkillEnabled = (name: string, enabled: boolean) => api.patch<{ skill: unknown }>(ENDPOINTS.skill(name), { enabled });
+export const deleteSkill = (name: string) => api.delete<void>(ENDPOINTS.skill(name));
+export const downloadSkill = (name: string) => api.get<Blob>(ENDPOINTS.skillDownload(name), { responseType: 'blob' });

@@ -17,6 +17,7 @@ import { GpsrSection } from './gpsr/GpsrSection';
 import { HelpSection } from './help/HelpSection';
 import { PrivacySection } from './privacy/PrivacySection';
 import { SecuritySection } from './security/SecuritySection';
+import { SkillsSection } from './skills/SkillsSection';
 import { SettingsNav } from './SettingsNav';
 import { TeamSection } from './team/TeamSection';
 import { UsageSection } from './usage/UsageSection';
@@ -31,6 +32,7 @@ function sectionContent(section: SettingsSectionId): ReactNode {
     case 'cuenta': return <AccountSection />;
     case 'seguridad': return <SecuritySection />;
     case 'conexiones': return <ConnectionsSection />;
+    case 'skills': return <SkillsSection />;
     case 'uso': return <UsageSection />;
     case 'plan': return <BillingSettingsSection />;
     case 'usuarios': return <TeamSection />;
