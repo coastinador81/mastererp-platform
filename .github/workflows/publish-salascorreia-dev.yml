@@ -38,6 +38,7 @@ jobs:
           EXPO_PUBLIC_STOREFRONT_DOMAIN: salascorreia.pt
           EXPO_PUBLIC_STOREFRONT_AISLES_PREVIEW: 'false'
           EXPO_PUBLIC_TENANT_ID: 672a0493-5912-4a0d-8059-476f3289d631
+          EXPO_PUBLIC_STOREFRONT_TENANT_MAP: '{"salascorreia.pt":"672a0493-5912-4a0d-8059-476f3289d631","www.salascorreia.pt":"672a0493-5912-4a0d-8059-476f3289d631"}'
         run: npm run build
       - uses: aws-actions/configure-aws-credentials@v4
         with:
