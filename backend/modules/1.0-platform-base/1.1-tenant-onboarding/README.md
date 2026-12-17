@@ -48,6 +48,9 @@ como supersedido y nunca toca recursos activos ni infraestructura AWS.
 el mismo plan/intent aprobado y una decisión sin bloqueos con estrategia
 `NO_MUTATION`. En una sola transacción registra el recibo, activa plan, resource
 set y binding, y marca el run `SUCCEEDED`; nunca crea ni modifica recursos AWS.
+El run se actualiza antes de solicitar `ACTIVE` en la instalación, dentro de la
+misma transacción, para que la guarda de activación pueda comprobar ese éxito.
+La falta de conexiones o evidencias continúa provocando rollback completo.
 
 Empaquetado SAM: incluir dependencia editable `backend/shared/tenant-security` en el artefacto o capa Lambda.
 

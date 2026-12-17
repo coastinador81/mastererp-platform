@@ -357,7 +357,7 @@ class DynamoLocalPreparationTests(TestCase):
         self.store.transact([Mutation(table, key, None, row) for table, key, row in records] + [
             Mutation('operaciones.pedidos', {'id': ORDER}, before, {**before, 'estado': 'PENDING',
                 'cliente_id': customer, 'creado_por': ACTOR, 'numero': 'ORD-LOCAL', 'moneda': 'EUR', 'total': Decimal('1.25'),
-                'pago_snapshot': {'method': 'stripe', 'status': 'PENDING_PAYMENT'}})], uuid4().hex)
+                'pago_snapshot': {'method': 'stripe', 'status': 'PENDING_PAYMENT', 'environment': environment}})], uuid4().hex)
         return DynamoStripeCheckoutAuthority(self.store, lambda claims, tenant, company: ACTOR, environment, str(uuid4()))
 
     def stripe_event(self, environment='test', event_id='evt_local_payment'):

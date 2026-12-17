@@ -48,13 +48,19 @@ def main():
             env['STANDARD_DYNAMO_LOCAL_SNAPSHOT'] = str(args.snapshot_staging.resolve())
         else:
             env.pop('STANDARD_DYNAMO_LOCAL_SNAPSHOT', None)
+        inherited_path = env.get('PYTHONPATH', '')
         env['PYTHONPATH'] = os.pathsep.join(str(ROOT / path) for path in [
             'backend/shared/standard-serverless', 'backend/shared/tenant-security',
             'backend/modules/2.1-inventory/2.1.3-preparation',
             'backend/modules/2.1-inventory/2.1.1-inventory',
             'backend/modules/2.3-ecommerce/2.3.1-orders',
             'backend/modules/2.3-ecommerce/2.3.2-stores',
-            'backend/modules/0-uonify/0.3-nexus'])
+            'backend/modules/0-uonify/0.3-nexus']) + (os.pathsep + inherited_path if inherited_path else '')
+        journal = subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s',
+            'backend/shared/standard-serverless/tests', '-p', 'test_journal_local.py', '-v'],
+            cwd=ROOT, env=env, check=False)
+        if journal.returncode:
+            return journal.returncode
         return subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s',
             'backend/modules/2.1-inventory/2.1.3-preparation/tests', '-v'],
             cwd=ROOT, env=env, check=False).returncode

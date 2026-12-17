@@ -1,4 +1,5 @@
 import logging
+from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -6,6 +7,11 @@ from tenant_security.auth import resolve_auth
 from tenant_security.http import HttpError, api_response, parse_body
 
 from .repository import DeliveryMethodsRepository
+from .dynamo_repository import DynamoDeliveryMethodsRepository
+from standard_serverless.control_plane import operational_context
+from standard_serverless.collation import configured_sort_key
+from standard_serverless.http import parse_body_exact, standard_response, standard_error
+from standard_serverless.store import StorageConflict, StorageNotActive
 
 LOGGER = logging.getLogger(__name__)
 LOGGER.setLevel(logging.INFO)
@@ -50,7 +56,7 @@ def _configuration(value, expected_currency):
             raise HttpError(400, "Delivery pricing must use the company base currency", code="invalid_request")
         rule["currency"] = currency
         numeric_fields = PRICING_FIELDS - {"kind", "currency"}
-        if any(isinstance(rule.get(field), bool) or not isinstance(rule.get(field), (int, float))
+        if any(isinstance(rule.get(field), bool) or not isinstance(rule.get(field), (int, float, Decimal))
                or rule[field] < 0 for field in numeric_fields if field in rule):
             raise HttpError(400, "Delivery pricing amounts must be non-negative numbers", code="invalid_request")
         if (rule.get("minimum_fee") is not None and rule.get("maximum_fee") is not None
@@ -59,7 +65,7 @@ def _configuration(value, expected_currency):
     return value
 
 
-def _request(event, repository):
+def _request(event, repository, body_parser=parse_body):
     http = event.get("requestContext", {}).get("http", {})
     method = http.get("method", event.get("httpMethod", "GET")).upper()
     path = http.get("path", "")
@@ -83,7 +89,7 @@ def _request(event, repository):
             raise HttpError(400, "Invalid filters", code="invalid_request")
         active = None if query.get("active") is None else query["active"] == "true"
         return 200, {"items": repository.list(company_id, active, status, limit)}
-    payload = parse_body(event)
+    payload = body_parser(event)
     if not isinstance(payload, dict):
         raise HttpError(400, "JSON object required", code="invalid_request")
     if method == "POST" and path.endswith("/delivery-methods/quote-preview"):
@@ -94,10 +100,11 @@ def _request(event, repository):
             raise HttpError(404, "Company not found", code="not_found")
         _configuration({"pricing_rules": [payload["rule"]]}, company_currency)
         try:
-            subtotal, distance = float(payload["subtotal"]), float(payload["distance_km"])
+            number = Decimal if body_parser is parse_body_exact else float
+            subtotal, distance = number(payload["subtotal"]), number(payload["distance_km"])
         except (TypeError, ValueError):
             raise HttpError(400, "Valid quote preview is required", code="invalid_request") from None
-        if subtotal < 0 or distance < 0:
+        if not Decimal(str(subtotal)).is_finite() or not Decimal(str(distance)).is_finite() or subtotal < 0 or distance < 0:
             raise HttpError(400, "Valid quote preview is required", code="invalid_request")
         return 200, repository.preview_quote(payload["rule"], subtotal, distance)
     if method == "PUT" and store_id:
@@ -165,6 +172,10 @@ def _sql_error(error):
 
 
 def lambda_handler(event: dict[str, Any], context: Any):
+    from standard_serverless.probe import storage_probe
+    probe = storage_probe(event, context)
+    if probe is not None:
+        return probe
     from tenant_security.db import db_connection
     correlation_id = _header(event, "x-correlation-id") or str(uuid4())
     try:
@@ -183,8 +194,18 @@ def lambda_handler(event: dict[str, Any], context: Any):
         with db_connection(tenant_id=tenant_id, correlation_id=correlation_id, operation=operation) as connection:
             auth = resolve_auth(event, connection, verified_claims=claims)
             connection.execute("SELECT set_config('app.current_user_id',%s,true)", (str(auth.user_id),))
-            status, body = _request(event, DeliveryMethodsRepository(connection))
-        return api_response(status, body)
+            company = params.get('company_id')
+            binding = operational_context(connection, auth.user_id, tenant_id, company, correlation_id)
+            def currency(identifier):
+                row = connection.execute('SELECT base_currency_code FROM organizacion.companies WHERE tenant_id=%s AND id=%s',
+                    (tenant_id, identifier)).fetchone()
+                return row['base_currency_code'] if row else None
+            repository = DeliveryMethodsRepository(connection) if binding is None else DynamoDeliveryMethodsRepository(
+                binding[0], configured_sort_key(), currency)
+            status, body = _request(event, repository, parse_body if binding is None else parse_body_exact)
+        return api_response(status, body) if binding is None else standard_response(status, body)
+    except (PermissionError, StorageConflict, StorageNotActive) as error:
+        return standard_error(error, correlation_id)
     except HttpError as error:
         return api_response(error.status, {"error": {"code": error.code, "message": error.message}, "correlation_id": correlation_id})
     except (ValueError, TypeError):

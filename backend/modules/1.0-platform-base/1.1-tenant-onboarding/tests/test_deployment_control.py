@@ -84,7 +84,7 @@ def test_installation_detail_exposes_plans_and_deployment_runs():
         Result(rows=[{"connection_type": "AWS", "status": "VERIFIED"}]),
         Result(rows=[{"repository_type": "PLATFORM", "status": "READY"}]),
         Result(rows=[{"evidence_type": "FUNCTIONAL", "status": "PASSED"}]),
-        Result({"value": {"ready": False, "missing_connections": ["GITHUB"]}}),
+        Result({"value": {"ready": False, "missing_connections": ["GITHUB"]}}), Result(),
     ]
     result = deployments.get_installation(conn, auth(), tenant, installation)
     assert result["plans"][0]["status"] == "APPROVED"

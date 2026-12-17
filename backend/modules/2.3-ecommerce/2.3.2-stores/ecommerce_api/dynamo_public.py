@@ -3,6 +3,8 @@ from copy import deepcopy
 from decimal import Decimal
 from tenant_security.http import HttpError
 from standard_serverless.delivery import DeliveryPlanner
+from standard_serverless.shipping import connected
+from standard_serverless.store import StorageConflict
 
 
 class PublicEcommerceProjection:
@@ -73,6 +75,11 @@ class PublicEcommerceProjection:
             if publication['tienda_id'] != store['id'] or publication['nodo_id'] != str(node_id) or not publication['habilitado']: continue
             method = methods.get(publication['metodo_id'])
             if method is None: continue
+            if method['tipo'] == 'EXTERNAL_CARRIER':
+                try:
+                    connected(self.storage, method['id'])
+                except StorageConflict:
+                    continue
             configuration = {**deepcopy(method['configuracion']), **deepcopy(publication['configuracion'])}
             configuration.pop('internal', None)
             item = {'id': method['id'], 'type': method['tipo'], 'name': method['nombre'], 'description': method['descripcion'],

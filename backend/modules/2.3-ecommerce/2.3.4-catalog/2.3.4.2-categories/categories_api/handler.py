@@ -34,6 +34,10 @@ def _sql_error(error):
     status,code={'22023':(400,'invalid_request'),'23505':(409,'conflict'),'23514':(409,'invalid_hierarchy'),'40001':(409,'stale_version'),'42501':(403,'forbidden'),'P0002':(404,'not_found')}.get(getattr(error,'sqlstate',None),(500,'internal_error'))
     return HttpError(status,'Category request could not be completed',code=code)
 def lambda_handler(event:dict[str,Any],context:Any):
+    from standard_serverless.probe import storage_probe
+    probe = storage_probe(event, context)
+    if probe is not None:
+        return probe
     from tenant_security.db import db_connection
     correlation=_header(event,'x-correlation-id') or str(uuid4())
     try:

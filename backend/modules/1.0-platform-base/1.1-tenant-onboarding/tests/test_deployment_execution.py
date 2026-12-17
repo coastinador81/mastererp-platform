@@ -71,7 +71,7 @@ def test_complete_adoption_activates_planned_state_without_cloudformation():
                 "installation_id": installation, "plan_status": "APPROVED", "manifest": value}),
         Result(rows=[{"id": resource_id, "resource_ref": value["resource_sets"][0]["ref"]}]),
         Result(rows=[{"id": binding_id, "company_id": company_id, "resource_set_id": resource_id}]),
-        Result(), Result(), Result(), Result(), Result(completed), Result(),
+        Result(), Result(), Result(), Result(completed), Result(), Result(),
     ]
     payload = {"run_id": str(run_id),
                "evidence": {"plan_sha256": digest, "intent_sha256": intent_digest,
@@ -85,6 +85,13 @@ def test_complete_adoption_activates_planned_state_without_cloudformation():
     assert "cloudformation" not in statements.lower()
     assert "resource_sets SET status='ACTIVE'" in statements
     assert "company_resource_bindings" in statements
+    calls = [call.args[0] for call in conn.execute.call_args_list]
+    completed_run = next(index for index, sql in enumerate(calls)
+                         if "UPDATE plataforma.deployment_runs SET status='SUCCEEDED'" in sql)
+    activate_installation = next(index for index, sql in enumerate(calls)
+                                if "UPDATE plataforma.customer_installations SET status='ACTIVE'" in sql)
+    assert completed_run < activate_installation
+    conn.commit.assert_not_called()
 
 
 def test_complete_adoption_rejects_unreviewed_decision_before_database_access():

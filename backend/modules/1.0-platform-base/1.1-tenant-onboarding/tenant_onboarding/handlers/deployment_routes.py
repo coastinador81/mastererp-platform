@@ -15,6 +15,10 @@ def dispatch(conn, auth, tenant_id, method, path, body):
     assessment_decision = match_route(method, path, "/v1/assessments/{id}/decision")
     plans = match_route(method, path, "/v1/installations/{id}/plans")
     plan_decision = match_route(method, path, "/v1/deployment-plans/{id}/decision")
+    adoption = match_route(method, path, "/v1/installations/{id}/managed-adoption")
+    if adoption and method == 'POST':
+        from tenant_onboarding.services.managed_adoption import dispatch as managed
+        return managed(conn, auth, tenant_uuid, UUID(adoption['id']), body), 200
     if method == "POST" and path == "/v1/installations":
         return deployments.create_installation(conn, auth, tenant_uuid, body), 201
     if installation and method == "GET":

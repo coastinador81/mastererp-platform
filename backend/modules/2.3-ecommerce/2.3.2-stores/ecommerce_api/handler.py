@@ -427,6 +427,10 @@ def _customer_portal(event, repository, claims, path, body_parser=parse_body):
 
 
 def lambda_handler(event: dict[str, Any], context: Any):
+    from standard_serverless.probe import storage_probe
+    probe = storage_probe(event, context)
+    if probe is not None:
+        return probe
     from tenant_security.db import db_connection
 
     correlation_id = _header(event, "x-correlation-id") or str(uuid4())

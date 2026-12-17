@@ -142,10 +142,13 @@ def get_installation(conn, auth, tenant_id: UUID, installation_id: UUID) -> dict
     readiness = conn.execute(
         "SELECT plataforma.installation_activation_readiness(%s) AS value", (installation_id,),
     ).fetchone()["value"]
+    managed = conn.execute('''SELECT status,plan_id,version,attested_at FROM plataforma.standard_managed_adoptions
+        WHERE tenant_id=%s AND installation_id=%s''', (tenant_id, installation_id)).fetchone()
     return {"installation": installation, "resource_sets": resource_sets, "bindings": bindings,
             "assessments": assessments,
             "plans": plans, "deployment_runs": runs, "connections": connections,
-            "repositories": repositories, "validation_evidence": evidence, "readiness": readiness}
+            "repositories": repositories, "validation_evidence": evidence, "readiness": readiness,
+            "managed_adoption": managed}
 
 
 def create_assessment(conn, auth, tenant_id: UUID, installation_id: UUID, payload: dict[str, Any]) -> dict[str, Any]:

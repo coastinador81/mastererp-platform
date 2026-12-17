@@ -38,6 +38,12 @@ class CreatePlanBody(StrictBody):
     isolation: Literal['POOLED', 'DEDICATED']
 
 
+class ManagedAdoptionBody(StrictBody):
+    installationId: str = Field(pattern=r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$')
+    action: Literal['ATTEST', 'PREPARE', 'COMPLETE']
+    payload: dict
+
+
 def _binding(connection, customer_id):
     row = connection.execute("""SELECT customer_id,tenant_id,company_id FROM admin_customer_control_bindings
         WHERE customer_id=%s AND status='active'""", (customer_id,)).fetchone()
@@ -242,6 +248,42 @@ def routes(settings, database):
                   detail=_plan_decision_detail(body.decision, canonical, plan['plan_version']))
             return {'ok': True}
 
+    @router.post('/{customer_id}/control-plane/managed-adoption')
+    def managed_adoption(customer_id: str, body: ManagedAdoptionBody, incoming: Request):
+        require_origin(incoming, settings.origin)
+        with database.connect() as connection:
+            admin = require_admin(connection, incoming)
+            require_capability(admin, 'customers.provisioningApprove')
+            binding = _binding(connection, customer_id)
+            installation = UUID(body.installationId)
+            owned = connection.execute('''SELECT installation_id FROM admin_customer_installations
+                WHERE customer_id=%s AND installation_id=%s''', (customer_id, installation)).fetchone()
+            if not owned:
+                raise HTTPException(404, detail={'error': 'installation_not_found'})
+            if 'action' in body.payload:
+                raise HTTPException(400, detail={'error': 'invalid_request'})
+            payload = dict(body.payload)
+            if body.action == 'ATTEST':
+                receipt = payload.get('receipt')
+                if not isinstance(receipt, dict) or {'plan_sha256', 'tenant_id', 'installation_id'} & receipt.keys():
+                    raise HTTPException(400, detail={'error': 'server_owned_adoption_scope'})
+                remote = _remote('GET', installation_path(str(installation)), binding, admin)
+                plan = next((p for p in remote.get('plans', []) if str(p['id']) == payload.get('plan_id')), None)
+                if plan is None:
+                    raise HTTPException(404, detail={'error': 'plan_not_found'})
+                payload['receipt'] = {**receipt, 'tenant_id': str(binding['tenant_id']),
+                    'installation_id': str(installation), 'plan_sha256': _stored_plan_hash(plan)}
+            result = _remote('POST', installation_path(str(installation), '/managed-adoption'),
+                binding, admin, {'action': body.action, **payload})
+            audit(connection, admin, 'customer.provisioning.managed_adoption', target_type='cliente',
+                target_id=customer_id, target_label=customer_id, detail=body.action)
+            if 'deployment_run' in result:
+                run = result['deployment_run']
+                return {'deploymentRun': {name: str(run[name]) if name in ('id', 'plan_id') else run[name]
+                    for name in ('id', 'plan_id', 'operation_mode', 'status', 'attempt')},
+                    'idempotent': result.get('idempotent', False)}
+            return result
+
     return router
 
 
@@ -264,6 +306,7 @@ def _project_installation(remote, local):
                            'region': local['region'], 'status': local['connection_status'],
                            'checkedAt': local['checked_at'].isoformat() if local['checked_at'] else None},
             'activationReadiness': readiness,
+            'managedAdoption': remote.get('managed_adoption'),
             'sourceConnections': [{'type': c['connection_type'], 'status': c['status'],
                                    'owner': c.get('github_owner'), 'region': c.get('aws_region')}
                                   for c in remote.get('connections', [])],

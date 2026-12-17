@@ -1,8 +1,40 @@
-import argparse,pathlib,zipfile
-def package(d):
- f=pathlib.Path(__file__).parent;m=f.parents[1];s=next(parent for parent in f.parents if parent.name == 'backend')/'shared/tenant-security/tenant_security';files={'handler.py':f/'handler.py'}
- for x in sorted((m/'routes_api').glob('*.py')):files[f'routes_api/{x.name}']=x
- for n in('__init__.py','auth.py','db.py','http.py','rds-us-west-1-bundle.pem'):files[f'tenant_security/{n}']=s/n
- with zipfile.ZipFile(d,'w')as z:
-  for n,x in sorted(files.items()):i=zipfile.ZipInfo(n,date_time=(2020,1,1,0,0,0));i.compress_type=zipfile.ZIP_DEFLATED;z.writestr(i,x.read_bytes())
-if __name__=='__main__':p=argparse.ArgumentParser();p.add_argument('destination',type=pathlib.Path);a=p.parse_args();package(a.destination)
+"""Build deterministic ARM64 Lambda sources with the Standard storage package."""
+import argparse
+import pathlib
+import zipfile
+
+
+def package(destination, dependencies=None):
+    folder = pathlib.Path(__file__).parent
+    module = folder.parents[1]
+    backend = next(parent for parent in folder.parents if parent.name == 'backend')
+    sources = {'handler.py': folder / 'handler.py'}
+    for name, source_folder in {
+        'routes_api': module / 'routes_api',
+        'tenant_security': backend / 'shared/tenant-security/tenant_security',
+        'standard_serverless': backend / 'shared/standard-serverless/standard_serverless',
+    }.items():
+        for source in sorted(source_folder.rglob('*')):
+            if source.is_file() and source.suffix in ('.py', '.pem') and '__pycache__' not in source.parts:
+                sources[f'{name}/{source.relative_to(source_folder).as_posix()}'] = source
+    if dependencies:
+        for source in sorted(dependencies.rglob('*')):
+            if source.is_file() and '__pycache__' not in source.parts:
+                name = source.relative_to(dependencies).as_posix()
+                if name in sources:
+                    raise ValueError('Dependency collides with owned source: ' + name)
+                sources[name] = source
+    with zipfile.ZipFile(destination, 'w') as archive:
+        for name, source in sorted(sources.items()):
+            entry = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            entry.external_attr = 0o100644 << 16
+            archive.writestr(entry, source.read_bytes())
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('destination', type=pathlib.Path)
+    parser.add_argument('--dependencies', type=pathlib.Path)
+    args = parser.parse_args()
+    package(args.destination, args.dependencies)

@@ -26,6 +26,10 @@ def _request(e,r):
   return 200,r.update(slug,p)
  raise HttpError(404,'Route not found',code='not_found')
 def lambda_handler(e:dict[str,Any],context:Any):
+ from standard_serverless.probe import storage_probe
+ probe = storage_probe(e, context)
+ if probe is not None:
+     return probe
  from tenant_security.db import db_connection
  cid=_h(e,'x-correlation-id')or str(uuid4())
  try:
