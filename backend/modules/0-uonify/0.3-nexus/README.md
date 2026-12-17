@@ -41,6 +41,61 @@ la misma transacción idempotente. El Storefront consulta únicamente la proyecc
 propio pedido. El conector valida el país legal de la cuenta y consulta Country Specs para la moneda del pedido.
 Los webhooks aceptan la moneda firmada y SQL exige coincidencia exacta con el intento persistido; no se convierten importes.
 
+## Entornos Stripe y claves restringidas
+
+El conector valida el entorno antes de iniciar onboarding, completar conexión,
+crear Checkout o procesar webhooks. `NEXUS_STRIPE_MODE` admite `test` o `live`;
+si falta, conserva `test` por compatibilidad con DEV. Reconoce claves servidor
+`sk_test_`, `rk_test_`, `sk_live_` y `rk_live_`; no admite claves publicables ni
+claves de organización en este contrato de cuenta individual.
+
+Live requiere las tres condiciones simultáneas: despliegue configurado con
+`NEXUS_STRIPE_MODE=live`, clave servidor live y campo `environment: "live"` en
+el secreto referenciado por `NEXUS_STRIPE_SECRET_ARN`. Un secreto test puede
+omitir `environment` por compatibilidad, o declarar `"test"`. Si se declara,
+debe coincidir con el despliegue y la clave. Cambiar solo la clave de DEV por
+una live produce `503 provider_configuration_required` antes de invocar a
+Stripe o escribir un intento mediante la autoridad.
+
+Cada webhook conserva la verificación HMAC y caducidad de firma, exige un
+`livemode` booleano explícito y lo compara con el entorno autorizado. La
+discordancia produce `400` sin llamar a la autoridad. Las claves restringidas
+necesitan los permisos efectivos correspondientes a las APIs utilizadas;
+reconocer el prefijo no certifica permisos ni comprueba una clave contra Stripe.
+
+Operación: mantener secretos, firma de destinos, HMAC de onboarding y autoridad
+de pagos separados por entorno. No sustituir el secreto compartido de DEV para
+habilitar live. Esta corrección no crea recursos, destinos de eventos, claves ni
+conexiones reales. La clave publicable no se utiliza como credencial de backend.
+
+Estado para Salas: la migración operativa a DynamoDB sigue siendo el destino
+acordado. `authority_handler.py`/`NexusRepository` continúan sobre SQL; aún deben
+integrarse los adaptadores y la selección canónica del recurso operativo de
+Salas. Cambiar el modo del conector no mueve pedidos ni pagos a DynamoDB y no
+autoriza el corte de almacenamiento. No habilitar cobros reales de Salas hasta
+validar conjuntamente autoridad, entorno, conexión live y confirmación del pago.
+
+Validación local: 110 pruebas de NEXUS pasan, incluyendo aislamiento de modos,
+ambos tipos de clave, firmas, validación HTTP y ausencia de escrituras ante
+configuración incompatible. Ejecutar desde Platform:
+`PYTHONPATH=backend/shared/standard-serverless:backend/shared/tenant-security:backend/modules/0-uonify/0.3-nexus python3 -m unittest discover -s backend/modules/0-uonify/0.3-nexus/tests -q`.
+No acredita llamadas reales a Stripe ni despliegue AWS.
+
+El candidato `dynamo_stripe_checkout.py` conserva intentos, sesiones y eventos en
+el almacenamiento operativo de la empresa; exige identidad canónica, vinculación
+del comprador, entorno explícito y runtime activo. Importe y métodos proceden del
+servidor. Solo el webhook verificado confirma el pedido; eventos duplicados,
+concurrentes o tardíos no duplican la confirmación ni revierten un pago recibido.
+Los registros importados sin entorno se interpretan exclusivamente como test.
+
+El paquete Lambda incluye `standard_serverless` y su dependencia boto3. El
+adaptador aún no está seleccionado por `authority_handler.py`: faltan resolución
+canónica del binding, ciclo de conexión/onboarding y enrutamiento seguro de
+callbacks por cuenta/entorno. No activar un handler parcial con fallback a SQL.
+El recorrido checkout → sesión simulada → evento firmado → preparación → recogida
+se verifica en DynamoDB Local con `scripts/validate_standard_preparation_local.py`;
+la variante de evento firmado live también es enteramente local, sin cobros reales.
+
 `GET /v1/companies/{company_id}/nexus/payment-providers/stripe/connection`
 devuelve una proyección sin secretos del último estado persistido. La autoridad
 usa `integrations.provider_onboarding.complete` tanto para resolver como para
@@ -82,7 +137,7 @@ Plan, fuentes, requisitos y límites en Documentation:
 Pruebas locales del módulo (sin AWS ni SQL):
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=backend/modules/0-uonify/0.3-nexus:backend/shared/tenant-security python3 -m unittest discover -s backend/modules/0-uonify/0.3-nexus/tests -p 'test_*.py'
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=backend/modules/0-uonify/0.3-nexus:backend/shared/tenant-security:backend/shared/standard-serverless python3 -m unittest discover -s backend/modules/0-uonify/0.3-nexus/tests -p 'test_*.py'
 ```
 
 El workflow vigente `deploy-nexus-backend-dev.yml` observa esta carpeta y puede

@@ -3,12 +3,14 @@ from uuid import UUID,uuid4
 from tenant_security.auth import resolve_auth
 from tenant_security.http import HttpError,api_response,parse_body
 from .repository import InventoryRepository
+from standard_serverless import StorageNotActive,StorageConflict
+from standard_serverless.http import standard_response,standard_error,parse_body_exact
 def _header(event,name):return {k.lower():v for k,v in (event.get('headers') or {}).items()}.get(name.lower())
 def _claims(event):
     claims=event.get('requestContext',{}).get('authorizer',{}).get('jwt',{}).get('claims')
     if not isinstance(claims,dict) or not claims.get('iss') or not claims.get('sub'):raise HttpError(401,'Verified JWT claims are required',code='unauthorized')
     return claims
-def _request(event,repo):
+def _request(event,repo,body_parser=parse_body):
     http=event.get('requestContext',{}).get('http',{});method=http.get('method',event.get('httpMethod','GET')).upper();params=event.get('pathParameters') or {};company=params.get('company_id');node=params.get('node_id');product=params.get('product_id');reservation=params.get('reservation_id')
     for value in (company,node,product,reservation):
         if value:UUID(value)
@@ -20,7 +22,7 @@ def _request(event,repo):
         if not 1<=limit<=200 or offset<0:raise HttpError(400,'Invalid pagination',code='invalid_request')
         if product:return 200,repo.list(company,node,product,limit)
         return 200,repo.list_page(company,node,limit,offset)
-    payload=parse_body(event);key=_header(event,'idempotency-key')
+    payload=body_parser(event);key=_header(event,'idempotency-key')
     if method=='PUT' and node and product and path.endswith('/stock'):
         if not {'stock','reason'}<=payload.keys() or not key:raise HttpError(400,'stock, reason and Idempotency-Key are required',code='invalid_request')
         return 200,repo.set_stock(company,node,product,payload,key)
@@ -36,13 +38,17 @@ def _sql_error(error):
     return HttpError(status,'Inventory request could not be completed',code=code)
 def lambda_handler(event:dict[str,Any],context:Any):
     from tenant_security.db import db_connection
+    from .storage import repository_for
     correlation=_header(event,'x-correlation-id') or str(uuid4())
     try:
         claims=_claims(event);tenant=_header(event,'x-tenant-id');UUID(tenant or '');http=event.get('requestContext',{}).get('http',{});method=http.get('method','GET').upper();path=http.get('path','')
         operation='catalog.inventory.read' if method=='GET' else 'catalog.inventory.set' if method=='PUT' else 'catalog.inventory.reservation.finalize' if path.endswith('/finalize') else 'catalog.inventory.reserve'
         with db_connection(tenant_id=tenant,correlation_id=correlation,operation=operation) as connection:
-            auth=resolve_auth(event,connection,verified_claims=claims);connection.execute("SELECT set_config('app.current_user_id',%s,true)",(str(auth.user_id),));status,body=_request(event,InventoryRepository(connection))
-        return api_response(status,body)
+            auth=resolve_auth(event,connection,verified_claims=claims);connection.execute("SELECT set_config('app.current_user_id',%s,true)",(str(auth.user_id),))
+            company=(event.get('pathParameters')or{}).get('company_id');UUID(company or '')
+            repository,standard=repository_for(connection,auth.user_id,tenant,company,correlation);status,body=_request(event,repository,parse_body_exact if standard else parse_body)
+        return standard_response(status,body)if standard else api_response(status,body)
+    except(PermissionError,StorageNotActive,StorageConflict)as error:return standard_error(error,correlation)
     except HttpError as error:return api_response(error.status,{'error':{'code':error.code,'message':error.message},'correlation_id':correlation})
     except (ValueError,TypeError):return api_response(400,{'error':{'code':'invalid_request','message':'Invalid request values'},'correlation_id':correlation})
     except Exception as error:

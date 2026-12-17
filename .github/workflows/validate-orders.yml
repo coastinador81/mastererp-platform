@@ -5,6 +5,7 @@ on:
     paths:
       - 'backend/modules/2.3-ecommerce/2.3.1-orders/**'
       - 'backend/shared/tenant-security/**'
+      - 'backend/shared/standard-serverless/**'
       - '.github/workflows/validate-orders.yml'
 permissions:
   contents: read
@@ -20,7 +21,7 @@ jobs:
         run: pip install --no-compile --target /tmp/orders-test-deps boto3 -r backend/modules/2.3-ecommerce/2.3.1-orders/lambdas/mastererp-dev-orders/requirements-package.txt
       - name: Run contract unit tests remotely
         env:
-          PYTHONPATH: /tmp/orders-test-deps:backend/shared/tenant-security:backend/modules/2.3-ecommerce/2.3.1-orders
+          PYTHONPATH: /tmp/orders-test-deps:backend/shared/tenant-security:backend/shared/standard-serverless:backend/modules/2.3-ecommerce/2.3.1-orders
         run: |
           python -c "from tenant_security.db import db_connection; print('Application DB module import passed; no connection opened')"
           python -m unittest discover -s backend/modules/2.3-ecommerce/2.3.1-orders/tests -p 'test_*.py'

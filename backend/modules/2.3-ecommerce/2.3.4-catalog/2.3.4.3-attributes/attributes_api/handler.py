@@ -3,6 +3,11 @@ from uuid import UUID,uuid4
 from tenant_security.auth import resolve_auth
 from tenant_security.http import HttpError,api_response,parse_body
 from .repository import AttributesRepository
+from .dynamo_repository import DynamoAttributesRepository
+from standard_serverless.catalog_routing import catalog_context
+from standard_serverless.collation import configured_sort_key
+from standard_serverless.http import standard_response, standard_error
+from standard_serverless.store import StorageConflict, StorageNotActive
 def _header(e,n):return {k.lower():v for k,v in (e.get('headers') or {}).items()}.get(n.lower())
 def _claims(e):
  c=e.get('requestContext',{}).get('authorizer',{}).get('jwt',{}).get('claims')
@@ -30,8 +35,9 @@ def lambda_handler(e:dict[str,Any],context:Any):
  try:
   claims=_claims(e);tenant=_header(e,'x-tenant-id');UUID(tenant or '');m=e.get('requestContext',{}).get('http',{}).get('method','GET').upper();op='catalog.attributes.read' if m=='GET' else 'catalog.attributes.create' if m=='POST' else 'catalog.attributes.update'
   with db_connection(tenant_id=tenant,correlation_id=cid,operation=op) as con:
-   auth=resolve_auth(e,con,verified_claims=claims);con.execute("SELECT set_config('app.current_user_id',%s,true)",(str(auth.user_id),));status,body=_request(e,AttributesRepository(con))
-  return api_response(status,body)
+   auth=resolve_auth(e,con,verified_claims=claims);con.execute("SELECT set_config('app.current_user_id',%s,true)",(str(auth.user_id),));binding=catalog_context(con,str(UUID(tenant)),auth.user_id,cid);repo=AttributesRepository(con) if binding is None else DynamoAttributesRepository(binding,configured_sort_key());status,body=_request(e,repo)
+  return api_response(status,body) if binding is None else standard_response(status,body)
+ except (PermissionError,StorageConflict,StorageNotActive) as x:return standard_error(x,cid)
  except HttpError as x:return api_response(x.status,{'error':{'code':x.code,'message':x.message},'correlation_id':cid})
  except (ValueError,TypeError):return api_response(400,{'error':{'code':'invalid_request','message':'Invalid request values'},'correlation_id':cid})
  except Exception as x:

@@ -4,6 +4,8 @@ def package(destination,dependencies=None):
  folder=pathlib.Path(__file__).parent;module=folder.parents[1];shared=next(parent for parent in folder.parents if parent.name == 'backend')/'shared/tenant-security/tenant_security';sources={'handler.py':folder/'handler.py'}
  for source in sorted((module/'nodes_api').glob('*.py')):sources[f'nodes_api/{source.name}']=source
  for name in ('__init__.py','auth.py','db.py','http.py','rds-us-west-1-bundle.pem'):sources[f'tenant_security/{name}']=shared/name
+ standard=shared.parents[1]/'standard-serverless/standard_serverless'
+ for source in sorted(standard.glob('*.py')):sources[f'standard_serverless/{source.name}']=source
  if dependencies:
   for source in dependencies.rglob('*'):
    if source.is_file() and '__pycache__' not in source.parts:sources[source.relative_to(dependencies).as_posix()]=source

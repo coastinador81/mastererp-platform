@@ -3,6 +3,11 @@ from uuid import UUID,uuid4
 from tenant_security.auth import resolve_auth
 from tenant_security.http import HttpError,api_response,parse_body
 from .repository import CategoriesRepository
+from .dynamo_repository import DynamoCategoriesRepository
+from standard_serverless.catalog_routing import catalog_context
+from standard_serverless.collation import configured_sort_key
+from standard_serverless.store import StorageConflict, StorageNotActive
+from standard_serverless.http import standard_response, standard_error
 
 def _header(event,name):return {key.lower():value for key,value in (event.get('headers') or {}).items()}.get(name.lower())
 def _claims(event):
@@ -35,8 +40,11 @@ def lambda_handler(event:dict[str,Any],context:Any):
         claims=_claims(event);tenant=_header(event,'x-tenant-id');UUID(tenant or '')
         method=event.get('requestContext',{}).get('http',{}).get('method','GET').upper();operation='catalog.categories.read' if method=='GET' else 'catalog.categories.create' if method=='POST' else 'catalog.categories.update'
         with db_connection(tenant_id=tenant,correlation_id=correlation,operation=operation) as connection:
-            auth=resolve_auth(event,connection,verified_claims=claims);connection.execute("SELECT set_config('app.current_user_id',%s,true)",(str(auth.user_id),));status,body=_request(event,CategoriesRepository(connection))
-        return api_response(status,body)
+            auth=resolve_auth(event,connection,verified_claims=claims);connection.execute("SELECT set_config('app.current_user_id',%s,true)",(str(auth.user_id),));context=catalog_context(connection,str(UUID(tenant)),auth.user_id,correlation)
+            repository=CategoriesRepository(connection) if context is None else DynamoCategoriesRepository(context,configured_sort_key())
+            status,body=_request(event,repository)
+        return api_response(status,body) if context is None else standard_response(status,body)
+    except (PermissionError,StorageConflict,StorageNotActive) as error:return standard_error(error,correlation)
     except HttpError as error:return api_response(error.status,{'error':{'code':error.code,'message':error.message},'correlation_id':correlation})
     except (ValueError,TypeError):return api_response(400,{'error':{'code':'invalid_request','message':'Invalid request values'},'correlation_id':correlation})
     except Exception as error:

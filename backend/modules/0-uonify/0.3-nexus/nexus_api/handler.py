@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import base64
+import re
 from uuid import UUID, uuid4
 
 from .authority import AuthorityClient, AuthorityError
@@ -55,9 +56,24 @@ def _validated_secret(data, mode):
     if mode == 'CONNECT_EXISTING':
         required += ('connect_client_id',)
     if not isinstance(data, dict) or not all(isinstance(data.get(key), str) and data[key] for key in required):
-        raise HttpError(503, 'Stripe todavía no está configurado en NEXUS. Configura Stripe Connect en DEV y vuelve a intentarlo.',
+        raise HttpError(503, 'Stripe todavía no está configurado correctamente en NEXUS para este entorno.',
                         code='provider_configuration_required')
+    _stripe_environment(data)
     return data
+
+
+def _stripe_environment(data):
+    """Explicit deployment mode; replacing a DEV key must never enable live money."""
+    configured = os.environ.get('NEXUS_STRIPE_MODE', 'test')
+    key = data.get('secret_key') if isinstance(data, dict) else None
+    match = re.fullmatch(r'(?:sk|rk)_(test|live)_[A-Za-z0-9]+', key) if isinstance(key, str) else None
+    declared = data.get('environment') if isinstance(data, dict) else None
+    if (configured not in ('test', 'live') or match is None or match.group(1) != configured
+            or declared is not None and declared != configured
+            or configured == 'live' and declared != 'live'):
+        raise HttpError(503, 'La configuración de Stripe no coincide con el entorno autorizado de NEXUS.',
+                        code='provider_configuration_required')
+    return configured
 
 
 def _secret(mode):
@@ -72,7 +88,7 @@ def _webhook_secrets(secret):
     checkout = secret.get('checkout_webhook_secret')
     if checkout is not None:
         if not isinstance(checkout, str) or not checkout:
-            raise HttpError(503, 'Stripe todavía no está configurado en NEXUS. Configura Stripe Connect en DEV y vuelve a intentarlo.',
+            raise HttpError(503, 'Stripe todavía no está configurado correctamente en NEXUS para este entorno.',
                             code='provider_configuration_required')
         values.append(checkout)
     return tuple(dict.fromkeys(values))
@@ -201,7 +217,7 @@ def _webhook(event, authority):
             raise HttpError(400, 'Invalid webhook body', 'invalid_request') from error
     secret = _secret('WEBHOOK')
     stripe_event = verified_stripe_event(raw, _header(event, 'stripe-signature'), _webhook_secrets(secret))
-    if stripe_event['livemode'] or not secret['secret_key'].startswith('sk_test_'):
+    if stripe_event['livemode'] != (_stripe_environment(secret) == 'live'):
         raise HttpError(400, 'Stripe mode mismatch', 'invalid_request')
     if stripe_event['event_type'] in CHECKOUT_EVENT_TYPES:
         return authority.checkout_webhook(stripe_event)

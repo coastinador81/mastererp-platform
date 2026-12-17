@@ -79,13 +79,15 @@ def verified_stripe_event(raw_body, signature, secret, now=None):
         raise StripeError('invalid_webhook_body') from error
     if not isinstance(event, dict) or event.get('type') not in ALLOWED_EVENT_TYPES:
         raise StripeError('unsupported_webhook_event')
+    if type(event.get('livemode')) is not bool:
+        raise StripeError('invalid_webhook_event')
     event_id, created = event.get('id'), event.get('created')
     account_ref = _account_reference(event)
     if not isinstance(event_id, str) or not 8 <= len(event_id) <= 200 \
             or not isinstance(account_ref, str) or not account_ref.startswith('acct_'):
         raise StripeError('invalid_webhook_event')
     result = {'event_id': event_id, 'event_type': event['type'], 'created_at': _created_at(created),
-              'account_ref': account_ref, 'livemode': event.get('livemode') is True}
+              'account_ref': account_ref, 'livemode': event['livemode']}
     if event['type'] in CHECKOUT_EVENT_TYPES:
         resource = (event.get('data') or {}).get('object')
         payment_status = resource.get('payment_status') if isinstance(resource, dict) else None

@@ -11,7 +11,17 @@ from uuid import UUID, uuid4
 from tenant_security.auth import resolve_auth
 from tenant_security.http import HttpError, api_response, parse_body
 
+from standard_serverless.http import parse_body_exact, standard_response, standard_error
+from standard_serverless.store import StorageConflict, StorageNotActive
+from standard_serverless.collation import configured_sort_key
+from standard_serverless.control_plane import operational_context
+from .dynamo_store_directory import StoreDirectory
+from .public_storage import public_repository
+from . import dynamo_invitations
+from standard_serverless.routing import registry_from_environment
+from .storefront_repository import StorefrontRepository
 from .repository import EcommerceRepository
+from .dynamo_fiscal_profile import validate_company_profile as _validate_company_profile
 from .media import StoreMedia
 from .phone import normalize_phone, profile_country
 from .discovery import validate_discovery_configuration as _validate_discovery_configuration
@@ -110,25 +120,6 @@ def _validate_store_branding(changes):
         raise HttpError(400, "Invalid store logo URL", code="invalid_request")
 
 
-def _validate_company_profile(profile):
-    if profile is None:
-        return
-    allowed = {"legal_name", "trade_name", "tax_identifier", "address", "phone", "email", "logo_url", "primary_color"}
-    if not isinstance(profile, dict) or set(profile) != allowed:
-        raise HttpError(400, "Invalid company fiscal profile", code="invalid_request")
-    limits = {"legal_name": 250, "trade_name": 250, "tax_identifier": 100, "address": 500,
-              "phone": 40, "email": 254, "logo_url": 1000, "primary_color": 7}
-    if not isinstance(profile["legal_name"], str) or not profile["legal_name"].strip():
-        raise HttpError(400, "Company legal name is required", code="invalid_request")
-    if any(not isinstance(value, str) or len(value.strip()) > limits[key] for key, value in profile.items()):
-        raise HttpError(400, "Invalid company fiscal profile", code="invalid_request")
-    if profile["email"].strip() and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", profile["email"].strip()):
-        raise HttpError(400, "Invalid company email", code="invalid_request")
-    if profile["logo_url"].strip() and not re.fullmatch(r"https://[^\s]+", profile["logo_url"].strip()):
-        raise HttpError(400, "Invalid company logo URL", code="invalid_request")
-    if profile["primary_color"].strip() and not re.fullmatch(r"#[0-9A-Fa-f]{6}", profile["primary_color"].strip()):
-        raise HttpError(400, "Invalid company color", code="invalid_request")
-
 
 def _validate_customer_profile(payload):
     if not isinstance(payload, dict) or not all(isinstance(payload.get(field), str) for field in ("name", "phone", "birthDate")):
@@ -176,7 +167,7 @@ def _verified_profile(claims):
     return claims
 
 
-def _request(event, repository, public=False, media=None):
+def _request(event, repository, public=False, media=None, body_parser=parse_body):
     request = event.get("requestContext", {}).get("http", {})
     method = request.get("method", "GET").upper()
     path = request.get("path", "")
@@ -199,7 +190,7 @@ def _request(event, repository, public=False, media=None):
         if method == "GET":
             return 200, {"store_id": repository.selected_store(company_id)}
         if method == "PUT":
-            payload = parse_body(event)
+            payload = body_parser(event)
             try:
                 store_id = str(UUID(str(payload.get("store_id", ""))))
             except ValueError:
@@ -215,7 +206,7 @@ def _request(event, repository, public=False, media=None):
         if method == "GET":
             return 200, {"items": repository.domains(company_id, store_id)}
         if method == "PUT":
-            payload = parse_body(event)
+            payload = body_parser(event)
             domain, domain_type, version = (payload.get("domain"), payload.get("type"),
                                              payload.get("version"))
             if (not isinstance(domain, str) or not 4 <= len(domain) <= 253
@@ -231,7 +222,7 @@ def _request(event, repository, public=False, media=None):
     if method == "GET":
         query = event.get("queryStringParameters") or {}
         return 200, {"items": repository.list(company_id, int(query.get("limit", 50)))}
-    payload = parse_body(event)
+    payload = body_parser(event)
     if method == "POST" and store_id and path.endswith("/logo/upload-request"):
         repository.get(company_id, store_id)
         try:
@@ -297,8 +288,9 @@ def _public_delivery_quote(repository, domain, node_id, method_id, subtotal, del
     return quote
 
 
-def _checkout(event, repository, claims):
-    payload = parse_body(event)
+def _checkout(event, repository, claims, payload=None):
+    if payload is None:
+        payload = parse_body(event)
     key = _header(event, "idempotency-key")
     required = {"domain", "items", "delivery", "delivery_method", "payment_method"}
     if (not required <= payload.keys() or not isinstance(key, str)
@@ -318,8 +310,8 @@ def _checkout(event, repository, claims):
     if payload.get("delivery_method") != "pickup":
         latitude, longitude = delivery.get("latitude"), delivery.get("longitude")
         if (not isinstance(delivery.get("address"), str) or not 5 <= len(delivery["address"].strip()) <= 500
-                or isinstance(latitude, bool) or not isinstance(latitude, (int, float)) or not -90 <= latitude <= 90
-                or isinstance(longitude, bool) or not isinstance(longitude, (int, float)) or not -180 <= longitude <= 180):
+                or isinstance(latitude, bool) or not isinstance(latitude, (int, float, Decimal)) or not -90 <= latitude <= 90
+                or isinstance(longitude, bool) or not isinstance(longitude, (int, float, Decimal)) or not -180 <= longitude <= 180):
             raise HttpError(400, "A geocoded delivery address is required", code="invalid_delivery_address")
     method = payload.get("payment_method")
     reference = payload.get("payment_reference")
@@ -379,7 +371,7 @@ def _payer(method, payer):
     return {"bankCode": payer["bankCode"], "document": payer["document"], "phone": phone, "holder": holder}
 
 
-def _customer_portal(event, repository, claims, path):
+def _customer_portal(event, repository, claims, path, body_parser=parse_body):
     method = event.get("requestContext", {}).get("http", {}).get("method", "GET").upper()
     query = event.get("queryStringParameters") or {}
     domain = query.get("domain")
@@ -395,20 +387,20 @@ def _customer_portal(event, repository, claims, path):
             return 200, result
         if method != "PATCH":
             raise HttpError(404, "Route not found", code="not_found")
-        return 200, repository.update_profile(profile, domain, _validate_customer_profile(parse_body(event)))
+        return 200, repository.update_profile(profile, domain, _validate_customer_profile(body_parser(event)))
     if path == "/v1/storefront/me/addresses":
         if method == "GET":
             return 200, {"items": repository.customer_read(profile, domain, "addresses")}
         if method != "POST":
             raise HttpError(404, "Route not found", code="not_found")
-        payload = parse_body(event)
+        payload = body_parser(event)
         required = ("label", "address", "zone", "latitude", "longitude")
         if any(payload.get(field) in (None, "") for field in required):
             raise HttpError(400, "Address fields are required", code="invalid_request")
         return 201, repository.save_address(profile, domain, payload)
     if path.startswith("/v1/storefront/me/addresses/") and method == "PATCH":
         address_id = UUID((event.get("pathParameters") or {}).get("address_id") or "")
-        payload = parse_body(event)
+        payload = body_parser(event)
         if not isinstance(payload.get("version"), int):
             raise HttpError(400, "Address version is required", code="invalid_request")
         return 200, repository.save_address(profile, domain, payload, address_id)
@@ -418,7 +410,7 @@ def _customer_portal(event, repository, claims, path):
         return 200, {"items": repository.customer_read(profile, domain, "orders", limit=int(query.get("limit", 25)))}
     if re.fullmatch(r"/v1/storefront/orders/[0-9a-fA-F-]{36}", path) and method == "PATCH":
         order_id = UUID(path.rsplit("/", 1)[1])
-        payload = parse_body(event)
+        payload = body_parser(event)
         version, reference, bank = payload.get("version"), payload.get("reference"), payload.get("bank", "")
         key = _header(event, "idempotency-key")
         if (set(payload) - {"version", "reference", "bank"} or type(version) is not int or version < 1
@@ -485,7 +477,58 @@ def lambda_handler(event: dict[str, Any], context: Any):
             if not public and not claim and not registration:
                 auth = resolve_auth(event, connection, verified_claims=claims)
                 connection.execute("SELECT set_config('app.current_user_id',%s,true)", (str(auth.user_id),))
-            repository = EcommerceRepository(connection)
+            projection = None
+            quote_payload = None
+            claim_payload = parse_body(event) if claim else {}
+            claim_domain = claim_payload.get('domain')
+            if claim and not claim_domain and any(isinstance(value, dict) and value.get('tenant_id') == tenant
+                                                   for value in registry_from_environment().values()):
+                raise HttpError(400, 'Store domain required for invitation', code='invalid_request')
+            if public or portal or checkout or registration or (claim and claim_domain):
+                if claim:
+                    domain = claim_domain
+                elif checkout or registration:
+                    quote_payload = parse_body_exact(event)
+                    domain = quote_payload.get("domain")
+                elif path.endswith('/delivery-quotes'):
+                    if method != 'POST':
+                        raise HttpError(404, 'Route not found', code='not_found')
+                    quote_payload = parse_body_exact(event)
+                    domain = quote_payload.get('domain')
+                else:
+                    domain = (event.get('queryStringParameters') or {}).get('domain')
+                    if not domain and path.endswith('/catalog'):
+                        domain = (_header(event, 'host') or '').split(':')[0]
+                projection = public_repository(connection, tenant, domain)
+            repository = projection if projection is not None else EcommerceRepository(connection)
+            company = (event.get('pathParameters') or {}).get('company_id')
+            directory_route = (method == 'POST' and path.endswith('/stores') or method in ('PATCH','DELETE') and re.search(r'/stores/[0-9a-fA-F-]{36}$', path) or
+                               path.endswith('/stores/selection') or path.endswith('/invitations') or path.endswith('/domains') or
+                               method == 'GET' and (path.endswith('/stores') or
+                               re.search(r'/stores/[0-9a-fA-F-]{36}$', path)))
+            if not (public or portal or checkout or registration or claim) and company and directory_route:
+                selected = operational_context(connection, auth.user_id, tenant, company, correlation_id)
+                if selected is not None:
+                    def reserve_domain(company_id, store_id, domain):
+                        connection.execute('SELECT plataforma.standard_store_domain_reserve(%s::uuid,%s::uuid,%s)',
+                                           (company_id, store_id, domain))
+                        connection.commit()
+                    projection = StoreDirectory(selected[0], repository.company_profile, configured_sort_key(), reserve_domain,
+                                                repository.update_company_profile)
+                    repository = projection
+            if projection is not None and (registration or claim):
+                if claim:
+                    invitation = dynamo_invitations.invitation(projection, domain, claim_payload.get('invitation_token'))
+                profile = _verified_profile(claims)
+                name = profile.get('name') or profile['email']
+                actor = connection.execute(
+                    "SELECT plataforma.storefront_registration_actor(%s,%s,%s,%s,%s) AS id",
+                    (domain, profile['iss'], profile['sub'], profile['email'], name)).fetchone()['id']
+                # Commit the canonical actor first so a retry after a DynamoDB error reuses its ID.
+                connection.commit()
+                repository = StorefrontRepository(projection, actor, correlation_id, connection)
+            if projection is not None and (portal or checkout):
+                repository = StorefrontRepository(projection, auth.user_id, correlation_id, connection)
             if path == "/v1/storefront/delivery-methods":
                 query = event.get("queryStringParameters") or {}
                 domain, node_id = query.get("domain"), query.get("node_id")
@@ -499,16 +542,18 @@ def lambda_handler(event: dict[str, Any], context: Any):
             elif path == "/v1/storefront/delivery-quotes":
                 if method != "POST":
                     raise HttpError(404, "Route not found", code="not_found")
-                payload = parse_body(event)
+                payload = quote_payload if projection is not None else parse_body(event)
                 domain, node_id, method_id = payload.get("domain"), payload.get("node_id"), payload.get("method_id")
                 delivery, subtotal = payload.get("delivery"), payload.get("subtotal")
                 try:
                     UUID(str(node_id or "")); UUID(str(method_id or ""))
-                    subtotal = float(subtotal)
-                except (ValueError, TypeError):
+                    if isinstance(subtotal, bool):
+                        raise ValueError
+                    subtotal = Decimal(str(subtotal)) if projection is not None else float(subtotal)
+                except (ValueError, TypeError, InvalidOperation):
                     raise HttpError(400, "Valid delivery quote fields are required", code="invalid_request") from None
                 if (not isinstance(domain, str) or not domain or not isinstance(delivery, dict)
-                        or isinstance(subtotal, bool) or subtotal < 0):
+                        or not Decimal(str(subtotal)).is_finite() or subtotal < 0):
                     raise HttpError(400, "Valid delivery quote fields are required", code="invalid_request")
                 status, body = 200, _public_delivery_quote(repository, domain, node_id, method_id, subtotal, delivery)
             elif exchange_rate_read:
@@ -516,17 +561,21 @@ def lambda_handler(event: dict[str, Any], context: Any):
                 if body is None:
                     raise HttpError(503, "Exchange rate is unavailable", code="exchange_rate_unavailable")
             elif claim:
-                status, body = _claim(event, repository, claims)
+                status, body = ((200, dynamo_invitations.redeem(repository, str(actor), invitation)) if projection is not None
+                                else _claim(event, repository, claims))
             elif registration:
                 status, body = _register(event, repository, claims)
             elif checkout:
-                status, body = _checkout(event, repository, claims)
+                status, body = _checkout(event, repository, claims, quote_payload if projection is not None else None)
             elif portal:
-                status, body = _customer_portal(event, repository, claims, path)
+                status, body = _customer_portal(event, repository, claims, path, parse_body_exact if projection is not None else parse_body)
             else:
                 media = StoreMedia(tenant) if method == "POST" and path.endswith("/logo/upload-request") else None
-                status, body = _request(event, repository, public=public, media=media)
-        return api_response(status, body)
+                status, body = _request(event, repository, public=public, media=media,
+                                        body_parser=parse_body_exact if projection is not None else parse_body)
+        return standard_response(status, body) if projection is not None else api_response(status, body)
+    except (PermissionError, StorageConflict, StorageNotActive) as error:
+        return standard_error(error, correlation_id)
     except HttpError as error:
         return api_response(error.status, {"error": {"code": error.code, "message": error.message}, "correlation_id": correlation_id})
     except Exception as error:

@@ -31,6 +31,12 @@ class EcommerceRepository:
             "SELECT organizacion.company_fiscal_profile_read(%s) value", (company_id,)
         ).fetchone()["value"]
 
+    def update_company_profile(self, company_id, profile):
+        return self.connection.execute(
+            "SELECT organizacion.company_fiscal_profile_update(%s,%s) value",
+            (company_id, profile),
+        ).fetchone()["value"]
+
     def configure(self, company_id, store_id, payload):
         if payload.get("company_profile") is not None:
             self.connection.execute(
