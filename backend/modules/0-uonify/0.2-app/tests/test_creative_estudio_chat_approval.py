@@ -25,6 +25,8 @@ class _Conn:
             return _Rows([{'id': params[1], 'expires_at': None, 'quote_snapshot': quote}] if quote else [])
         if 'INSERT INTO uony_estudio_chat_approvals' in sql:
             self.saved = params
+        if 'to_regclass' in sql:
+            return _Rows([{'t': 'uony_estudio_chat_approvals'}])
         if 'FROM uony_estudio_chat_approvals' in sql:
             return _Rows([self.saved_row] if getattr(self, 'saved_row', None) else [])
         return _Rows([])
@@ -41,7 +43,6 @@ def _setup(monkeypatch, states, variants=None):
     import app.creative_estudio_variants as variants_module
     monkeypatch.setattr(approval, 'quote_job_status', lambda c, u, row, now: {'status': states[row['id']]})
     monkeypatch.setattr(variants_module, 'load_variants', lambda c, u, q: (variants or {}).get(q, []))
-    monkeypatch.setitem(approval._ready, 'table', True)
 
 
 def _tool(conn):
@@ -79,7 +80,6 @@ def test_nothing_pending_and_bad_args_never_approve(monkeypatch):
 
 
 def test_the_turn_carries_the_approval_only_while_fresh(monkeypatch):
-    monkeypatch.setitem(approval._ready, 'table', True)
     conn = _Conn([], {})
     conn.saved_row = {'quote_ids': [Q1, 'no-es-un-id'], 'created_at': datetime.now(timezone.utc)}
     assert approval.approval_of(conn, USER['id'], Q2) == {'quoteIds': [Q1]}

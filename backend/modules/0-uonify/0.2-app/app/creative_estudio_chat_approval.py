@@ -49,13 +49,6 @@ DECLARATION = {
 _DDL = '''CREATE TABLE IF NOT EXISTS uony_estudio_chat_approvals(
     user_id uuid NOT NULL, request_id uuid NOT NULL, thread_id text NOT NULL, quote_ids jsonb NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, request_id))'''
-_ready = {'table': False}
-
-
-def _table(c) -> None:
-    if not _ready['table']:
-        c.execute(_DDL)
-        _ready['table'] = True
 
 
 def _uuid(value) -> str | None:
@@ -135,7 +128,7 @@ def save(c, user_id, request_id, thread_id: str, quote_ids: list[str]) -> None:
     if not quote_ids:
         return
     from psycopg.types.json import Jsonb
-    _table(c)
+    c.execute(_DDL)  # Solo en un turno que aprueba: crea la tabla la primera vez.
     c.execute('''INSERT INTO uony_estudio_chat_approvals(user_id, request_id, thread_id, quote_ids)
                  VALUES (%s, %s, %s, %s) ON CONFLICT (user_id, request_id) DO NOTHING''',
               (str(user_id), str(request_id), thread_id, Jsonb(list(quote_ids))))
@@ -143,7 +136,10 @@ def save(c, user_id, request_id, thread_id: str, quote_ids: list[str]) -> None:
 
 def approval_of(c, user_id, request_id) -> dict | None:
     """`estudioApproval` de la respuesta del turno, solo mientras está fresca (FRESH_FOR)."""
-    _table(c)
+    # Sin tabla aún (nadie ha aprobado por chat en esta base) no hay nada que leer: nunca se crea al leer, para no
+    # meter DDL en cada consulta del estado de una petición.
+    if not c.execute("SELECT to_regclass('uony_estudio_chat_approvals') AS t").fetchone()['t']:
+        return None
     row = c.execute('''SELECT quote_ids, created_at FROM uony_estudio_chat_approvals
                        WHERE user_id=%s AND request_id=%s''', (str(user_id), str(request_id))).fetchone()
     if not row or datetime.now(timezone.utc) - row['created_at'] > FRESH_FOR:
