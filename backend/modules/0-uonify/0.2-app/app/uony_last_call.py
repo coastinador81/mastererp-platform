@@ -55,6 +55,8 @@ CONTINUE_CARD = 'sigue'
 WORK_PREFIXES = ('prepare_', 'save_estudio_', 'edit_estudio_')
 CONTINUE_TEXT = ('He avanzado con lo que ves aquí. Dime «sigue» y continúo con el '
                  'siguiente paso.')
+# A skill turn that only read: nothing new to see, but the task goes on.
+READY_TEXT = 'Ya tengo lo que necesito. Dime «sigue» y continúo con el siguiente paso.'
 # D4: the mechanism is the Consultor's; the owner may adjust the wording.
 LAST_CALL_NOTE = (
     'Esta es tu última respuesta para este mensaje: escribe solo texto. No digas que '
@@ -167,8 +169,9 @@ class LastCall:
     the model's own text and the card's text and before capa 2. It comes from
     uony_adk_agent, so this module never imports the ERP (C5: voice)."""
 
-    def __init__(self, declared, used, notice=None):
+    def __init__(self, declared, used, notice=None, skill_turn=None):
         self.declared, self.used = declared, used  # used: the turn's tools, filled as it runs.
+        self.skill_turn = skill_turn  # callable: does a skill run this turn (17-12)?
         self.card = (None, None)
         self._notice, self.notice = notice, None
 
@@ -196,8 +199,8 @@ class LastCall:
         own = (visible_text(response)
                if failure is not None and calls and not error and finish in ('STOP', 'MAX_TOKENS') else '')
         notice = self.notice if failure is not None and not own and not card_text else None
-        go_on = (CONTINUE_TEXT if failure is not None and calls and not error
-                 and any(used.startswith(WORK_PREFIXES) for used in self.used) and not (own or card_text or notice) else None)
+        go_on = (self._go_on() if failure is not None and calls and not error
+                 and not (own or card_text or notice) else None)
         log_last_call(LAST_CALL_MODE, calls, self.declared, response.finish_reason, elapsed_ms,
                       reason, self.used,
                       name or (NOTICE_CARD if notice else CONTINUE_CARD if go_on else None))
@@ -208,6 +211,13 @@ class LastCall:
             raise failure
         return LlmResponse(content=types.Content(role='model', parts=[types.Part(text=answer)]),
                            finish_reason=types.FinishReason.STOP)
+
+    def _go_on(self):
+        if any(name.startswith(WORK_PREFIXES) for name in self.used):
+            return CONTINUE_TEXT
+        if 'use_skill' in self.used or (self.skill_turn and self.skill_turn()):
+            return READY_TEXT
+        return None
 
     def after_failure(self, error, usage, elapsed_ms=None):
         """1b: the kind of a transient failure of the prepared last call, when
