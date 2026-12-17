@@ -29,7 +29,7 @@ Cada pieza sale en su tarjeta con su precio y solo se crea cuando el cliente pul
 Cada escena es un documento cerrado: el modelo no recuerda las otras. Nunca escribas «como antes», «continúa» ni números de escena dentro de los campos; repite en cada escena los detalles críticos del producto.
 
 **Imagen de partida (prepare_image)**, cada campo con su bloque:
-- subject (≤400): el producto y su estado, con los detalles críticos en palabras aunque estén en la foto (color de la esfera, forma de las agujas, material de la correa, el texto del logotipo tal cual) y «100% matches the reference». Personas: solo adultas, descripción mínima (edad, papel, gesto) porque la foto manda.
+- subject (≤400): el producto y su estado, con los detalles críticos en palabras aunque estén en la foto (color de la esfera, forma de las agujas, material de la correa, el texto del logotipo tal cual) y «100% matches the reference». **Los colores, materiales y acabados salen SOLO de las fotos del Elemento o de las que adjuntó el cliente**: escríbelos tal cual se ven (por ejemplo «silver sunburst dial», «brown leather strap») y repítelos igual en todas las escenas. Nunca inventes ni cambies un color por estética (una esfera plateada nunca pasa a negra); si una foto no lo deja claro, no nombres ese color y deja que mande la foto. Personas: solo adultas, descripción mínima (edad, papel, gesto) porque la foto manda.
 - setting (≤400): el lugar por capas: foreground / midground / background, y la superficie.
 - composition (≤300): el primer fotograma (dónde está el producto y hacia dónde mira), el tamaño de plano (ECU, CU, MS, WS) y el campo de visión en grados: 84° gran angular, 63° observación, 47° mirada humana, 29° retrato, 18° retrato cerrado, 12° detalle (manos, objetos), 8° tele extremo. Solo esos valores.
 - lighting (≤300): fuente, dirección y exposición, con la temperatura en Kelvin (3200K cálida, 4000K neutra, 5600K día, 8500K fría). Es el bloque más importante.
@@ -47,5 +47,5 @@ Cada escena es un documento cerrado: el modelo no recuerda las otras. Nunca escr
 - ¿El primer fotograma tiene algo y está claro dónde está el producto?
 - ¿Grados de la tabla, Kelvin y luz con dirección?
 - ¿Todo en positivo y sin nombres de marcas, directores ni equipos?
-- ¿Los detalles del producto repetidos en esta escena?
+- ¿Los detalles del producto repetidos en esta escena, con los mismos colores que en las fotos?
 - ¿La duración de esta escena cuadra con el total que pidió el cliente?

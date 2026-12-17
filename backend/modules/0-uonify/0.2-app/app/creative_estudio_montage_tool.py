@@ -138,6 +138,18 @@ def _piece_kind(snapshot) -> str:
     return _KIND_OF_OPERATION.get(kind, 'video')
 
 
+def _scene_label(c, user: dict, quote_id) -> str | None:
+    """«Escena 2 · Detalle de la esfera» si la pieza es de una escena de un proyecto (17-12: la tarjeta decía
+    solo «Pieza 6», que no dice nada al cliente). Sin tabla de proyectos o sin escena: None (queda «Pieza N»)."""
+    if not c.execute("SELECT to_regclass('creative_estudio_scene_pieces') AS t").fetchone()['t']:
+        return None
+    row = c.execute(
+        '''SELECT s.position, s.title FROM creative_estudio_scene_pieces p
+           JOIN creative_estudio_scenes s ON s.user_id=p.user_id AND s.id=p.scene_id
+           WHERE p.user_id=%s AND p.quote_id::text=%s''', (str(user['id']), str(quote_id))).fetchone()
+    return f"Escena {row['position']} · {row['title']}" if row else None
+
+
 def resolve_pieces(c, user: dict, thread_id: str, orders: tuple[int, ...], now: datetime) -> list[dict]:
     """Cada número → su trabajo LISTO y su tipo. Mismo orden que get_estudio_progress. Fail-closed."""
     rows = c.execute(
@@ -161,7 +173,8 @@ def resolve_pieces(c, user: dict, thread_id: str, orders: tuple[int, ...], now: 
             raise LookupError(f'La pieza {order} no está disponible.') from None
         if adopted.receipt.mime_type not in _MIMES[kind]:
             raise LookupError(f'La pieza {order} no se puede montar.')
-        pieces.append({'order': order, 'kind': kind, 'jobId': str(status['jobId'])})
+        pieces.append({'order': order, 'kind': kind, 'jobId': str(status['jobId']),
+                       'label': _scene_label(c, user, row['id'])})
     visual = [piece for piece in pieces if piece['kind'] in ('video', 'image')]
     if not visual:
         raise LookupError('Para montar hace falta al menos un vídeo o una imagen lista.')
@@ -176,7 +189,7 @@ def montage_card(card_thread: str, montage_id: str, title: str, summary: str, pi
     card = {
         'kind': 'plan', 'threadId': card_thread, 'title': title,
         'meta': {'format': FORMAT, 'scenes': visual, 'resolution': '720p', 'engineLabel': 'Montaje de Uonify'},
-        'scenes': [{'index': index, 'title': _LABEL[piece['kind']], 'subtitle': f"Pieza {piece['order']}"}
+        'scenes': [{'index': index, 'title': _LABEL[piece['kind']], 'subtitle': piece.get('label') or f"Pieza {piece['order']}"}
                    for index, piece in enumerate(pieces, start=1)],
         # La regla de la base (uony_estudio_card_valid) exige precio y token juntos: «0» = montar no cuesta nada.
         'maxEur': '0', 'quoteId': montage_id,

@@ -158,6 +158,8 @@ def test_herramientas_de_uony_guardan_en_commit_y_enlazan_la_pieza(db, estados):
     with db.connect() as c:
         quote = _quote(c, user)
         tools.commit(c, user, piece_kind='imagen', quote_id=str(quote))
+        from app.creative_estudio_montage_tool import _scene_label
+        assert _scene_label(c, user, quote) == 'Escena 2 · Esfera'  # la tarjeta de montaje la nombra así
     tools = EstudioProjectTools(db, user, THREAD)
     tools.enable(settings, user)
     scenes = tools.call('get_estudio_projects', {})['projects'][0]['scenes']
