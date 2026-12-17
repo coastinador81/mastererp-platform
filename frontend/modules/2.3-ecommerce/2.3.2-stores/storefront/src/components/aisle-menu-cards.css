@@ -1,0 +1,64 @@
+.aisle-menu-title {
+  margin: 0 0 10px;
+  color: #172331;
+  font-family: inherit;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.aisle-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.aisle-menu-card {
+  appearance: none;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0 2px 2px;
+  border: 0;
+  border-radius: 15px;
+  background: #e1e2ec;
+  color: #222938;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.aisle-menu-card:focus-visible {
+  outline: 2px solid #0064a4;
+  outline-offset: 2px;
+}
+.aisle-menu-card-title {
+  display: flex;
+  min-height: 29px;
+  flex: 1;
+  align-items: center;
+  padding: 3px 7px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 15px;
+  overflow-wrap: anywhere;
+}
+.aisle-menu-card-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  overflow: hidden;
+  border-radius: 11px;
+}
+.aisle-menu-card-media img,
+.aisle-menu-card-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.aisle-menu-card-media img {
+  object-fit: cover;
+  object-position: right center;
+}
+.aisle-menu-card-shade {
+  pointer-events: none;
+}

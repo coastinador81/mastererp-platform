@@ -12,6 +12,9 @@ import { useBrand } from '../brand';
 import { StoreWordmark } from './StoreWordmark';
 import { categorySlugs, populatedRootCategories } from '../catalog-groups';
 import type { Category } from '../types';
+import { storefrontConfig } from '../config';
+import { shoppingAisles } from '../shopping-aisles.mjs';
+import { AisleMenuCards } from './AisleMenuCards';
 
 const emptyCategories: Category[] = [];
 
@@ -31,6 +34,8 @@ export function HeaderMenu({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
   const brand = useBrand();
   const { catalog, selectedNode, selectNode, loading } = useStore();
+  const showAisles = Platform.OS === 'web' && process.env.EXPO_PUBLIC_STOREFRONT_AISLES_PREVIEW === 'true' && storefrontConfig.domain === 'tienda-dev.uonify.com';
+  const aisles = useMemo(() => showAisles && catalog ? shoppingAisles(catalog) : [], [showAisles, catalog]);
   const [open, setOpen] = useState(false);
   const [expandedCategory, setExpandedCategory] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
@@ -117,13 +122,19 @@ export function HeaderMenu({ compact = false }: { compact?: boolean }) {
     <Modal visible={open} transparent animationType="none" onRequestClose={close}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={t("storefront.35c05555b4334949248b")} />
-        <Animated.View style={[styles.drawer, { paddingTop: Math.max(12, insets.top), paddingBottom: insets.bottom, transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-390, 0] }) }] }]}>
+        <Animated.View style={[styles.drawer, showAisles && styles.aisleDrawer, { paddingTop: Math.max(12, insets.top), paddingBottom: insets.bottom, transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-440, 0] }) }] }]}>
           <View style={styles.heading}>
             <View style={styles.logo}><StoreWordmark name={catalog?.store.name || ''} /></View>
             <Pressable style={styles.close} onPress={close} accessibilityRole="button" accessibilityLabel={t("storefront.35c05555b4334949248b")}>
               <Ionicons name="close" size={22} color={brand.primaryDark} />
             </Pressable>
           </View>
+          {showAisles ? <ScrollView style={styles.scroll} contentContainerStyle={styles.aisleContent}>
+            <AisleMenuCards aisles={aisles} onSelect={pasillo => {
+              close();
+              router.push({ pathname: '/', params: { pasillo } });
+            }} />
+          </ScrollView> : <>
           <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <Text style={[styles.sectionTitle, { color: brand.primary }]}>{t("storefront.4c31ea4285ff6f8842fe")}</Text>
             <View style={styles.shortcuts}>
@@ -191,6 +202,7 @@ export function HeaderMenu({ compact = false }: { compact?: boolean }) {
               <Ionicons name="arrow-forward" size={18} color={brand.onPrimary} />
             </Pressable>
           </View>
+          </>}
         </Animated.View>
       </View>
     </Modal>
@@ -212,6 +224,8 @@ const styles = StyleSheet.create({
   compactTrigger: { width: 32, minHeight: 44, borderRadius: 0 },
   backdrop: { flex: 1, alignItems: 'flex-start', backgroundColor: '#20212466' },
   drawer: { width: '88%', maxWidth: 390, height: '100%', paddingTop: 12, backgroundColor: '#fff', shadowColor: '#061b0e', shadowOpacity: .2, shadowRadius: 20, shadowOffset: { width: 8, height: 0 }, elevation: 16 },
+  aisleDrawer: { width: '100%', maxWidth: 440, alignSelf: 'center' },
+  aisleContent: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 20 },
   heading: { minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
   logo: { flex: 1, minWidth: 0, paddingRight: 8, alignItems: 'flex-start' },
   close: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 21, backgroundColor: '#F7F8FA' },
