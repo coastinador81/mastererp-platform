@@ -750,3 +750,8 @@ Los diez pasillos ahora usan imágenes editoriales distintas en assets/aisles/*-
 
 
 Los banners usan las exportaciones web de Metro (`uri` o cadena) mediante web-image-uri.mjs; no invocar Image.resolveAssetSource, que no existe en React Native Web. La prueba aisle-banners.test.mjs verifica que las diez imágenes se inicializan sin esa API nativa. Es una comprobación local de carga, no una prueba visual en navegador.
+
+
+### Sub-banners fotográficos
+
+Cada una de las cuarenta subcategorías usa su propia escena editorial en assets/aisles/subcategories/, referenciada por src/subcategory-banners.ts. Versión compacta del banner principal (140 px; 130 px en pantallas estrechas), con título HTML, fondo de contraste y carga diferida. Principal y banners de pasillo no cambian. Son ilustraciones generadas, no fotos de SKU ni evidencia de ofertas o disponibilidad. Las imágenes y el catálogo no se editan mutuamente. Se usa webImageUri, sin Image.resolveAssetSource, y la prueba de arranque comprueba las cuarenta referencias.

@@ -53,3 +53,11 @@
 .shopping-aisle-banner--photographic p{color:#4f5c6b;font-size:11px;line-height:1.6;max-width:19ch;margin-top:12px}
 .shopping-aisle-banner--photographic .shopping-banner-rule{margin-top:18px}
 @media(max-width:360px){.shopping-aisle-banner--photographic{min-height:242px;padding:24px 17px}.shopping-aisle-banner--photographic .shopping-banner-copy{width:65%}.shopping-aisle-banner--photographic h2{font-size:25px;letter-spacing:-.7px}.shopping-aisle-banner--photographic .shopping-banner-eyebrow{font-size:8px;letter-spacing:1.2px}}
+
+/* Subcategory headers: same photographic collection, smaller rhythm between product grids. */
+.shopping-aisle-banner--subcategory{min-height:140px;padding:20px;margin:0 0 16px;border-radius:21px;box-shadow:none}
+.shopping-aisle-banner--subcategory .shopping-banner-copy{width:61%}
+.shopping-aisle-banner--subcategory .shopping-banner-eyebrow{font-size:8px;letter-spacing:1px}
+.shopping-aisle-banner--subcategory h2{font-size:24px;line-height:1.18;letter-spacing:-.55px;margin-top:10px}
+.shopping-aisle-banner--subcategory .shopping-banner-photo-shade{background:linear-gradient(90deg,#faf8f3f7 0%,#faf8f3ee 25%,#faf8f3b8 43%,#faf8f330 64%,transparent 83%)}
+@media(max-width:360px){.shopping-aisle-banner--subcategory{min-height:130px;padding:18px 16px;border-radius:18px}.shopping-aisle-banner--subcategory .shopping-banner-copy{width:65%}.shopping-aisle-banner--subcategory h2{font-size:21px}.shopping-aisle-banner--subcategory .shopping-banner-eyebrow{font-size:7px;letter-spacing:.8px}}
