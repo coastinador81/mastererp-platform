@@ -109,6 +109,14 @@ export function selectThread(id: string): void {
   focusComposer();
 }
 
+/** Pone a la derecha la conversación de la pieza elegida, sin salir del Estudio (no navega). */
+export function followEstudioThread(threadId: string): void {
+  const store = useWorkspaceStore.getState();
+  if (store.activeThreadId === threadId || !store.threads.some(thread => thread.id === threadId)) return;
+  store.setActiveThread(threadId);
+  store.setConversationExpanded(true);
+}
+
 export function selectService(service: ServiceId, view: string = DEFAULT_VIEW): void {
   if (!isServiceId(service)) return;
   const current = useUiStore.getState().route;

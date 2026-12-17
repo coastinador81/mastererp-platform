@@ -6,6 +6,10 @@ from .onboarding import StrictBody, require_user
 from .security import require_origin
 from .access import workspace_access
 
+class ThreadName(StrictBody):
+    title: str = Field(min_length=1,max_length=70)
+
+
 class Project(StrictBody):
     id: UUID = Field(strict=False)
     name: str = Field(min_length=1,max_length=80)
@@ -126,6 +130,27 @@ def routes(settings,database):
                 raise HTTPException(404,detail={'error':'thread_not_found','message':'No se encuentra este hilo en tu cuenta.'})
             erase_threads(connection,user,[thread_id])
             return {'deleted':True,'threadIds':[thread_id]}
+
+    @router.patch('/threads/{thread_id}')
+    def rename_thread(thread_id:str,body:ThreadName,request:Request):
+        # 17-12-2026 (pruebas del dueño): los hilos se pueden renombrar, no solo borrar.
+        require_origin(request,settings.origin)
+        title=' '.join(body.title.split())[:70]
+        if not title:
+            raise HTTPException(422,detail={'error':'title_required','message':'Escribe un nombre para el hilo.'})
+        with database.connect() as connection:
+            user=require_user(connection,request)
+            row=connection.execute('UPDATE uony_threads SET title=%s WHERE user_id=%s AND id=%s AND deleted_at IS NULL RETURNING id',
+                                   (title,user['id'],thread_id)).fetchone()
+            if not row and not connection.execute('SELECT 1 FROM uony_threads WHERE user_id=%s AND id=%s',(user['id'],thread_id)).fetchone() \
+                    and (connection.execute('SELECT 1 FROM uony_requests WHERE user_id=%s AND thread_id=%s LIMIT 1',(user['id'],thread_id)).fetchone()
+                         or connection.execute('SELECT 1 FROM uony_live_turns WHERE user_id=%s AND thread_id=%s LIMIT 1',(user['id'],thread_id)).fetchone()):
+                # Hilos antiguos que solo existen por sus mensajes: se les crea su fila con el nombre nuevo.
+                row=connection.execute('INSERT INTO uony_threads(user_id,id,title) VALUES(%s,%s,%s) RETURNING id',
+                                       (user['id'],thread_id,title)).fetchone()
+            if not row:
+                raise HTTPException(404,detail={'error':'thread_not_found','message':'No se encuentra este hilo en tu cuenta.'})
+            return {'id':thread_id,'title':title}
 
     @router.delete('/projects/{project_id}')
     def delete_project(project_id:UUID,request:Request):

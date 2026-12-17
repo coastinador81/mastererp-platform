@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import type { EstudioClipClient } from '../../api/estudioClip';
 import { httpEstudioElementsClient, type EstudioElementsClient } from '../../api/estudioElements';
+import { followEstudioThread } from '../../hooks/actions';
 import { useEstudioElements } from '../../hooks/estudioElements';
 import { prefetchEstudioMedia } from '../../model/estudioMediaCache';
 import { serviceIcon } from '../../model/services';
@@ -59,6 +60,10 @@ export function EstudioView({ client, elementsClient = httpEstudioElementsClient
     ?? shown.find(entry => views[entry.key]?.phase === 'ready') ?? shown[0];
   const choose = (key: string) => {
     setClosed(false); setChosen(key);
+    // 17-12-2026 (pruebas del dueño): el chat de la derecha pasa a la conversación de la pieza o del proyecto elegido.
+    const pick = library.projects.find(p => estudioProjectKey(p.id) === key)?.threadId
+      ?? library.entries.find(entry => entry.key === key)?.chatThreadId;
+    if (pick) followEstudioThread(pick);
     // 14-12: en pantalla estrecha la pieza va arriba y la Biblioteca debajo; al tocar una, se sube a verla.
     if (window.matchMedia?.('(max-width: 760px)').matches) {
       requestAnimationFrame(() => document.querySelector('.estudio-view > .estudio-stage')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }));

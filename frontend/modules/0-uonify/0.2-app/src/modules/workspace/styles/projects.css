@@ -24,3 +24,7 @@
 .nav-item-delete:disabled { opacity: .4; cursor: default; }
 .nav-delete-name { font-weight: 600; overflow-wrap: anywhere; }
 .nav-delete-error { color: var(--pim-error); }
+/* 17-12-2026: renombrar hilos. */
+.nav-item-rename:hover, .nav-item-rename:focus-visible { color: var(--blue, #1a73e8); }
+.nav-rename { display: grid; flex: 1; min-width: 0; gap: 4px; padding: 2px 0; }
+.nav-rename input { width: 100%; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--blue, #1a73e8); border-radius: 8px; font: inherit; font-size: 14px; }

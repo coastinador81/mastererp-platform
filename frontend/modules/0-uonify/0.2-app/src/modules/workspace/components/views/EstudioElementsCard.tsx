@@ -28,8 +28,12 @@ export function EstudioElementsCard({ state, active = false, onNew }: {
       <ul>
         {elements.slice(0, SHOWN).map(element => (
           <li key={element.id} title={`${element.name} · ${ESTUDIO_ELEMENT_LABELS[element.type].one}`}>
-            <span className="estudio-element-chip" aria-hidden="true"><EstudioElementCover element={element} /></span>
-            <span className="estudio-element-chip-name">{element.name}</span>
+            {/* 17-12-2026 (dueño): cada elemento se abre para editarlo o borrarlo. */}
+            <Link className="estudio-element-new" to={ESTUDIO_ELEMENTS_PATH} state={{ openElement: element.id }}
+              aria-label={`Abrir ${element.name} para editarlo o borrarlo`}>
+              <span className="estudio-element-chip" aria-hidden="true"><EstudioElementCover element={element} /></span>
+              <span className="estudio-element-chip-name">{element.name}</span>
+            </Link>
           </li>
         ))}
         <li>

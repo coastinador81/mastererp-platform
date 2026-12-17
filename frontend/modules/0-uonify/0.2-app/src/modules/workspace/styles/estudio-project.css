@@ -42,6 +42,25 @@
 
 .estudio-project-montage { display: grid; gap: 10px; margin-top: 20px; }
 
+/* 17-12-2026: escena sin crear = caja baja con su siguiente paso (antes, un visor negro enorme por escena). */
+.estudio-project-preview.is-empty { aspect-ratio: auto; min-height: 120px; max-width: 960px; background: #f4f7fb; border: 1px dashed #c9d6e5; }
+.estudio-project-preview.is-empty .estudio-project-empty { display: grid; gap: 6px; padding: 24px; color: var(--ink); }
+.estudio-project-preview.is-empty .estudio-project-empty small { color: var(--muted); font-size: 13px; }
+.estudio-project-tools .estudio-secondary:disabled { opacity: .45; cursor: not-allowed; }
+.estudio-project-scenes li { position: relative; }
+.estudio-project-scenes li[draggable="true"] { cursor: grab; }
+.estudio-project-scenes li.is-dragging { opacity: .45; }
+.estudio-project-scenes li.is-drop-target .estudio-project-scene { border-color: var(--blue); box-shadow: -4px 0 0 0 var(--blue); }
+.estudio-project-thumb { position: relative; }
+.estudio-project-grip { position: absolute; top: 6px; right: 6px; padding: 2px; border-radius: 4px; background: rgba(11, 17, 25, .55); color: #fff; opacity: 0; transition: opacity .15s; }
+.estudio-project-scene:hover .estudio-project-grip, .estudio-project-scene.is-selected .estudio-project-grip { opacity: 1; }
+.estudio-project-scene-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; }
+.estudio-project-scene-name { margin-right: 4px; color: var(--muted); font-size: 13px; }
+.estudio-project-scene-actions .estudio-secondary.is-active { border-color: var(--blue); background: #eef4fd; color: var(--blue); }
+.estudio-project-scene-editor { margin-top: 12px; }
+.estudio-project-scene-editor label { display: grid; gap: 6px; color: var(--ink); font-size: 13px; }
+.estudio-project-scene-editor input, .estudio-project-scene-editor textarea { width: 100%; padding: 8px 10px; border: 1px solid #d5e0ec; border-radius: 8px; font: inherit; font-size: 14px; }
+
 @media (max-width: 760px) {
   .estudio-project-tools { width: 100%; }
   .estudio-project-tools .estudio-secondary { flex: 1 1 calc(50% - 8px); justify-content: center; }
