@@ -128,6 +128,10 @@ def test_the_card_is_card_safe_free_and_carries_only_an_opaque_token():
     assert card['maxEur'] == '0' and card['quoteId'] == montage_id and card['meta']['format'] == 'Montaje'
     assert all(piece['jobId'] not in json.dumps(card) for piece in pieces)
     assert 'no tiene coste' in montage_reply('Un plano con música', pieces)
+    # 17-12: la pieza de una escena se nombra por su escena; la que no tiene escena sigue «Pieza N».
+    named = [{**pieces[0], 'label': 'Escena 2 · Detalle de la esfera'}, pieces[1]]
+    scenes = montage_card('estudio-clip:hilo-1', montage_id, 'Anuncio', 'Un plano con música.', named)['scenes']
+    assert [s['subtitle'] for s in scenes] == ['Escena 2 · Detalle de la esfera', 'Pieza 2']
 
 
 # --- Estado y ejecución ---------------------------------------------------------------------------------------

@@ -66,7 +66,7 @@ export function SkillsSection() {
   );
 
   return <div className="pim-stack">
-    <SettingsCard title="Skills de Uony"
+    <SettingsCard title="Cómo funcionan"
       description="Instrucciones guardadas para tareas concretas. Uony usa las activas cuando encajan con lo que le pides, o las eliges tú escribiendo / en el chat."
       actions={<>
         <input ref={input} type="file" accept={SKILL_ACCEPT} hidden
