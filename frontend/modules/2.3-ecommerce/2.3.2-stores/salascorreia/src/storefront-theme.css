@@ -1,0 +1,179 @@
+@import './vendor/commerce/typography.css';
+@font-face{font-family:Manrope;src:url('/Manrope-Regular.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:Manrope;src:url('/Manrope-Medium.ttf') format('truetype');font-style:normal;font-weight:500;font-display:swap}
+@font-face{font-family:Manrope;src:url('/Manrope-SemiBold.ttf') format('truetype');font-style:normal;font-weight:600;font-display:swap}
+@font-face{font-family:Manrope;src:url('/Manrope-Bold.ttf') format('truetype');font-style:normal;font-weight:700;font-display:swap}
+@font-face{font-family:Manrope;src:url('/Manrope-ExtraBold.ttf') format('truetype');font-style:normal;font-weight:800 900;font-display:swap}
+:root{--mastererp-primary:#003B71;--mastererp-primary-dark:#002F5A;--mastererp-primary-soft:#F7F8FA;--mastererp-accent:#FFC928;--mastererp-danger:#D62828;--mastererp-font:var(--mastererp-font-family)}
+html,body,#root{font-family:var(--mastererp-font);height:100%}
+html,body{overflow:hidden}
+#root{height:100vh;height:100dvh;overflow:hidden}
+body{margin:0;background:var(--mastererp-canvas,#F7F8FA)}
+html::-webkit-scrollbar,body::-webkit-scrollbar,#root ::-webkit-scrollbar{width:6px;height:6px}
+html::-webkit-scrollbar-track,body::-webkit-scrollbar-track,#root ::-webkit-scrollbar-track{background:#ffffffb3;border-radius:3px}
+html::-webkit-scrollbar-thumb,body::-webkit-scrollbar-thumb,#root ::-webkit-scrollbar-thumb{background:var(--storefront-scroll-thumb,var(--mastererp-accent));border-radius:3px}
+/* Shorten the visible vertical indicator while preserving its drag target. */
+html::-webkit-scrollbar-thumb:vertical,body::-webkit-scrollbar-thumb:vertical,#root ::-webkit-scrollbar-thumb:vertical{border-top:10px solid transparent;border-bottom:10px solid transparent;background-clip:padding-box;min-height:28px}
+/* Chromium/Safari use the 6px rules above. Standard scrollbar properties
+   override those rules there, so reserve them for browsers without that API. */
+@supports not selector(::-webkit-scrollbar){html,body,#root,#root *{scrollbar-width:thin;scrollbar-color:var(--storefront-scroll-thumb,var(--mastererp-accent)) #ffffffb3}}
+/* The product rail already draws the prototype's custom scrollbar. Keep its
+   native indicator hidden without disabling wheel, keyboard or touch scrolling. */
+/* Preserve native chaining at the ends: no wheel/touch interception and no
+   overscroll containment that would trap the user in the product list. */
+#root #storefront-main-scroll,#root #storefront-home-products{overscroll-behavior-y:auto}
+#root #storefront-home-products{scrollbar-width:none}
+#root #storefront-home-products::-webkit-scrollbar{display:none;width:0;height:0}
+body *:not([style*="font-family"]){font-family:var(--mastererp-font)!important}
+@media (hover:hover) and (pointer:fine){button:hover,a:hover,[role="button"]:hover{filter:brightness(.96)}}
+button:active,a:active,[role="button"]:active{filter:brightness(.9);opacity:.92}
+button:focus-visible,a:focus-visible,input:focus-visible,[role="button"]:focus-visible{outline:3px solid #FFC928;outline-offset:2px}
+@media (prefers-reduced-motion: no-preference) {
+  #storefront-order-timeline-collapse, #storefront-order-timeline-collapsed { transition: grid-template-rows 220ms ease, opacity 220ms ease; }
+  #storefront-order-progress > * { transition: background-color 300ms ease; }
+  .storefront-confirmation-check { stroke-dasharray: 48; stroke-dashoffset: 0; animation: storefront-check 650ms ease-out; }
+  #storefront-account-quick-actions > * { transition: transform 120ms ease-out; }
+  #storefront-account-quick-actions > *:active { transform: scale(.97); }
+  #storefront-page { animation: storefront-enter 180ms ease-out; }
+  #storefront-orders-results { animation: storefront-fade 180ms ease-out; }
+  #storefront-product-panel { animation: storefront-fade 180ms ease-out; }
+  button,a,[role="button"],[role="link"] { transition: background-color 150ms ease,color 150ms ease,opacity 150ms ease,filter 150ms ease; }
+}
+@keyframes storefront-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes storefront-fade { from { opacity: 0; } to { opacity: 1; } }
+
+@keyframes storefront-check { from { stroke-dashoffset: 48; } to { stroke-dashoffset: 0; } }
+
+#storefront-order-timeline-collapse, #storefront-order-timeline-collapsed { display: grid; grid-template-rows: 1fr; opacity: 1; }
+#storefront-order-timeline-collapsed { grid-template-rows: 0fr; opacity: 0; }
+
+/* Only user-triggered disclosure and feedback transitions; no loading loops. */
+[id^="storefront-help-answer-"] { display: grid; grid-template-rows: 1fr; opacity: 1; }
+[id^="storefront-help-answer-"][id$="-closed"] { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  [id^="storefront-help-answer-"] { transition: grid-template-rows 220ms ease, opacity 220ms ease, visibility 220ms; }
+  [id^="storefront-help-question-"] { transition: opacity 120ms ease; }
+  #storefront-profile-feedback { animation: storefront-fade 180ms ease-out; }
+}
+
+/* Salas Smart Product Sheet: one vertical scroll and opt-in information. */
+#salas-product-scroll { overscroll-behavior-y: contain; }
+[id^="salas-product-info-"] { display: grid; grid-template-rows: 1fr; opacity: 1; }
+[id^="salas-product-info-"][id$="-closed"] { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  [id^="salas-product-info-"] { transition: grid-template-rows 220ms ease, opacity 220ms ease, visibility 220ms; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #salas-product-scroll { animation: storefront-fade 220ms ease-out; }
+}
+
+/* The sheet draws a thin brand indicator consistently on mobile and desktop. */
+#salas-product-scroll { scrollbar-width: none; }
+#salas-product-scroll::-webkit-scrollbar { display: none; }
+
+/* Desktop is opt-in for the Salas web shell. Mobile and other stores never get this root. */
+@media (min-width: 1024px) {
+  #salas-desktop-root { background: #f2f3f3; }
+  #salas-desktop-scroll { background-image: repeating-linear-gradient(45deg, transparent 0 190px, #e9ebeb88 190px 250px, transparent 250px 430px); }
+  #salas-desktop-products { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 30px; row-gap: 22px; }
+  #salas-desktop-products > * { min-width: 0; }
+  #salas-desktop-header a { text-decoration: none; }
+  #salas-desktop-header a:hover { text-decoration: underline; text-underline-offset: 5px; }
+  #salas-desktop-header input { outline-offset: -2px; }
+}
+@media (min-width: 1024px) and (max-width: 1180px) {
+  #salas-desktop-header > * { gap: 12px; }
+  #salas-desktop-products { column-gap: 18px; }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  #salas-desktop-banner-image { animation: storefront-fade 250ms ease-out; }
+}
+
+/* Account, cart and checkout desktop surfaces. All selectors require the Salas desktop root. */
+@media (min-width: 1024px) {
+  #salas-desktop-root #storefront-page { padding-top: 12px; padding-bottom: 50px; }
+  #salas-desktop-root #salas-desktop-account-content > * { max-width: 840px; width: 100%; margin-inline: auto; }
+  #salas-desktop-root #storefront-account-quick-actions { gap: 16px; }
+  #salas-desktop-root #storefront-account-quick-actions > * { min-height: 110px; }
+  #salas-desktop-root #salas-cart-layout { display: grid !important; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px !important; align-items: start; padding: 24px !important; }
+  #salas-desktop-root #salas-cart-layout > * { min-width: 0 !important; width: 100%; }
+  #salas-desktop-root #salas-cart-summary { position: sticky; top: 20px; }
+  #salas-desktop-root #salas-checkout-page { max-width: 980px; padding-block: 30px; }
+  #salas-desktop-root #salas-checkout-sections { min-width: 0; }
+  #salas-desktop-root #salas-checkout-total { border-radius: 18px; }
+  #salas-desktop-root [role="button"], #salas-desktop-root a { touch-action: manipulation; }
+  #salas-desktop-root input, #salas-desktop-root textarea, #salas-desktop-root select { font-size: 15px; }
+  #salas-desktop-root #storefront-page [role="heading"] { line-height: 1.25; }
+  #salas-desktop-root #salas-desktop-account-nav a { white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* Match the supplied 1280px Salas composition: 80px margins, 120px header,
+   1120px hero and category circles overlapping its lower edge. Desktop only. */
+@media (min-width: 1024px) {
+  #salas-desktop-header > * { width: calc(100% - 120px) !important; }
+  #salas-desktop-home-content { width: calc(100% - 120px) !important; }
+  #salas-desktop-products { column-gap: 44px; row-gap: 42px; }
+  #salas-desktop-products > * { background-color: transparent; }
+}
+@media (min-width: 1280px) {
+  #salas-desktop-header > * { width: calc(100% - 160px) !important; }
+  #salas-desktop-home-content { width: calc(100% - 160px) !important; }
+}
+
+/* Deliberate desktop motion and product composition; no changes to mobile. */
+@media (min-width: 1024px) {
+  #salas-desktop-product-overview { display: grid !important; grid-template-columns: 360px minmax(0, 1fr); gap: 28px; align-items: start; }
+  #salas-desktop-product-gallery { position: sticky; top: 0; width: 360px; }
+  #salas-desktop-product-details { min-width: 0; gap: 16px; }
+  #salas-desktop-root #salas-smart-product-panel { box-shadow: 0 24px 80px #0d174c30; }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  #salas-desktop-products > * { transition: transform 160ms ease, opacity 160ms ease; }
+  #salas-desktop-root #salas-desktop-account-content { animation: salas-desktop-enter 200ms ease-out; }
+  #salas-desktop-root a, #salas-desktop-root [role="button"] { transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 120ms ease; }
+  #salas-desktop-root #salas-desktop-header a:hover { transform: translateY(-1px); }
+  #salas-desktop-root [role="button"]:active { transform: scale(.98); }
+  #salas-smart-product-panel [role="button"] { transition: background-color 150ms ease, opacity 150ms ease, transform 120ms ease; }
+  #salas-smart-product-panel [role="button"]:active { transform: scale(.97); }
+}
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  #salas-desktop-products > *:hover { transform: translateY(-3px); }
+}
+@keyframes salas-desktop-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Toast is portalled outside route/modal layout so neither can displace it. */
+#salas-desktop-toast {
+  position: fixed !important;
+  top: 140px !important;
+  right: 24px !important;
+  bottom: auto !important;
+  left: auto !important;
+  z-index: 10000;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 48px));
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #salas-desktop-toast { animation: storefront-fade 150ms ease-out; }
+}
+
+/* Approved desktop-only type scale. Attributes are removed on mobile resize. */
+@media (min-width: 1024px) {
+  [data-salas-desktop-font="10"] { font-size: 12px !important; line-height: 1.5 !important; }
+  [data-salas-desktop-font="12"] { font-size: 13px !important; line-height: 1.5 !important; }
+  [data-salas-desktop-font="13"] { font-size: 14px !important; line-height: 1.5 !important; }
+  [data-salas-desktop-font="14"] { font-size: 15px !important; line-height: 1.5 !important; }
+}
+
+@media (min-width: 1024px) {
+  #salas-about-photo-frame { flex-basis: 0 !important; aspect-ratio: 1 / 1; }
+  #salas-about-photo-frame img { width: 100% !important; height: 100% !important; object-fit: contain !important; }
+}
+
+@media (min-width: 1024px) {
+  #salas-smart-checkout-summary { position: sticky; top: 24px; }
+  #salas-smart-checkout-summary > * { width: 100%; flex: none; min-width: 0; }
+  #salas-smart-checkout-summary #salas-checkout-total { margin: 0; padding: 16px; }
+  #salas-smart-checkout-summary [role="button"] { white-space: normal; }
+}
