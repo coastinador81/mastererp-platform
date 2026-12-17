@@ -46,6 +46,15 @@ LAST_CALL_MODE = 'NONE'
 REPAIR_MODE = 'ANY_REPAIR'
 # What the log's card field shows when the turn's fixed notice closed it (no card, no own text).
 NOTICE_CARD = 'aviso_fijo'
+# 17-12-2026 (skills): a long task runs over several messages. When the last
+# call still asks for a tool after this turn already ran some, the turn keeps
+# what they prepared and asks to go on, instead of capa 2's error.
+CONTINUE_CARD = 'sigue'
+# Only tools that leave work in the conversation (a card or a saved project);
+# a turn that only read data keeps capa 2.
+WORK_PREFIXES = ('prepare_', 'save_estudio_', 'edit_estudio_')
+CONTINUE_TEXT = ('He avanzado con lo que ves aquí. Dime «sigue» y continúo con el '
+                 'siguiente paso.')
 # D4: the mechanism is the Consultor's; the owner may adjust the wording.
 LAST_CALL_NOTE = (
     'Esta es tu última respuesta para este mensaje: escribe solo texto. No digas que '
@@ -187,11 +196,14 @@ class LastCall:
         own = (visible_text(response)
                if failure is not None and calls and not error and finish in ('STOP', 'MAX_TOKENS') else '')
         notice = self.notice if failure is not None and not own and not card_text else None
+        go_on = (CONTINUE_TEXT if failure is not None and calls and not error
+                 and any(used.startswith(WORK_PREFIXES) for used in self.used) and not (own or card_text or notice) else None)
         log_last_call(LAST_CALL_MODE, calls, self.declared, response.finish_reason, elapsed_ms,
-                      reason, self.used, name or (NOTICE_CARD if notice else None))
+                      reason, self.used,
+                      name or (NOTICE_CARD if notice else CONTINUE_CARD if go_on else None))
         if failure is None:
             return None
-        answer = own or card_text or notice
+        answer = own or card_text or notice or go_on
         if not answer:
             raise failure
         return LlmResponse(content=types.Content(role='model', parts=[types.Part(text=answer)]),

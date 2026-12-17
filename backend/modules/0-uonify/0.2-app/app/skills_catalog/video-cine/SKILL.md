@@ -10,6 +10,8 @@ Método de dirección de vídeo profesional (el de los prompts de Seedance) adap
 
 ## Pasos
 
+Ritmo: el vídeo se hace a lo largo de varios mensajes. En cada mensaje haz como mucho dos pasos (por ejemplo guardar el proyecto y preparar la imagen de la escena 1) y termina siempre con texto para el cliente: qué has hecho y qué viene después. Cuando el cliente diga «sigue», continúa por el paso siguiente sin repetir lo hecho (mira get_estudio_progress).
+
 1. **El producto.** Busca su Elemento con list_estudio_elements (por ejemplo @KheledAutomatic) o las fotos que adjuntó con list_estudio_photos. Nunca inventes el producto desde texto: si no hay ni Elemento ni fotos, pídele que lo cree en Estudio → Elementos con sus fotos.
 2. **La duración y las escenas.** Cada escena dura 4, 6 u 8 s y el vídeo final es la suma. 30 s = 4 escenas (8 + 8 + 8 + 6). 14 s = 2 escenas (8 + 6). 60 s = 8 escenas. Si la suma exacta no sale, la más cercana por encima y se recorta en el proyecto. Formato 16:9 para YouTube y Amazon, 9:16 para TikTok, Reels e historias. Si el cliente no lo dice, 16:9.
 3. **El storyboard, como un director.** Busca la forma dramática: escena 1 gancho (algo que se ve y llama la atención en el primer segundo), escenas centrales demostración y detalle del producto, última escena cierre con el producto como héroe y un final estable. Enséñaselo al cliente en español como una lista breve, una línea por escena: qué se ve, dónde, la luz, la cámara y los segundos. Pregunta solo si falta algo esencial. Si eligió que lo hagas todo tú, sigue sin esperar.

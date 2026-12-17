@@ -165,3 +165,19 @@ def test_configuracion_skills_subir_activar_borrar(environment):
         assert client.delete('/api/uony/skills/ficha-corta').status_code == 204
         listed = client.get('/api/uony/skills').json()['skills']
         assert [(s['name'], s['enabled']) for s in listed] == [('video-cine', False)]
+
+
+def test_last_call_asking_for_more_tools_after_work_asks_to_go_on():
+    from types import SimpleNamespace
+    from google.genai import types
+    from app.uony_last_call import CONTINUE_TEXT, LastCall
+    call = SimpleNamespace(name='get_estudio_projects')
+    response = SimpleNamespace(error_code=None, finish_reason=types.FinishReason.STOP,
+                               content=types.Content(role='model', parts=[]))
+    last = LastCall({'get_estudio_projects', 'prepare_image'}, {'prepare_image'})
+    answer = last.reply(response, [call], 10)
+    assert answer.content.parts[0].text == CONTINUE_TEXT
+    import pytest
+    from app.google_cloud_provider import CloudError
+    with pytest.raises(CloudError):
+        LastCall({'get_estudio_projects'}, set()).reply(response, [call], 10)
