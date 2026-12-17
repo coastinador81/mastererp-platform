@@ -165,7 +165,9 @@ class AdkAgentProvider(UonyProvider):
                 token, project, model, types, model_type=_BoundedGemini)
             used = set()  # The tools this turn called: logged with the last call (lote 7).
             # 10-11-2026: if every ERP list of the turn came back empty, its fixed «No hay …» closes it.
-            last_call = LastCall(declared, used, notice=turn_empty_notice)
+            skills = getattr(status, 'skills', None)
+            last_call = LastCall(declared, used, notice=turn_empty_notice,
+                                 skill_turn=lambda: bool(getattr(skills, 'active', None)))
             # F1-S: never in a form repair, nor after a tool whose effect replaces the reply.
             live = on_text and on_clear and LiveText(on_text, on_clear, lambda: (
                 not repair_form and used <= LIVE_TEXT_TOOLS))

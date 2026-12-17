@@ -181,3 +181,20 @@ def test_last_call_asking_for_more_tools_after_work_asks_to_go_on():
     from app.google_cloud_provider import CloudError
     with pytest.raises(CloudError):
         LastCall({'get_estudio_projects'}, set()).reply(response, [call], 10)
+
+
+def test_skill_turn_that_only_read_asks_to_go_on_and_pace_rule_is_in_the_instruction():
+    from types import SimpleNamespace
+    from google.genai import types
+    from app.uony_last_call import READY_TEXT, LastCall
+    from app.uony_skill_tool import PACE, SkillTools
+    call = SimpleNamespace(name='get_estudio_projects')
+    response = SimpleNamespace(error_code=None, finish_reason=types.FinishReason.STOP,
+                               content=types.Content(role='model', parts=[]))
+    last = LastCall({'get_estudio_projects'}, {'list_estudio_elements'}, skill_turn=lambda: True)
+    assert last.reply(response, [call], 10).content.parts[0].text == READY_TEXT
+    used_skill = LastCall({'get_estudio_projects'}, {'use_skill'})
+    assert used_skill.reply(response, [call], 10).content.parts[0].text == READY_TEXT
+    tools = SkillTools({'id': 'u'})
+    tools.skills = [{'name': 'video-cine', 'title': 'Vídeo de cine', 'description': 'd', 'body': 'b'}]
+    assert PACE in tools.system_text()

@@ -18,6 +18,13 @@ DECLARATION = {
         'required': ['name']},
 }
 _PREVIEW = 300
+# 17-12 (prueba en ai-dev): Uony tiene tres llamadas al modelo por mensaje y la última solo escribe. Con una
+# skill larga gastaba las dos primeras en lecturas sueltas y la tercera pedía otra herramienta: el turno fallaba.
+PACE = ('\nRitmo de las tareas largas (con skill): en cada mensaje tienes solo dos rondas de herramientas y '
+        'después escribes. Ronda 1: todas las lecturas que necesites A LA VEZ, en el mismo lote (por ejemplo '
+        'list_estudio_elements, get_estudio_projects y get_estudio_progress juntas). Ronda 2: UNA acción (guardar '
+        'el proyecto o preparar una pieza). Luego cuenta en una o dos frases qué has hecho y qué viene después, y '
+        'pide al cliente que diga «sigue». No vuelvas a llamar a use_skill si la skill ya está activa.\n')
 
 
 class SkillTools:
@@ -82,4 +89,7 @@ class SkillTools:
                    'de tema, ignórala.')
             text += (f'\nSkill activa en este turno: «{self.active["title"]}» ({self.active["name"]}). {how} '
                      'Sus instrucciones:\n<<<SKILL\n' + self.active['body'] + '\nSKILL>>>\n')
+        if self.skills:
+            text += PACE
+
         return text
