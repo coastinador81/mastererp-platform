@@ -36,6 +36,8 @@ export interface EstudioProjectScene {
 export interface EstudioProjectHeader {
   id: string;
   title: string;
+  /** Conversación de Uony donde nació el proyecto: al abrirlo, el chat de la derecha pasa a ella (17-12-2026). */
+  threadId?: string | null;
   productLabel: string | null;
   aspect: '16:9' | '9:16';
   resolution: '720p' | '1080p';
@@ -73,6 +75,16 @@ const at = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
 
 export async function getEstudioProject(id: string, signal?: AbortSignal): Promise<EstudioProject> {
   return project(await api.get(at(id), { signal }));
+}
+
+/** Cambia el orden de las escenas (arrastrar en la fila de Escenas): van todas, en el orden nuevo. */
+export async function reorderEstudioScenes(id: string, sceneIds: string[]): Promise<EstudioProject> {
+  return project(await api.post(`${at(id)}/scenes/reorder`, { sceneIds }));
+}
+
+/** Edita el título o la indicación de una escena (lo que Uony usará al crearla). */
+export async function editEstudioScene(id: string, sceneId: string, fields: { title?: string; direction?: string }): Promise<EstudioProject> {
+  return project(await api.patch(`${at(id)}/scenes/${encodeURIComponent(sceneId)}`, fields));
 }
 
 /** Alargar: una pieza lista de la Biblioteca (vídeo o imagen) entra como escena nueva al final. */

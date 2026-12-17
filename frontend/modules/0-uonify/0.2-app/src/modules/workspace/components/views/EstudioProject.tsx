@@ -7,11 +7,14 @@ import { clipMediaUrl } from '../../api/estudioClip';
 import { startMontage } from '../../api/estudioMontage';
 import {
   ESTUDIO_PROJECT_STATE_LABEL, estudioProjectDetail, extendEstudioProject, getEstudioProject, prepareEstudioProjectMontage,
-  formatSeconds, setEstudioProjectAudio, trimEstudioScene, type EstudioProject, type EstudioProjectScene,
+  editEstudioScene, formatSeconds, reorderEstudioScenes, setEstudioProjectAudio, trimEstudioScene, type EstudioProject, type EstudioProjectScene,
 } from '../../api/estudioProjects';
 import type { EstudioPieceKind } from '../../model/estudioLibrary';
 import { useWorkspaceStore } from '../../hooks/workspaceStore';
 import { EstudioProjectMontage } from './EstudioProjectMontage';
+import { EstudioProjectScenes } from './EstudioProjectScenes';
+import { followEstudioThread, setChatPanel } from '../../hooks/actions';
+import { sendPrompt } from '../../hooks/conversation';
 import '../../styles/estudio-project.css';
 
 /** Una pieza lista de la Biblioteca que se puede usar en el proyecto (Alargar, Voz y música). */
@@ -132,6 +135,18 @@ export function EstudioProjectStage({ projectId, pieces, onClose, onChanged }: {
     }
   };
 
+  // «Crear esta escena» (17-12-2026): se lo pide a Uony en la conversación del proyecto; Uony prepara la tarjeta con
+  // su precio y nada se crea ni se cobra sin el «Crear» del cliente.
+  const createScene = (target: EstudioProjectScene) => {
+    if (project.threadId) followEstudioThread(project.threadId);
+    setChatPanel(true);
+    sendPrompt(`Crea la escena ${target.position} «${target.title}» del proyecto «${project.title}».`);
+    setNotice('Uony está preparando la escena en el chat; pulsa «Crear» en su tarjeta cuando te parezca bien el precio.');
+  };
+  // Herramientas sin nada sobre lo que actuar: se ven apagadas y dicen por qué (antes Recortar «no hacía nada»).
+  const hasVideo = scenes.some(s => sceneMedia(s)?.kind === 'video');
+  const extendable = pieces.some(p => p.kind === 'video' || p.kind === 'image');
+
   const montageScenes = scenes.map(s => ({ title: s.title, thumb: sceneMedia(s) }));
 
   return (
@@ -157,8 +172,10 @@ export function EstudioProjectStage({ projectId, pieces, onClose, onChanged }: {
       <div className="estudio-project-bar">
         <h3>Escenas</h3>
         <div className="estudio-project-tools" role="toolbar" aria-label="Editar el proyecto">
-          <ToolButton active={tool === 'alargar'} onClick={() => choose('alargar')} icon={<Maximize2 size={15} aria-hidden="true" />} label="Alargar" />
-          <ToolButton active={tool === 'recortar'} onClick={() => choose('recortar')} icon={<Scissors size={15} aria-hidden="true" />} label="Recortar" />
+          <ToolButton active={tool === 'alargar'} onClick={() => choose('alargar')} icon={<Maximize2 size={15} aria-hidden="true" />} label="Alargar"
+            disabledReason={extendable ? undefined : 'Aún no tienes vídeos ni imágenes listos para añadir'} />
+          <ToolButton active={tool === 'recortar'} onClick={() => choose('recortar')} icon={<Scissors size={15} aria-hidden="true" />} label="Recortar"
+            disabledReason={hasVideo ? undefined : 'Primero crea el vídeo de una escena; luego podrás recortarlo'} />
           <ToolButton active={tool === 'unir'} onClick={() => choose('unir')} icon={<Layers size={15} aria-hidden="true" />} label="Unir" />
           <ToolButton active={tool === 'voz'} onClick={() => choose('voz')} icon={<Mic size={15} aria-hidden="true" />} label="Voz y música" />
         </div>
@@ -195,28 +212,11 @@ export function EstudioProjectStage({ projectId, pieces, onClose, onChanged }: {
       ) : null}
       {notice ? <p className="estudio-project-notice" role="status">{notice}</p> : null}
 
-      <ol className="estudio-project-scenes">
-        {scenes.map(s => {
-          const thumb = sceneMedia(s);
-          return (
-            <li key={s.id}>
-              <button type="button" className={clsx('estudio-project-scene', s.id === scene?.id && 'is-selected')}
-                aria-current={s.id === scene?.id ? 'true' : undefined} onClick={() => setSceneId(s.id)}>
-                <span className="estudio-project-thumb" aria-hidden="true">
-                  {thumb?.kind === 'image' ? <img src={thumb.url} alt="" loading="lazy" />
-                    : thumb ? <video src={`${thumb.url}#t=${s.trim?.inSec ?? 0.5}`} preload="metadata" muted playsInline />
-                      : <Icon name={s.state === 'creandose' ? 'loader' : 'video'} size={20} />}
-                </span>
-                <span className="estudio-project-scene-text">
-                  <strong>{s.position} · {s.title}</strong>
-                  <small>{sceneState(s)}</small>
-                  {s.elements.length ? <small className="estudio-project-scene-elements">{s.elements.map(e => e.name).join(' · ')}</small> : null}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+      <EstudioProjectScenes project={project} selectedId={scene?.id} busy={busy} thumbOf={sceneMedia} stateOf={sceneState}
+        onSelect={setSceneId}
+        onReorder={ids => run(() => reorderEstudioScenes(project.id, ids), 'Orden guardado. Así irán al unir las escenas.')}
+        onEdit={(id, fields) => run(() => editEstudioScene(project.id, id, fields), 'Escena guardada.')}
+        onCreate={createScene} />
 
       {lastMontage ? (
         <div className="estudio-project-montage">
@@ -229,9 +229,12 @@ export function EstudioProjectStage({ projectId, pieces, onClose, onChanged }: {
   );
 }
 
-function ToolButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
+function ToolButton({ active, onClick, icon, label, disabledReason }: {
+  active: boolean; onClick: () => void; icon: React.ReactNode; label: string; disabledReason?: string;
+}) {
   return (
-    <button type="button" className={clsx('estudio-secondary', active && 'is-active')} aria-pressed={active} onClick={onClick}>
+    <button type="button" className={clsx('estudio-secondary', active && 'is-active')} aria-pressed={active} onClick={onClick}
+      disabled={!!disabledReason} title={disabledReason}>
       {icon} {label}
     </button>
   );
@@ -247,11 +250,12 @@ function ScenePreview({ scene, media, vertical }: { scene?: EstudioProjectScene;
     if (video && trim && video.currentTime >= trim.outSec) { video.pause(); video.currentTime = trim.inSec; }
   };
   return (
-    <div className={clsx('estudio-stage-player', 'estudio-project-preview', vertical && 'is-vertical')}>
+    <div className={clsx('estudio-stage-player', 'estudio-project-preview', vertical && 'is-vertical', !media && 'is-empty')}>
       {media?.kind === 'image' ? <img className="estudio-media" src={media.url} alt={scene?.title ?? ''} />
         : media ? <video ref={ref} className="estudio-media" src={media.url} controls playsInline preload="auto"
           aria-label={scene?.title} onLoadedMetadata={onLoaded} onTimeUpdate={onTime} />
-          : <p className="estudio-project-empty">{scene ? `Escena ${scene.position} · ${scene.title}: ${sceneState(scene)}` : 'Este proyecto aún no tiene escenas.'}</p>}
+          : <p className="estudio-project-empty">{scene ? `Escena ${scene.position} · ${scene.title}: ${sceneState(scene)}.` : 'Este proyecto aún no tiene escenas.'}
+            {scene && scene.state !== 'creandose' ? <small>Pulsa «Crear esta escena» debajo y Uony te la prepara en el chat.</small> : null}</p>}
       {scene && media ? <span className="estudio-project-caption">Escena {scene.position} · {scene.title}</span> : null}
     </div>
   );

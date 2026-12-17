@@ -1,5 +1,7 @@
 import { Projects } from './Projects';
-import { closeAccountMenu, closeNavDrawer, startNewThread } from '../../hooks/actions';
+import { MessagesSquare } from 'lucide-react';
+import { closeAccountMenu, closeNavDrawer, startNewThread, toggleNavDrawer } from '../../hooks/actions';
+import '../../styles/nav-edge-tab.css';
 import { useUiStore } from '../../hooks/uiStore';
 import { CloseIcon, PlusIcon } from '../ShellIcons';
 import { RecentThreads } from './NavLists';
@@ -8,6 +10,11 @@ export function NavDrawer() {
   const open = useUiStore(state => state.navOpen);
   return (
     <>
+      {/* 17-12-2026 (dueño): pestañita discreta en el borde izquierdo para abrir los hilos desde cualquier pantalla. */}
+      <button type="button" className="nav-edge-tab" aria-label="Abrir hilos" title="Hilos" aria-controls="nav-drawer"
+        aria-expanded={open} hidden={open} onClick={event => toggleNavDrawer(event.currentTarget)}>
+        <MessagesSquare size={16} strokeWidth={1.8} aria-hidden="true" />
+      </button>
       <div className="nav-drawer-scrim" id="nav-drawer-scrim" hidden={!open} onClick={() => closeNavDrawer()} />
       <aside className="nav-drawer" id="nav-drawer" role="dialog" aria-modal="true" aria-labelledby="nav-drawer-title" hidden={!open}>
         <div className="nav-drawer-head">

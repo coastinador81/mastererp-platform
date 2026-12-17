@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import clsx from 'clsx';
-import { Plus, Users } from 'lucide-react';
-import { useNavigate } from 'react-router';
+import { CheckSquare, Plus, Trash2, Users } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router';
 import type { EstudioClipClient } from '../../api/estudioClip';
 import {
   ESTUDIO_ELEMENT_LABELS, ESTUDIO_ELEMENT_TYPES, estudioElementHandle, estudioPhotoCount, httpEstudioElementsClient,
@@ -26,7 +26,7 @@ const TABS: readonly Tab[] = ['all', ...ESTUDIO_ELEMENT_TYPES];
 const tabLabel = (tab: Tab) => (tab === 'all' ? 'Todos' : ESTUDIO_ELEMENT_LABELS[tab].many);
 
 /** Estado de la navegación al pasar de Elementos a un vídeo de la Biblioteca. */
-export interface EstudioNavigationState { estudioVideo?: string }
+export interface EstudioNavigationState { estudioVideo?: string; openElement?: string }
 
 /**
  * Vista de Elementos del Estudio (/espacio/estudio/elementos), paso 4.1 del boceto v3: la Biblioteca a la izquierda
@@ -38,15 +38,21 @@ export function EstudioElementsView({ client, elementsClient = httpEstudioElemen
   elementsClient?: EstudioElementsClient;
 }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const library = useEstudioLibrary();
   const elements = useEstudioElements(elementsClient);
   const [creating, setCreating] = useState(false);
   const [tab, setTab] = useState<Tab>('all');
   // Elemento abierto, por su id: si deja de estar en la lista (otra cuenta, recarga), la ficha se cierra sola.
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>((location.state as EstudioNavigationState | null)?.openElement ?? null);
   const open = elements.elements.find(element => element.id === openId);
   const cloud = useGoogleCloudReturn();
   // Con la ficha abierta la conversación no se puede usar: se cierra y se abre la tarjeta de Google junto al Estudio.
+  // 17-12-2026 (dueño): desde Elementos se vuelve a donde estaba; si entró directo, a la pantalla del Estudio.
+  const back = () => {
+    if (window.history.length > 1 && (window.history.state as { idx?: number } | null)?.idx) navigate(-1);
+    else navigate('/espacio/estudio');
+  };
   const connectCloud = () => { setOpenId(null); openGoogleConnection(); setChatPanel(true); };
 
   return (
@@ -54,9 +60,9 @@ export function EstudioElementsView({ client, elementsClient = httpEstudioElemen
       <h1 className="sr-only">Estudio</h1>
       <EstudioLibraryPane library={library} elements={elements} client={client} elementsActive
         onSelect={key => navigate('/espacio/estudio', { state: { estudioVideo: key } satisfies EstudioNavigationState })}
-        onNewElement={() => setCreating(true)} />
+        onNewElement={() => setCreating(true)} onBack={back} />
       <EstudioElementsPanel state={elements} tab={tab} onTab={setTab} onNew={() => setCreating(true)} onOpen={element => setOpenId(element.id)}
-        cloudReturns={cloud.returns} />
+        cloudReturns={cloud.returns} onRemove={elementsClient.remove} />
       {open ? <EstudioElementViewer key={open.id} element={open} client={elementsClient} cloud={cloud} onConnect={connectCloud}
         onClose={() => setOpenId(null)} onChanged={elements.reload} /> : null}
       {creating ? (
@@ -71,7 +77,7 @@ export function EstudioElementsView({ client, elementsClient = httpEstudioElemen
 }
 
 /** Centro de la vista: cabecera, pestañas por tipo con su contador, rejilla de tarjetas y nota sobre el parecido. */
-export function EstudioElementsPanel({ state, tab, onTab, onNew, onOpen, cloudReturns = 0 }: {
+export function EstudioElementsPanel({ state, tab, onTab, onNew, onOpen, cloudReturns = 0, onRemove }: {
   state: EstudioElementsState;
   tab: Tab;
   onTab: (tab: Tab) => void;
@@ -80,7 +86,30 @@ export function EstudioElementsPanel({ state, tab, onTab, onNew, onOpen, cloudRe
   onOpen: (element: EstudioElement) => void;
   /** Veces que la conexión de Google ha vuelto a estar lista: las portadas que no se veían se piden otra vez. */
   cloudReturns?: number;
+  /** 17-12-2026 (dueño): seleccionar varios elementos y borrarlos de una vez. */
+  onRemove?: (elementId: string) => Promise<void>;
 }) {
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [confirm, setConfirm] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const togglePick = (id: string) => setPicked(current => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const stopPicking = () => { setPicking(false); setPicked(new Set()); setConfirm(false); setRemoveError(null); };
+  const removePicked = async () => {
+    if (!onRemove || !picked.size) return;
+    setRemoving(true); setRemoveError(null);
+    const results = await Promise.allSettled([...picked].map(id => onRemove(id)));
+    setRemoving(false);
+    state.reload();
+    const failedCount = results.filter(result => result.status === 'rejected').length;
+    if (failedCount) { setRemoveError(failedCount === 1 ? 'No se ha podido borrar 1 elemento. Inténtalo de nuevo.' : `No se han podido borrar ${failedCount} elementos. Inténtalo de nuevo.`); setConfirm(false); return; }
+    stopPicking();
+  };
   const tabs = useRef<Record<string, HTMLButtonElement | null>>({});
   const { elements, loading, failed, reload } = state;
   const count = (option: Tab) => (option === 'all' ? elements.length : elements.filter(element => element.type === option).length);
@@ -120,7 +149,10 @@ export function EstudioElementsPanel({ state, tab, onTab, onNew, onOpen, cloudRe
       <ul className="estudio-elements-grid">
         {shown.map(element => (
           <li key={element.id}>
-            <button type="button" className="estudio-element-card" aria-haspopup="dialog" onClick={() => onOpen(element)}>
+            <button type="button" className={clsx('estudio-element-card', picking && 'is-picking', picked.has(element.id) && 'is-picked')}
+              aria-haspopup={picking ? undefined : 'dialog'} aria-pressed={picking ? picked.has(element.id) : undefined}
+              onClick={() => (picking ? togglePick(element.id) : onOpen(element))}>
+              {picking ? <span className="estudio-element-check" aria-hidden="true">{picked.has(element.id) ? '✓' : ''}</span> : null}
               <EstudioElementCover element={element} cloudReturns={cloudReturns} />
               {/* El espacio separa nombre y tipo al leer el botón en voz alta; en pantalla no ocupa. */}
               <strong>{element.name}</strong>{' '}
@@ -141,10 +173,33 @@ export function EstudioElementsPanel({ state, tab, onTab, onNew, onOpen, cloudRe
           <h2 id="estudio-elements-title">Elementos</h2>
           <p>Personajes, productos u objetos y lugares con tus fotos. Cítalos en el chat con @ y salen siempre iguales.</p>
         </div>
+        {onRemove && elements.length ? (
+          <button type="button" className={clsx('estudio-secondary', picking && 'is-active')} aria-pressed={picking}
+            onClick={() => (picking ? stopPicking() : setPicking(true))}>
+            <CheckSquare size={15} strokeWidth={1.8} aria-hidden="true" /> {picking ? 'Cancelar' : 'Seleccionar'}
+          </button>
+        ) : null}
         <button type="button" className="estudio-elements-new" onClick={onNew}>
           <Plus size={16} strokeWidth={1.8} aria-hidden="true" /> Nuevo elemento
         </button>
       </header>
+      {picking ? (
+        <div className="estudio-elements-pickbar" role="toolbar" aria-label="Elementos seleccionados">
+          <span>{picked.size === 1 ? '1 seleccionado' : `${picked.size} seleccionados`}</span>
+          {confirm ? (
+            <>
+              <span className="estudio-elements-pickbar-ask">¿Borrar {picked.size === 1 ? 'este elemento' : `estos ${picked.size} elementos`} y sus fotos? No se puede deshacer.</span>
+              <button type="button" className="estudio-danger" disabled={removing} onClick={() => void removePicked()}>{removing ? 'Borrando…' : 'Sí, borrar'}</button>
+              <button type="button" className="estudio-secondary" disabled={removing} onClick={() => setConfirm(false)}>No</button>
+            </>
+          ) : (
+            <button type="button" className="estudio-danger" disabled={!picked.size} onClick={() => setConfirm(true)}>
+              <Trash2 size={15} strokeWidth={1.8} aria-hidden="true" /> Borrar
+            </button>
+          )}
+          {removeError ? <span role="alert" className="estudio-elements-pickbar-error">{removeError}</span> : null}
+        </div>
+      ) : null}
       <div className="estudio-elements-tabs" role="tablist" aria-label="Tipos de elemento" onKeyDown={onKey}>
         {TABS.map(option => (
           <button key={option} ref={node => { tabs.current[option] = node; }} type="button" role="tab" id={`estudio-tab-${option}`}

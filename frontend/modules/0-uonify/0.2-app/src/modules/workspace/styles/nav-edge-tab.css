@@ -1,0 +1,7 @@
+/* Pestaña de hilos en el borde izquierdo (17-12-2026): discreta, se asoma al pasar el cursor. */
+.nav-edge-tab { position: fixed; z-index: 60; top: 50%; left: 0; display: grid; place-items: center; width: 22px; height: 56px; padding: 0 0 0 2px; border: 1px solid #dde7f0; border-left: 0; border-radius: 0 10px 10px 0; background: #fbfdff; color: #5b7287; box-shadow: 4px 0 14px #173d6214; cursor: pointer; transform: translateY(-50%); transition: width .15s ease, color .15s ease, background .15s ease; }
+.nav-edge-tab:hover, .nav-edge-tab:focus-visible { width: 30px; background: #eef4fd; color: var(--blue, #1a73e8); }
+.nav-edge-tab:focus-visible { outline: 2px solid var(--blue, #1a73e8); outline-offset: 2px; }
+.nav-edge-tab[hidden] { display: none; }
+@media (max-width: 760px) { .nav-edge-tab { display: none; } }
+@media print { .nav-edge-tab { display: none; } }
