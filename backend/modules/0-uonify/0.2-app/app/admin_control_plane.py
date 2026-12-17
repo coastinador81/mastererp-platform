@@ -274,9 +274,9 @@ def _project_installation(remote, local):
                                    for e in remote.get('validation_evidence', [])],
             'plans': [{'id': str(p['id']), 'version': p['plan_version'], 'profile': p.get('profile'),
                        'status': _projected_plan_status(p, plans), 'optimisticVersion': p['version'],
-                       'createdAt': p['created_at'].isoformat()} for p in plans],
+                       'createdAt': p['created_at']} for p in plans],
             'runs': [{'id': str(r['id']), 'planId': str(r['plan_id']), 'attempt': r['attempt'],
                       'operationMode': r['operation_mode'], 'status': r['status'],
-                      'createdAt': r['created_at'].isoformat(),
-                      'finishedAt': r['finished_at'].isoformat() if r['finished_at'] else None,
+                      'createdAt': r['created_at'],
+                      'finishedAt': r['finished_at'] if r['finished_at'] else None,
                       'errorCode': r['error_code']} for r in runs]}

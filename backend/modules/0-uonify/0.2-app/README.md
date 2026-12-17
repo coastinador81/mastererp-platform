@@ -13,6 +13,8 @@ no aprueba planes, no materializa bindings y no ejecuta AWS. El contrato remoto
 conserva la idempotencia por versión del plan y rechaza versiones incompatibles.
 La ruta necesita publicar el backend Uonify antes de usarse en DEV.
 
+La consulta de instalaciones conserva las fechas ISO recibidas por JSON del control de MasterERP; solo convierte a ISO las fechas de la conexión SQL local. Esto permite consultar instalaciones que ya tienen planes o ejecuciones.
+
 ## Skills de Uony — 17 de diciembre de 2026
 
 Como en Claude: una skill es un `SKILL.md` (cabecera con `name`, `description` y, opcional, `title`; debajo, las
