@@ -31,4 +31,3 @@ def validate_company_profile(profile):
         raise HttpError(400, "Invalid company logo URL", code="invalid_request")
     if profile["primary_color"].strip() and not re.fullmatch(r"#[0-9A-Fa-f]{6}", profile["primary_color"].strip()):
         raise HttpError(400, "Invalid company color", code="invalid_request")
-
