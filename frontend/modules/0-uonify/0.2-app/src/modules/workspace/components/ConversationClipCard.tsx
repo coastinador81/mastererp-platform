@@ -35,7 +35,8 @@ const RESULT: EstudioResultState = {
  * aprobadas («Para crear», «Creando», resultado y la entrega honesta) con el título y la escena del propio turno.
  * `active`: es la tarjeta de vídeo más reciente del hilo (la última «Para crear», tenga precio o no). Solo ella tiene
  * «Crear», aunque el cliente escriba después, mientras su precio valga (decisión del dueño del 02-12-2026, opción (a)
- * de H1): solo su clic crea el vídeo; si escribe «sí», no se crea nada y Uony le recuerda que pulse «Crear». Si ese
+ * de H1). Desde el 17-12-2026 (dueño) un «sí» escrito al precio también vale: la respuesta de Uony trae la aprobación y
+ * la tarjeta hace sola lo mismo que «Crear» (useChatClip, model/estudioApproval). Si ese
  * clic falla sin coste, su «Reintentar» sigue la misma regla. Las tarjetas de vídeo anteriores conservan su precio, sin
  * «Crear» ni «Reintentar». `last`: está en el último mensaje del hilo. El resto de acciones (las del vídeo terminado,
  * el «Cambiar» de los avisos y «Comprobar de nuevo» como botón sólido) sigue la regla del resto de tarjetas del

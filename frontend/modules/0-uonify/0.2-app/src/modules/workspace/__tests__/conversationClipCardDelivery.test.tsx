@@ -132,7 +132,7 @@ it('la tarjeta llega con el turno y su «Crear» autoriza y confirma en el hilo 
   expect(useWorkspaceStore.getState().threads[0].messages.at(-1)?.estudioCard).toMatchObject({ quoteId: QUOTE });
 });
 
-it('un «Sí, créalo» escrito no crea nada: la tarjeta sigue con su precio y su «Crear», y solo el clic autoriza y confirma', async () => {
+it('un «Sí, créalo» sin aprobación de Uony en la respuesta no crea nada: la tarjeta sigue con su precio y su «Crear», y solo el clic autoriza y confirma', async () => {
   const { clipPosts } = clipRoutes();
   mount();
   deliver(card());
@@ -147,6 +147,24 @@ it('un «Sí, créalo» escrito no crea nada: la tarjeta sigue con su precio y s
   // Un «sí» escrito nunca abre la puerta del dinero: ni authorize ni confirmations hasta el clic.
   expect(clipPosts()).toEqual([]);
   fireEvent.click(within(plan).getByRole('button', { name: 'Crear' }));
+  expect(await screen.findByRole('region', { name: 'Creando: Taza humeante al amanecer' })).toBeInTheDocument();
+  expect(clipPosts()).toEqual([`${BASE}/quotes/${QUOTE}/authorize`, `${BASE}/confirmations`]);
+});
+
+it('17-12-2026: si el cliente aprueba el precio en el chat, la tarjeta se crea sola, con la misma ruta que «Crear»', async () => {
+  const { clipPosts } = clipRoutes();
+  mount();
+  deliver(card());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Crear' })).toBeEnabled());
+  // Uony reconoce el «sí» y la respuesta del turno trae la aprobación de esa cotización.
+  const epoch = useWorkspaceStore.getState().historyEpoch;
+  act(() => {
+    ensureDurablePrompt(ACCOUNT, epoch, 'r2', THREAD, 'Sí, adelante', 'auto', 'medium');
+    showDurablePending(ACCOUNT, epoch, 'r2', THREAD);
+  });
+  act(() => settleDurableRequest(ACCOUNT, epoch, { requestId: 'r2', threadId: THREAD, status: 'success',
+    response: { reply: 'Perfecto, la pongo en marcha.', model: 'gemini-3.5-flash', effort: 'medium',
+      estudioApproval: { quoteIds: [QUOTE] } } }));
   expect(await screen.findByRole('region', { name: 'Creando: Taza humeante al amanecer' })).toBeInTheDocument();
   expect(clipPosts()).toEqual([`${BASE}/quotes/${QUOTE}/authorize`, `${BASE}/confirmations`]);
 });

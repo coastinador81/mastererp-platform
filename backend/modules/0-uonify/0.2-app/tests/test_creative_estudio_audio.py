@@ -258,7 +258,7 @@ def test_progress_lists_the_pieces_in_order_with_spanish_states_and_no_internals
     result = tools.call({})
     assert result == {'count': 2, 'pieces': [
         {'order': 1, 'kind': 'imagen', 'state': 'lista y guardada en su Drive'},
-        {'order': 2, 'kind': 'música', 'state': 'esperando que pulse «Crear»'}]}
+        {'order': 2, 'kind': 'música', 'state': 'esperando su aprobación (un sí en el chat o «Crear»)'}]}
     assert db.queries[0][1][1] == f'estudio-clip:{CHAT_THREAD}' or db.queries[0][1][1].endswith(CHAT_THREAD)
     assert 'lyria' not in str(result) and 'q1' not in str(result)
     assert tools.call({'x': 1})['error'] == 'invalid_tool'

@@ -17,6 +17,8 @@ export interface LiveReply {
   productProposal?: unknown;
   /** Tarjeta «Para crear» del vídeo desde texto (solo si el turno lo cotizó); se valida con estudioCardOf. */
   estudioCard?: unknown;
+  /** Aprobar por chat (17-12-2026): las tarjetas cuyo precio el cliente aceptó por escrito en este turno. */
+  estudioApproval?: unknown;
   skills?: unknown;
 }
 

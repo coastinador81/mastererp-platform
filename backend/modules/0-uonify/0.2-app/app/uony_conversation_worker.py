@@ -66,6 +66,7 @@ ADK_ALLOWED_TOOLS = frozenset({
     'prepare_shot_video',  # Vídeo de un plano desde su imagen (10-12): igual que la imagen.
     'prepare_montage',  # Montaje de las piezas listas (11-12): tarjeta «Para montar» en finish(), sin coste.
     'get_estudio_progress',  # Piloto automático (10-12): lectura de las piezas del hilo.
+    'approve_estudio_pieces',  # Aprobar por chat (17-12): lee y anota; el «Crear» lo hace el navegador del cliente.
     'list_estudio_photos',  # Fotos del cliente como referencia (11-12): solo lectura.
     'list_estudio_elements',  # Elementos del Estudio (@nombre) como referencia (11-12): solo lectura.
     # Proyectos con escenas (11-12): validan o leen; guardan en finish() bajo el lease, sin coste.
@@ -257,6 +258,7 @@ class ConversationWorker:
                         context.shot_video.enable(self.settings,user)  # Plano desde imagen: solo por escrito.
                         context.montage.enable(self.settings,user)  # Montaje: solo por escrito.
                         context.estudio_progress.enable(self.settings,user)  # Piloto automático: lectura.
+                        context.estudio_approval.enable(self.settings,user)  # Aprobar por chat (17-12).
                         context.estudio_photos.enable(self.settings,user)  # Fotos del cliente: lectura.
                         attach_photos(c,user,history,context.estudio_photos,body.photoIds)  # Uony ve las fotos del «+».
                         context.estudio_projects.enable(self.settings,user)  # Proyectos con escenas.
