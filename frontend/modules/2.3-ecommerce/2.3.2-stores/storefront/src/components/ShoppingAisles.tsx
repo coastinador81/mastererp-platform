@@ -43,19 +43,10 @@ function Aisles({ principal }: { principal: ReactNode }) {
     const element = pager.current;
     element?.scrollTo({left: index * element.clientWidth, behavior: reduced ? 'instant' : 'smooth'});
   }, [index, reduced]);
-  const openSection = (slug: string) => {
-    const target = document.getElementById(`shopping-category-${slug}`);
-    target?.scrollIntoView({behavior: reduced ? 'instant' : 'smooth', block:'start', inline:'nearest'});
-    target?.focus({preventScroll:true});
-  };
   useEffect(() => {
     const active = groups[index - 1];
     if (!subcategoria || !active?.sections.some(section => section.slug === subcategoria)) return;
-    const frame = requestAnimationFrame(() => {
-      const target = document.getElementById(`shopping-category-${subcategoria}`);
-      target?.scrollIntoView({behavior:reduced ? 'instant' : 'smooth', block:'start', inline:'nearest'});
-      target?.focus({preventScroll:true});
-    });
+    const frame = requestAnimationFrame(() => scrollToCategory(subcategoria, reduced));
     return () => cancelAnimationFrame(frame);
   }, [subcategoria, index, groups, reduced]);
   function select(next: number, focus = false) {
@@ -74,7 +65,8 @@ function Aisles({ principal }: { principal: ReactNode }) {
         aria-controls={`shopping-panel-${number}`} tabIndex={number === index ? 0 : -1} onClick={() => select(number)}>{tab.name}</button>)}</div>
       <button className="shopping-aisle-arrow" disabled={index === tabs.length - 1} onClick={() => select(index + 1)} aria-label="Pasillo siguiente">›</button>
     </nav>
-    <div className="shopping-aisle-pager" ref={pager} onScroll={() => {
+    <div className="shopping-aisle-pager" ref={pager} onScroll={event => {
+      if (event.target !== event.currentTarget) return;
       clearTimeout(timeout.current);
       timeout.current = setTimeout(() => {
         const element = pager.current;
@@ -96,8 +88,8 @@ function Aisles({ principal }: { principal: ReactNode }) {
               onClick={event => {
                 if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
-                if (subcategoria === section.slug) openSection(section.slug);
-                else router.setParams({subcategoria:section.slug});
+                scrollToCategory(section.slug, reduced);
+                if (subcategoria !== section.slug) router.setParams({subcategoria:section.slug});
               }}><span>{section.name}</span><span aria-hidden="true">›</span></a>)}
           </nav>} />
         <Products title="Destacados del pasillo" products={group.products.filter(product => product.available > 0).slice(0, 4)} />
@@ -150,4 +142,15 @@ function Banner({title, eyebrow, image, photo, description, navigation, alternat
 function Products({title, products}: {title:string; products:Product[]}) {
   if (!products.length) return null;
   return <div className="shopping-aisle-products"><h3>{title}</h3><div>{products.map(product => <ProductCard key={product.id} product={product} width="100%" compact />)}</div></div>;
+}
+
+
+/** Scroll only the vertical aisle, never its horizontal pager or the document. */
+function scrollToCategory(slug: string, reduced: boolean) {
+  const target = document.getElementById(`shopping-category-${slug}`);
+  const panel = target?.closest<HTMLElement>('.shopping-aisle-panel');
+  if (!target || !panel) return;
+  const top = panel.scrollTop + target.getBoundingClientRect().top - panel.getBoundingClientRect().top - 8;
+  panel.scrollTo({top:Math.max(0, top), behavior:reduced ? 'instant' : 'smooth'});
+  target.focus({preventScroll:true});
 }

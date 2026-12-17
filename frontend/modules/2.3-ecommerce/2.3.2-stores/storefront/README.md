@@ -783,3 +783,5 @@ Las cuatro subcategorías de cada pasillo alternan también azul/amarillo (azul,
 ### Gestos de cantidad en carrito
 
 En la primera pantalla, arrastrar una fila hacia arriba aumenta una unidad y hacia abajo disminuye una unidad (mínimo uno; para quitar, usar el bote rojo o arrastrar a la izquierda). Se respeta el límite de disponibilidad vigente. Cada gesto cambia una sola unidad al soltar; movimientos menores de 40 px o diagonales ambiguas no cambian cantidades. Los botones conservan su operación y no inician el gesto. Sobre la fila se reserva el movimiento táctil para estas acciones; se puede desplazar la página desde fuera de las filas. No cambia checkout ni persistencia de pedidos.
+
+Al pulsar una subcategoría del banner se desplaza únicamente el panel vertical del pasillo hasta su bloque, incluso al repetir la selección; no desplaza horizontalmente el carrusel ni la página exterior. Se mantiene el enlace y el parámetro para recarga/nueva pestaña.
