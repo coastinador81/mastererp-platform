@@ -1,8 +1,9 @@
 """Conexiones reutilizadas de la API (17-12-2026): una transacción por `with`, nada se arrastra a la siguiente."""
 import psycopg
 import pytest
-from app import database as database_module
+from app import database_pool as database_module
 from app.database import Database
+from app.database_pool import PooledDatabase
 
 
 def _pid(c):
@@ -20,7 +21,7 @@ def test_without_pool_each_connect_is_a_new_connection(environment):
 
 def test_pool_reuses_and_commits(environment):
     config, _, _ = environment
-    db = Database(config.database, pool_size=2)
+    db = PooledDatabase(config.database, pool_size=2)
     with db.connect() as c:
         first = _pid(c)
         c.execute('CREATE TABLE pool_probe (v int)')
@@ -32,7 +33,7 @@ def test_pool_reuses_and_commits(environment):
 
 def test_error_rolls_back_and_connection_comes_back_clean(environment):
     config, _, _ = environment
-    db = Database(config.database, pool_size=2)
+    db = PooledDatabase(config.database, pool_size=2)
     with db.connect() as c:
         c.execute('CREATE TABLE pool_probe (v int)')
     with pytest.raises(RuntimeError):
@@ -52,7 +53,7 @@ def test_error_rolls_back_and_connection_comes_back_clean(environment):
 
 def test_broken_or_closed_connection_is_not_reused(environment):
     config, _, _ = environment
-    db = Database(config.database, pool_size=2)
+    db = PooledDatabase(config.database, pool_size=2)
     with db.connect() as c:
         first = _pid(c)
     with Database(config.database).connect() as admin:
@@ -69,7 +70,7 @@ def test_broken_or_closed_connection_is_not_reused(environment):
 
 def test_pool_keeps_at_most_pool_size_idle(environment):
     config, _, _ = environment
-    db = Database(config.database, pool_size=1)
+    db = PooledDatabase(config.database, pool_size=1)
     with db.connect() as a, db.connect() as b:
         assert _pid(a) != _pid(b)
     assert len(db._idle) == 1

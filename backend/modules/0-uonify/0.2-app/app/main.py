@@ -23,7 +23,7 @@ from .onboarding_first_intent import routes as onboarding_first_intent_routes
 from .google_setup_routes import routes as google_setup_routes
 from .access import routes as access_routes
 from .subscription import routes as subscription_routes
-from .database import Database
+from .database_pool import PooledDatabase
 from .stripe_provider import StripeProvider
 from .billing_checkout import routes as checkout_routes
 from .google import GoogleProvider
@@ -111,7 +111,7 @@ async def private_responses(request: Request, call_next):
 
 def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uony=None, amazon=None, incidents=None, requirements=None, materials=None, billing_reports=None, live=None):
     # Conexiones reutilizadas solo en el proceso de la API (run.py fija el tamaño); los tests siguen sin pool.
-    database = Database(settings.database, pool_size=os.environ.get('UONIFY_API_DB_POOL', '0'))
+    database = PooledDatabase(settings.database, pool_size=os.environ.get('UONIFY_API_DB_POOL', '0'))
     stripe = stripe or StripeProvider(settings)
 
     @asynccontextmanager

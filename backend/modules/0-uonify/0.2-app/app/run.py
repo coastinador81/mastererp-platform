@@ -5,7 +5,7 @@ from .main import create_app
 from .settings import load_settings
 
 if __name__ == '__main__':
-    # Reutiliza hasta 12 conexiones a la base (abrir una cuesta ~80 ms de CPU; ver app/database.py).
+    # Reutiliza hasta 12 conexiones a la base (abrir una cuesta ~80 ms de CPU; ver app/database_pool.py).
     os.environ.setdefault('UONIFY_API_DB_POOL', '12')
     # Enable only content-free Uony phase measurements, never SDK/HTTP bodies.
     logging.basicConfig(level=logging.WARNING, format='%(asctime)s %(message)s')
