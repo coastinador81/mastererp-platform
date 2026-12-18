@@ -48,17 +48,14 @@
   overflow: hidden;
   border-radius: 11px;
 }
-.aisle-menu-card-media img,
-.aisle-menu-card-shade {
+.aisle-menu-card-media img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-.aisle-menu-card-media img {
   object-fit: cover;
   object-position: right center;
-}
-.aisle-menu-card-shade {
-  pointer-events: none;
+  /* Aisle artwork places its subjects on the right to leave room for banner text. */
+  transform: scale(1.6);
+  transform-origin: right center;
 }
