@@ -804,3 +804,5 @@ Validación del candidato integrado con dev: 103 pruebas aprobadas, typecheck co
 Se corrige además un punto y coma JSX inválido previamente presente en `AisleMenuCards.tsx`, sin cambiar su comportamiento.
 
 El + de la tarjeta del Pasillo 1 agrega directamente una unidad de la presentación mostrada mediante el flujo de carrito existente; no abre el modal. Imagen/nombre conservan la apertura de ficha. Se bloquea durante la operación o al alcanzar el stock. Verificado en navegador local: carrito de 0 a 1 y URL del pasillo conservada; no acredita despliegue.
+
+Menú hamburguesa móvil: panel lateral al 75% de ancho (máximo 390 px), dejando parte del home visible. Marca centrada arriba y botón de cierre independiente en la esquina. Se conservan las opciones, filtros, traducciones y accesos de pasillos existentes.
