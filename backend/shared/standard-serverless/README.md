@@ -84,3 +84,5 @@ El parser HTTP Standard conserva decimales antes de ejecutar comandos.
 `standard-journal-v1` prepara fragmentos inmutables y publica una revisión mediante CAS; lectores de una petición fijan esa revisión. Requiere coincidencia de protocolo, vínculo y versión en runtime y en todos sus consumidores. `direct-v1` sigue siendo el valor predeterminado. No hay compactación de historial: medir coste/latencia antes de activar. Copiar/restaurar la tabla completa, incluidos chunks, commits, recibos y runtime. No volver a binarios antiguos ni a SQL después de nuevas escrituras sin reconciliación.
 
 La sonda `standard.storage.probe` solo admite invocación directa IAM; rechaza eventos HTTP, comprueba conectividad y denegación entre particiones y no escribe datos. No reemplaza aceptación con sesión real.
+
+La consulta de nombres en ControlPlane valida cada UUID y enlaza el array como texto PostgreSQL (`%s::uuid[]`), porque db_connection registra listas Python como JSONB. No sustituir ese parámetro por una lista ni cambiar globalmente los adaptadores JSONB: los demás contratos dependen de ellos.

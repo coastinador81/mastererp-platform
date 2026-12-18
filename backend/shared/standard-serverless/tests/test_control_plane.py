@@ -31,3 +31,16 @@ class ControlPlaneTests(TestCase):
         self.connection.execute.return_value.fetchall.return_value = [{'id': self.actor, 'display_name': 'Canonical name'}]
         self.assertEqual(self.plane.names(self.tenant, [self.actor, other]), {self.actor: 'Canonical name', other: None})
         with self.assertRaises(PermissionError): self.plane.names(str(uuid4()), [self.actor])
+
+    def test_identity_array_is_text_even_when_lists_are_adapted_as_jsonb(self):
+        self.connection.execute.return_value.fetchall.return_value = []
+        self.plane.names(self.tenant, [self.actor])
+        query, values = self.connection.execute.call_args.args
+        self.assertIn('%s::uuid[]', query)
+        self.assertEqual(values, ('{' + self.actor + '}',))
+        self.connection.reset_mock()
+        self.assertEqual(self.plane.names(self.tenant, []), {})
+        self.connection.execute.assert_not_called()
+        with self.assertRaises(ValueError):
+            self.plane.names(self.tenant, ['malformed,uuid}'])
+        self.connection.execute.assert_not_called()

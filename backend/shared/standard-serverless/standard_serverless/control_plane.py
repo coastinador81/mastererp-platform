@@ -34,10 +34,15 @@ class ControlPlane:
         if str(tenant) != self.tenant:
             raise PermissionError('Identity scope differs')
         identifiers = [str(UUID(str(value))) for value in identifiers]
+        if not identifiers:
+            return {}
+        # db_connection registers Python lists as JSONB. Bind a UUID-only array
+        # literal as text so PostgreSQL can cast it without the JSONB dumper.
+        uuid_array = '{' + ','.join(identifiers) + '}'
         # Respect identity RLS. A user hidden by the control plane has no visible
         # name; never take an identity label from an operational snapshot.
         rows = self.connection.execute(
-            'SELECT id,display_name FROM plataforma.users WHERE id=ANY(%s::uuid[])', (identifiers,)).fetchall()
+            'SELECT id,display_name FROM plataforma.users WHERE id=ANY(%s::uuid[])', (uuid_array,)).fetchall()
         visible = {str(row['id']): row['display_name'] for row in rows}
         return {identifier: visible.get(identifier) for identifier in identifiers}
 
