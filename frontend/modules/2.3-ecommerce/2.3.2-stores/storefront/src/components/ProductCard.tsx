@@ -197,9 +197,11 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       {presentation && <Text style={{fontSize:7,lineHeight:8,color:colors.muted}} numberOfLines={1}>{presentation}</Text>}
     </Pressable>
     <Text style={{color:'#0064A4',fontSize:11,lineHeight:13,fontWeight:'700'}}>{money(price)}</Text>
-    <Pressable hitSlop={8} onPress={event=>{event.stopPropagation();openProduct();}} accessibilityRole="button" accessibilityLabel={`Elegir presentación de ${name}`}
-      style={{position:'absolute',top:1,right:1,width:18,height:18,borderRadius:9,backgroundColor:'#FFC928',alignItems:'center',justifyContent:'center'}}>
-      <Ionicons name="add" size={13} color="#0064A4" />
+    <Pressable ref={addButtonRef} hitSlop={8} onPress={addOne} disabled={!available || adding || cartQuantity>=stock}
+      accessibilityRole="button" accessibilityLabel={`Agregar ${name} ${presentation || ''} al carrito`}
+      accessibilityState={{disabled:!available || adding || cartQuantity>=stock,busy:adding}}
+      style={{position:'absolute',top:1,right:1,width:18,height:18,borderRadius:9,backgroundColor:!available || cartQuantity>=stock ? '#e6e9e5' : '#FFC928',alignItems:'center',justifyContent:'center'}}>
+      {adding ? <ActivityIndicator size="small" color="#0064A4" /> : <Ionicons name="add" size={13} color="#0064A4" />}
     </Pressable>
   </View>;
 
