@@ -808,3 +808,5 @@ El + de la tarjeta del Pasillo 1 agrega directamente una unidad de la presentaci
 Menú hamburguesa móvil: panel lateral al 75% de ancho (máximo 390 px), dejando parte del home visible. Marca centrada arriba y botón de cierre independiente en la esquina. Se conservan las opciones, filtros, traducciones y accesos de pasillos existentes.
 
 Corrección del menú de pasillos: `aisleDrawer` también queda al 75% (máximo 330 px), alineado al borde izquierdo. El antiguo ancho del 100% anulaba la regla general del panel. Se conservan navegación, traducciones y accesos existentes.
+
+Ajuste posterior del propietario: menú general y menú de pasillos al 90% de ancho, con máximo 396 px para el shell móvil de 440 px. Conserva marca centrada y cierre independiente; sustituye el 75% anterior.
