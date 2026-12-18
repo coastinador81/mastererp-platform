@@ -103,3 +103,7 @@ internacional dentro del método existente. Una configuración bancaria heredada
 se conserva hasta pulsar Actualizar datos bancarios al formato internacional.
 El plazo automático de reserva no se publica como opción: aún no existe un
 proceso automático que cancele pedidos por vencimiento.
+
+### Favicon por tienda
+
+Configuración ofrece Favicon de la tienda separado del Logo de la empresa. Guarda branding.faviconUrl en la tienda y no modifica el perfil fiscal. Acepta PNG/WEBP hasta 2 MB; recomienda imagen cuadrada de 32 o 64 px. Reutiliza la subida firmada existente con purpose=favicon y una clave tenant/empresa/tienda/favicon independiente. Salas y el storefront compartido actualizan el link icon del navegador al cargar el catálogo; solo se admiten URLs HTTPS. Requiere publicar Ecommerce y ambos frontends; guardar fuente no acredita despliegue.

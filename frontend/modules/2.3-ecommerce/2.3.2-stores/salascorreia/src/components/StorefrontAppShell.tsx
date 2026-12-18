@@ -1,3 +1,4 @@
+import { StorefrontFavicon } from './StorefrontFavicon';
 import { usePathname, useGlobalSearchParams } from 'expo-router';
 import { useFloorEdgeSwipe } from './useFloorEdgeSwipe';
 import { shoppingFloors } from './ShoppingFloors';
@@ -35,6 +36,7 @@ export function StorefrontAppShell({ children }: PropsWithChildren) {
     }
   }, [checkoutBusy]);
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.shell}>
+    <StorefrontFavicon />
     <View ref={headerRef} pointerEvents={checkoutBusy ? 'none' : 'auto'} style={styles.header}>{demoCommerce ? <DemoCommerceHeader id={demoCommerce.id} /> : foodFloor ? <View style={{padding:20,backgroundColor:"#fff8ee"}}><Text style={{fontSize:22,color:"#794729"}}>{foodFloor.shop}</Text><Text style={{fontSize:11,color:"#794729"}}>{foodFloor.name} · Comercio de muestra</Text></View> : desktop ? <SalasDesktopHeader /> : <StoreHeader />}</View>
     <View ref={contentRef} style={styles.content}>{children}
       {Platform.OS === 'web' && storefrontConfig.domain === 'tienda-dev.uonify.com' && !assistantOpen && !checkoutBusy && !productOpen && <ScrollArrows root={contentRef} />}
