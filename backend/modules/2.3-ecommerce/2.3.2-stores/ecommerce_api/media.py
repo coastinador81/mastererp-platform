@@ -16,11 +16,14 @@ class StoreMedia:
         self.s3 = boto3.client("s3")
 
     def logo_upload_request(self, company_id: str, store_id: str, payload: dict) -> dict:
+        purpose = payload.get('purpose', 'logo')
+        if purpose not in ('logo', 'favicon'):
+            raise ValueError('Invalid media purpose')
         content_type, size = payload.get("content_type"), payload.get("size")
-        if content_type not in ALLOWED_TYPES or not isinstance(size, int) or not 1 <= size <= MAX_BYTES:
+        if content_type not in (ALLOWED_TYPES if purpose == 'logo' else {'image/png', 'image/webp'}) or not isinstance(size, int) or not 1 <= size <= MAX_BYTES:
             raise ValueError("Invalid logo")
         logo_id = str(uuid4())
-        key = f"storefront-media/{self.tenant_id}/{company_id}/{store_id}/logo/{logo_id}{ALLOWED_TYPES[content_type]}"
+        key = f"storefront-media/{self.tenant_id}/{company_id}/{store_id}/{purpose}/{logo_id}{ALLOWED_TYPES[content_type]}"
         upload = self.s3.generate_presigned_post(
             Bucket=self.bucket,
             Key=key,
