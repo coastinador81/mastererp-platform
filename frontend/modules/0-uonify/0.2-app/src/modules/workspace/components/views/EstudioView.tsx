@@ -96,6 +96,7 @@ export function EstudioView({ client, elementsClient = httpEstudioElementsClient
         onSelect={choose} onNewElement={() => setCreating(true)} selectedKey={project ? estudioProjectKey(project.id) : selected?.key} />
       {project ? (
         <EstudioProjectStage key={project.id} projectId={project.id} pieces={readyPieces}
+          version={`${project.updatedAt}|${project.state}|${project.progress.done}|${readyPieces.length}`}
           onClose={() => { setClosed(true); library.reloadProjects(); }} onChanged={library.reloadProjects} />
       ) : selected ? (
         <EstudioStage key={selected.key} entry={selected} view={views[selected.key]}

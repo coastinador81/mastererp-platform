@@ -1,4 +1,5 @@
 import { ApiError } from '@/shared/api/client';
+import { forgetSharedRead } from '../api/sharedRead';
 import {
   createEstudioElement, estudioElementOf, estudioElementServerError, estudioElementThumbUrl, estudioPhotoProblem,
   estudioPhotoProblemOf, listEstudioElements, readEstudioElementPhoto, validateEstudioElementDraft,
@@ -17,7 +18,7 @@ function respond(status: number, body: unknown) {
   return fetchMock;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); forgetSharedRead(); });
 
 it('lista solo los campos card-safe, ordenada por nombre', async () => {
   const fetchMock = respond(200, { elements: [

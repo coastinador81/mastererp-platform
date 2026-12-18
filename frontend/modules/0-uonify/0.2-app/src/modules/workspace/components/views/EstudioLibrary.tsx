@@ -7,6 +7,7 @@ import { deleteEstudioPiece, hiddenEstudioPieces, type EstudioClipClient } from 
 import { estudioProjectDetail, listEstudioProjects, type EstudioProjectHeader } from '../../api/estudioProjects';
 import { newConversation, setChatPanel } from '../../hooks/actions';
 import type { EstudioElementsState } from '../../hooks/estudioElements';
+import { useEstudioProjectsRefresh } from '../../hooks/estudioProjectsRefresh';
 import { useWorkspaceStore } from '../../hooks/workspaceStore';
 import {
   ESTUDIO_LIBRARY_FILTERS, estudioFilterMatches, estudioLibraryEntries, estudioMatches, estudioPieceKind, inEstudioLibrary,
@@ -78,6 +79,10 @@ export function useEstudioLibrary(): EstudioLibraryState {
       return { ...current, [key]: view };
     });
   }, []);
+
+  const messages = useMemo(() => threads.reduce((n, thread) => n + thread.messages.length, 0), [threads]);
+  const phases = entries.map(entry => views[entry.key]?.phase ?? '').join(',');
+  useEstudioProjectsRefresh(reloadProjects, messages, phases);
 
   const created = entries.filter(entry => inEstudioLibrary(views[entry.key]?.phase));
   const shown = created.filter(entry => estudioMatches(entry.plan, query)

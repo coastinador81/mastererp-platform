@@ -1,4 +1,5 @@
 import { api } from '@/shared/api/client';
+import { forgetSharedRead, sharedRead, withSignal } from './sharedRead';
 
 /**
  * Ajustes de la próxima pieza (boceto v3 de Estudio): lo que el cliente elige en el chat antes de pedirla.
@@ -57,19 +58,27 @@ function validModels(value: unknown): value is EstudioModels {
     typeof option?.id === 'string' && typeof option.name === 'string' && typeof option.purpose === 'string'));
 }
 
-export async function getEstudioNextPiece(signal?: AbortSignal): Promise<EstudioNextPiece> {
-  const data = await api.get<unknown>('/uony/estudio/next-piece', { signal });
-  return valid(data) ? data : DEFAULT_NEXT_PIECE;
+const NEXT_PIECE_PATH = '/uony/estudio/next-piece';
+const MODELS_PATH = '/uony/estudio/models';
+
+export function getEstudioNextPiece(signal?: AbortSignal): Promise<EstudioNextPiece> {
+  return withSignal(sharedRead(NEXT_PIECE_PATH, async () => {
+    const data = await api.get<unknown>(NEXT_PIECE_PATH);
+    return valid(data) ? data : DEFAULT_NEXT_PIECE;
+  }), signal);
 }
 
-export async function getEstudioModels(signal?: AbortSignal): Promise<EstudioModels | null> {
-  const data = await api.get<unknown>('/uony/estudio/models', { signal });
-  return validModels(data) ? data : null;
+export function getEstudioModels(signal?: AbortSignal): Promise<EstudioModels | null> {
+  return withSignal(sharedRead(MODELS_PATH, async () => {
+    const data = await api.get<unknown>(MODELS_PATH);
+    return validModels(data) ? data : null;
+  }), signal);
 }
 
 export async function saveEstudioNextPiece(value: EstudioNextPiece): Promise<EstudioNextPiece> {
   const { kind, aspect, model, duration, count = 1 } = value;
-  const data = await api.put<unknown>('/uony/estudio/next-piece', { kind, aspect, model, duration, count });
+  forgetSharedRead(NEXT_PIECE_PATH);
+  const data = await api.put<unknown>(NEXT_PIECE_PATH, { kind, aspect, model, duration, count });
   return valid(data) ? data : value;
 }
 

@@ -52,9 +52,11 @@ function sceneMedia(scene: EstudioProjectScene | undefined): { url: string; kind
  * la fila de escenas y las herramientas Alargar, Recortar, Unir y Voz y música. Todo se edita con el montaje de
  * Uonify y no tiene coste; crear un plano nuevo sigue siendo el «Crear» del cliente en el chat con Uony.
  */
-export function EstudioProjectStage({ projectId, pieces, onClose, onChanged }: {
+export function EstudioProjectStage({ projectId, pieces, version, onClose, onChanged }: {
   projectId: string;
   pieces: EstudioReadyPiece[];
+  /** 18-12-2026: cambia cuando la Biblioteca ve el proyecto distinto (Uony enlazó o terminó una escena): se relee. */
+  version?: string;
   onClose?: () => void;
   /** Tras cada cambio guardado: la Biblioteca vuelve a leer sus proyectos (escenas, duración y estado al día). */
   onChanged?: () => void;
@@ -76,6 +78,13 @@ export function EstudioProjectStage({ projectId, pieces, onClose, onChanged }: {
     void load(ctrl.signal);
     return () => ctrl.abort();
   }, [load]);
+
+  const shownVersion = useRef(version);
+  useEffect(() => {
+    if (shownVersion.current === version) return;
+    shownVersion.current = version;
+    void load();
+  }, [version, load]);
 
   // Mientras alguna escena se crea, se vuelve a leer sola (sin crear ni cobrar nada).
   const creating = project?.state === 'creandose';

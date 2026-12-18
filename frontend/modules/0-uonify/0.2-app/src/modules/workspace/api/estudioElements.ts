@@ -1,6 +1,7 @@
 import { ApiError, api } from '@/shared/api/client';
 import { apiUrl } from '@/shared/api/config';
 import { ESTUDIO_UPLOAD_MAX_MB } from './estudioUploads';
+import { forgetSharedRead, sharedRead, withSignal } from './sharedRead';
 
 /**
  * Elementos del Estudio, paso 4.1 (orden del dueño del 05-12-2026; veredicto del Consultor del mismo día):
@@ -96,8 +97,12 @@ export function estudioElementOf(value: unknown): EstudioElement | null {
 const byName = (a: EstudioElement, b: EstudioElement) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' });
 
 /** Lista de elementos del cliente, por nombre. Un solo elemento mal formado invalida la respuesta entera. */
-export async function listEstudioElements(signal?: AbortSignal): Promise<EstudioElement[]> {
-  const data = await api.get<{ elements?: unknown } | null>(PATH, { signal });
+export function listEstudioElements(signal?: AbortSignal): Promise<EstudioElement[]> {
+  return withSignal(sharedRead(PATH, readEstudioElements), signal);
+}
+
+async function readEstudioElements(): Promise<EstudioElement[]> {
+  const data = await api.get<{ elements?: unknown } | null>(PATH);
   if (!data || !Array.isArray(data.elements)) throw bad(data);
   const elements = data.elements.map(estudioElementOf);
   if (elements.some(element => element === null)) throw bad(data);
@@ -117,6 +122,7 @@ export async function createEstudioElement(draft: EstudioElementDraft, signal?: 
   body.append('type', draft.type);
   body.append('name', draft.name.trim());
   draft.files.forEach(file => body.append('files', file));
+  forgetSharedRead(PATH);
   const data = await api.post<{ element?: unknown } | null>(PATH, body, { signal });
   const element = estudioElementOf(data?.element);
   if (!element) throw bad(data);
@@ -180,6 +186,7 @@ export interface EstudioElementsClient {
 
 export async function updateEstudioElement(elementId: string, change: EstudioElementChange,
   signal?: AbortSignal): Promise<EstudioElement> {
+  forgetSharedRead(PATH);
   const data = await api.patch<{ element?: unknown } | null>(`${PATH}/${encodeURIComponent(elementId)}`, change, { signal });
   const element = estudioElementOf(data?.element);
   if (!element) throw bad(data);
@@ -187,6 +194,7 @@ export async function updateEstudioElement(elementId: string, change: EstudioEle
 }
 
 export async function removeEstudioElement(elementId: string, signal?: AbortSignal): Promise<void> {
+  forgetSharedRead(PATH);
   await api.delete(`${PATH}/${encodeURIComponent(elementId)}`, { signal });
 }
 
