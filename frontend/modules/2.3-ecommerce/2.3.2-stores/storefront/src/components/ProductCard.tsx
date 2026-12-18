@@ -18,7 +18,7 @@ import { lockProductDragScroll } from '../lock-product-drag-scroll';
 import { isUpwardCartGesture } from '../product-cart-gesture.mjs';
 
 // Let a vertical gesture belong to the native product/page scroll containers.
-export function ProductCard({ product, standaloneVariant, width, featured = false, compact = false, row = false, rowAccent, searchResult }: { product: Product; standaloneVariant?: ProductVariant; width: number | string; featured?: boolean; compact?: boolean; row?: boolean; rowAccent?: string; searchResult?: { favorite: boolean; toggleFavorite: () => void; ink: string } }) {
+export function ProductCard({ product, standaloneVariant, width, featured = false, compact = false, row = false, rowAccent, searchResult, banner = false }: { product: Product; standaloneVariant?: ProductVariant; width: number | string; featured?: boolean; compact?: boolean; row?: boolean; rowAccent?: string; banner?: boolean; searchResult?: { favorite: boolean; toggleFavorite: () => void; ink: string } }) {
   const router = useRouter();
   const { catalog, cart, add, setQuantity } = useStore();
   const feedback = useCartFeedback();
@@ -92,19 +92,20 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       setDragArmed(true);
       suppressProductTap();
       feedback.startDrag(holdPoint.current, image || undefined);
-      feedback.showToast(t("storefront.0844bd813b3da8b8064b"));
+      feedback.showToast(banner ? 'Suelta el producto sobre el carrito para agregarlo.' : t("storefront.0844bd813b3da8b8064b"));
     }, 480);
-  }, [available, feedback, image, suppressProductTap]);
+  }, [available, banner, feedback, image, suppressProductTap]);
   const endHold = useCallback(() => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
     holdTimer.current = null;
     releaseScroll.current?.();
     releaseScroll.current = null;
     setDragArmed(false);
+    if(banner)feedback.highlightCart(null);
     if (!dragging.current) {
       feedback.clearDrag();
     }
-  }, [feedback]);
+  }, [banner, feedback]);
   const cancelPendingHoldOnMove = useCallback((point: Parameters<typeof beginHold>[0]) => {
     if (dragArmed || dragging.current || !holdTimer.current) return;
     const touch = point.changedTouches?.[0] ?? point.touches?.[0];
@@ -125,14 +126,15 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     dragging.current = false;
     suppressProductTap();
     setDragArmed(false);
-    const flickedUp = isUpwardCartGesture(holdPoint.current, point);
+    const flickedUp = !banner && isUpwardCartGesture(holdPoint.current, point);
     void (flickedUp ? Promise.resolve(true) : feedback.isOverCart(point)).then(addToCart => {
       if (addToCart) performAdd(true);
     }).finally(() => {
       feedback.clearDrag();
+      if(banner)feedback.highlightCart(null);
       dropPending.current = false;
     });
-  }, [feedback, performAdd, suppressProductTap]);
+  }, [banner, feedback, performAdd, suppressProductTap]);
   useEffect(() => () => {
     releaseScroll.current?.();
     if (holdTimer.current) clearTimeout(holdTimer.current);
@@ -149,6 +151,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     onPanResponderMove: (_, gesture) => {
       suppressProductTap();
       feedback.moveDrag({ x: gesture.moveX, y: gesture.moveY });
+      if(banner)feedback.highlightCart({x:gesture.moveX,y:gesture.moveY});
     },
     onPanResponderRelease: (_, gesture) => {
       endHold();
@@ -176,6 +179,7 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
       if (!dragging.current) { dragging.current = true; setDragArmed(true); }
       suppressProductTap();
       feedback.moveDrag({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
+      if(banner)feedback.highlightCart({x:event.nativeEvent.pageX,y:event.nativeEvent.pageY});
     },
     onPointerUp: (event: { nativeEvent: { pageX: number; pageY: number; clientX?: number; clientY?: number } }) => {
       if (dragging.current) dropAtCart({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
@@ -183,6 +187,21 @@ export function ProductCard({ product, standaloneVariant, width, featured = fals
     },
     onPointerCancel: endHold,
   };
+
+  if (banner) return <View style={{width:width as ViewStyle['width'],position:'relative',backgroundColor:'#fffaf1',borderRadius:12,borderWidth:1,borderColor:'#e7e3dc',padding:1,gap:0}} {...dragResponder.panHandlers} {...dragPointerHandlers}
+    onTouchStart={event=>beginHold(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])}
+    onTouchMove={event=>cancelPendingHoldOnMove(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])} onTouchEnd={endHold} onTouchCancel={endHold}>
+    <Pressable style={{flex:1,minHeight:0}} onPress={openProduct} accessibilityRole="button" accessibilityLabel={`Ver ${name}, ${presentation || ''}, ${money(price)}`}>
+      <View style={{flex:1,minHeight:0}}><ProductImage uri={image} style={styles.image} resizeMode="contain" iconSize={32} /></View>
+      <Text style={{color:'#0064A4',fontSize:8,lineHeight:9,fontWeight:'600',marginTop:1}} numberOfLines={1}>{name}</Text>
+      {presentation && <Text style={{fontSize:7,lineHeight:8,color:colors.muted}} numberOfLines={1}>{presentation}</Text>}
+    </Pressable>
+    <Text style={{color:'#0064A4',fontSize:11,lineHeight:13,fontWeight:'700'}}>{money(price)}</Text>
+    <Pressable hitSlop={8} onPress={event=>{event.stopPropagation();openProduct();}} accessibilityRole="button" accessibilityLabel={`Elegir presentación de ${name}`}
+      style={{position:'absolute',top:1,right:1,width:18,height:18,borderRadius:9,backgroundColor:'#FFC928',alignItems:'center',justifyContent:'center'}}>
+      <Ionicons name="add" size={13} color="#0064A4" />
+    </Pressable>
+  </View>;
 
   if (searchResult) return <View style={[styles.searchCard, dragArmed && styles.dragArmed]} {...dragResponder.panHandlers} {...dragPointerHandlers} onTouchStart={event => beginHold(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])} onTouchMove={event => cancelPendingHoldOnMove(event.nativeEvent as unknown as Parameters<typeof beginHold>[0])} onTouchEnd={endHold} onTouchCancel={endHold}>
     <Pressable style={styles.searchImage} accessibilityRole="link" accessibilityLabel={`Ver ${name}`} onPress={openProduct}>

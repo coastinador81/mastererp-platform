@@ -787,3 +787,18 @@ En la primera pantalla, arrastrar una fila hacia arriba aumenta una unidad y hac
 Al pulsar una subcategoría del banner se desplaza únicamente el panel vertical del pasillo hasta su bloque, incluso al repetir la selección; no desplaza horizontalmente el carrusel ni la página exterior. Se mantiene el enlace y el parámetro para recarga/nueva pestaña.
 
 Al aumentar o disminuir una unidad mediante el gesto vertical, la fila muestra un temblor breve de 225 ms y hasta 2 px. No se reproduce al alcanzar el stock máximo, al intentar bajar del mínimo de una unidad ni con movimiento reducido activado. El efecto no cambia cantidades adicionales ni el gesto para eliminar.
+
+
+### Pasillo 1: banner móvil y logo principal
+
+El Pasillo 1 de Tu Mandaito usa la composición aportada por el propietario con el fondo ajustado al azul #0064A4. Conserva alto de 174 px, radio de 22 px y márgenes del pasillo. Se recorta el fino marco blanco del arte; no cambia el resto de pasillos. La tarjeta derecha se renderiza por separado y tapa el arroz/precio impresos: muestra datos reales del catálogo del nodo, con imagen ampliada, texto compacto y + amarillo pequeño superpuesto arriba a la derecha. Clic y + abren la ficha existente. Mantener 480 ms y arrastrar muestra el producto flotante; la tarjeta del banner exige soltar sobre el carrito, lo resalta al entrar y respeta presentación, stock y confirmación existentes. El movimiento previo mayor a 8 px cancela el inicio del arrastre para permitir scroll. Conserva accesos reales a los cuatro bloques de categoría.
+
+Sin selección administrativa publicada se usa el primer producto vendible del pasillo, sin precios ni identificadores fijos. Una selección explícita inválida o no disponible no se sustituye por otra. Se admite estado vacío y vigencia; la lectura propuesta es `configuration.aisleHighlights.despensa = {productId, imageUrl?, active, startsAt?, endsAt?}`. Admin no está implementado: acordar endpoint, permisos, versión/idempotencia y publicación/cache en Ecommerce → Tiendas → Configuración de banners, con tienda, pasillo, producto, imagen, inicio/fin y estado. No se simula guardado ni se modifica backend/SQL/AWS. `imageUrl` queda reservado: el arte aprobado es el asset local. Cambiar el producto desde Admin sigue pendiente.
+
+`PantryHero.tsx` y `pantry-hero.css` poseen la composición; `pantry-highlight.mjs` resuelve el producto. La modificación de ProductCard es optativa (`banner`), sin cambiar tarjetas de otros pasillos. El archivo `assets/aisles/despensa-tumandaito-blue-v2.png` es una edición del arte aportado para ajustar el azul; no contiene la ficha comprable. El precio ilustrativo de la imagen queda tapado por la tarjeta real.
+
+El logo principal usa el JPEG aportado en `public/tumandaito-logo-blue-v2.jpeg`, conservando 189 × 63 px y contain. Pie y fallbacks mantienen el recurso anterior.
+
+Validación del candidato integrado con dev: 103 pruebas aprobadas, typecheck correcto y ESLint sin caché sin errores. El build integrado se comprobó reutilizando dependencias existentes con una ruta watchFolders exclusiva de la copia de validación; ese ajuste no se publica. Se revisaron escritorio y móvil emulado durante la implementación y apertura del modal; el arrastre táctil completo y la revisión visual final tras los últimos ajustes siguen pendientes. El validador estructural conserva avisos del checkout (node_modules y divergencias entre capas), sin certificación funcional. Sin recursos AWS ni persistencia Admin nuevos.
+
+Se corrige además un punto y coma JSX inválido previamente presente en `AisleMenuCards.tsx`, sin cambiar su comportamiento.

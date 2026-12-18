@@ -13,7 +13,7 @@ export function AisleMenuCards({ aisles, onSelect }: { aisles: Aisle[]; onSelect
           <span className="aisle-menu-card-media" aria-hidden="true">
             <img src={aisleBanners[id]} alt="" draggable={false} />
           </span>
-        </button>;
+        </button>
       ))}
     </div>
   </section>;

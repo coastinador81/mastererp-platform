@@ -6,6 +6,8 @@ import { shoppingAisles } from '../shopping-aisles.mjs';
 import { aisleBanners } from '../aisle-banners';
 import { subcategoryBanners } from '../subcategory-banners';
 import { ProductCard } from './ProductCard';
+import { PantryHero } from './PantryHero';
+import { isTumandaitoStore } from './StoreWordmark';
 import { ProductImage } from './ProductImage';
 import { useReducedMotion } from './useReducedMotion';
 import type { Product } from '../types';
@@ -54,7 +56,7 @@ function Aisles({ principal }: { principal: ReactNode }) {
     router.setParams({pasillo: tabs[safe].id, subcategoria: undefined});
     if (focus) document.getElementById(`shopping-tab-${safe}`)?.focus();
   }
-  return <div className="shopping-aisles" style={{'--aisle-primary':brand.primary, '--aisle-on-primary':brand.onPrimary,
+  return <div className={`shopping-aisles${index === 1 && isTumandaitoStore(catalog?.store.name || '') ? ' shopping-aisles--pantry' : ''}`} style={{'--aisle-primary':brand.primary, '--aisle-on-primary':brand.onPrimary,
     '--aisle-secondary':brand.secondary, '--aisle-on-secondary':brand.onSecondary, '--aisle-soft':brand.primarySoft, '--aisle-ink':brand.primaryInk} as CSSProperties}>
     <nav className="shopping-aisles-navigation" aria-label="Navegación de pasillos">
       <button className="shopping-aisle-arrow" disabled={index === 0} onClick={() => select(index - 1)} aria-label="Pasillo anterior">‹</button>
@@ -80,7 +82,7 @@ function Aisles({ principal }: { principal: ReactNode }) {
       </section>
       {groups.map((group, offset) => <section key={group.id} id={`shopping-panel-${offset + principalIndex + 1}`} className="shopping-aisle-panel"
         role="tabpanel" aria-labelledby={`shopping-tab-${offset + principalIndex + 1}`} inert={index !== offset + principalIndex + 1}>
-        <Banner variant="hero" alternate={offset % 2 === 1} eyebrow={`Pasillo ${String(offset + 1).padStart(2, '0')}`} title={group.name} photo={aisleBanners[group.id]}
+        <Banner pantryProducts={group.id === 'despensa' && isTumandaitoStore(catalog?.store.name || '') ? group.products : undefined} variant="hero" alternate={offset % 2 === 1} eyebrow={`Pasillo ${String(offset + 1).padStart(2, '0')}`} title={group.name} photo={aisleBanners[group.id]}
           navigation={<nav className="shopping-banner-links" aria-label={`Subcategorías de ${group.name}`}>
             {group.sections.map(section => <a key={section.slug}
               href={`/?pasillo=${encodeURIComponent(group.id)}&subcategoria=${encodeURIComponent(section.slug)}`}
@@ -104,9 +106,10 @@ function Aisles({ principal }: { principal: ReactNode }) {
     <span className="shopping-aisle-announcement" aria-live="polite">{tabs[index].name}</span>
   </div>;
 }
-function Banner({title, eyebrow, image, photo, description, navigation, alternate = false, variant = 'category'}: {
-  title:string; eyebrow:string; image?:string; photo?:string; description?:string; navigation?:ReactNode; alternate?:boolean; variant?:'hero'|'category';
+function Banner({title, eyebrow, image, photo, description, navigation, pantryProducts, alternate = false, variant = 'category'}: {
+  title:string; eyebrow:string; image?:string; photo?:string; description?:string; navigation?:ReactNode; pantryProducts?:Product[]; alternate?:boolean; variant?:'hero'|'category';
 }) {
+  if (pantryProducts) return <PantryHero products={pantryProducts} navigation={navigation} />;
   if (photo) return <div className={`shopping-aisle-banner shopping-aisle-banner--photographic${variant === 'category' ? ' shopping-aisle-banner--subcategory shopping-aisle-banner--brand-category' : ' shopping-aisle-banner--with-links'}${alternate ? ' shopping-aisle-banner--alternate' : ''}`}>
     <img className="shopping-banner-photo" src={photo} alt="" loading="lazy" decoding="async" draggable={false}
       onDragStart={event => event.preventDefault()} onError={event => { event.currentTarget.style.visibility = 'hidden'; }} />

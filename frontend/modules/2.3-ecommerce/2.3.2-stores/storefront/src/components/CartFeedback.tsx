@@ -11,6 +11,8 @@ type MeasureTarget = (callback: (rect: Rect) => void) => void;
 type ToastKind = 'success' | 'error';
 type CartFeedbackValue = {
   lastCartLine: string | null;
+  cartDropReady: boolean;
+  highlightCart: (point: Point | null) => void;
   showCartForLine: (key: string) => void;
   registerCartTarget: (rect: Rect, onArrival?: () => void, measureTarget?: MeasureTarget) => void;
   animateToCart: (origin: Rect, imageUrl?: string, onArrival?: () => void) => boolean;
@@ -35,6 +37,8 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
   const insets = useSafeAreaInsets();
   const [lastCartLine, showCartForLine] = useState<string | null>(null);
   const brand = useBrand();
+  const [cartDropReady,setCartDropReady]=useState(false);
+  const hoverSequence=useRef(0);
   const containerRef = useRef<ComponentRef<typeof View>>(null);
   const cartTarget = useRef<Rect | null>(null);
   const measureCartTarget = useRef<MeasureTarget | undefined>(undefined);
@@ -137,7 +141,12 @@ export function CartFeedbackProvider({ children }: PropsWithChildren) {
       return true;
     }, []);
   const releaseAdd = useCallback((key: string) => { pendingAdds.current.delete(key); }, []);
-  const value = useMemo<CartFeedbackValue>(() => ({ lastCartLine, showCartForLine, registerCartTarget, animateToCart, startDrag, moveDrag, clearDrag, isOverCart, showToast, claimAdd, releaseAdd }), [lastCartLine, registerCartTarget, animateToCart, startDrag, moveDrag, clearDrag, isOverCart, showToast, claimAdd, releaseAdd]);
+  const highlightCart = useCallback((point: Point | null) => {
+    const sequence=++hoverSequence.current;
+    if(!point){setCartDropReady(false);return;}
+    void isOverCart(point).then(over=>{if(sequence===hoverSequence.current)setCartDropReady(over);});
+  },[isOverCart]);
+  const value = useMemo<CartFeedbackValue>(() => ({ cartDropReady, highlightCart, lastCartLine, showCartForLine, registerCartTarget, animateToCart, startDrag, moveDrag, clearDrag, isOverCart, showToast, claimAdd, releaseAdd }), [cartDropReady, highlightCart, lastCartLine, registerCartTarget, animateToCart, startDrag, moveDrag, clearDrag, isOverCart, showToast, claimAdd, releaseAdd]);
 
   return <CartFeedbackContext.Provider value={value}>
     <View ref={containerRef} style={styles.container}>

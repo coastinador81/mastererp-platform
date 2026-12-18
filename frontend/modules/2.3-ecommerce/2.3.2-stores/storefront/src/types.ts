@@ -49,6 +49,8 @@ export type DiscoveryConfiguration = {
   searchAliases?: Record<string, string[]>;
 };
 export type StoreConfiguration = {
+  /** Proposed public read contract; Admin persistence is not implemented yet. */
+  aisleHighlights?: {despensa?: {productId: string; imageUrl?: string; active: boolean; startsAt?: string; endsAt?: string}};
   localization?: { baseLocale: string; enabledLocales: string[]; messages?: Record<string, Record<string, string>> };
   customerSupport?: { whatsapp?: string | null };
   storefrontLayout?: string;
