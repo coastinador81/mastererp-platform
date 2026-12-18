@@ -13,6 +13,7 @@ export const NEXUS_APPS = [
   { id: 'threads', name: 'Threads', description: 'Publica tus vídeos en tu perfil de Threads.', category: 'Redes sociales', icon: 'nexus/social-threads.svg', available: true },
   { id: 'linkedin', name: 'LinkedIn', description: 'Publica tus vídeos en tu perfil de LinkedIn.', category: 'Redes sociales', icon: 'nexus/social-linkedin.svg', available: true },
   { id: 'x', name: 'X', description: 'Publica tus vídeos en tu cuenta de X.', category: 'Redes sociales', icon: 'nexus/social-x.svg', available: true },
+  { id: 'elevenlabs', name: 'ElevenLabs', description: 'Voces, voces clonadas y música para Estudio.', category: 'Inteligencia artificial', icon: 'elevenlabs.svg', available: true },
   { id: 'chatgpt', name: 'ChatGPT', description: 'Conecta tu cuenta con las herramientas de Uonify.', category: 'Inteligencia artificial', icon: 'openai-blossom.svg', available: true },
 ] as const;
 export type NexusApp = typeof NEXUS_APPS[number];

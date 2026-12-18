@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, RefreshCw, Plus, ChevronRight, Check, Link2, X, ShieldCheck } from 'lucide-react';
 import { currentAccountEmail } from '@/modules/auth';
 import { useMastererp } from '@/modules/erp';
@@ -14,6 +14,8 @@ import { NEXUS_APP_DETAILS, NEXUS_APPS, NEXUS_CONNECTOR_ICONS, NEXUS_CONNECTORS,
 import { NexusConnectorPanel } from './nexus/NexusConnectorPanel';
 import { ShippingProviderEntry } from './nexus/ShippingProviderEntry';
 import { PaymentProviderEntry } from './nexus/PaymentProviderEntry';
+import { VOICE_CONNECTION_KEY, VoiceAccountSettings } from './nexus/VoiceAccountSettings';
+import { getVoiceConnection } from '../api/estudioSounds';
 import '../styles/connection-center.css';
 import '../styles/nexus-connector.css';
 
@@ -39,6 +41,7 @@ export function LiveNexus() {
   const vendor = useAmazonVendorConnection(account);
   const blender = useBlenderConnection(account);
   const social = useSocialNetworks();
+  const voice = useQuery({ queryKey: VOICE_CONNECTION_KEY, queryFn: ({ signal }) => getVoiceConnection(signal), staleTime: 60_000 });
   const isSocial = (id: string): id is SocialNetworkId => (SOCIAL_NETWORK_IDS as readonly string[]).includes(id);
   const amazonIntent = useAmazonIntent(value => value.pending);
   const cache = useQueryClient();
@@ -66,7 +69,7 @@ export function LiveNexus() {
   // Seller y Vendor tienen consulta propia: mientras carga o falla, su fila lo dice y no ofrece conectar a ciegas.
   const own = (id: string) => id === 'amazon' ? amazon : id === 'amazon-vendor' ? vendor : isSocial(id) ? social : null;
   // Si su última comprobación falla, el estado de antes ya no vale: ni «Conectado» ni cuenta entre las conectadas.
-  const status = (id: string) => own(id)?.isError ? undefined : id === 'cloud' ? state.data?.googleCloud : id === 'drive' ? state.data?.drive : id === 'amazon' ? amazon.data?.connection?.status : id === 'amazon-vendor' ? vendor.data?.connection?.status : id === 'blender' ? blender.data?.status : isSocial(id) ? social.data?.networks?.find(item => item.id === id)?.status : undefined;
+  const status = (id: string) => own(id)?.isError ? undefined : id === 'cloud' ? state.data?.googleCloud : id === 'drive' ? state.data?.drive : id === 'amazon' ? amazon.data?.connection?.status : id === 'amazon-vendor' ? vendor.data?.connection?.status : id === 'blender' ? blender.data?.status : id === 'elevenlabs' ? (voice.data?.ready ? 'connected' : undefined) : isSocial(id) ? social.data?.networks?.find(item => item.id === id)?.status : undefined;
   const connected = (id: string) => status(id) === 'connected';
   const total = NEXUS_APPS.filter(app => connected(app.id)).length;
   const query = search.trim().toLocaleLowerCase('es');
@@ -152,7 +155,7 @@ export function LiveNexus() {
         : connector?.platform === 'shipping' ? <ShippingProviderEntry connector={connector} />
         : connector ? <NexusConnectorPanel key={connector.id} name={connector.name} details={connector} />
         : selected && selectedDetails ? <NexusConnectorPanel key={selected.id} name={selected.name} details={selectedDetails} />
-        : selected?.id === 'cloud' ? <GoogleCloudConnection account={account} /> : selected?.id === 'drive' ? <DriveConnectionSettings account={account} /> : selected?.id === 'amazon' ? <AmazonConnectionSettings account={account} intentId={amazonIntent?.id} onIntentHandled={handleIntent} /> : selected?.id === 'amazon-vendor' ? <AmazonVendorConnectionSettings account={account} /> : selected && isSocial(selected.id) ? <SocialConnectionSettings key={selected.id} network={selected.id} /> : selected?.id === 'blender' ? <BlenderConnectionSettings key={account} account={account} pairId={blenderPair} onPairHandled={handleBlenderPair} /> : null}
+        : selected?.id === 'cloud' ? <GoogleCloudConnection account={account} /> : selected?.id === 'drive' ? <DriveConnectionSettings account={account} /> : selected?.id === 'amazon' ? <AmazonConnectionSettings account={account} intentId={amazonIntent?.id} onIntentHandled={handleIntent} /> : selected?.id === 'amazon-vendor' ? <AmazonVendorConnectionSettings account={account} /> : selected && isSocial(selected.id) ? <SocialConnectionSettings key={selected.id} network={selected.id} /> : selected?.id === 'elevenlabs' ? <VoiceAccountSettings /> : selected?.id === 'blender' ? <BlenderConnectionSettings key={account} account={account} pairId={blenderPair} onPairHandled={handleBlenderPair} /> : null}
     </Dialog>
   </section>;
 }

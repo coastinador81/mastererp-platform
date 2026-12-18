@@ -75,6 +75,8 @@ from .creative_clips_only_confirmation_route import routes as clips_only_confirm
 from .creative_clips_only_quote_route import routes as clips_only_quote_routes
 from .creative_estudio_library_jobs import routes as estudio_library_jobs_routes
 from .creative_estudio_elements_routes import routes as estudio_elements_routes
+from .creative_estudio_sounds_routes import routes as estudio_sounds_routes
+from .elevenlabs_connection import routes as elevenlabs_connection_routes
 from .creative_estudio_projects_routes import routes as estudio_projects_routes
 from .uony_skills_routes import routes as uony_skills_routes
 from .creative_estudio_element_photos_routes import routes as estudio_element_photos_routes
@@ -86,11 +88,13 @@ from .admin_control_plane import routes as admin_control_plane_routes
 
 # Elementos 4.1 (C1 del Consultor, 05-12): hasta 3 fotos de 10 MiB + sobrecarga multipart, SOLO esta ruta exacta.
 ESTUDIO_ELEMENTS_BODY_LIMIT = 32 * 1024 * 1024
+# Voces clonadas (18-12): hasta 5 audios de 10 MiB + sobrecarga multipart, SOLO esta ruta exacta.
+ESTUDIO_SOUND_CLONE_BODY_LIMIT = 52 * 1024 * 1024
 
 
 def body_limit(path):
     preparation_path = path.startswith('/api/products/') and path.endswith('/preparation')
-    return 1572864 if path == '/api/blender-agent/report' else 20 * 1024 * 1024 if path == '/api/connections/google-drive/upload' else 20 * 1024 * 1024 if (path.startswith('/api/uony/threads/') and path.endswith('/estudio/uploads')) else ESTUDIO_ELEMENTS_BODY_LIMIT if path == '/api/uony/estudio/elements' else 131072 if path in ('/api/billing/stripe/webhook', '/api/uony/messages') or preparation_path else 65536 if path.startswith('/api/products') else 8192
+    return 1572864 if path == '/api/blender-agent/report' else 20 * 1024 * 1024 if path == '/api/connections/google-drive/upload' else 20 * 1024 * 1024 if (path.startswith('/api/uony/threads/') and path.endswith('/estudio/uploads')) else ESTUDIO_ELEMENTS_BODY_LIMIT if path == '/api/uony/estudio/elements' else ESTUDIO_SOUND_CLONE_BODY_LIMIT if path == '/api/uony/estudio/sounds/voices/clone' else 131072 if path in ('/api/billing/stripe/webhook', '/api/uony/messages') or preparation_path else 65536 if path.startswith('/api/products') else 8192
 
 
 async def private_responses(request: Request, call_next):
@@ -163,6 +167,8 @@ def create_app(settings, provider=None, stripe=None, cloud=None, drive=None, uon
     app.include_router(clips_only_quote_routes(settings, database))
     app.include_router(estudio_library_jobs_routes(settings, database))
     app.include_router(estudio_elements_routes(settings, database, cloud))
+    app.include_router(estudio_sounds_routes(settings, database))
+    app.include_router(elevenlabs_connection_routes(settings, database))
     app.include_router(estudio_projects_routes(settings, database))
     app.include_router(uony_skills_routes(settings, database))  # Configuración → Skills (17-12).
     app.include_router(estudio_element_photos_routes(settings, database, cloud))
