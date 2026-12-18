@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
   compactTrigger: { width: 32, minHeight: 44, borderRadius: 0 },
   backdrop: { flex: 1, alignItems: 'flex-start', backgroundColor: '#20212466' },
   drawer: { width: '75%', maxWidth: 390, height: '100%', paddingTop: 12, backgroundColor: '#fff', shadowColor: '#061b0e', shadowOpacity: .2, shadowRadius: 20, shadowOffset: { width: 8, height: 0 }, elevation: 16 },
-  aisleDrawer: { width: '100%', maxWidth: 440, alignSelf: 'center' },
+  aisleDrawer: { width: '75%', maxWidth: 330, alignSelf: 'flex-start' },
   aisleContent: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 20 },
   heading: { minHeight: 82, position:'relative', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 0, borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
   logo: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent:'center' },
