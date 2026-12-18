@@ -47,7 +47,8 @@ it('muestra el catálogo por plataforma, incluidos envíos y pagos; un conector 
   for (const connector of ['CTT Expresso', 'DHL Express', 'DPD', 'MRW', 'GLS', 'Stripe', 'PayPal']) expect(screen.getByRole('button', { name: `Conectar ${connector}` })).toBeInTheDocument();
   for (const method of ['Klarna', 'MB WAY', 'Payshop']) expect(screen.queryByRole('button', { name: `Conectar ${method}` })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^(Activar|Ver solicitud de) / })).not.toBeInTheDocument();
-  expect(screen.getAllByRole('button', { name: /^Conectar / })).toHaveLength(40);
+  expect(screen.getByRole('button', { name: 'Conectar ElevenLabs' })).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /^Conectar / })).toHaveLength(41); // 18-12-2026: + ElevenLabs (voces y música de Estudio).
   fireEvent.click(screen.getByRole('button', { name: 'Conectar WhatsApp Business' }));
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByText('Qué podrá hacer Uony')).toBeInTheDocument();

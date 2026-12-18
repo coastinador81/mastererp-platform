@@ -83,7 +83,7 @@ def _remote_installation(*plans):
                              'environment': 'DEV', 'region': 'eu-west-1', 'status': 'AWAITING_APPROVAL',
                              'version': 2},
             'assessments': [], 'deployment_runs': [],
-            'plans': [{**plan, 'created_at': datetime(2026, 1, 1)} for plan in plans]}
+            'plans': [{**plan, 'created_at': '2026-01-01T00:00:00+00:00'} for plan in plans]}
 
 
 def _local_installation():
@@ -386,3 +386,24 @@ def test_un_plan_decidido_no_vigente_conserva_su_status_no_superseded():
     proyectado = _project_installation(_remote_installation(_plan('b', 2, 'AWAITING_APPROVAL'),
                                                             _plan('a', 1, 'APPROVED')), _local_installation())
     assert {p['version']: p['status'] for p in proyectado['plans']} == {2: 'AWAITING_APPROVAL', 1: 'APPROVED'}
+
+
+def test_remote_json_timestamps_are_projected_without_datetime_methods():
+    remote = _remote_installation(_persisted_plan())
+    remote['deployment_runs'] = [
+        {'id': 'run-1', 'plan_id': 'plan-1', 'attempt': 1, 'operation_mode': 'ADOPT_EXISTING',
+         'status': 'QUEUED', 'created_at': '2026-12-17T12:00:00+00:00',
+         'finished_at': None, 'error_code': None},
+        {'id': 'run-2', 'plan_id': 'plan-1', 'attempt': 2, 'operation_mode': 'ADOPT_EXISTING',
+         'status': 'SUCCEEDED', 'created_at': '2026-12-17T12:01:00+00:00',
+         'finished_at': '2026-12-17T12:02:00+00:00', 'error_code': None},
+    ]
+    local = _local_installation()
+    local['checked_at'] = datetime(2026, 12, 17, 12)
+    projected = _project_installation(remote, local)
+    assert projected['plans'][0]['createdAt'] == '2026-01-01T00:00:00+00:00'
+    assert projected['runs'][0]['createdAt'] == '2026-12-17T12:00:00+00:00'
+    assert projected['runs'][0]['finishedAt'] is None
+    assert projected['runs'][1]['finishedAt'] == '2026-12-17T12:02:00+00:00'
+    assert projected['connection']['checkedAt'] == '2026-12-17T12:00:00'
+    json.dumps(projected)

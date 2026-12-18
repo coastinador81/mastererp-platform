@@ -104,6 +104,10 @@ def _execute(repository, command, values):
 
 
 def lambda_handler(payload, context):
+    from standard_serverless.probe import storage_probe
+    probe = storage_probe(payload, context)
+    if probe is not None:
+        return probe
     from tenant_security.db import db_connection
     try:
         event = payload['event']; command = payload['command']; values = payload['values']

@@ -16,7 +16,7 @@ const fieldLabels={name:'Nombre',email:'Correo',phone:'Teléfono',document:'Docu
 const snapshotValue=(key,value)=>/(?:^|_)at$/.test(key)&&!Number.isNaN(Date.parse(value))?dateTime(value):String(value);
 function SnapshotFields({value,exclude=[]}){const fields=Object.entries(value||{}).filter(([key,item])=>!exclude.includes(key)&&!/(^id$|_id$|uuid|customer.?id)/i.test(key)&&item!=null&&item!==''&&typeof item!=='object'&&!/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(String(item)));return fields.length?<dl className="snapshot-fields">{fields.map(([key,item])=><div key={key}><dt>{fieldLabels[key]||key.replaceAll('_',' ')}</dt><dd>{snapshotValue(key,item)}</dd></div>)}</dl>:null}
 
-const paymentKeys=['method','status','provider','paid_at','currency','amount','amounts_by_currency','reference','exchangeRate','exchangeRateSource','exchangeRateEffectiveDate','paymentDate','referenceFormat','methodId','name','review_owner'];
+const paymentKeys=['method','status','provider','paid_at','currency','amount','amounts_by_currency','reference','exchangeRate','exchangeRateSource','exchangeRateEffectiveDate','paymentDate','referenceFormat','methodId','name','review_owner','customerBank','customerReportStatus','reported_at','format'];
 const deliveryKeys=['address','address_line_1','zone','label','latitude','longitude'];
 const decimal=value=>new Intl.NumberFormat('es-VE',{maximumFractionDigits:4}).format(Number(value));
 function PaymentDetails({payment}) {
@@ -33,6 +33,10 @@ function PaymentDetails({payment}) {
     {amount != null && <div><dt>Monto pagado</dt><dd>{money(amount,currency)}</dd></div>}
     {amounts.USD != null && currency !== 'USD' && <div><dt>Equivalente en dólares</dt><dd>{money(amounts.USD,'USD')}</dd></div>}
     {amounts.VES != null && currency !== 'VES' && <div><dt>Equivalente en bolívares</dt><dd>{money(amounts.VES,'VES')}</dd></div>}
+    {['transfer','bank_transfer','mobile','mobile_payment','custom'].includes(payment.method) && ['PENDING_PAYMENT','PENDING_VERIFICATION'].includes(payment.status) ? <div><dt>Declaración del cliente</dt><dd>{payment.reference ? 'Pago comunicado · pendiente de revisión' : 'Pendiente de pago del cliente'}</dd></div> : null}
+    {payment.customerBank && <div><dt>Banco de origen</dt><dd>{payment.customerBank}</dd></div>}
+    {payment.customerReportStatus === 'REPORTED' && <div><dt>Aviso del cliente</dt><dd>Pago comunicado</dd></div>}
+    {payment.reported_at && <div><dt>Pago comunicado el</dt><dd>{dateTime(payment.reported_at)}</dd></div>}
     {payment.reference && <div><dt>Referencia</dt><dd>{payment.reference}</dd></div>}
     {payment.recipient?.schemaVersion===2?<><div><dt>Titular de la cuenta</dt><dd>{payment.recipient.accountHolder}</dd></div><div><dt>Datos bancarios</dt><dd className="od-bank-details">{payment.recipient.accountDetails}</dd></div></>:null}
     {payment.exchangeRate && <div><dt>Tasa de cambio</dt><dd>{decimal(payment.exchangeRate)} VES/USD</dd></div>}

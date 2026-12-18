@@ -146,3 +146,46 @@ def approval_of(c, user_id, request_id) -> dict | None:
         return None
     ids = [q for q in (row['quote_ids'] or []) if _uuid(q)]
     return {'quoteIds': ids} if ids else None
+
+
+# Un «sí» corto y claro (17-12-2026, prueba en ai-dev): Gemini, con «sí, adelante», volvió a preparar la misma imagen en
+# vez de llamar a la herramienta. Un mensaje que SOLO acepta (sin cambios ni preguntas) se resuelve en el servidor, sin
+# llamar al modelo: se aprueban las tarjetas pendientes y la respuesta es fija. Lo demás sigue yendo a Uony.
+_STRONG = frozenset('si vale ok okay adelante dale venga apruebo aprobado aprobada acuerdo hazlo hazla creala crealo '
+                    'crealas crealos perfecto procede confirmo confirmado lanzala lanzalo ponla ponlo crea '
+                    'adelantes'.split())
+_FILLER = frozenset('de me encaja gusta todo todas todos bien esta por favor porfa porfavor y pues listo en marcha '
+                    'las los la lo ya mismo eso con ello va claro genial crear dos ambas'.split())
+_ALL = frozenset('todas todos ambas dos'.split())
+
+
+def _words(text: str) -> list[str]:
+    import re
+    import unicodedata
+    plain = ''.join(ch for ch in unicodedata.normalize('NFD', text.lower()) if unicodedata.category(ch) != 'Mn')
+    return re.findall(r'[a-zñ]+', plain)
+
+
+def plain_acceptance(text) -> str | None:
+    """'last' o 'all' si el mensaje solo acepta («sí», «vale, adelante», «sí, créalas todas»); si no, None."""
+    if not isinstance(text, str) or '?' in text or '¿' in text:
+        return None
+    words = _words(text)
+    if not words or len(words) > 6 or 'no' in words:
+        return None
+    if not any(word in _STRONG for word in words) or any(word not in _STRONG | _FILLER for word in words):
+        return None
+    return 'all' if any(word in _ALL for word in words) else 'last'
+
+
+def quick_reply(tool: EstudioChatApproval, text) -> str | None:
+    """La respuesta fija del turno si el mensaje solo acepta y hay piezas esperando; si no, None (responde Uony)."""
+    scope = plain_acceptance(text)
+    if scope is None or not tool.enabled or not tool.thread_id:
+        return None
+    result = tool.call({'scope': scope})
+    count = result.get('approved') or 0
+    if not count:
+        return None
+    return ('Perfecto, la pongo en marcha. En su tarjeta verás cómo va.' if count == 1 else
+            f'Perfecto, pongo en marcha las {count}. En sus tarjetas verás cómo van.')

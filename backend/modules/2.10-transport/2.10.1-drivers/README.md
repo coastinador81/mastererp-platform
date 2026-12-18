@@ -15,3 +15,7 @@ Capa: backend. Dependencias: contexto autenticado, tenant y contratos del padre 
 Estado verificable: API Python, repositorio SQL, Lambda empaquetable y pruebas unitarias. Expone lectura, creación idempotente, actualización optimista y asignación a nodos; Cognito no se aprovisiona desde esta Lambda.
 
 Validaciones: estructura local, pruebas unitarias y paquete Lambda. Pendientes: despliegue DEV, smoke con identidad real e integración al app-shell.
+
+### Persistencia Standard
+
+Standard usa el repositorio DynamoDB con ámbito tenant/empresa, versiones y comandos idempotentes; Scale conserva SQL. Los usuarios vinculados se verifican en identidad canónica mediante users/user_tenants, sin copiar credenciales a DynamoDB. El empaquetado incluye almacenamiento y seguridad compartidos. La publicación requiere comprobar el hash desplegado y el vínculo operativo antes del corte.

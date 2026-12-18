@@ -7,6 +7,7 @@ from .dynamo_read import DynamoOrderReadRepository
 from .dynamo_confirmation import OrderConfirmationService
 from .dynamo_fulfillment import OrderFulfillmentService
 from .dynamo_return_settlement import ReturnSettlementService
+from .dynamo_failed_delivery import FailedDeliveryReceiptService
 
 
 class DynamoOrdersRepository(DynamoOrderReadRepository):
@@ -15,6 +16,7 @@ class DynamoOrdersRepository(DynamoOrderReadRepository):
         self.confirmation = OrderConfirmationService(context, finance_subscription)
         self.fulfillment = OrderFulfillmentService(context, finance_subscription)
         self.return_service = ReturnSettlementService(context)
+        self.failed_delivery = FailedDeliveryReceiptService(context, finance_subscription)
 
     @staticmethod
     def pending(*args, **kwargs):
@@ -45,7 +47,9 @@ class DynamoOrdersRepository(DynamoOrderReadRepository):
 
     def transition(self, company, identifier, payload):
         if 'return_items' in payload:
-            return self.pending()
+            self.get(company, identifier)
+            self.failed_delivery.receive(company, identifier, payload, payload.get('_idempotency_key'))
+            return self.get(company, identifier)
         self.get(company, identifier)
         key = payload.get('_idempotency_key') or f'standard:{identifier}:{payload["version"]}'
         if payload.get('status') == 'CONFIRMED':

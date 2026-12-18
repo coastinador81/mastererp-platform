@@ -108,16 +108,17 @@ def _validate_store_branding(changes):
     if not isinstance(changes, dict) or "branding" not in changes:
         return
     branding = changes["branding"]
-    allowed = {"primaryColor", "secondaryColor", "logoUrl"}
+    allowed = {"primaryColor", "secondaryColor", "logoUrl", "faviconUrl"}
     if not isinstance(branding, dict) or set(branding) - allowed:
         raise HttpError(400, "Invalid store branding", code="invalid_request")
     for key in ("primaryColor", "secondaryColor"):
         value = branding.get(key)
         if not isinstance(value, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
             raise HttpError(400, "Invalid store color", code="invalid_request")
-    logo = branding.get("logoUrl", "")
-    if not isinstance(logo, str) or len(logo) > 1000 or (logo and not re.fullmatch(r"https://[^\s]+", logo)):
-        raise HttpError(400, "Invalid store logo URL", code="invalid_request")
+    for key in ("logoUrl", "faviconUrl"):
+        url = branding.get(key, "")
+        if not isinstance(url, str) or len(url) > 1000 or (url and not re.fullmatch(r"https://[^\s]+", url)):
+            raise HttpError(400, "Invalid store image URL", code="invalid_request")
 
 
 
@@ -427,6 +428,10 @@ def _customer_portal(event, repository, claims, path, body_parser=parse_body):
 
 
 def lambda_handler(event: dict[str, Any], context: Any):
+    from standard_serverless.probe import storage_probe
+    probe = storage_probe(event, context)
+    if probe is not None:
+        return probe
     from tenant_security.db import db_connection
 
     correlation_id = _header(event, "x-correlation-id") or str(uuid4())

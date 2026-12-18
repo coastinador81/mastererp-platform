@@ -20,11 +20,11 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install authorization test dependency
-        run: pip install --disable-pip-version-check 'PyJWT[crypto]>=2.9'
+        run: pip install --disable-pip-version-check 'PyJWT[crypto]>=2.9' 'psycopg[binary]>=3.2,<4' boto3
       - name: Validate Routes contract
         env:
-          PYTHONPATH: backend/modules/2.10-transport/2.10.5-routes:backend/shared/tenant-security
-        run: python -m unittest discover -s backend/modules/2.10-transport/2.10.5-routes/tests -p test_routes_api.py
+          PYTHONPATH: backend/modules/2.10-transport/2.10.5-routes:backend/shared/tenant-security:backend/shared/standard-serverless
+        run: python -m unittest discover -s backend/modules/2.10-transport/2.10.5-routes/tests -p 'test_*.py'
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::277352717693:role/mastererp-dev-transport-routes-github-role
@@ -40,6 +40,8 @@ jobs:
           cp backend/modules/2.10-transport/2.10.5-routes/lambdas/mastererp-dev-routes/handler.py /tmp/routes-package/handler.py
           cp backend/modules/2.10-transport/2.10.5-routes/routes_api/*.py /tmp/routes-package/routes_api/
           cp backend/shared/tenant-security/tenant_security/{__init__.py,auth.py,db.py,http.py,rds-us-west-1-bundle.pem} /tmp/routes-package/tenant_security/
+          mkdir -p /tmp/routes-package/standard_serverless
+          cp backend/shared/standard-serverless/standard_serverless/*.py /tmp/routes-package/standard_serverless/
           find /tmp/routes-package -type d -name __pycache__ -prune -exec rm -rf {} +
           (cd /tmp/routes-package && zip -qr /tmp/mastererp-dev-routes.zip .)
           unzip -t /tmp/mastererp-dev-routes.zip >/dev/null

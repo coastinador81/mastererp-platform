@@ -171,14 +171,16 @@ def complete_adoption(conn, auth, tenant_id: UUID, payload: dict[str, Any]) -> d
         SET status='ACTIVE',activated_at=%s,version=version+1 WHERE id=%s""", (now, item["id"]))
     conn.execute("UPDATE plataforma.deployment_plans SET status='ACTIVE',version=version+1 WHERE id=%s",
                  (row["plan_id"],))
-    conn.execute("UPDATE plataforma.customer_installations SET status='ACTIVE',version=version+1 WHERE id=%s",
-                 (row["installation_id"],))
     completed = conn.execute(
         """UPDATE plataforma.deployment_runs SET status='SUCCEEDED',receipt=%s::jsonb,
         started_at=COALESCE(started_at,%s),finished_at=%s WHERE id=%s
         RETURNING id,plan_id,operation_mode,status,attempt,plan_sha256,receipt""",
         (json.dumps(receipt), now, now, run_id),
     ).fetchone()
+    # The activation guard requires a successful run in this transaction.
+    # Missing connections/evidence still abort and roll back every transition.
+    conn.execute("UPDATE plataforma.customer_installations SET status='ACTIVE',version=version+1 WHERE id=%s",
+                 (row["installation_id"],))
     conn.execute(
         """INSERT INTO auditoria.events(tenant_id,actor_user_id,module_code,entity_type,entity_id,
         action,correlation_id,metadata) VALUES(%s,%s,'1.1-tenant-onboarding','deployment_run',%s,

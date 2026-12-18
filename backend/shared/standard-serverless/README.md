@@ -55,6 +55,20 @@ corte por pasar las pruebas locales ni por estar importado el snapshot.
 
 ## Selección operativa
 
+`python3 scripts/inspect_salas_cutover.py --profile andrea_madriz_mastererp
+--snapshot-staging /ruta/privada/staging.jsonl` inventaría exclusivamente Salas
+en DEV mediante consultas consistentes y la acción de inspección de solo lectura
+del migrador. Compara las filas con semántica numérica Decimal y revisa los
+destinos de los nueve consumidores iniciales y de la autoridad NEXUS, además de
+comparar los modos Stripe de Ecommerce, conector y autoridad. No imprime secretos, cambia configuración, crea
+bindings ni activa tráfico. El informe conserva las comprobaciones funcionales
+y de recuperación pendientes aunque coincidan todos los valores de configuración.
+
+La aprobación de un plan crea bindings `PLANNED`. El selector operativo rechaza
+estos bindings Standard mientras no estén activos y registrados. Por ello,
+materializar el binding de una empresa existente requiere coordinar la ventana
+de corte, después de preparar el destino y comprobar los recorridos pendientes.
+
 routing.py valida el binding canónico y el registro de destinos suministrado por
 el despliegue. Una empresa seleccionada para Standard sin binding activo o con
 registry discordante se bloquea, nunca cae a SQL. ControlPlane mantiene identidad,
@@ -64,3 +78,11 @@ local incluye resource_set_id, versión y estado; todas las escrituras resueltas
 por el selector comprueban esos tres valores atómicamente. AtomicBuffer compone
 comandos agrupados antes de un único commit; no aumenta los límites de DynamoDB.
 El parser HTTP Standard conserva decimales antes de ejecutar comandos.
+
+### Operaciones grandes: protocolo optativo
+
+`standard-journal-v1` prepara fragmentos inmutables y publica una revisión mediante CAS; lectores de una petición fijan esa revisión. Requiere coincidencia de protocolo, vínculo y versión en runtime y en todos sus consumidores. `direct-v1` sigue siendo el valor predeterminado. No hay compactación de historial: medir coste/latencia antes de activar. Copiar/restaurar la tabla completa, incluidos chunks, commits, recibos y runtime. No volver a binarios antiguos ni a SQL después de nuevas escrituras sin reconciliación.
+
+La sonda `standard.storage.probe` solo admite invocación directa IAM; rechaza eventos HTTP, comprueba conectividad y denegación entre particiones y no escribe datos. No reemplaza aceptación con sesión real.
+
+La consulta de nombres en ControlPlane valida cada UUID y enlaza el array como texto PostgreSQL (`%s::uuid[]`), porque db_connection registra listas Python como JSONB. No sustituir ese parámetro por una lista ni cambiar globalmente los adaptadores JSONB: los demás contratos dependen de ellos.

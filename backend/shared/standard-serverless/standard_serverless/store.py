@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 import hashlib
 import json
+import os
 import re
 from typing import Any
 from uuid import UUID
@@ -75,10 +76,29 @@ class Mutation:
 
 
 class BoundStore:
-    def __init__(self, client, table_name: str, scope: Scope):
+    def __init__(self, client, table_name: str, scope: Scope, *, protocol=None):
         if not re.fullmatch(r'[a-zA-Z0-9_.-]{3,255}', table_name):
             raise ValueError('Invalid server-resolved table')
         self.client, self.table_name, self.scope = client, table_name, scope
+        self.protocol = protocol or os.environ.get('STANDARD_STORAGE_PROTOCOL', 'direct-v1')
+        if self.protocol not in ('direct-v1', 'standard-journal-v1'):
+            raise StorageNotActive('Unknown storage protocol')
+        self._journal_instance = None
+
+    def _journal(self):
+        if self.protocol == 'direct-v1':
+            return None
+        if self._journal_instance is None:
+            from .journal import Journal, PROTOCOL
+            runtime = self.client.get_item(TableName=self.table_name, ConsistentRead=True,
+                Key={'PK': {'S': self.scope.partition}, 'SK': {'S': 'RUNTIME#STATE'}}).get('Item', {})
+            if (runtime.get('storage_protocol', {}).get('S') != PROTOCOL
+                    or runtime.get('status', {}).get('S') != 'ACTIVE'
+                    or runtime.get('binding_version', {}).get('N') != str(self.scope.binding_version)
+                    or self.scope.resource_set_id and runtime.get('resource_set_id', {}).get('S') != self.scope.resource_set_id):
+                raise StorageNotActive('Journal runtime does not match the active binding')
+            self._journal_instance = Journal(self, runtime)
+        return self._journal_instance
 
     def key(self, table, primary):
         if not isinstance(table, str) or not TABLE.fullmatch(table) or not isinstance(primary, dict) or not primary:
@@ -96,6 +116,12 @@ class BoundStore:
                 raise ValueError('Record crosses bound company scope')
 
     def get(self, table, primary):
+        journal = self._journal()
+        if journal:
+            return journal.get(table, primary, lambda: self._base_get(table, primary))
+        return self._base_get(table, primary)
+
+    def _base_get(self, table, primary):
         key = self.key(table, primary)
         item = self.client.get_item(TableName=self.table_name, Key=key, ConsistentRead=True).get('Item')
         if item is None: return None
@@ -106,6 +132,11 @@ class BoundStore:
         return value
 
     def query(self, table):
+        journal = self._journal()
+        rows = self._base_query(table)
+        return journal.query(table, rows) if journal else rows
+
+    def _base_query(self, table):
         if not isinstance(table, str) or not TABLE.fullmatch(table):
             raise ValueError('Invalid source table')
         args = {'TableName': self.table_name, 'ConsistentRead': True,
@@ -151,6 +182,9 @@ class BoundStore:
         if not re.fullmatch(r'[a-zA-Z0-9_-]{1,36}', request_token):
             raise ValueError('Stable transaction idempotency token required')
         mutations = list(mutations)
+        journal = self._journal()
+        if journal:
+            return journal.transact(mutations, request_token)
         if not 1 <= len(mutations) <= 99:
             raise ValueError('Atomic operation exceeds binding transaction contract')
         keys = [tuple(self.key(m.table, m.key)[field]['S'] for field in ('PK', 'SK')) for m in mutations]
@@ -158,9 +192,9 @@ class BoundStore:
             raise ValueError('Combine writes for the same record before transaction')
         marker = {'PK': {'S': self.scope.partition}, 'SK': {'S': 'RUNTIME#STATE'}}
         guard = {'ConditionCheck': {'TableName': self.table_name, 'Key': marker,
-                 'ConditionExpression': '#status=:active AND binding_version=:version',
+                 'ConditionExpression': '#status=:active AND binding_version=:version AND (attribute_not_exists(storage_protocol) OR storage_protocol=:protocol)',
                  'ExpressionAttributeNames': {'#status': 'status'},
-                 'ExpressionAttributeValues': {':active': {'S': 'ACTIVE'}, ':version': {'N': str(self.scope.binding_version)}}}}
+                 'ExpressionAttributeValues': {':active': {'S': 'ACTIVE'}, ':version': {'N': str(self.scope.binding_version)}, ':protocol': {'S': 'direct-v1'}}}}
         if self.scope.resource_set_id is not None:
             guard['ConditionCheck']['ConditionExpression'] += ' AND resource_set_id=:resource'
             guard['ConditionCheck']['ExpressionAttributeValues'][':resource'] = {'S': self.scope.resource_set_id}

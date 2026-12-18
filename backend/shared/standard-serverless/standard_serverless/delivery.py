@@ -3,6 +3,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import math
 import re
 from .store import Mutation, StorageConflict
+from .shipping import connected
 
 
 def amount(value):
@@ -70,6 +71,8 @@ class DeliveryPlanner:
                 or node is None or node['estado'] != 'ACTIVE' or not node['acepta_pedidos']):
             raise StorageConflict('Delivery method unavailable')
         configuration = {**method['configuracion'], **publication['configuracion']}
+        if method['tipo'] == 'EXTERNAL_CARRIER':
+            connected(self.storage, method['id'])
         currency = (store['configuracion'].get('currency') or 'USD').upper()
         rules = configuration.get('pricing_rules') or []
         rule = {'kind': 'FREE', 'currency': currency} if method['tipo'] == 'PICKUP' else dict(rules[0]) if rules else {'kind': 'FREE', 'currency': currency}
@@ -101,6 +104,8 @@ class DeliveryPlanner:
                   Mutation('transporte.metodos_entrega', {'id': method['id']}, method, method),
                   Mutation('operaciones.nodos', {'id': node['id']}, node, node),
                   Mutation('organizacion.branches', {'id': branch['id']}, branch, branch)]
+        if method['tipo'] == 'EXTERNAL_CARRIER':
+            guards.extend(connected(self.storage, method['id']))
         snapshot = dict(destination)
         if method['tipo'] == 'PICKUP':
             location = node['ubicacion']

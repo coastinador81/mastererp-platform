@@ -1,11 +1,12 @@
 """Separate durable chat worker; the HTTP server only accepts work."""
 import logging
+import os
 import signal
 import time
 from threading import Event
 from uuid import uuid4
 from .settings import load_settings
-from .database import Database
+from .database_pool import PooledDatabase
 from .google_cloud_provider import GoogleCloudProvider
 from .google_drive_provider import GoogleDriveProvider
 from .uony_engine import EngineProviders, enabled_engines
@@ -24,12 +25,16 @@ from .amazon_provider import AmazonProvider
 # la cola cada IDLE_POLL_SECONDS; la recuperación de trabajos caídos sigue a su ritmo de 1 s.
 IDLE_POLL_SECONDS = 0.15
 RECOVER_EVERY_SECONDS = 1.0
+# 18-12-2026: cada vuelta abría una conexión nueva (~80 ms de CPU de PostgreSQL por scram); a 0,15 s eran
+# ~7 por segundo y, sin nadie usando la app, gastaban todo el crédito de CPU del t4g.medium de ai-dev
+# (anclado en su 20 %: todo iba lento). El ejecutor y su monitor reutilizan conexiones abiertas.
+WORKER_DB_POOL = 4
 
 
 def main():
     logging.basicConfig(level=logging.INFO,format='%(asctime)s %(message)s')
     settings=load_settings()
-    database=Database(settings.database)
+    database=PooledDatabase(settings.database,pool_size=os.environ.get('UONIFY_WORKER_DB_POOL',WORKER_DB_POOL))
     database.migrate()
     cloud=GoogleCloudProvider(settings)
     materials=ProductMaterials(settings,database,GoogleDriveProvider(settings),cloud,

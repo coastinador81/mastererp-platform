@@ -5,6 +5,11 @@ from tenant_security.auth import resolve_auth
 from tenant_security.http import HttpError, api_response, parse_body
 
 from .repository import DriversRepository
+from .dynamo_repository import DynamoDriversRepository
+from standard_serverless.control_plane import operational_context
+from standard_serverless.collation import configured_sort_key
+from standard_serverless.http import parse_body_exact, standard_response, standard_error
+from standard_serverless.store import StorageConflict, StorageNotActive
 
 
 def _header(event, name):
@@ -18,7 +23,7 @@ def _claims(event):
     return claims
 
 
-def _request(event, repository):
+def _request(event, repository, body_parser=parse_body):
     http = event.get("requestContext", {}).get("http", {})
     method = http.get("method", event.get("httpMethod", "GET")).upper()
     path = http.get("path", "")
@@ -44,7 +49,7 @@ def _request(event, repository):
         if filter_node:
             UUID(filter_node)
         return 200, {"items": repository.list(company_id, filter_node, query.get("status"), limit)}
-    payload = parse_body(event)
+    payload = body_parser(event)
     if method == "POST" and path.endswith("/drivers"):
         if not isinstance(payload, dict) or not {"name", "phone"} <= payload.keys():
             raise HttpError(400, "name and phone are required", code="invalid_request")
@@ -73,6 +78,10 @@ def _sql_error(error):
 
 
 def lambda_handler(event: dict[str, Any], context: Any):
+    from standard_serverless.probe import storage_probe
+    probe = storage_probe(event, context)
+    if probe is not None:
+        return probe
     from tenant_security.db import db_connection
     correlation_id = _header(event, "x-correlation-id") or str(uuid4())
     try:
@@ -89,8 +98,19 @@ def lambda_handler(event: dict[str, Any], context: Any):
         with db_connection(tenant_id=tenant_id, correlation_id=correlation_id, operation=operation) as connection:
             auth = resolve_auth(event, connection, verified_claims=claims)
             connection.execute("SELECT set_config('app.current_user_id',%s,true)", (str(auth.user_id),))
-            status, body = _request(event, DriversRepository(connection))
-        return api_response(status, body)
+            company = (event.get('pathParameters') or {}).get('company_id')
+            binding = operational_context(connection, auth.user_id, tenant_id, company, correlation_id)
+            def identity_exists(identifier):
+                return connection.execute(
+                    '''SELECT u.id FROM plataforma.users u JOIN plataforma.user_tenants ut ON ut.user_id=u.id
+                       WHERE ut.tenant_id=%s AND u.id=%s AND ut.status='active' AND u.status='active' ''',
+                    (tenant_id, identifier)).fetchone() is not None
+            repository = DriversRepository(connection) if binding is None else DynamoDriversRepository(
+                binding[0], configured_sort_key(), identity_exists)
+            status, body = _request(event, repository, parse_body if binding is None else parse_body_exact)
+        return api_response(status, body) if binding is None else standard_response(status, body)
+    except (PermissionError, StorageConflict, StorageNotActive) as error:
+        return standard_error(error, correlation_id)
     except HttpError as error:
         return api_response(error.status, {"error": {"code": error.code, "message": error.message}, "correlation_id": correlation_id})
     except (ValueError, TypeError):

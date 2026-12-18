@@ -52,3 +52,9 @@
 .nxs-provider-panel .nexus-provider-setup { display: grid; gap: 12px; }
 .nxs-provider-panel .nexus-provider-setup > label { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
 @media (max-width: 540px) { .nxs-provider-panel .nexus-connection-heading { flex-wrap: wrap; } }
+/* ElevenLabs (18-12-2026): clave propia del cliente. */
+.nxs-key-form h3 { flex-basis: 100%; margin: 0; }
+.nxs-key-form small { flex-basis: 100%; color: var(--muted, #667085); font-size: 13px; }
+.nxs-field { display: flex; flex: 1 1 100%; flex-direction: column; gap: 6px; font-size: 14px; }
+.nxs-field input { min-height: 42px; padding: 9px 12px; border: 1px solid #d5e0ec; border-radius: 9px; font: inherit; font-size: 14px; }
+.nxs-field input:focus-visible { outline: 2px solid var(--blue, #1a73e8); outline-offset: 1px; }

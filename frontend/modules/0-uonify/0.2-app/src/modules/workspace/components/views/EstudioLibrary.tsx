@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { USE_MOCKS } from '@/shared/api/config';
-import { Layers, MessageSquare, PanelLeftClose, Plus, Search, Upload } from 'lucide-react';
+import { ArrowLeft, Layers, MessageSquare, PanelLeftClose, Plus, Search, Upload } from 'lucide-react';
 import { useSession } from '@/modules/auth';
 import { deleteEstudioPiece, hiddenEstudioPieces, type EstudioClipClient } from '../../api/estudioClip';
 import { estudioProjectDetail, listEstudioProjects, type EstudioProjectHeader } from '../../api/estudioProjects';
 import { newConversation, setChatPanel } from '../../hooks/actions';
 import type { EstudioElementsState } from '../../hooks/estudioElements';
+import { useEstudioProjectsRefresh } from '../../hooks/estudioProjectsRefresh';
 import { useWorkspaceStore } from '../../hooks/workspaceStore';
 import {
   ESTUDIO_LIBRARY_FILTERS, estudioFilterMatches, estudioLibraryEntries, estudioMatches, estudioPieceKind, inEstudioLibrary,
@@ -79,6 +80,10 @@ export function useEstudioLibrary(): EstudioLibraryState {
     });
   }, []);
 
+  const messages = useMemo(() => threads.reduce((n, thread) => n + thread.messages.length, 0), [threads]);
+  const phases = entries.map(entry => views[entry.key]?.phase ?? '').join(',');
+  useEstudioProjectsRefresh(reloadProjects, messages, phases);
+
   const created = entries.filter(entry => inEstudioLibrary(views[entry.key]?.phase));
   const shown = created.filter(entry => estudioMatches(entry.plan, query)
     && estudioFilterMatches(estudioPieceKind(entry.plan, views[entry.key]?.card), filter));
@@ -90,7 +95,7 @@ export function useEstudioLibrary(): EstudioLibraryState {
  * Columna Biblioteca del Estudio (boceto v3): «Nuevo proyecto», la búsqueda, la tarjeta «Elementos» (paso 4.1) y los
  * vídeos. La comparten la pantalla principal y la vista de Elementos.
  */
-export function EstudioLibrary({ library, elements, client, selectedKey, elementsActive = false, onSelect, onNewElement, onCollapse }: {
+export function EstudioLibrary({ library, elements, client, selectedKey, elementsActive = false, onSelect, onNewElement, onCollapse, onBack }: {
   library: EstudioLibraryState;
   elements: EstudioElementsState;
   client?: EstudioClipClient;
@@ -100,6 +105,8 @@ export function EstudioLibrary({ library, elements, client, selectedKey, element
   onNewElement: () => void;
   /** Icono de panel junto al título (boceto v3): oculta la Biblioteca para dar todo el ancho a la pieza. */
   onCollapse?: () => void;
+  /** 17-12-2026: dentro de Elementos, flecha junto a «Biblioteca» para volver a donde estaba. */
+  onBack?: () => void;
 }) {
   const { entries, created, shown, checking, query, setQuery, filter, setFilter, onState, projects } = library;
   const pieces = created.length === 1 ? '1 pieza' : `${created.length} piezas`;
@@ -113,9 +120,17 @@ export function EstudioLibrary({ library, elements, client, selectedKey, element
   return (
     <aside className="estudio-library" aria-labelledby="estudio-library-title">
       <div className="estudio-library-head">
-        <div>
+        <div className="estudio-library-heading">
           <p className="module-eyebrow">{checking && !created.length ? 'Tus piezas' : count}</p>
-          <h2 id="estudio-library-title">Biblioteca</h2>
+          <div className="estudio-library-title-row">
+            {onBack ? (
+              <button type="button" className="estudio-library-back" aria-label="Volver a tus proyectos"
+                title="Volver a tus proyectos" onClick={onBack}>
+                <ArrowLeft size={18} strokeWidth={2} aria-hidden="true" />
+              </button>
+            ) : null}
+            <h2 id="estudio-library-title">Biblioteca</h2>
+          </div>
         </div>
         {/* Boceto v3: chat y panel junto al título. */}
         <div className="estudio-library-tools">

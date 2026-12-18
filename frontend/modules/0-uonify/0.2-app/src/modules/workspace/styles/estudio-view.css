@@ -80,6 +80,14 @@
 /* Boceto v3: cabecera con iconos de chat y panel; buscador con lupa; Biblioteca plegable. */
 .estudio-library-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
 .estudio-library-head .module-eyebrow { margin-bottom: 2px; }
+.estudio-library-heading { flex: 1; min-width: 0; }
+/* 17-12: con la flecha de volver, «6 proyectos · 9 elementos» cabe en una línea (si no, se corta con …). */
+.estudio-library-heading > .module-eyebrow { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.estudio-library-title-row { display: flex; align-items: center; gap: 6px; }
+.estudio-library-back { display: inline-grid; flex: none; place-items: center; width: 28px; height: 28px; margin-left: -6px; padding: 0;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text, #172033); cursor: pointer; }
+.estudio-library-back:hover { background: #eef2f7; }
+.estudio-library-back:focus-visible { outline: 2px solid #2f6fed; outline-offset: 2px; }
 .estudio-library-tools { display: flex; gap: 6px; padding-top: 2px; }
 .estudio-library-search-box { position: relative; display: block; margin-bottom: 12px; }
 .estudio-library-search-box > svg { position: absolute; top: 50%; left: 12px; color: var(--muted); transform: translateY(-50%); pointer-events: none; }

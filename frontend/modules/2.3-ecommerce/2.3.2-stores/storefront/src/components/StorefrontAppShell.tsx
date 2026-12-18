@@ -1,3 +1,4 @@
+import { StorefrontFavicon } from './StorefrontFavicon';
 import { usePathname } from 'expo-router';
 import { ScrollArrows } from './ScrollArrows';
 import { storefrontConfig } from '../config';
@@ -25,6 +26,7 @@ export function StorefrontAppShell({ children }: PropsWithChildren) {
     }
   }, [checkoutBusy]);
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.shell}>
+    <StorefrontFavicon />
     <View ref={headerRef} pointerEvents={checkoutBusy ? 'none' : 'auto'} style={styles.header}><StoreHeader /></View>
     <View ref={contentRef} style={styles.content}>{children}
       {Platform.OS === 'web' && storefrontConfig.domain === 'tienda-dev.uonify.com' && !assistantOpen && !checkoutBusy && !productOpen && <ScrollArrows root={contentRef} />}

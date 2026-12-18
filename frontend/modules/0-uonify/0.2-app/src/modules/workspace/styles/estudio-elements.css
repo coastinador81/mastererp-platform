@@ -133,3 +133,13 @@
 .estudio-photo-source-grid img { width: 100%; height: 100%; object-fit: cover; }
 .estudio-photo-source-grid span { position: absolute; inset: auto 0 0; padding: 2px; background: #ffffffd9; color: #4b5563; font-size: 11px; }
 .estudio-photo-source button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* 17-12-2026: seleccionar y borrar varios elementos. */
+.estudio-element-card { position: relative; }
+.estudio-element-card.is-picked { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue); }
+.estudio-element-check { position: absolute; z-index: 1; top: 10px; left: 10px; display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid #fff; border-radius: 6px; background: rgba(11, 17, 25, .45); color: #fff; font-size: 14px; font-weight: 700; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.estudio-element-card.is-picked .estudio-element-check { background: var(--blue); }
+.estudio-elements-pickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid #d5e0ec; border-radius: 12px; background: #f4f7fb; font-size: 14px; color: var(--ink); }
+.estudio-elements-pickbar-ask { flex: 1 1 260px; }
+.estudio-elements-pickbar-error { flex-basis: 100%; color: var(--pim-error, #b3261e); font-size: 13px; }
+.estudio-elements-head .estudio-secondary.is-active { border-color: var(--blue); background: #eef4fd; color: var(--blue); }

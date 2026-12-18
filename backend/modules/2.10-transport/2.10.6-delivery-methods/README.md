@@ -31,3 +31,7 @@ El listado normal excluye archivados. `GET ?status=ARCHIVED` ofrece la vista
 histórica y el detalle por ID sigue disponible. `POST /{id}/restore` exige
 versión y motivo, deja el método inactivo y no vuelve a publicar ninguna
 asignación tienda/nodo. Estado de despliegue y smoke se documentan por entrega.
+
+### Persistencia Standard
+
+Standard incorpora configuración, publicaciones por tienda/nodo y cotización decimal en DynamoDB; Scale conserva SQL. Los transportistas externos requieren una conexión SHIPPING NEXUS del mismo ámbito y estado CONNECTED; sin ella se excluyen de publicación/cotización. Esto no certifica el ciclo de conexión de proveedores externos de NEXUS. Salas dispone de retiro y entrega propia en su snapshot revisado. El paquete incluye almacenamiento y seguridad compartidos.

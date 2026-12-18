@@ -3,16 +3,16 @@ import { useBrand } from '../brand';
 
 export const isTumandaitoStore = (name: string) => name.toLocaleLowerCase('es').replace(/[^a-z]/g, '').includes('tumandaito');
 
-export function BrandLogo({ style, accessibilityLabel = 'Tu Mandaito', onError }: { style: object; accessibilityLabel?: string; onError?: () => void }) {
+export function BrandLogo({ style, accessibilityLabel = 'Tu Mandaito', onError, main = false }: { style: object; accessibilityLabel?: string; onError?: () => void; main?: boolean }) {
   return Platform.OS === 'web'
-    ? <img src="/tumandaito-logo.png" alt={accessibilityLabel} onError={onError} style={{ ...StyleSheet.flatten(style), objectFit: 'contain' } as React.CSSProperties} />
-    : <Image source={require('../../public/tumandaito-logo.png')} style={style} resizeMode="contain" accessibilityLabel={accessibilityLabel} onError={onError} />;
+    ? <img src={main ? "/tumandaito-logo-blue-v2.jpeg" : "/tumandaito-logo.png"} alt={accessibilityLabel} onError={onError} style={{ ...StyleSheet.flatten(style), objectFit: 'contain' } as React.CSSProperties} />
+    : <Image source={main ? require('../../public/tumandaito-logo-blue-v2.jpeg') : require('../../public/tumandaito-logo.png')} style={style} resizeMode="contain" accessibilityLabel={accessibilityLabel} onError={onError} />;
 }
 
 export function StoreWordmark({ name, footer = false }: { name: string; footer?: boolean }) {
   const brand = useBrand();
   if (!isTumandaitoStore(name)) return <Text style={[styles.generic, footer && styles.genericFooter, { color: brand.primaryDark }]} numberOfLines={1}>{name}</Text>;
-  return <BrandLogo style={[styles.logo, footer && styles.logoFooter]} />;
+  return <BrandLogo main={!footer} style={[styles.logo, footer && styles.logoFooter]} />;
 }
 
 export function StoreWordmarkBlock({ name }: { name: string }) {

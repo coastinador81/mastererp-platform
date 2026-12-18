@@ -13,9 +13,9 @@ import {bankTransferFromForm,bankTransferError} from '../../src/bank-transfer.mj
 const call=(runtime,path,options={})=>runtime.request(runtime.api+path,{...options,headers:{'X-Tenant-Id':runtime.tenant,'Content-Type':'application/json',...(options.headers||{})}});
 const value=(form,name)=>String(form.get(name)||'').trim();
 const logoTypes=['image/jpeg','image/png','image/webp'];
-async function uploadLogo(runtime,storeId,file){
-  if(!logoTypes.includes(file.type)||file.size<1||file.size>2*1024*1024)throw new Error('INVALID_LOGO');
-  const ticket=await call(runtime,`/v1/companies/${runtime.company}/stores/${storeId}/logo/upload-request`,{method:'POST',body:JSON.stringify({filename:file.name,content_type:file.type,size:file.size})});
+async function uploadLogo(runtime,storeId,file,purpose='logo'){
+  if(!(purpose==='favicon'?['image/png','image/webp']:logoTypes).includes(file.type)||file.size<1||file.size>2*1024*1024)throw new Error(purpose==='favicon'?'INVALID_FAVICON':'INVALID_LOGO');
+  const ticket=await call(runtime,`/v1/companies/${runtime.company}/stores/${storeId}/logo/upload-request`,{method:'POST',body:JSON.stringify({filename:file.name,content_type:file.type,size:file.size,purpose})});
   if(!ticket?.url||!ticket.upload?.url||!ticket.upload?.fields)throw new Error('INVALID_UPLOAD');
   const payload=new FormData();
   Object.entries(ticket.upload.fields).forEach(([key,item])=>payload.append(key,String(item)));
@@ -101,7 +101,10 @@ function PaymentSession({runtime}) {
     try{
       const logoFile=form.get('companyLogoFile');
       if(logoFile instanceof File&&logoFile.size)companyProfile.logo_url=await uploadLogo(runtime,selected.id,logoFile);
-      const branding={...(selected.branding||{}),primaryColor:value(form,'storePrimaryColor'),secondaryColor:value(form,'storeSecondaryColor'),logoUrl:companyProfile.logo_url};
+      let faviconUrl=value(form,'storeFavicon');
+      const faviconFile=form.get('storeFaviconFile');
+      if(faviconFile instanceof File&&faviconFile.size)faviconUrl=await uploadLogo(runtime,selected.id,faviconFile,'favicon');
+      const branding={...(selected.branding||{}),faviconUrl,primaryColor:value(form,'storePrimaryColor'),secondaryColor:value(form,'storeSecondaryColor'),logoUrl:companyProfile.logo_url};
       const saved=await call(runtime,`/v1/companies/${runtime.company}/stores/${selected.id}`,{method:'PATCH',body:JSON.stringify({version:selected.version,name:storeName,changes:{configuration,branding},company_profile:companyProfile})});
       if(!saved?.id||!saved.version)throw new Error('Invalid store response');
       if(alive.current){setStores(rows=>rows.map(store=>store.id===saved.id?saved:store));setSelected(saved);setDirty(false);setMessage('Configuración e identidad visual guardadas.');}
@@ -113,7 +116,7 @@ function PaymentSession({runtime}) {
         setError(code==='invalid_store_contact'
           ? 'Revisa el WhatsApp de atención: indica un teléfono válido con + y prefijo de país (por ejemplo, +351 para Portugal o +58 para Venezuela). Déjalo vacío si no quieres mostrar ayuda por WhatsApp.'
           : code==='invalid_store_localization'?'Revisa los idiomas y las traducciones de la tienda. Los idiomas habilitados deben incluir el idioma base y los textos personalizados no pueden superar 256 KB.'
-          : reason?.message==='INVALID_LOGO'?'El logo debe ser JPG, PNG o WEBP y pesar como máximo 2 MB.':'No se pudo guardar. Revisa los datos y tus permisos. Si la tienda cambió, actualiza antes de reintentar.');
+          : reason?.message==='INVALID_FAVICON'?'El favicon debe ser PNG o WEBP y pesar como máximo 2 MB.': reason?.message==='INVALID_LOGO'?'El logo debe ser JPG, PNG o WEBP y pesar como máximo 2 MB.':'No se pudo guardar. Revisa los datos y tus permisos. Si la tienda cambió, actualiza antes de reintentar.');
       }
     }
     finally{lock.current=false;if(alive.current)setSaving(false);}
@@ -188,7 +191,7 @@ function PaymentForm({store,domains,providers,writable,saving,deleting,onDelete,
   const paypalConnection=providers.find(item=>item.provider_code==='paypal');
   return <form onSubmit={onSubmit} onChange={onChange} onReset={reset}><header className="node-form-heading"><div><small>CONFIGURACIÓN DE TIENDA</small><h2>{store.name}</h2><p>{store.domain}</p></div><StatusBadge status={store.status}>{storeStatus(store.status)}</StatusBadge></header>
     <DomainSettings store={store} domain={domains.find(item=>item.primary)||domains[0]} writable={writable} saving={saving} onSave={onDomain}/>
-    <fieldset disabled={!writable||saving}><legend>Identidad visible</legend><div className="payment-fields"><label className="payment-field-wide">Nombre de la tienda<input name="storeName" defaultValue={store.name} minLength={2} maxLength={120} required/><small>Se muestra en la cabecera del Storefront.</small></label><Field name="storePrimaryColor" label="Color principal" defaultValue={store.branding?.primaryColor||company.primary_color||'#0758b3'} type="color"/><Field name="storeSecondaryColor" label="Color secundario" defaultValue={store.branding?.secondaryColor||'#ffcf5a'} type="color"/></div></fieldset>
+    <fieldset disabled={!writable||saving}><legend>Identidad visible</legend><div className="payment-fields"><label className="payment-field-wide">Nombre de la tienda<input name="storeName" defaultValue={store.name} minLength={2} maxLength={120} required/><small>Se muestra en la cabecera del Storefront.</small></label><Field name="storePrimaryColor" label="Color principal" defaultValue={store.branding?.primaryColor||company.primary_color||'#0758b3'} type="color"/><Field name="storeSecondaryColor" label="Color secundario" defaultValue={store.branding?.secondaryColor||'#ffcf5a'} type="color"/><LogoField initialUrl={store.branding?.faviconUrl||''} purpose="favicon"/></div></fieldset>
     <fieldset disabled={!writable||saving}><legend>Atención al cliente</legend><div className="payment-fields"><label className="payment-field-wide">WhatsApp para ayuda con pedidos<input name="supportWhatsApp" type="tel" autoComplete="tel" maxLength={40} defaultValue={config.customerSupport?.whatsapp||''} placeholder="+351912345678"/><small>Número público de esta tienda, con prefijo internacional. Se muestra en el detalle del pedido. Déjalo vacío para ocultar el botón.</small></label></div></fieldset>
     <fieldset disabled={!writable||saving}><legend>Diseño y descubrimiento del catálogo</legend><div className="payment-fields">
       <label>Diseño del sitio<select name="storefrontLayout" value={storefrontLayout} onChange={event=>setStorefrontLayout(event.target.value)}><option value="standard">Estándar</option><option value="salas-correia">Salas Correia</option></select></label>
@@ -224,9 +227,11 @@ function Accordion({title,detail,active,defaultOpen=false,children}){return <det
 function PaymentToggle({name,title,detail,checked,onChange}){return <label className="ops-switch-row"><span><strong>{title}</strong><small>{detail}</small></span><span className="ops-switch"><input type="checkbox" role="switch" name={name} checked={checked} onChange={onChange}/><i aria-hidden="true"/></span></label>;}
 function ProviderPaymentToggle({code,name,connection,checked,methods,onProviderChange,onMethodChange}){const available=connection?.status==='CONNECTED'&&connection?.charges_enabled===true,options=Array.isArray(connection?.methods)?connection.methods:[];return <Accordion title={name} detail="Proveedor conectado mediante NEXUS." active={checked&&available}><label className="ops-switch-row"><span><strong>Habilitar {name} en esta tienda</strong><small>{available?'La cuenta está conectada y admite cobros.':'Conecta y activa la cuenta en NEXUS antes de publicarla.'}</small></span><span className="ops-switch"><input type="checkbox" role="switch" name={`provider-${code}`} checked={checked&&available} disabled={!available} onChange={onProviderChange}/><i aria-hidden="true"/></span></label>{available&&checked?<div className="payment-provider-methods"><p className="payment-fieldset-help">Elige qué opciones puede ofrecer {name} en esta tienda.</p>{options.map(method=><label className="ops-switch-row" key={method.code}><span><strong>{method.label}</strong><small>{method.settlement==='asynchronous'?'El pedido espera la confirmación del proveedor.':'Confirmación inmediata mediante webhook firmado.'}</small></span><span className="ops-switch"><input type="checkbox" role="switch" name={`${code}-${method.code}`} checked={methods[method.code]===true} onChange={event=>onMethodChange(method.code,event.target.checked)}/><i aria-hidden="true"/></span></label>)}</div>:null}</Accordion>;}
 function Field({name,label,defaultValue,...props}){return <label>{label}<input name={name} defaultValue={defaultValue||''} {...props}/></label>;}
-function LogoField({initialUrl}){
+function LogoField({initialUrl,purpose='logo'}){
+  const favicon=purpose==='favicon';
+  const label=favicon?'Favicon de la tienda':'Logo de la empresa';
   const [preview,setPreview]=useState(initialUrl);
   useEffect(()=>()=>{if(preview.startsWith('blob:'))URL.revokeObjectURL(preview);},[preview]);
   const choose=event=>{const file=event.target.files?.[0];if(!file)return;setPreview(current=>{if(current.startsWith('blob:'))URL.revokeObjectURL(current);return URL.createObjectURL(file);});};
-  return <label className="payment-field-wide payment-logo-field">Logo de la empresa<span className="payment-logo-control">{preview?<img src={preview} alt="Vista previa del logo de la empresa"/>:<span className="payment-logo-empty">Sin logo</span>}<span><input name="companyLogoFile" type="file" accept="image/jpeg,image/png,image/webp" onChange={choose}/><small>JPG, PNG o WEBP. Máximo 2 MB. Al guardar se almacenará su URL pública.</small></span></span><input name="companyLogo" type="hidden" value={initialUrl}/></label>;
+  return <label className="payment-field-wide payment-logo-field">{label}<span className="payment-logo-control">{preview?<img src={preview} alt={`Vista previa: ${label}`}/>:<span className="payment-logo-empty">{favicon?'Sin favicon':'Sin logo'}</span>}<span><input name={favicon?'storeFaviconFile':'companyLogoFile'} type="file" accept={favicon?'image/png,image/webp':'image/jpeg,image/png,image/webp'} onChange={choose}/><small>{favicon?'PNG o WEBP cuadrado, recomendado 32 × 32 o 64 × 64 px.':'JPG, PNG o WEBP.'} Máximo 2 MB. Al guardar se almacenará su URL pública.</small></span></span><input name={favicon?'storeFavicon':'companyLogo'} type="hidden" value={initialUrl}/></label>;
 }

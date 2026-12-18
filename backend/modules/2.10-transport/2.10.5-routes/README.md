@@ -30,3 +30,7 @@ Estado verificable: flujo funcional DEV y pruebas unitarias aprobados. El
 candidato local añade directorio paginado y búsqueda; aún no está publicado.
 
 Validaciones: estructura local mediante scripts/validate_structure.py. Pendientes: contratos específicos, responsable nominal y pruebas funcionales antes de habilitar esta capacidad.
+
+### Persistencia Standard
+
+El selector canónico usa el repositorio DynamoDB para instalaciones Standard con vínculo operativo válido; Scale mantiene SQL. Rutas, asignación de repartidor y eventos comparten control de versión. Las entregas exigen identidad del repartidor y evidencia geográfica. Un fallo libera el pedido de la ruta pero no repone stock; requiere recepción física en Pedidos. El paquete Lambda incluye `standard_serverless` y `tenant_security`. No se activa almacenamiento por publicar el ZIP.

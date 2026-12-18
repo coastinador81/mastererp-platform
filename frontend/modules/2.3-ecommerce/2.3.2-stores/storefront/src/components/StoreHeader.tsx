@@ -21,7 +21,7 @@ export function StoreHeader() {
   const { catalog, cart, selectedNode, selectNode, loading } = useStore();
   const previewLayout = resolveStorefrontLayout(catalog?.store.configuration?.storefrontLayout);
   const brand = useBrand();
-  const { registerCartTarget } = useCartFeedback();
+  const { registerCartTarget, cartDropReady } = useCartFeedback();
   const [nodesOpen,setNodesOpen]=useState(false);
   const [cartArrived,setCartArrived]=useState(false);
   const cartTargetRef = useRef<ComponentRef<typeof View>>(null);
@@ -90,7 +90,7 @@ export function StoreHeader() {
             <Ionicons name="notifications-outline" size={21} color={brand.primaryDark} />
           </Pressable>
           <View ref={cartTargetRef} onLayout={measureCartTarget}>
-            <Pressable style={[styles.actionButton, { backgroundColor: brand.primary }, cartArrived && [styles.cartArrived,{backgroundColor:brand.primary,borderColor:brand.secondary}]]} onPress={() => router.push('/cart')} accessibilityRole="link" accessibilityLabel={t("storefront.6ba7511797b93bc89b16", {count})}>
+            <Pressable style={[styles.actionButton, { backgroundColor: brand.primary }, cartDropReady && {backgroundColor:brand.secondary,borderWidth:2,borderColor:brand.primary}, cartArrived && [styles.cartArrived,{backgroundColor:brand.primary,borderColor:brand.secondary}]]} onPress={() => router.push('/cart')} accessibilityRole="link" accessibilityLabel={t("storefront.6ba7511797b93bc89b16", {count})}>
               <Ionicons name="cart-outline" size={21} color={brand.onPrimary} />
               {count > 0 ? <View style={[styles.badge, { backgroundColor: brand.secondary }]}><Text style={[styles.badgeText,{color:brand.onSecondary}]}>{count}</Text></View> : null}
             </Pressable>
